@@ -155,18 +155,6 @@ public partial class MainWindow : Window
         item.Focus();
     }
 
-    private void AddPageContext_OnClick(object sender, RoutedEventArgs eventArgs)
-        => _viewModel.AddPageCommand.Execute(null);
-
-    private void AddSubchapterContext_OnClick(object sender, RoutedEventArgs eventArgs)
-        => _viewModel.AddSubchapterCommand.Execute(null);
-
-    private void RenameNodeContext_OnClick(object sender, RoutedEventArgs eventArgs)
-        => _viewModel.RenameNodeCommand.Execute(null);
-
-    private void DeleteNodeContext_OnClick(object sender, RoutedEventArgs eventArgs)
-        => _viewModel.DeleteNodeCommand.Execute(null);
-
     private static T? FindVisualParent<T>(DependencyObject child) where T : DependencyObject
     {
         var current = child;
@@ -246,7 +234,7 @@ public partial class MainWindow : Window
     private void About_OnClick(object sender, RoutedEventArgs eventArgs)
     {
         MessageBox.Show(
-            "MERD 0.1.5\nMinimal Editor for Rich Documents\n\nA local, modular editor with no backend.\nNo bullshit. Just documents.",
+            "MERD 0.1.6\nMinimal Editor for Rich Documents\n\nA local, modular editor with no backend.\nNo bullshit. Just documents.",
             "About MERD",
             MessageBoxButton.OK,
             MessageBoxImage.Information);
