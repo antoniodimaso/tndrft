@@ -44,6 +44,11 @@ if not defined MERD_DOTNET_SDK (
 
 echo Using SDK: %MERD_DOTNET_SDK%
 
+echo Removing previous WPF build artifacts...
+powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+  "$ErrorActionPreference = 'Stop'; Get-ChildItem -Path '.\src' -Directory -Recurse -Force ^| Where-Object { $_.Name -in @('bin','obj') } ^| Remove-Item -Recurse -Force"
+if errorlevel 1 goto :publish_failed
+
 if exist "%OUTPUT%" rmdir /s /q "%OUTPUT%"
 
 echo Restoring dependencies...

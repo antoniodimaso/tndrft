@@ -25,6 +25,18 @@ public partial class MainWindow : Window
         RichDocumentEditor editor)
     {
         InitializeComponent();
+
+        // Wire the routed TreeView selection event in code instead of XAML.
+        // This avoids a generated BAML connection for the document tree and
+        // makes the startup path resilient to stale incremental WPF artifacts.
+        AddHandler(
+            TreeView.SelectedItemChangedEvent,
+            new RoutedPropertyChangedEventHandler<object>(DocumentTree_OnSelectedItemChanged));
+        AddHandler(
+            UIElement.PreviewMouseRightButtonDownEvent,
+            new MouseButtonEventHandler(TreeViewItem_OnPreviewMouseRightButtonDown),
+            handledEventsToo: true);
+
         _viewModel = viewModel;
         _editor = editor;
         DataContext = viewModel;
@@ -234,7 +246,7 @@ public partial class MainWindow : Window
     private void About_OnClick(object sender, RoutedEventArgs eventArgs)
     {
         MessageBox.Show(
-            "MERD 0.1.4\nMinimal Editor for Rich Documents\n\nA local, modular editor with no backend.\nNo bullshit. Just documents.",
+            "MERD 0.1.5\nMinimal Editor for Rich Documents\n\nA local, modular editor with no backend.\nNo bullshit. Just documents.",
             "About MERD",
             MessageBoxButton.OK,
             MessageBoxImage.Information);

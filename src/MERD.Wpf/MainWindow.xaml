@@ -168,15 +168,12 @@
                         <Button Content="+" Width="25" Height="22" HorizontalAlignment="Right" Command="{Binding AddPageCommand}" ToolTip="New page" />
                     </DockPanel>
                 </Border>
-                <TreeView x:Name="DocumentTree"
-                          ItemsSource="{Binding RootNodes}"
-                          SelectedItemChanged="DocumentTree_OnSelectedItemChanged">
+                <TreeView ItemsSource="{Binding RootNodes}">
                     <TreeView.ItemContainerStyle>
                         <Style TargetType="TreeViewItem">
                             <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
                             <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
                             <Setter Property="Padding" Value="2" />
-                            <EventSetter Event="PreviewMouseRightButtonDown" Handler="TreeViewItem_OnPreviewMouseRightButtonDown" />
                             <Setter Property="ContextMenu">
                                 <Setter.Value>
                                     <ContextMenu>
