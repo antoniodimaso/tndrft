@@ -1,2 +1,2 @@
 # merd
-A no-bullshitm lightweight and easy-to-learn Modular text Editor for Rich Documents.
+A no-bullshit lightweight and easy-to-learn Modular text Editor for Rich Documents.
