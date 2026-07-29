@@ -20,4 +20,16 @@ public interface IPageEditorGateway
     void SetZoom(double zoomFactor);
 }
 
-public sealed record EditorStatusChangedEventArgs(int WordCount, int CharacterCount, double ZoomFactor);
+public sealed class EditorStatusChangedEventArgs : EventArgs
+{
+    public EditorStatusChangedEventArgs(int wordCount, int characterCount, double zoomFactor)
+    {
+        WordCount = wordCount;
+        CharacterCount = characterCount;
+        ZoomFactor = zoomFactor;
+    }
+
+    public int WordCount { get; }
+    public int CharacterCount { get; }
+    public double ZoomFactor { get; }
+}

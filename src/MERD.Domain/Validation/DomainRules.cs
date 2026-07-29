@@ -77,7 +77,7 @@ public static partial class DomainRules
         return errors;
     }
 
-    private static void ValidatePage(PageContent page, MerdProject project, ICollection<string> errors, ISet<Guid> ids)
+    private static void ValidatePage(PageContent page, MerdProject project, List<string> errors, HashSet<Guid> ids)
     {
         if (!ids.Add(page.Id))
         {
