@@ -19,6 +19,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private readonly AutosaveCoordinator _autosave;
     private readonly IFileDialogService _dialogs;
     private readonly IMessageService _messages;
+    private readonly IErrorHandler _errors;
     private readonly IPageEditorGateway _editor;
     private bool _navigating;
     private Guid? _displayedPageId;
@@ -32,6 +33,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         AutosaveCoordinator autosave,
         IFileDialogService dialogs,
         IMessageService messages,
+        IErrorHandler errors,
         IPageEditorGateway editor)
     {
         _session = session;
@@ -42,33 +44,36 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _autosave = autosave;
         _dialogs = dialogs;
         _messages = messages;
+        _errors = errors;
         _editor = editor;
 
         _session.StateChanged += OnSessionStateChanged;
         _editor.ContentChanged += OnEditorContentChanged;
         _editor.StatusChanged += OnEditorStatusChanged;
 
-        NewCommand = new AsyncRelayCommand(NewAsync);
-        OpenCommand = new AsyncRelayCommand(OpenAsync);
-        SaveCommand = new AsyncRelayCommand(SaveAsync);
-        SaveAsCommand = new AsyncRelayCommand(SaveAsAsync);
-        ImportCommand = new AsyncRelayCommand(ImportAsync);
-        ExportPdfCommand = new AsyncRelayCommand(ExportPdfAsync);
-        ExportMarkdownCommand = new AsyncRelayCommand(ExportMarkdownAsync);
-        AddChapterCommand = new RelayCommand(AddChapter);
-        AddSubchapterCommand = new RelayCommand(AddSubchapter);
-        AddPageCommand = new RelayCommand(AddPage);
-        RenameNodeCommand = new RelayCommand(RenameSelectedNode, () => SelectedNode is not null);
-        DeleteNodeCommand = new RelayCommand(DeleteSelectedNode, () => SelectedNode is not null);
-        InsertImageCommand = new AsyncRelayCommand(InsertImageAsync, () => SelectedNode?.IsPage == true);
-        InsertMathCommand = new RelayCommand(InsertMath, () => SelectedNode?.IsPage == true);
-        InsertDrawingCommand = new RelayCommand(InsertDrawing, () => SelectedNode?.IsPage == true);
+        NewCommand = new AsyncRelayCommand(() => _errors.RunAsync("create a new document", NewAsync));
+        OpenCommand = new AsyncRelayCommand(() => _errors.RunAsync("open a document", OpenAsync));
+        SaveCommand = new AsyncRelayCommand(() => _errors.RunAsync("save the document", async () => { await SaveAsync().ConfigureAwait(true); }));
+        SaveAsCommand = new AsyncRelayCommand(() => _errors.RunAsync("save the document under a new name", SaveAsAsync));
+        ImportCommand = new AsyncRelayCommand(() => _errors.RunAsync("import a document", ImportAsync));
+        ExportPdfCommand = new AsyncRelayCommand(() => _errors.RunAsync("export the document as PDF", ExportPdfAsync));
+        ExportMarkdownCommand = new AsyncRelayCommand(() => _errors.RunAsync("export the document as Markdown", ExportMarkdownAsync));
+        AddChapterCommand = new RelayCommand(() => _errors.Run("create a chapter", AddChapter));
+        AddSubchapterCommand = new RelayCommand(() => _errors.Run("create a subchapter", AddSubchapter));
+        AddPageCommand = new RelayCommand(() => _errors.Run("create a page", AddPage));
+        RenameNodeCommand = new RelayCommand(() => _errors.Run("rename a document item", RenameSelectedNode), () => SelectedNode is not null);
+        DeleteNodeCommand = new RelayCommand(() => _errors.Run("delete a document item", DeleteSelectedNode), () => SelectedNode is not null);
+        InsertImageCommand = new AsyncRelayCommand(() => _errors.RunAsync("insert an image", InsertImageAsync), () => SelectedNode?.IsPage == true);
+        InsertMathCommand = new RelayCommand(() => _errors.Run("insert a formula", InsertMath), () => SelectedNode?.IsPage == true);
+        InsertDrawingCommand = new RelayCommand(() => _errors.Run("insert a drawing box", InsertDrawing), () => SelectedNode?.IsPage == true);
 
         RebuildTree();
         UpdateWindowState();
     }
 
     public ObservableCollection<DocumentNodeViewModel> RootNodes { get; } = [];
+
+    public bool IsPageSelected => SelectedNode?.IsPage == true;
 
     public IAsyncRelayCommand NewCommand { get; }
     public IAsyncRelayCommand OpenCommand { get; }
@@ -252,7 +257,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
         catch (Exception exception)
         {
-            StatusText = "Autosave failed: " + exception.Message;
+            _errors.Report(exception, "autosave the document", notifyUser: false);
+            StatusText = "Autosave failed; details were written to the log";
         }
     }
 
@@ -327,17 +333,23 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
 
         IsBusy = true;
-        var result = await _documentService.SaveAsync(path).ConfigureAwait(true);
-        IsBusy = false;
-        if (!result.Succeeded)
+        try
         {
-            _messages.ShowError(result.Error ?? "Save failed.");
-            return false;
-        }
+            var result = await _documentService.SaveAsync(path).ConfigureAwait(true);
+            if (!result.Succeeded)
+            {
+                _messages.ShowError(result.Error ?? "Save failed.");
+                return false;
+            }
 
-        await _autosave.DeleteCurrentAsync().ConfigureAwait(true);
-        StatusText = "Document saved";
-        return true;
+            await _autosave.DeleteCurrentAsync().ConfigureAwait(true);
+            StatusText = "Document saved";
+            return true;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     private async Task SaveAsAsync()
@@ -349,14 +361,23 @@ public sealed partial class MainWindowViewModel : ObservableObject
             return;
         }
 
-        var result = await _documentService.SaveAsync(path).ConfigureAwait(true);
-        if (!result.Succeeded)
+        IsBusy = true;
+        try
         {
-            _messages.ShowError(result.Error ?? "Save failed.");
-            return;
-        }
+            var result = await _documentService.SaveAsync(path).ConfigureAwait(true);
+            if (!result.Succeeded)
+            {
+                _messages.ShowError(result.Error ?? "Save failed.");
+                return;
+            }
 
-        StatusText = "Document saved as";
+            await _autosave.DeleteCurrentAsync().ConfigureAwait(true);
+            StatusText = "Document saved as";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     private async Task ImportAsync()
@@ -405,15 +426,21 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
 
         IsBusy = true;
-        var result = await _importExport.ExportAsync(path).ConfigureAwait(true);
-        IsBusy = false;
-        if (!result.Succeeded)
+        try
         {
-            _messages.ShowError(result.Error ?? "PDF export failed.");
-            return;
-        }
+            var result = await _importExport.ExportAsync(path).ConfigureAwait(true);
+            if (!result.Succeeded)
+            {
+                _messages.ShowError(result.Error ?? "PDF export failed.");
+                return;
+            }
 
-        StatusText = "PDF exported";
+            StatusText = "PDF exported";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     private async Task ExportMarkdownAsync()
@@ -425,14 +452,22 @@ public sealed partial class MainWindowViewModel : ObservableObject
             return;
         }
 
-        var result = await _importExport.ExportAsync(path).ConfigureAwait(true);
-        if (!result.Succeeded)
+        IsBusy = true;
+        try
         {
-            _messages.ShowError(result.Error ?? "Markdown export failed.");
-            return;
-        }
+            var result = await _importExport.ExportAsync(path).ConfigureAwait(true);
+            if (!result.Succeeded)
+            {
+                _messages.ShowError(result.Error ?? "Markdown export failed.");
+                return;
+            }
 
-        StatusText = "Markdown exported";
+            StatusText = "Markdown exported";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     private void AddChapter()
@@ -445,7 +480,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
         var node = _structureService.AddChapter(title);
         RebuildTree(node.Id);
-        _ = NavigateAsync(FindViewModel(node.Id));
+        _ = _errors.RunAsync("navigate to the new chapter", () => NavigateAsync(FindViewModel(node.Id)));
     }
 
     private void AddSubchapter()
@@ -458,7 +493,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
         var node = _structureService.AddSubchapter(SelectedNode?.Model, title);
         RebuildTree(node.Id);
-        _ = NavigateAsync(FindViewModel(node.Id));
+        _ = _errors.RunAsync("navigate to the new subchapter", () => NavigateAsync(FindViewModel(node.Id)));
     }
 
     private void AddPage()
@@ -471,7 +506,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
         var node = _structureService.AddPage(SelectedNode?.Model, title);
         RebuildTree(node.Id);
-        _ = NavigateAsync(FindViewModel(node.Id));
+        _ = _errors.RunAsync("navigate to the new page", () => NavigateAsync(FindViewModel(node.Id)));
     }
 
     private void RenameSelectedNode()
@@ -508,7 +543,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
 
         RebuildTree();
-        _ = NavigateAsync(FindViewModel(_session.Project.Document.FindFirstPage()?.Id));
+        _ = _errors.RunAsync("navigate after deleting an item", () => NavigateAsync(FindViewModel(_session.Project.Document.FindFirstPage()?.Id)));
     }
 
     private async Task InsertImageAsync()
@@ -607,7 +642,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(WindowTitle));
     }
 
-    partial void OnSelectedNodeChanged(DocumentNodeViewModel? value) => NotifyCommandStates();
+    partial void OnSelectedNodeChanged(DocumentNodeViewModel? value)
+    {
+        OnPropertyChanged(nameof(IsPageSelected));
+        NotifyCommandStates();
+    }
 
     private void NotifyCommandStates()
     {

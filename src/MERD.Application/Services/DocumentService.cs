@@ -23,7 +23,7 @@ public sealed class DocumentService(
     {
         try
         {
-            var project = await repository.LoadAsync(path, cancellationToken).ConfigureAwait(false);
+            var project = await repository.LoadAsync(path, cancellationToken).ConfigureAwait(true);
             var validationErrors = DomainRules.Validate(project);
             if (validationErrors.Count != 0)
             {
@@ -33,7 +33,7 @@ public sealed class DocumentService(
             session.Replace(project, path, false);
             return OperationResult.Success(project);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
+        catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException and not AccessViolationException)
         {
             return OperationResult.Failure<MerdProject>(exception.Message);
         }
@@ -47,7 +47,7 @@ public sealed class DocumentService(
     {
         try
         {
-            var project = await repository.LoadAsync(autosavePath, cancellationToken).ConfigureAwait(false);
+            var project = await repository.LoadAsync(autosavePath, cancellationToken).ConfigureAwait(true);
             var validationErrors = DomainRules.Validate(project);
             if (validationErrors.Count != 0)
             {
@@ -57,7 +57,7 @@ public sealed class DocumentService(
             session.Replace(project, originalPath, true);
             return OperationResult.Success(project);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
+        catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException and not AccessViolationException)
         {
             return OperationResult.Failure<MerdProject>(exception.Message);
         }
@@ -80,11 +80,11 @@ public sealed class DocumentService(
         try
         {
             session.Project.Document.ModifiedUtc = clock.UtcNow;
-            await repository.SaveAsync(targetPath, session.Project, cancellationToken).ConfigureAwait(false);
+            await repository.SaveAsync(targetPath, session.Project, cancellationToken).ConfigureAwait(true);
             session.MarkSaved(targetPath);
             return OperationResult.Success();
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
+        catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException and not AccessViolationException)
         {
             return OperationResult.Failure(exception.Message);
         }

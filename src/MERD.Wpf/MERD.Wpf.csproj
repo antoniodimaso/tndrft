@@ -8,7 +8,7 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <RootNamespace>MERD.Wpf</RootNamespace>
     <AssemblyName>MERD</AssemblyName>
-    <Version>0.1.6</Version>
+    <Version>0.1.7</Version>
     <Product>MERD</Product>
     <Description>Minimal Editor for Rich Documents</Description>
     <ApplicationIcon>Resources\merd.ico</ApplicationIcon>

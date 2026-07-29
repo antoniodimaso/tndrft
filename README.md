@@ -74,7 +74,7 @@ A self-contained build includes the required .NET runtime, so the destination co
 
 ## Current features
 
-- classic, low-overhead WPF interface;
+- classic, low-overhead WPF interface with a single dedicated formatting toolbar;
 - dark-gray workspace with a centered A4 editing surface and zoom;
 - chapters, subchapters, and pages;
 - rich-text formatting, paragraph styles, lists, and alignment;
@@ -106,12 +106,23 @@ Only `MERD.Wpf` directly depends on WPF. Document data, application logic, stora
 1. Create a document with **File > New**.
 2. Use the structure pane to add chapters, subchapters, and pages.
 3. Select a page and write on the A4 surface.
-4. Use the toolbar or the **Format** menu for text formatting.
+4. Use the formatting toolbar for typography, colors, alignment, and lists.
 5. Insert images, formulas, or drawing boxes from the **Insert** menu.
 6. Save the project as a `.merd` file.
 7. Export a copy as PDF or Markdown when needed.
 
 MERD autosaves dirty documents. If the previous session ended unexpectedly, the application offers to recover the latest autosave on startup.
+
+
+## Error handling and logs
+
+User-interface commands are protected by a central error boundary. When an operation fails, MERD keeps the window open whenever recovery is safe, shows a readable error message, and writes the technical stack trace to:
+
+```text
+%LOCALAPPDATA%\MERD\Logs
+```
+
+Include the newest log file when reporting a reproducible failure.
 
 ## Current limitations
 

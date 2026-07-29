@@ -17,8 +17,16 @@
         <local:BindingProxy x:Key="ViewModelProxy" Data="{Binding}" />
         <HierarchicalDataTemplate DataType="{x:Type vm:DocumentNodeViewModel}" ItemsSource="{Binding Children}">
             <StackPanel Orientation="Horizontal">
-                <Border Width="18" Height="18" Margin="0,0,5,0" BorderBrush="#FF909090" BorderThickness="1" Background="#FFF5F5F5">
-                    <TextBlock Text="{Binding DisplayPrefix}" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <Border Width="18"
+                        Height="18"
+                        Margin="0,0,5,0"
+                        BorderBrush="#FF909090"
+                        BorderThickness="1"
+                        Background="#FFF5F5F5">
+                    <TextBlock Text="{Binding DisplayPrefix}"
+                               FontSize="10"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center" />
                 </Border>
                 <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
             </StackPanel>
@@ -34,9 +42,7 @@
                 <MenuItem Header="_Save" Command="{Binding SaveCommand}" InputGestureText="Ctrl+S" />
                 <MenuItem Header="Save _As…" Command="{Binding SaveAsCommand}" InputGestureText="Ctrl+Shift+S" />
                 <Separator />
-                <MenuItem Header="_Import">
-                    <MenuItem Header="Markdown or Word…" Command="{Binding ImportCommand}" />
-                </MenuItem>
+                <MenuItem Header="_Import…" Command="{Binding ImportCommand}" />
                 <MenuItem Header="_Export">
                     <MenuItem Header="PDF…" Command="{Binding ExportPdfCommand}" />
                     <MenuItem Header="Markdown…" Command="{Binding ExportMarkdownCommand}" />
@@ -61,28 +67,19 @@
                 <MenuItem Header="Drawing box" Command="{Binding InsertDrawingCommand}" />
             </MenuItem>
 
-            <MenuItem Header="F_ormat">
-                <MenuItem Header="Bold" InputGestureText="Ctrl+B" Click="Bold_OnClick" />
-                <MenuItem Header="Italic" InputGestureText="Ctrl+I" Click="Italic_OnClick" />
-                <MenuItem Header="Underline" InputGestureText="Ctrl+U" Click="Underline_OnClick" />
-                <MenuItem Header="Strikethrough" Click="Strikethrough_OnClick" />
-                <Separator />
-                <MenuItem Header="Text color…" Click="Foreground_OnClick" />
-                <MenuItem Header="Highlight…" Click="Highlight_OnClick" />
-                <MenuItem Header="Clear highlight" Click="ClearHighlight_OnClick" />
-            </MenuItem>
-
-            <MenuItem Header="_Structure">
+            <MenuItem Header="_Document">
                 <MenuItem Header="New chapter…" Command="{Binding AddChapterCommand}" />
                 <MenuItem Header="New subchapter…" Command="{Binding AddSubchapterCommand}" />
                 <MenuItem Header="New page…" Command="{Binding AddPageCommand}" />
                 <Separator />
-                <MenuItem Header="Rename…" Command="{Binding RenameNodeCommand}" />
-                <MenuItem Header="Delete" Command="{Binding DeleteNodeCommand}" />
+                <MenuItem Header="Rename selected item…" Command="{Binding RenameNodeCommand}" />
+                <MenuItem Header="Delete selected item" Command="{Binding DeleteNodeCommand}" />
             </MenuItem>
 
             <MenuItem Header="_View">
-                <MenuItem Header="Structure pane" IsCheckable="True" IsChecked="{Binding IsNavigationVisible}" Click="ToggleNavigation_OnClick" />
+                <MenuItem Header="Document pane"
+                          IsCheckable="True"
+                          IsChecked="{Binding IsNavigationVisible, Mode=TwoWay}" />
                 <Separator />
                 <MenuItem Header="Zoom 100%" Click="Zoom100_OnClick" />
             </MenuItem>
@@ -92,45 +89,55 @@
             </MenuItem>
         </Menu>
 
-        <Border DockPanel.Dock="Top" Background="#FFECECEC" BorderBrush="#FFB0B0B0" BorderThickness="0,0,0,1" Padding="2">
-            <WrapPanel VerticalAlignment="Center">
-                <Button Content="New" Command="{Binding NewCommand}" ToolTip="New document" />
-                <Button Content="Open" Command="{Binding OpenCommand}" ToolTip="Open file .merd" />
-                <Button Content="Save" Command="{Binding SaveCommand}" ToolTip="Save" />
-                <Separator Width="8" />
+        <!-- Formatting lives only here. File, insert and document actions live in the menus. -->
+        <ToolBarTray DockPanel.Dock="Top" IsLocked="True" Background="#FFECECEC">
+            <ToolBar IsEnabled="{Binding IsPageSelected}" Band="0" BandIndex="0">
+                <TextBlock Text="Style" Margin="4,0,3,0" VerticalAlignment="Center" />
+                <ComboBox x:Name="ParagraphRoleBox"
+                          Width="122"
+                          SelectionChanged="ParagraphRole_OnSelectionChanged"
+                          ToolTip="Paragraph style" />
+                <Separator />
 
-                <ToggleButton x:Name="BoldButton" Content="B" FontWeight="Bold" Click="Bold_OnClick" ToolTip="Bold" />
-                <ToggleButton x:Name="ItalicButton" Content="I" FontStyle="Italic" Click="Italic_OnClick" ToolTip="Italic" />
-                <ToggleButton x:Name="UnderlineButton" Click="Underline_OnClick" ToolTip="Underline">
+                <ComboBox x:Name="FontFamilyBox"
+                          Width="165"
+                          IsEditable="True"
+                          IsTextSearchEnabled="True"
+                          SelectionChanged="FontFamily_OnSelectionChanged"
+                          ToolTip="Font family" />
+                <ComboBox x:Name="FontSizeBox"
+                          Width="58"
+                          IsEditable="True"
+                          SelectionChanged="FontSize_OnSelectionChanged"
+                          LostKeyboardFocus="FontSize_OnLostKeyboardFocus"
+                          ToolTip="Font size in points" />
+                <Separator />
+
+                <Button Content="B" FontWeight="Bold" Click="Bold_OnClick" ToolTip="Bold (Ctrl+B)" />
+                <Button Content="I" FontStyle="Italic" Click="Italic_OnClick" ToolTip="Italic (Ctrl+I)" />
+                <Button Click="Underline_OnClick" ToolTip="Underline (Ctrl+U)">
                     <TextBlock Text="U" TextDecorations="Underline" />
-                </ToggleButton>
-                <ToggleButton Content="S" Click="Strikethrough_OnClick" ToolTip="Strikethrough">
-                    <ToggleButton.ContentTemplate>
-                        <DataTemplate><TextBlock Text="S" TextDecorations="Strikethrough" /></DataTemplate>
-                    </ToggleButton.ContentTemplate>
-                </ToggleButton>
+                </Button>
+                <Button Click="Strikethrough_OnClick" ToolTip="Strikethrough">
+                    <TextBlock Text="S" TextDecorations="Strikethrough" />
+                </Button>
+                <Separator />
 
-                <ComboBox x:Name="FontFamilyBox" Width="165" IsEditable="True" IsTextSearchEnabled="True" SelectionChanged="FontFamily_OnSelectionChanged" ToolTip="Font" />
-                <ComboBox x:Name="FontSizeBox" Width="58" IsEditable="True" SelectionChanged="FontSize_OnSelectionChanged" LostKeyboardFocus="FontSize_OnLostKeyboardFocus" ToolTip="Size in points" />
-                <ComboBox x:Name="ParagraphRoleBox" Width="125" SelectionChanged="ParagraphRole_OnSelectionChanged" ToolTip="Paragraph style" />
+                <Button Content="Text color…" Click="Foreground_OnClick" ToolTip="Choose text color" />
+                <Button Content="Highlight…" Click="Highlight_OnClick" ToolTip="Choose highlight color" />
+                <Button Content="Clear highlight" Click="ClearHighlight_OnClick" />
+                <Separator />
 
-                <Button Content="A" Click="Foreground_OnClick" ToolTip="Text color" />
-                <Button Content="Highlight" Click="Highlight_OnClick" ToolTip="Highlighter" />
-                <Separator Width="8" />
+                <Button Content="Left" Click="AlignLeft_OnClick" ToolTip="Align left" />
+                <Button Content="Center" Click="AlignCenter_OnClick" ToolTip="Align center" />
+                <Button Content="Right" Click="AlignRight_OnClick" ToolTip="Align right" />
+                <Button Content="Justify" Click="AlignJustify_OnClick" ToolTip="Justify" />
+                <Separator />
 
-                <Button Content="≡←" Click="AlignLeft_OnClick" ToolTip="Align left" />
-                <Button Content="≡" Click="AlignCenter_OnClick" ToolTip="Center" />
-                <Button Content="→≡" Click="AlignRight_OnClick" ToolTip="Align right" />
-                <Button Content="☰" Click="AlignJustify_OnClick" ToolTip="Justify" />
-                <Button Content="• List" Click="Bullets_OnClick" ToolTip="Bulleted list" />
-                <Button Content="1. List" Click="Numbering_OnClick" ToolTip="Numbered list" />
-                <Separator Width="8" />
-
-                <Button Content="Image" Command="{Binding InsertImageCommand}" />
-                <Button Content="$$" Command="{Binding InsertMathCommand}" ToolTip="Insert a formula; you can also type $$formula$$" />
-                <Button Content="Drawing" Command="{Binding InsertDrawingCommand}" />
-            </WrapPanel>
-        </Border>
+                <Button Content="Bullets" Click="Bullets_OnClick" ToolTip="Bulleted list" />
+                <Button Content="Numbering" Click="Numbering_OnClick" ToolTip="Numbered list" />
+            </ToolBar>
+        </ToolBarTray>
 
         <StatusBar DockPanel.Dock="Bottom">
             <StatusBarItem>
@@ -147,8 +154,18 @@
             <StatusBarItem HorizontalAlignment="Right">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="Zoom" VerticalAlignment="Center" Margin="0,0,5,0" />
-                    <Slider x:Name="ZoomSlider" Minimum="50" Maximum="200" Value="100" Width="130" TickFrequency="10" IsSnapToTickEnabled="False" ValueChanged="ZoomSlider_OnValueChanged" />
-                    <TextBlock Text="{Binding ZoomPercent, StringFormat={}{0:0}%}" Width="44" VerticalAlignment="Center" Margin="5,0,0,0" />
+                    <Slider x:Name="ZoomSlider"
+                            Minimum="50"
+                            Maximum="200"
+                            Value="100"
+                            Width="130"
+                            TickFrequency="10"
+                            IsSnapToTickEnabled="False"
+                            ValueChanged="ZoomSlider_OnValueChanged" />
+                    <TextBlock Text="{Binding ZoomPercent, StringFormat={}{0:0}%}"
+                               Width="44"
+                               VerticalAlignment="Center"
+                               Margin="5,0,0,0" />
                 </StackPanel>
             </StatusBarItem>
         </StatusBar>
@@ -164,11 +181,12 @@
                        Width="270"
                        Background="#FFF7F7F7"
                        Visibility="{Binding IsNavigationVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
-                <Border DockPanel.Dock="Top" Background="#FFE8E8E8" BorderBrush="#FFB0B0B0" BorderThickness="0,0,1,1" Padding="6">
-                    <DockPanel>
-                        <TextBlock Text="DOCUMENT" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <Button Content="+" Width="25" Height="22" HorizontalAlignment="Right" Command="{Binding AddPageCommand}" ToolTip="New page" />
-                    </DockPanel>
+                <Border DockPanel.Dock="Top"
+                        Background="#FFE8E8E8"
+                        BorderBrush="#FFB0B0B0"
+                        BorderThickness="0,0,1,1"
+                        Padding="7,6">
+                    <TextBlock Text="DOCUMENT" FontWeight="SemiBold" VerticalAlignment="Center" />
                 </Border>
                 <TreeView ItemsSource="{Binding RootNodes}">
                     <TreeView.ItemContainerStyle>
@@ -197,7 +215,12 @@
             <Border Grid.ColumnSpan="2"
                     Background="#55000000"
                     Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibilityConverter}}">
-                <Border Background="#FFF2F2F2" BorderBrush="#FF808080" BorderThickness="1" Padding="18" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Border Background="#FFF2F2F2"
+                        BorderBrush="#FF808080"
+                        BorderThickness="1"
+                        Padding="18"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center">
                     <TextBlock Text="Working…" />
                 </Border>
             </Border>

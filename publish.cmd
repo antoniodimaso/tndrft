@@ -4,78 +4,83 @@ cd /d "%~dp0"
 
 set "RUNTIME=%~1"
 if not defined RUNTIME set "RUNTIME=win-x64"
+set "OUTPUT=%CD%\artifacts\publish\%RUNTIME%"
 
-set "PROJECT=.\src\MERD.Wpf\MERD.Wpf.csproj"
-set "OUTPUT=.\artifacts\publish\%RUNTIME%"
-set "HAS_SDK="
-
-where dotnet >nul 2>&1
-if errorlevel 1 goto :missing_dotnet
-
-for /f "delims=" %%S in ('dotnet --list-sdks 2^>nul') do set "HAS_SDK=1"
-if not defined HAS_SDK goto :missing_sdk
-
-if not exist "%PROJECT%" goto :missing_project
-
-echo Pubblicazione di MERD per %RUNTIME%...
+echo MERD publisher
+echo Target runtime: %RUNTIME%
 echo.
 
-dotnet publish "%PROJECT%" ^
-  -c Release ^
-  -r "%RUNTIME%" ^
+if exist "%CD%\global.json" (
+    echo ERROR: A global.json file is present in the repository root.
+    echo MERD does not require this file. Delete it and run this script again.
+    echo.
+    pause
+    exit /b 2
+)
+
+where dotnet >nul 2>&1
+if errorlevel 1 (
+    echo ERROR: The dotnet command was not found.
+    echo Install the .NET 10 SDK, then open a new terminal.
+    echo Command: winget install Microsoft.DotNet.SDK.10
+    echo.
+    pause
+    exit /b 3
+)
+
+pushd "%TEMP%" >nul
+for /f "delims=" %%S in ('dotnet --list-sdks 2^>nul ^| findstr /b /c:"10."') do set "MERD_DOTNET_SDK=%%S"
+popd >nul
+
+if not defined MERD_DOTNET_SDK (
+    echo ERROR: No .NET 10 SDK was found.
+    echo Install the SDK, not only the runtime:
+    echo winget install Microsoft.DotNet.SDK.10
+    echo.
+    pause
+    exit /b 4
+)
+
+echo Using SDK: %MERD_DOTNET_SDK%
+echo Removing previous build artifacts...
+for /d %%P in ("%CD%\src\*") do (
+    if exist "%%~fP\bin" rmdir /s /q "%%~fP\bin"
+    if exist "%%~fP\obj" rmdir /s /q "%%~fP\obj"
+)
+
+if exist "%OUTPUT%" rmdir /s /q "%OUTPUT%"
+
+echo Restoring dependencies...
+dotnet restore ".\MERD.sln"
+if errorlevel 1 goto :publish_failed
+
+echo Publishing MERD...
+dotnet publish ".\src\MERD.Wpf\MERD.Wpf.csproj" ^
+  --configuration Release ^
+  --runtime "%RUNTIME%" ^
   --self-contained true ^
   -p:PublishSingleFile=true ^
   -p:IncludeNativeLibrariesForSelfExtract=true ^
-  -o "%OUTPUT%"
-
+  -p:PublishReadyToRun=false ^
+  --output "%OUTPUT%"
 if errorlevel 1 goto :publish_failed
-if not exist "%OUTPUT%\MERD.exe" goto :missing_exe
+
+if not exist "%OUTPUT%\MERD.exe" (
+    echo.
+    echo ERROR: dotnet publish completed without producing MERD.exe.
+    pause
+    exit /b 6
+)
 
 echo.
-echo MERD pubblicato correttamente in:
+echo MERD was published successfully:
 echo %OUTPUT%\MERD.exe
 pause
 exit /b 0
 
-:missing_dotnet
-echo.
-echo ERRORE: il comando dotnet non e' disponibile.
-echo Installa il .NET 10 SDK, non soltanto il runtime:
-echo winget install Microsoft.DotNet.SDK.10
-echo.
-pause
-exit /b 1
-
-:missing_sdk
-echo.
-echo ERRORE: dotnet e' presente, ma non risulta installato alcun SDK.
-echo Installa il .NET 10 SDK:
-echo winget install Microsoft.DotNet.SDK.10
-echo.
-pause
-exit /b 1
-
-:missing_project
-echo.
-echo ERRORE: progetto non trovato:
-echo %PROJECT%
-echo Metti publish.cmd nella cartella principale, accanto a MERD.sln.
-echo.
-pause
-exit /b 1
-
 :publish_failed
 echo.
-echo ERRORE: la pubblicazione di MERD e' fallita.
-echo Nessun messaggio di successo e' stato emesso.
-echo.
+echo ERROR: MERD could not be published.
+echo Review the build errors above. No success message was generated.
 pause
-exit /b 1
-
-:missing_exe
-echo.
-echo ERRORE: dotnet publish e' terminato, ma MERD.exe non e' stato trovato in:
-echo %OUTPUT%
-echo.
-pause
-exit /b 1
+exit /b 5

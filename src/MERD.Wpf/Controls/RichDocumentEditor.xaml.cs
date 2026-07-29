@@ -116,19 +116,29 @@ public partial class RichDocumentEditor : UserControl
         if (Editor.CanRedo) Editor.Redo();
     }
 
-    public void Cut() => ApplicationCommands.Cut.Execute(null, Editor);
-    public void Copy() => ApplicationCommands.Copy.Execute(null, Editor);
-    public void Paste() => ApplicationCommands.Paste.Execute(null, Editor);
-    public void SelectAll() => ApplicationCommands.SelectAll.Execute(null, Editor);
-    public void ToggleBold() => EditingCommands.ToggleBold.Execute(null, Editor);
-    public void ToggleItalic() => EditingCommands.ToggleItalic.Execute(null, Editor);
-    public void ToggleUnderline() => EditingCommands.ToggleUnderline.Execute(null, Editor);
-    public void ToggleBullets() => EditingCommands.ToggleBullets.Execute(null, Editor);
-    public void ToggleNumbering() => EditingCommands.ToggleNumbering.Execute(null, Editor);
-    public void AlignLeft() => EditingCommands.AlignLeft.Execute(null, Editor);
-    public void AlignCenter() => EditingCommands.AlignCenter.Execute(null, Editor);
-    public void AlignRight() => EditingCommands.AlignRight.Execute(null, Editor);
-    public void AlignJustify() => EditingCommands.AlignJustify.Execute(null, Editor);
+    public void Cut() => ExecuteCommand(ApplicationCommands.Cut);
+    public void Copy() => ExecuteCommand(ApplicationCommands.Copy);
+    public void Paste() => ExecuteCommand(ApplicationCommands.Paste);
+    public void SelectAll() => ExecuteCommand(ApplicationCommands.SelectAll);
+    public void ToggleBold() => ExecuteCommand(EditingCommands.ToggleBold);
+    public void ToggleItalic() => ExecuteCommand(EditingCommands.ToggleItalic);
+    public void ToggleUnderline() => ExecuteCommand(EditingCommands.ToggleUnderline);
+    public void ToggleBullets() => ExecuteCommand(EditingCommands.ToggleBullets);
+    public void ToggleNumbering() => ExecuteCommand(EditingCommands.ToggleNumbering);
+    public void AlignLeft() => ExecuteCommand(EditingCommands.AlignLeft);
+    public void AlignCenter() => ExecuteCommand(EditingCommands.AlignCenter);
+    public void AlignRight() => ExecuteCommand(EditingCommands.AlignRight);
+    public void AlignJustify() => ExecuteCommand(EditingCommands.AlignJustify);
+
+    private void ExecuteCommand(RoutedCommand command)
+    {
+        if (!Editor.IsEnabled || !command.CanExecute(null, Editor))
+        {
+            return;
+        }
+
+        command.Execute(null, Editor);
+    }
 
     public void ToggleStrikethrough()
     {

@@ -60,7 +60,6 @@ public sealed class MathBlockControl : Border, IDocumentBlockControl
         var content = new Grid();
         _formula = new FormulaControl
         {
-            Formula = block.Latex,
             Scale = 20,
             HorizontalAlignment = HorizontalAlignment.Center,
             Margin = new Thickness(4)
@@ -119,16 +118,30 @@ public sealed class MathBlockControl : Border, IDocumentBlockControl
 
     private void RefreshFormula()
     {
-        _formula.Formula = _block.Latex;
-        if (!_formula.HasError)
+        try
         {
-            _formula.Visibility = Visibility.Visible;
-            _error.Visibility = Visibility.Collapsed;
-            return;
-        }
+            _formula.Formula = _block.Latex;
+            if (!_formula.HasError)
+            {
+                _formula.Visibility = Visibility.Visible;
+                _error.Visibility = Visibility.Collapsed;
+                return;
+            }
 
+            ShowFormulaError("Invalid or unsupported formula.");
+        }
+        catch (Exception exception)
+        {
+            ShowFormulaError(string.IsNullOrWhiteSpace(exception.Message)
+                ? "Invalid or unsupported formula."
+                : exception.Message);
+        }
+    }
+
+    private void ShowFormulaError(string message)
+    {
         _formula.Visibility = Visibility.Collapsed;
-        _error.Text = "Invalid or unsupported formula.\n\n$$" + _block.Latex + "$$";
+        _error.Text = message + "\n\n$$" + _block.Latex + "$$";
         _error.Visibility = Visibility.Visible;
     }
 

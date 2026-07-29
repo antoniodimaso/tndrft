@@ -15,6 +15,7 @@ public partial class MainWindow : Window
 {
     private readonly MainWindowViewModel _viewModel;
     private readonly RichDocumentEditor _editor;
+    private readonly IErrorHandler _errors;
     private readonly DispatcherTimer _autosaveTimer;
     private bool _allowClose;
     private bool _initializingControls = true;
@@ -22,13 +23,15 @@ public partial class MainWindow : Window
     public MainWindow(
         MainWindowViewModel viewModel,
         PageEditorGateway editorGateway,
-        RichDocumentEditor editor)
+        RichDocumentEditor editor,
+        IErrorHandler errors)
     {
+        _viewModel = viewModel;
+        _editor = editor;
+        _errors = errors;
+
         InitializeComponent();
 
-        // Wire the routed TreeView selection event in code instead of XAML.
-        // This avoids a generated BAML connection for the document tree and
-        // makes the startup path resilient to stale incremental WPF artifacts.
         AddHandler(
             TreeView.SelectedItemChangedEvent,
             new RoutedPropertyChangedEventHandler<object>(DocumentTree_OnSelectedItemChanged));
@@ -37,8 +40,6 @@ public partial class MainWindow : Window
             new MouseButtonEventHandler(TreeViewItem_OnPreviewMouseRightButtonDown),
             handledEventsToo: true);
 
-        _viewModel = viewModel;
-        _editor = editor;
         DataContext = viewModel;
         EditorHost.Content = editor;
         editorGateway.Attach(editor);
@@ -57,20 +58,21 @@ public partial class MainWindow : Window
         {
             Interval = TimeSpan.FromSeconds(5)
         };
-        _autosaveTimer.Tick += async (_, _) => await _viewModel.AutosaveAsync().ConfigureAwait(true);
+        _autosaveTimer.Tick += async (_, _) =>
+            await _errors.RunAsync("autosave the document", _viewModel.AutosaveAsync, notifyUser: false).ConfigureAwait(true);
         _autosaveTimer.Start();
 
         Closing += MainWindow_OnClosing;
         PreviewKeyDown += MainWindow_OnPreviewKeyDown;
     }
 
-    public async Task InitializeAsync() => await _viewModel.InitializeAsync().ConfigureAwait(true);
+    public Task InitializeAsync() => _viewModel.InitializeAsync();
 
     private async void DocumentTree_OnSelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> eventArgs)
     {
         if (eventArgs.NewValue is DocumentNodeViewModel node)
         {
-            await _viewModel.NavigateAsync(node).ConfigureAwait(true);
+            await _errors.RunAsync("open the selected page", () => _viewModel.NavigateAsync(node)).ConfigureAwait(true);
         }
     }
 
@@ -83,48 +85,66 @@ public partial class MainWindow : Window
 
         eventArgs.Cancel = true;
         _autosaveTimer.Stop();
-        if (await _viewModel.RequestCloseAsync().ConfigureAwait(true))
+
+        try
         {
-            _allowClose = true;
-            Close();
+            if (await _viewModel.RequestCloseAsync().ConfigureAwait(true))
+            {
+                _allowClose = true;
+                Close();
+            }
+            else
+            {
+                _autosaveTimer.Start();
+            }
         }
-        else
+        catch (Exception exception)
         {
+            _errors.Report(exception, "close MERD");
             _autosaveTimer.Start();
         }
     }
 
     private void MainWindow_OnPreviewKeyDown(object sender, KeyEventArgs eventArgs)
     {
-        if (Keyboard.Modifiers == ModifierKeys.Control)
-        {
-            switch (eventArgs.Key)
-            {
-                case Key.N:
-                    _viewModel.NewCommand.Execute(null);
-                    eventArgs.Handled = true;
-                    break;
-                case Key.O:
-                    _viewModel.OpenCommand.Execute(null);
-                    eventArgs.Handled = true;
-                    break;
-                case Key.S:
-                    _viewModel.SaveCommand.Execute(null);
-                    eventArgs.Handled = true;
-                    break;
-            }
-        }
-        else if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && eventArgs.Key == Key.S)
+        if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && eventArgs.Key == Key.S)
         {
             _viewModel.SaveAsCommand.Execute(null);
             eventArgs.Handled = true;
+            return;
+        }
+
+        if (Keyboard.Modifiers != ModifierKeys.Control)
+        {
+            return;
+        }
+
+        switch (eventArgs.Key)
+        {
+            case Key.N:
+                _viewModel.NewCommand.Execute(null);
+                eventArgs.Handled = true;
+                break;
+            case Key.O:
+                _viewModel.OpenCommand.Execute(null);
+                eventArgs.Handled = true;
+                break;
+            case Key.S:
+                _viewModel.SaveCommand.Execute(null);
+                eventArgs.Handled = true;
+                break;
         }
     }
 
     private void Window_OnDragOver(object sender, DragEventArgs eventArgs)
     {
-        eventArgs.Effects = eventArgs.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
-        eventArgs.Handled = true;
+        _errors.Run("inspect a dragged file", () =>
+        {
+            eventArgs.Effects = eventArgs.Data.GetDataPresent(DataFormats.FileDrop)
+                ? DragDropEffects.Copy
+                : DragDropEffects.None;
+            eventArgs.Handled = true;
+        }, notifyUser: false);
     }
 
     private async void Window_OnDrop(object sender, DragEventArgs eventArgs)
@@ -134,25 +154,27 @@ public partial class MainWindow : Window
             return;
         }
 
-        await _viewModel.HandleDroppedFileAsync(files[0]).ConfigureAwait(true);
+        await _errors.RunAsync("process the dropped file", () => _viewModel.HandleDroppedFileAsync(files[0])).ConfigureAwait(true);
     }
-
 
     private void TreeViewItem_OnPreviewMouseRightButtonDown(object sender, MouseButtonEventArgs eventArgs)
     {
-        if (eventArgs.OriginalSource is not DependencyObject source)
+        _errors.Run("select a document item", () =>
         {
-            return;
-        }
+            if (eventArgs.OriginalSource is not DependencyObject source)
+            {
+                return;
+            }
 
-        var item = FindVisualParent<TreeViewItem>(source);
-        if (item is null)
-        {
-            return;
-        }
+            var item = FindVisualParent<TreeViewItem>(source);
+            if (item is null)
+            {
+                return;
+            }
 
-        item.IsSelected = true;
-        item.Focus();
+            item.IsSelected = true;
+            item.Focus();
+        });
     }
 
     private static T? FindVisualParent<T>(DependencyObject child) where T : DependencyObject
@@ -171,34 +193,38 @@ public partial class MainWindow : Window
         return null;
     }
 
+    private void RunEditor(string operation, Action action) => _errors.Run(operation, action);
+
     private void Exit_OnClick(object sender, RoutedEventArgs eventArgs) => Close();
-    private void Undo_OnClick(object sender, RoutedEventArgs eventArgs) => _editor.Undo();
-    private void Redo_OnClick(object sender, RoutedEventArgs eventArgs) => _editor.Redo();
-    private void Cut_OnClick(object sender, RoutedEventArgs eventArgs) => _editor.Cut();
-    private void Copy_OnClick(object sender, RoutedEventArgs eventArgs) => _editor.Copy();
-    private void Paste_OnClick(object sender, RoutedEventArgs eventArgs) => _editor.Paste();
-    private void SelectAll_OnClick(object sender, RoutedEventArgs eventArgs) => _editor.SelectAll();
-    private void Bold_OnClick(object sender, RoutedEventArgs eventArgs) => _editor.ToggleBold();
-    private void Italic_OnClick(object sender, RoutedEventArgs eventArgs) => _editor.ToggleItalic();
-    private void Underline_OnClick(object sender, RoutedEventArgs eventArgs) => _editor.ToggleUnderline();
-    private void Strikethrough_OnClick(object sender, RoutedEventArgs eventArgs) => _editor.ToggleStrikethrough();
-    private void Foreground_OnClick(object sender, RoutedEventArgs eventArgs) => _editor.ChooseForegroundColor();
-    private void Highlight_OnClick(object sender, RoutedEventArgs eventArgs) => _editor.ChooseHighlightColor();
-    private void ClearHighlight_OnClick(object sender, RoutedEventArgs eventArgs) => _editor.ClearHighlight();
-    private void AlignLeft_OnClick(object sender, RoutedEventArgs eventArgs) => _editor.AlignLeft();
-    private void AlignCenter_OnClick(object sender, RoutedEventArgs eventArgs) => _editor.AlignCenter();
-    private void AlignRight_OnClick(object sender, RoutedEventArgs eventArgs) => _editor.AlignRight();
-    private void AlignJustify_OnClick(object sender, RoutedEventArgs eventArgs) => _editor.AlignJustify();
-    private void Bullets_OnClick(object sender, RoutedEventArgs eventArgs) => _editor.ToggleBullets();
-    private void Numbering_OnClick(object sender, RoutedEventArgs eventArgs) => _editor.ToggleNumbering();
+    private void Undo_OnClick(object sender, RoutedEventArgs eventArgs) => RunEditor("undo the last change", _editor.Undo);
+    private void Redo_OnClick(object sender, RoutedEventArgs eventArgs) => RunEditor("redo the last change", _editor.Redo);
+    private void Cut_OnClick(object sender, RoutedEventArgs eventArgs) => RunEditor("cut the selection", _editor.Cut);
+    private void Copy_OnClick(object sender, RoutedEventArgs eventArgs) => RunEditor("copy the selection", _editor.Copy);
+    private void Paste_OnClick(object sender, RoutedEventArgs eventArgs) => RunEditor("paste content", _editor.Paste);
+    private void SelectAll_OnClick(object sender, RoutedEventArgs eventArgs) => RunEditor("select all content", _editor.SelectAll);
+    private void Bold_OnClick(object sender, RoutedEventArgs eventArgs) => RunEditor("apply bold formatting", _editor.ToggleBold);
+    private void Italic_OnClick(object sender, RoutedEventArgs eventArgs) => RunEditor("apply italic formatting", _editor.ToggleItalic);
+    private void Underline_OnClick(object sender, RoutedEventArgs eventArgs) => RunEditor("apply underline formatting", _editor.ToggleUnderline);
+    private void Strikethrough_OnClick(object sender, RoutedEventArgs eventArgs) => RunEditor("apply strikethrough formatting", _editor.ToggleStrikethrough);
+    private void Foreground_OnClick(object sender, RoutedEventArgs eventArgs) => RunEditor("change text color", _editor.ChooseForegroundColor);
+    private void Highlight_OnClick(object sender, RoutedEventArgs eventArgs) => RunEditor("highlight text", _editor.ChooseHighlightColor);
+    private void ClearHighlight_OnClick(object sender, RoutedEventArgs eventArgs) => RunEditor("clear text highlighting", _editor.ClearHighlight);
+    private void AlignLeft_OnClick(object sender, RoutedEventArgs eventArgs) => RunEditor("align text left", _editor.AlignLeft);
+    private void AlignCenter_OnClick(object sender, RoutedEventArgs eventArgs) => RunEditor("center text", _editor.AlignCenter);
+    private void AlignRight_OnClick(object sender, RoutedEventArgs eventArgs) => RunEditor("align text right", _editor.AlignRight);
+    private void AlignJustify_OnClick(object sender, RoutedEventArgs eventArgs) => RunEditor("justify text", _editor.AlignJustify);
+    private void Bullets_OnClick(object sender, RoutedEventArgs eventArgs) => RunEditor("toggle a bulleted list", _editor.ToggleBullets);
+    private void Numbering_OnClick(object sender, RoutedEventArgs eventArgs) => RunEditor("toggle a numbered list", _editor.ToggleNumbering);
 
     private void FontFamily_OnSelectionChanged(object sender, SelectionChangedEventArgs eventArgs)
     {
-        if (!_initializingControls)
+        if (_initializingControls)
         {
-            var family = FontFamilyBox.SelectedValue?.ToString() ?? FontFamilyBox.Text;
-            _editor.SetFontFamily(family);
+            return;
         }
+
+        var family = FontFamilyBox.SelectedValue?.ToString() ?? FontFamilyBox.Text;
+        RunEditor("change the font family", () => _editor.SetFontFamily(family));
     }
 
     private void FontSize_OnSelectionChanged(object sender, SelectionChangedEventArgs eventArgs) => ApplyFontSize();
@@ -206,17 +232,19 @@ public partial class MainWindow : Window
 
     private void ApplyFontSize()
     {
-        if (!_initializingControls && double.TryParse(FontSizeBox.Text, out var value))
+        if (_initializingControls || !double.TryParse(FontSizeBox.Text, out var value))
         {
-            _editor.SetFontSize(value);
+            return;
         }
+
+        RunEditor("change the font size", () => _editor.SetFontSize(value));
     }
 
     private void ParagraphRole_OnSelectionChanged(object sender, SelectionChangedEventArgs eventArgs)
     {
         if (!_initializingControls && ParagraphRoleBox.SelectedItem is ParagraphRole role)
         {
-            _editor.SetParagraphRole(role);
+            RunEditor("change the paragraph style", () => _editor.SetParagraphRole(role));
         }
     }
 
@@ -224,19 +252,20 @@ public partial class MainWindow : Window
     {
         if (!_initializingControls && IsLoaded)
         {
-            _viewModel.SetZoom(eventArgs.NewValue);
+            _errors.Run("change the zoom level", () => _viewModel.SetZoom(eventArgs.NewValue));
         }
     }
 
-    private void ToggleNavigation_OnClick(object sender, RoutedEventArgs eventArgs) => _viewModel.ToggleNavigation();
-    private void Zoom100_OnClick(object sender, RoutedEventArgs eventArgs) => ZoomSlider.Value = 100d;
+    private void Zoom100_OnClick(object sender, RoutedEventArgs eventArgs)
+        => _errors.Run("reset the zoom level", () => ZoomSlider.Value = 100d);
 
     private void About_OnClick(object sender, RoutedEventArgs eventArgs)
     {
-        MessageBox.Show(
-            "MERD 0.1.6\nMinimal Editor for Rich Documents\n\nA local, modular editor with no backend.\nNo bullshit. Just documents.",
+        _errors.Run("show application information", () => MessageBox.Show(
+            this,
+            "MERD 0.1.7\nMinimal Editor for Rich Documents\n\nA local, modular editor with no backend.\nNo bullshit. Just documents.",
             "About MERD",
             MessageBoxButton.OK,
-            MessageBoxImage.Information);
+            MessageBoxImage.Information));
     }
 }

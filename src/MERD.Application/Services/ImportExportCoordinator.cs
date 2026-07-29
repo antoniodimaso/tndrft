@@ -25,11 +25,11 @@ public sealed class ImportExportCoordinator(
 
         try
         {
-            var project = await importer.ImportAsync(path, cancellationToken).ConfigureAwait(false);
+            var project = await importer.ImportAsync(path, cancellationToken).ConfigureAwait(true);
             session.Replace(project, null, true);
             return OperationResult.Success(project);
         }
-        catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException and not AccessViolationException)
         {
             return OperationResult.Failure<MerdProject>(exception.Message);
         }
@@ -48,10 +48,10 @@ public sealed class ImportExportCoordinator(
 
         try
         {
-            await exporter.ExportAsync(session.Project, path, cancellationToken).ConfigureAwait(false);
+            await exporter.ExportAsync(session.Project, path, cancellationToken).ConfigureAwait(true);
             return OperationResult.Success();
         }
-        catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException and not AccessViolationException)
         {
             return OperationResult.Failure(exception.Message);
         }

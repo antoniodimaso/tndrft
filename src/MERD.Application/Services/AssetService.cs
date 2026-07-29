@@ -19,7 +19,7 @@ public sealed class AssetService(DocumentSession session)
             throw new InvalidDataException("The asset exceeds the 100 MiB limit.");
         }
 
-        var data = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
+        var data = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(true);
         var hash = Convert.ToHexString(SHA256.HashData(data));
         var existing = session.Project.Assets.Values.FirstOrDefault(asset => asset.Sha256 == hash);
         if (existing is not null)

@@ -7,19 +7,31 @@ namespace MERD.Wpf.Services;
 public sealed class WpfMessageService : IMessageService
 {
     public void ShowInfo(string message, string title = "MERD")
-        => MessageBox.Show(GetOwner(), message, title, MessageBoxButton.OK, MessageBoxImage.Information);
+        => Show(message, title, MessageBoxButton.OK, MessageBoxImage.Information);
 
     public void ShowError(string message, string title = "MERD")
-        => MessageBox.Show(GetOwner(), message, title, MessageBoxButton.OK, MessageBoxImage.Error);
+        => Show(message, title, MessageBoxButton.OK, MessageBoxImage.Error);
 
     public bool Confirm(string message, string title = "MERD")
-        => MessageBox.Show(GetOwner(), message, title, MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+        => Show(message, title, MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
 
     public string? Prompt(string message, string initialValue = "", string title = "MERD")
         => PromptWindow.Show(GetOwner(), title, message, initialValue, multiline: false);
 
     public string? PromptMultiline(string message, string initialValue = "", string title = "MERD")
         => PromptWindow.Show(GetOwner(), title, message, initialValue, multiline: true);
+
+    private static MessageBoxResult Show(
+        string message,
+        string title,
+        MessageBoxButton buttons,
+        MessageBoxImage image)
+    {
+        var owner = GetOwner();
+        return owner is null
+            ? MessageBox.Show(message, title, buttons, image)
+            : MessageBox.Show(owner, message, title, buttons, image);
+    }
 
     private static Window? GetOwner() => System.Windows.Application.Current?.MainWindow;
 
