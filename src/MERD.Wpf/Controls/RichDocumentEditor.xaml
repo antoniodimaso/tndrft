@@ -1,0 +1,52 @@
+<UserControl x:Class="MERD.Wpf.Controls.RichDocumentEditor"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="#FF353535">
+    <Grid Background="#FF353535">
+        <ScrollViewer x:Name="OuterScrollViewer"
+                      HorizontalScrollBarVisibility="Auto"
+                      VerticalScrollBarVisibility="Auto"
+                      PanningMode="Both"
+                      CanContentScroll="False">
+            <Grid HorizontalAlignment="Center" Margin="44,32,44,48">
+                <Grid.LayoutTransform>
+                    <ScaleTransform x:Name="ZoomTransform" ScaleX="1" ScaleY="1" />
+                </Grid.LayoutTransform>
+                <Border x:Name="PageBorder"
+                        Width="793.7"
+                        MinHeight="1122.5"
+                        Padding="75.6"
+                        Background="White"
+                        BorderBrush="#FFB5B5B5"
+                        BorderThickness="1"
+                        SnapsToDevicePixels="True">
+                    <RichTextBox x:Name="Editor"
+                                 BorderThickness="0"
+                                 Background="Transparent"
+                                 VerticalScrollBarVisibility="Hidden"
+                                 HorizontalScrollBarVisibility="Disabled"
+                                 AcceptsReturn="True"
+                                 AcceptsTab="True"
+                                 IsUndoEnabled="True"
+                                 UndoLimit="500"
+                                 SpellCheck.IsEnabled="True"
+                                 CaretBrush="Black"
+                                 SelectionBrush="#FFB9D7FF"
+                                 Padding="0"
+                                 TextChanged="Editor_OnTextChanged"
+                                 SelectionChanged="Editor_OnSelectionChanged"
+                                 PreviewKeyDown="Editor_OnPreviewKeyDown" />
+                </Border>
+            </Grid>
+        </ScrollViewer>
+        <Border x:Name="EmptyOverlay"
+                Background="#FF353535"
+                Visibility="Collapsed">
+            <TextBlock Text="Seleziona o crea una pagina"
+                       Foreground="#FFD0D0D0"
+                       FontSize="18"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center" />
+        </Border>
+    </Grid>
+</UserControl>
