@@ -1,0 +1,112 @@
+using System.Text;
+using MERD.Application.Abstractions;
+using MERD.Domain;
+using MERD.Domain.Blocks;
+using MERD.Domain.Documents;
+
+namespace MERD.ImportExport.Markdown;
+
+public sealed class MarkdownExporter : IDocumentExporter
+{
+    public IReadOnlyCollection<string> SupportedExtensions { get; } = [".md", ".markdown"];
+
+    public async Task ExportAsync(MerdProject project, string path, CancellationToken cancellationToken = default)
+    {
+        var builder = new StringBuilder();
+        var assetDirectoryName = Path.GetFileNameWithoutExtension(path) + "_assets";
+        var assetDirectory = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, assetDirectoryName);
+
+        foreach (var root in project.Document.Nodes)
+        {
+            await WriteNodeAsync(root, 1, builder, project, assetDirectoryName, assetDirectory, cancellationToken).ConfigureAwait(false);
+        }
+
+        await File.WriteAllTextAsync(path, builder.ToString().TrimEnd() + Environment.NewLine, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task WriteNodeAsync(
+        DocumentNode node,
+        int level,
+        StringBuilder builder,
+        MerdProject project,
+        string assetDirectoryName,
+        string assetDirectory,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (node.Kind == DocumentNodeKind.Chapter)
+        {
+            builder.Append("# ").AppendLine(node.Title).AppendLine();
+        }
+        else if (node.Kind == DocumentNodeKind.Subchapter)
+        {
+            builder.Append("## ").AppendLine(node.Title).AppendLine();
+        }
+        else if (node.Page is not null)
+        {
+            if (level > 1)
+            {
+                builder.Append("### ").AppendLine(node.Title).AppendLine();
+            }
+            await WritePageAsync(node.Page, builder, project, assetDirectoryName, assetDirectory, cancellationToken).ConfigureAwait(false);
+        }
+
+        foreach (var child in node.Children)
+        {
+            await WriteNodeAsync(child, level + 1, builder, project, assetDirectoryName, assetDirectory, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task WritePageAsync(
+        PageContent page,
+        StringBuilder builder,
+        MerdProject project,
+        string assetDirectoryName,
+        string assetDirectory,
+        CancellationToken cancellationToken)
+    {
+        foreach (var block in page.Blocks)
+        {
+            switch (block)
+            {
+                case ParagraphBlock paragraph:
+                    var prefix = paragraph.Role switch
+                    {
+                        MERD.Domain.Styling.ParagraphRole.Title => "# ",
+                        MERD.Domain.Styling.ParagraphRole.Heading1 => "## ",
+                        MERD.Domain.Styling.ParagraphRole.Heading2 => "### ",
+                        MERD.Domain.Styling.ParagraphRole.Heading3 => "#### ",
+                        MERD.Domain.Styling.ParagraphRole.Quote => "> ",
+                        _ => string.Empty
+                    };
+                    builder.Append(prefix).AppendLine(MarkdownInlineParser.ToMarkdown(paragraph.Runs)).AppendLine();
+                    break;
+                case ListBlock list:
+                    for (var index = 0; index < list.Items.Count; index++)
+                    {
+                        var marker = list.Ordered ? $"{list.StartIndex + index}. " : "- ";
+                        builder.Append(marker).AppendLine(MarkdownInlineParser.ToMarkdown(list.Items[index].Runs));
+                    }
+                    builder.AppendLine();
+                    break;
+                case MathBlock math:
+                    builder.AppendLine("$$").AppendLine(math.Latex).AppendLine("$$").AppendLine();
+                    break;
+                case ImageBlock image when project.FindAsset(image.AssetId) is { } asset:
+                    Directory.CreateDirectory(assetDirectory);
+                    var outputName = $"{asset.Id:N}{Path.GetExtension(asset.FileName).ToLowerInvariant()}";
+                    await File.WriteAllBytesAsync(Path.Combine(assetDirectory, outputName), asset.Data, cancellationToken).ConfigureAwait(false);
+                    var relative = Path.Combine(assetDirectoryName, outputName).Replace('\\', '/');
+                    builder.Append("![").Append(image.AltText).Append("](").Append(relative).AppendLine(")").AppendLine();
+                    break;
+                case DrawingBlock:
+                    builder.AppendLine("> [MERD drawing cannot be represented in plain Markdown.]\n");
+                    break;
+                case HorizontalRuleBlock:
+                    builder.AppendLine("---").AppendLine();
+                    break;
+            }
+        }
+    }
+}
