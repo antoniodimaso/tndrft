@@ -1,10 +1,64 @@
-**/bin/
-**/obj/
-.vs/
-.idea/
-*.user
-*.suo
-artifacts/
-TestResults/
-*.merd.bak
-*.autosave.merd
+# MERD
+
+**Minimal Editor for Rich Documents** — editor locale, minimale e modulare per Windows.
+
+> No bullshit. Just documents.
+
+## Avvio
+
+Requisiti:
+
+- Windows 10 o Windows 11;
+- .NET 10 SDK oppure Visual Studio con il workload **Sviluppo desktop .NET**.
+
+Metodo consigliato: apri `MERD.sln` in Visual Studio, imposta `MERD.Wpf` come progetto di avvio e premi `F5`.
+
+In alternativa, esegui:
+
+```text
+run.cmd
+```
+
+Per creare un eseguibile Windows autonomo:
+
+```text
+publish.cmd
+```
+
+L'output viene scritto in `artifacts\publish\win-x64`.
+Per ARM64 usa `publish.cmd win-arm64`.
+
+## Funzionalità dell'MVP
+
+- interfaccia WPF classica e leggera;
+- foglio A4 su sfondo grigio scuro con zoom;
+- capitoli, sottocapitoli e pagine;
+- formattazione rich text;
+- immagini ridimensionabili;
+- formule LaTeX tramite marcatori `$$`;
+- box da disegno libero;
+- formato proprietario `.merd` basato su JSON, asset e archivio ZIP;
+- autosave e backup;
+- importazione Markdown e DOCX;
+- esportazione Markdown e PDF.
+
+## Struttura
+
+```text
+src/
+├── MERD.Domain          Modello e regole del documento
+├── MERD.Application     Casi d'uso e contratti
+├── MERD.Infrastructure  File .merd, filesystem e autosave
+├── MERD.ImportExport    Markdown, DOCX e PDF
+├── MERD.Presentation    ViewModel e stato di presentazione
+└── MERD.Wpf             Interfaccia e controlli Windows
+```
+
+Solo `MERD.Wpf` dipende da WPF. Il modello persistito e la logica applicativa restano nei rispettivi moduli.
+
+## Limiti attuali
+
+- le pagine sono superfici A4 logiche, non ancora un flusso multipagina identico a Word;
+- le immagini sono blocchi nel flusso e non hanno ancora text wrapping flottante;
+- i documenti DOCX complessi possono essere semplificati durante l'importazione;
+- l'esportazione PDF non garantisce equivalenza pixel-perfect con Word.
