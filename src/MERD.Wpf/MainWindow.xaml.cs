@@ -31,7 +31,7 @@ public partial class MainWindow : Window
         EditorHost.Content = editor;
         editorGateway.Attach(editor);
 
-        FontFamilyBox.ItemsSource = editor.AvailableFonts;
+        FontFamilyBox.ItemsSource = RichDocumentEditor.AvailableFonts;
         FontFamilyBox.DisplayMemberPath = "Source";
         FontFamilyBox.SelectedValuePath = "Source";
         FontFamilyBox.SelectedValue = "Segoe UI";
@@ -234,7 +234,7 @@ public partial class MainWindow : Window
     private void About_OnClick(object sender, RoutedEventArgs eventArgs)
     {
         MessageBox.Show(
-            "MERD 0.1.3\nMinimal Editor for Rich Documents\n\nA local, modular editor with no backend.\nNo bullshit. Just documents.",
+            "MERD 0.1.4\nMinimal Editor for Rich Documents\n\nA local, modular editor with no backend.\nNo bullshit. Just documents.",
             "About MERD",
             MessageBoxButton.OK,
             MessageBoxImage.Information);

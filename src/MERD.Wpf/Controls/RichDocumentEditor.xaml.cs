@@ -38,7 +38,7 @@ public partial class RichDocumentEditor : UserControl
     public event EventHandler? ContentChanged;
     public event EventHandler<EditorStatusChangedEventArgs>? StatusChanged;
 
-    public IEnumerable<FontFamily> AvailableFonts => Fonts.SystemFontFamilies.OrderBy(font => font.Source);
+    public static IEnumerable<FontFamily> AvailableFonts => Fonts.SystemFontFamilies.OrderBy(font => font.Source);
 
     public void LoadPage(PageContent page, MerdProject project)
     {
@@ -116,10 +116,10 @@ public partial class RichDocumentEditor : UserControl
         if (Editor.CanRedo) Editor.Redo();
     }
 
-    public void Cut() => EditingCommands.Cut.Execute(null, Editor);
-    public void Copy() => EditingCommands.Copy.Execute(null, Editor);
-    public void Paste() => EditingCommands.Paste.Execute(null, Editor);
-    public void SelectAll() => EditingCommands.SelectAll.Execute(null, Editor);
+    public void Cut() => ApplicationCommands.Cut.Execute(null, Editor);
+    public void Copy() => ApplicationCommands.Copy.Execute(null, Editor);
+    public void Paste() => ApplicationCommands.Paste.Execute(null, Editor);
+    public void SelectAll() => ApplicationCommands.SelectAll.Execute(null, Editor);
     public void ToggleBold() => EditingCommands.ToggleBold.Execute(null, Editor);
     public void ToggleItalic() => EditingCommands.ToggleItalic.Execute(null, Editor);
     public void ToggleUnderline() => EditingCommands.ToggleUnderline.Execute(null, Editor);
@@ -399,7 +399,7 @@ public partial class RichDocumentEditor : UserControl
     {
         var text = new TextRange(Editor.Document.ContentStart, Editor.Document.ContentEnd).Text;
         var characters = text.Count(character => !char.IsControl(character));
-        var words = Regex.Matches(text, @"\b[\p{L}\p{N}'’-]+\b", RegexOptions.CultureInvariant).Count;
+        var words = Regex.Count(text, @"\b[\p{L}\p{N}'’-]+\b", RegexOptions.CultureInvariant);
         StatusChanged?.Invoke(this, new EditorStatusChangedEventArgs(words, characters, _zoomFactor));
     }
 

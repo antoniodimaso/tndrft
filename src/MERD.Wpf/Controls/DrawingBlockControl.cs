@@ -37,8 +37,8 @@ public sealed class DrawingBlockControl : Border, IDocumentBlockControl
             Height = 27
         };
         toolbar.Children.Add(CreateButton("Pen", (_, _) => SetPenMode(), "Draw freehand"));
-        toolbar.Children.Add(CreateButton("Eraser", (_, _) => _canvas.EditingMode = InkCanvasEditingMode.EraseByStroke, "Erase whole strokes"));
-        toolbar.Children.Add(CreateButton("Clear", (_, _) => { _canvas.Strokes.Clear(); Changed?.Invoke(this, EventArgs.Empty); }, "Clear the drawing"));
+        toolbar.Children.Add(CreateButton("Eraser", (_, _) => _canvas!.EditingMode = InkCanvasEditingMode.EraseByStroke, "Erase whole strokes"));
+        toolbar.Children.Add(CreateButton("Clear", (_, _) => { _canvas!.Strokes.Clear(); Changed?.Invoke(this, EventArgs.Empty); }, "Clear the drawing"));
         toolbar.Children.Add(CreateButton("×", (_, _) => DeleteRequested?.Invoke(this, EventArgs.Empty), "Delete the box"));
         Grid.SetRow(toolbar, 0);
         root.Children.Add(toolbar);
@@ -189,7 +189,7 @@ public sealed class DrawingBlockControl : Border, IDocumentBlockControl
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
-    private static Brush ParseBrush(string value) => new SolidColorBrush(ParseColor(value));
+    private static SolidColorBrush ParseBrush(string value) => new(ParseColor(value));
 
     private static Color ParseColor(string value)
     {

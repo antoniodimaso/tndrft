@@ -78,7 +78,7 @@ public sealed class MathBlockControl : Border, IDocumentBlockControl
         root.Children.Add(content);
 
         Child = root;
-        MouseDoubleClick += (_, _) => EditFormula();
+        MouseLeftButtonDown += OnMouseLeftButtonDown;
         ContextMenu = CreateContextMenu();
         RefreshFormula();
     }
@@ -91,6 +91,17 @@ public sealed class MathBlockControl : Border, IDocumentBlockControl
     {
         _block.Alignment = FromHorizontalAlignment(HorizontalAlignment);
         return _block;
+    }
+
+    private void OnMouseLeftButtonDown(object sender, MouseButtonEventArgs eventArgs)
+    {
+        if (eventArgs.ClickCount != 2)
+        {
+            return;
+        }
+
+        eventArgs.Handled = true;
+        EditFormula();
     }
 
     private void EditFormula()

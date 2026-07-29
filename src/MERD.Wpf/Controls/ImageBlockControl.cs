@@ -74,7 +74,7 @@ public sealed class ImageBlockControl : Border, IDocumentBlockControl
             TextAlignment = TextAlignment.Center,
             FontSize = 10,
             Foreground = Brushes.DimGray,
-            ToolTip = "Didascalia (facoltativa)",
+            ToolTip = "Optional caption",
             Margin = new Thickness(0, 4, 0, 0)
         };
         _caption.TextChanged += (_, _) => Changed?.Invoke(this, EventArgs.Empty);
@@ -193,7 +193,7 @@ public sealed class ImageBlockControl : Border, IDocumentBlockControl
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
-    private static ImageSource CreateMissingImage()
+    private static DrawingImage CreateMissingImage()
     {
         var drawing = new DrawingGroup();
         using var context = drawing.Open();

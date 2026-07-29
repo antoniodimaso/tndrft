@@ -24,11 +24,11 @@ public sealed class HorizontalRuleControl : Border, IDocumentBlockControl
     }
 
     public Guid BlockId { get; }
-    public event EventHandler? Changed;
+    public event EventHandler? Changed { add { } remove { } }
     public event EventHandler? DeleteRequested;
     public DocumentBlock ToDomainBlock() => _block;
 
-    private static Brush ParseBrush(string value)
+    private static SolidColorBrush ParseBrush(string value)
     {
         try
         {
@@ -36,7 +36,7 @@ public sealed class HorizontalRuleControl : Border, IDocumentBlockControl
         }
         catch
         {
-            return Brushes.Gray;
+            return new SolidColorBrush(Colors.Gray);
         }
     }
 }

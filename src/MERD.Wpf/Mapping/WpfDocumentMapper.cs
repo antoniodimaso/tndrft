@@ -169,7 +169,7 @@ public sealed class WpfDocumentMapper(IMessageService messages)
         };
     }
 
-    private void ExtractBlock(Block block, ICollection<DocumentBlock> destination)
+    private static void ExtractBlock(Block block, ICollection<DocumentBlock> destination)
     {
         switch (block)
         {
