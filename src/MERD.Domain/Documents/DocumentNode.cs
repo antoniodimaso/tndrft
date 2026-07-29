@@ -4,7 +4,7 @@ public sealed class DocumentNode
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public DocumentNodeKind Kind { get; set; }
-    public string Title { get; set; } = "Senza titolo";
+    public string Title { get; set; } = "Untitled";
     public List<DocumentNode> Children { get; set; } = [];
     public PageContent? Page { get; set; }
 

@@ -19,8 +19,8 @@ public sealed class DocxImporter : IDocumentImporter
     {
         cancellationToken.ThrowIfCancellationRequested();
         using var document = WordprocessingDocument.Open(path, false);
-        var mainPart = document.MainDocumentPart ?? throw new InvalidDataException("Documento Word senza parte principale.");
-        var body = mainPart.Document.Body ?? throw new InvalidDataException("Documento Word senza corpo.");
+        var mainPart = document.MainDocumentPart ?? throw new InvalidDataException("The Word document has no main document part.");
+        var body = mainPart.Document.Body ?? throw new InvalidDataException("The Word document has no body.");
 
         var project = new MerdProject
         {
@@ -32,7 +32,7 @@ public sealed class DocxImporter : IDocumentImporter
         };
 
         var currentChapter = DocumentNode.Chapter(project.Document.Title);
-        var currentPage = DocumentNode.PageNode("Documento");
+        var currentPage = DocumentNode.PageNode("Document");
         currentPage.Page!.Blocks.Clear();
         currentChapter.Children.Add(currentPage);
         project.Document.Nodes.Add(currentChapter);
@@ -102,7 +102,7 @@ public sealed class DocxImporter : IDocumentImporter
         if (document.Nodes.Count == 0)
         {
             var chapter = DocumentNode.Chapter(document.Title);
-            chapter.Children.Add(DocumentNode.PageNode("Documento"));
+            chapter.Children.Add(DocumentNode.PageNode("Document"));
             document.Nodes.Add(chapter);
         }
     }

@@ -18,7 +18,7 @@ public sealed class HorizontalRuleControl : Border, IDocumentBlockControl
         Margin = new Thickness(0, 8, 0, 8);
         HorizontalAlignment = HorizontalAlignment.Stretch;
         ContextMenu = new ContextMenu();
-        var delete = new MenuItem { Header = "Elimina separatore" };
+        var delete = new MenuItem { Header = "Delete separator" };
         delete.Click += (_, _) => DeleteRequested?.Invoke(this, EventArgs.Empty);
         ContextMenu.Items.Add(delete);
     }

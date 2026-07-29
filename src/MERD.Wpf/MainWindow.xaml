@@ -26,107 +26,107 @@
     <DockPanel LastChildFill="True">
         <Menu DockPanel.Dock="Top">
             <MenuItem Header="_File">
-                <MenuItem Header="_Nuovo" Command="{Binding NewCommand}" InputGestureText="Ctrl+N" />
-                <MenuItem Header="_Apri…" Command="{Binding OpenCommand}" InputGestureText="Ctrl+O" />
+                <MenuItem Header="_New" Command="{Binding NewCommand}" InputGestureText="Ctrl+N" />
+                <MenuItem Header="_Open…" Command="{Binding OpenCommand}" InputGestureText="Ctrl+O" />
                 <Separator />
-                <MenuItem Header="_Salva" Command="{Binding SaveCommand}" InputGestureText="Ctrl+S" />
-                <MenuItem Header="Salva _con nome…" Command="{Binding SaveAsCommand}" InputGestureText="Ctrl+Shift+S" />
+                <MenuItem Header="_Save" Command="{Binding SaveCommand}" InputGestureText="Ctrl+S" />
+                <MenuItem Header="Save _As…" Command="{Binding SaveAsCommand}" InputGestureText="Ctrl+Shift+S" />
                 <Separator />
-                <MenuItem Header="_Importa">
-                    <MenuItem Header="Markdown o Word…" Command="{Binding ImportCommand}" />
+                <MenuItem Header="_Import">
+                    <MenuItem Header="Markdown or Word…" Command="{Binding ImportCommand}" />
                 </MenuItem>
-                <MenuItem Header="_Esporta">
+                <MenuItem Header="_Export">
                     <MenuItem Header="PDF…" Command="{Binding ExportPdfCommand}" />
                     <MenuItem Header="Markdown…" Command="{Binding ExportMarkdownCommand}" />
                 </MenuItem>
                 <Separator />
-                <MenuItem Header="_Esci" Click="Exit_OnClick" />
+                <MenuItem Header="E_xit" Click="Exit_OnClick" />
             </MenuItem>
 
-            <MenuItem Header="_Modifica">
-                <MenuItem Header="_Annulla" InputGestureText="Ctrl+Z" Click="Undo_OnClick" />
-                <MenuItem Header="_Ripeti" InputGestureText="Ctrl+Y" Click="Redo_OnClick" />
+            <MenuItem Header="_Edit">
+                <MenuItem Header="_Undo" InputGestureText="Ctrl+Z" Click="Undo_OnClick" />
+                <MenuItem Header="_Redo" InputGestureText="Ctrl+Y" Click="Redo_OnClick" />
                 <Separator />
-                <MenuItem Header="_Taglia" InputGestureText="Ctrl+X" Click="Cut_OnClick" />
-                <MenuItem Header="_Copia" InputGestureText="Ctrl+C" Click="Copy_OnClick" />
-                <MenuItem Header="_Incolla" InputGestureText="Ctrl+V" Click="Paste_OnClick" />
-                <MenuItem Header="Seleziona _tutto" InputGestureText="Ctrl+A" Click="SelectAll_OnClick" />
+                <MenuItem Header="Cu_t" InputGestureText="Ctrl+X" Click="Cut_OnClick" />
+                <MenuItem Header="_Copy" InputGestureText="Ctrl+C" Click="Copy_OnClick" />
+                <MenuItem Header="_Paste" InputGestureText="Ctrl+V" Click="Paste_OnClick" />
+                <MenuItem Header="Select _All" InputGestureText="Ctrl+A" Click="SelectAll_OnClick" />
             </MenuItem>
 
-            <MenuItem Header="_Inserisci">
-                <MenuItem Header="Immagine…" Command="{Binding InsertImageCommand}" />
-                <MenuItem Header="Formula matematica…" Command="{Binding InsertMathCommand}" />
-                <MenuItem Header="Box da disegno" Command="{Binding InsertDrawingCommand}" />
+            <MenuItem Header="_Insert">
+                <MenuItem Header="Image…" Command="{Binding InsertImageCommand}" />
+                <MenuItem Header="Math formula…" Command="{Binding InsertMathCommand}" />
+                <MenuItem Header="Drawing box" Command="{Binding InsertDrawingCommand}" />
             </MenuItem>
 
-            <MenuItem Header="F_ormato">
-                <MenuItem Header="Grassetto" InputGestureText="Ctrl+B" Click="Bold_OnClick" />
-                <MenuItem Header="Corsivo" InputGestureText="Ctrl+I" Click="Italic_OnClick" />
-                <MenuItem Header="Sottolineato" InputGestureText="Ctrl+U" Click="Underline_OnClick" />
-                <MenuItem Header="Barrato" Click="Strikethrough_OnClick" />
+            <MenuItem Header="F_ormat">
+                <MenuItem Header="Bold" InputGestureText="Ctrl+B" Click="Bold_OnClick" />
+                <MenuItem Header="Italic" InputGestureText="Ctrl+I" Click="Italic_OnClick" />
+                <MenuItem Header="Underline" InputGestureText="Ctrl+U" Click="Underline_OnClick" />
+                <MenuItem Header="Strikethrough" Click="Strikethrough_OnClick" />
                 <Separator />
-                <MenuItem Header="Colore testo…" Click="Foreground_OnClick" />
-                <MenuItem Header="Evidenziazione…" Click="Highlight_OnClick" />
-                <MenuItem Header="Rimuovi evidenziazione" Click="ClearHighlight_OnClick" />
+                <MenuItem Header="Text color…" Click="Foreground_OnClick" />
+                <MenuItem Header="Highlight…" Click="Highlight_OnClick" />
+                <MenuItem Header="Clear highlight" Click="ClearHighlight_OnClick" />
             </MenuItem>
 
-            <MenuItem Header="_Struttura">
-                <MenuItem Header="Nuovo capitolo…" Command="{Binding AddChapterCommand}" />
-                <MenuItem Header="Nuovo sottocapitolo…" Command="{Binding AddSubchapterCommand}" />
-                <MenuItem Header="Nuova pagina…" Command="{Binding AddPageCommand}" />
+            <MenuItem Header="_Structure">
+                <MenuItem Header="New chapter…" Command="{Binding AddChapterCommand}" />
+                <MenuItem Header="New subchapter…" Command="{Binding AddSubchapterCommand}" />
+                <MenuItem Header="New page…" Command="{Binding AddPageCommand}" />
                 <Separator />
-                <MenuItem Header="Rinomina…" Command="{Binding RenameNodeCommand}" />
-                <MenuItem Header="Elimina" Command="{Binding DeleteNodeCommand}" />
+                <MenuItem Header="Rename…" Command="{Binding RenameNodeCommand}" />
+                <MenuItem Header="Delete" Command="{Binding DeleteNodeCommand}" />
             </MenuItem>
 
-            <MenuItem Header="_Visualizza">
-                <MenuItem Header="Pannello struttura" IsCheckable="True" IsChecked="{Binding IsNavigationVisible}" Click="ToggleNavigation_OnClick" />
+            <MenuItem Header="_View">
+                <MenuItem Header="Structure pane" IsCheckable="True" IsChecked="{Binding IsNavigationVisible}" Click="ToggleNavigation_OnClick" />
                 <Separator />
                 <MenuItem Header="Zoom 100%" Click="Zoom100_OnClick" />
             </MenuItem>
 
-            <MenuItem Header="_Aiuto">
-                <MenuItem Header="Informazioni su MERD" Click="About_OnClick" />
+            <MenuItem Header="_Help">
+                <MenuItem Header="About MERD" Click="About_OnClick" />
             </MenuItem>
         </Menu>
 
         <Border DockPanel.Dock="Top" Background="#FFECECEC" BorderBrush="#FFB0B0B0" BorderThickness="0,0,0,1" Padding="2">
             <WrapPanel VerticalAlignment="Center">
-                <Button Content="Nuovo" Command="{Binding NewCommand}" ToolTip="Nuovo documento" />
-                <Button Content="Apri" Command="{Binding OpenCommand}" ToolTip="Apri file .merd" />
-                <Button Content="Salva" Command="{Binding SaveCommand}" ToolTip="Salva" />
+                <Button Content="New" Command="{Binding NewCommand}" ToolTip="New document" />
+                <Button Content="Open" Command="{Binding OpenCommand}" ToolTip="Open file .merd" />
+                <Button Content="Save" Command="{Binding SaveCommand}" ToolTip="Save" />
                 <Separator Width="8" />
 
-                <ToggleButton x:Name="BoldButton" Content="B" FontWeight="Bold" Click="Bold_OnClick" ToolTip="Grassetto" />
-                <ToggleButton x:Name="ItalicButton" Content="I" FontStyle="Italic" Click="Italic_OnClick" ToolTip="Corsivo" />
-                <ToggleButton x:Name="UnderlineButton" Click="Underline_OnClick" ToolTip="Sottolineato">
+                <ToggleButton x:Name="BoldButton" Content="B" FontWeight="Bold" Click="Bold_OnClick" ToolTip="Bold" />
+                <ToggleButton x:Name="ItalicButton" Content="I" FontStyle="Italic" Click="Italic_OnClick" ToolTip="Italic" />
+                <ToggleButton x:Name="UnderlineButton" Click="Underline_OnClick" ToolTip="Underline">
                     <TextBlock Text="U" TextDecorations="Underline" />
                 </ToggleButton>
-                <ToggleButton Content="S" Click="Strikethrough_OnClick" ToolTip="Barrato">
+                <ToggleButton Content="S" Click="Strikethrough_OnClick" ToolTip="Strikethrough">
                     <ToggleButton.ContentTemplate>
                         <DataTemplate><TextBlock Text="S" TextDecorations="Strikethrough" /></DataTemplate>
                     </ToggleButton.ContentTemplate>
                 </ToggleButton>
 
                 <ComboBox x:Name="FontFamilyBox" Width="165" IsEditable="True" IsTextSearchEnabled="True" SelectionChanged="FontFamily_OnSelectionChanged" ToolTip="Font" />
-                <ComboBox x:Name="FontSizeBox" Width="58" IsEditable="True" SelectionChanged="FontSize_OnSelectionChanged" LostKeyboardFocus="FontSize_OnLostKeyboardFocus" ToolTip="Dimensione in punti" />
-                <ComboBox x:Name="ParagraphRoleBox" Width="125" SelectionChanged="ParagraphRole_OnSelectionChanged" ToolTip="Stile paragrafo" />
+                <ComboBox x:Name="FontSizeBox" Width="58" IsEditable="True" SelectionChanged="FontSize_OnSelectionChanged" LostKeyboardFocus="FontSize_OnLostKeyboardFocus" ToolTip="Size in points" />
+                <ComboBox x:Name="ParagraphRoleBox" Width="125" SelectionChanged="ParagraphRole_OnSelectionChanged" ToolTip="Paragraph style" />
 
-                <Button Content="A" Click="Foreground_OnClick" ToolTip="Colore testo" />
-                <Button Content="Evid." Click="Highlight_OnClick" ToolTip="Evidenziatore" />
+                <Button Content="A" Click="Foreground_OnClick" ToolTip="Text color" />
+                <Button Content="Highlight" Click="Highlight_OnClick" ToolTip="Highlighter" />
                 <Separator Width="8" />
 
-                <Button Content="≡←" Click="AlignLeft_OnClick" ToolTip="Allinea a sinistra" />
-                <Button Content="≡" Click="AlignCenter_OnClick" ToolTip="Centra" />
-                <Button Content="→≡" Click="AlignRight_OnClick" ToolTip="Allinea a destra" />
-                <Button Content="☰" Click="AlignJustify_OnClick" ToolTip="Giustifica" />
-                <Button Content="• Lista" Click="Bullets_OnClick" ToolTip="Elenco puntato" />
-                <Button Content="1. Lista" Click="Numbering_OnClick" ToolTip="Elenco numerato" />
+                <Button Content="≡←" Click="AlignLeft_OnClick" ToolTip="Align left" />
+                <Button Content="≡" Click="AlignCenter_OnClick" ToolTip="Center" />
+                <Button Content="→≡" Click="AlignRight_OnClick" ToolTip="Align right" />
+                <Button Content="☰" Click="AlignJustify_OnClick" ToolTip="Justify" />
+                <Button Content="• List" Click="Bullets_OnClick" ToolTip="Bulleted list" />
+                <Button Content="1. List" Click="Numbering_OnClick" ToolTip="Numbered list" />
                 <Separator Width="8" />
 
-                <Button Content="Immagine" Command="{Binding InsertImageCommand}" />
-                <Button Content="$$" Command="{Binding InsertMathCommand}" ToolTip="Inserisci formula; puoi anche scrivere $$formula$$" />
-                <Button Content="Disegno" Command="{Binding InsertDrawingCommand}" />
+                <Button Content="Image" Command="{Binding InsertImageCommand}" />
+                <Button Content="$$" Command="{Binding InsertMathCommand}" ToolTip="Insert a formula; you can also type $$formula$$" />
+                <Button Content="Drawing" Command="{Binding InsertDrawingCommand}" />
             </WrapPanel>
         </Border>
 
@@ -136,10 +136,10 @@
             </StatusBarItem>
             <Separator />
             <StatusBarItem>
-                <TextBlock><Run Text="Parole: " /><Run Text="{Binding WordCount}" /></TextBlock>
+                <TextBlock><Run Text="Words: " /><Run Text="{Binding WordCount}" /></TextBlock>
             </StatusBarItem>
             <StatusBarItem>
-                <TextBlock><Run Text="Caratteri: " /><Run Text="{Binding CharacterCount}" /></TextBlock>
+                <TextBlock><Run Text="Characters: " /><Run Text="{Binding CharacterCount}" /></TextBlock>
             </StatusBarItem>
             <Separator />
             <StatusBarItem HorizontalAlignment="Right">
@@ -164,8 +164,8 @@
                        Visibility="{Binding IsNavigationVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
                 <Border DockPanel.Dock="Top" Background="#FFE8E8E8" BorderBrush="#FFB0B0B0" BorderThickness="0,0,1,1" Padding="6">
                     <DockPanel>
-                        <TextBlock Text="DOCUMENTO" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <Button Content="+" Width="25" Height="22" HorizontalAlignment="Right" Command="{Binding AddPageCommand}" ToolTip="Nuova pagina" />
+                        <TextBlock Text="DOCUMENT" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <Button Content="+" Width="25" Height="22" HorizontalAlignment="Right" Command="{Binding AddPageCommand}" ToolTip="New page" />
                     </DockPanel>
                 </Border>
                 <TreeView x:Name="DocumentTree"
@@ -180,11 +180,11 @@
                             <Setter Property="ContextMenu">
                                 <Setter.Value>
                                     <ContextMenu>
-                                        <MenuItem Header="Nuova pagina" Click="AddPageContext_OnClick" />
-                                        <MenuItem Header="Nuovo sottocapitolo" Click="AddSubchapterContext_OnClick" />
+                                        <MenuItem Header="New page" Click="AddPageContext_OnClick" />
+                                        <MenuItem Header="New subchapter" Click="AddSubchapterContext_OnClick" />
                                         <Separator />
-                                        <MenuItem Header="Rinomina" Click="RenameNodeContext_OnClick" />
-                                        <MenuItem Header="Elimina" Click="DeleteNodeContext_OnClick" />
+                                        <MenuItem Header="Rename" Click="RenameNodeContext_OnClick" />
+                                        <MenuItem Header="Delete" Click="DeleteNodeContext_OnClick" />
                                     </ContextMenu>
                                 </Setter.Value>
                             </Setter>
@@ -199,7 +199,7 @@
                     Background="#55000000"
                     Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibilityConverter}}">
                 <Border Background="#FFF2F2F2" BorderBrush="#FF808080" BorderThickness="1" Padding="18" HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <TextBlock Text="Operazione in corso…" />
+                    <TextBlock Text="Working…" />
                 </Border>
             </Border>
         </Grid>

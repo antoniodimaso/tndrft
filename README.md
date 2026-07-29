@@ -1,113 +1,144 @@
-## Avvio rapido
+# MERD
 
-Il metodo più semplice è eseguire:
+**MERD — Minimal Editor for Rich Documents** is a lightweight, local-first, modular document editor for Windows.
+
+> No bullshit. Just documents.
+
+## Requirements
+
+Choose either of these development setups:
+
+- Windows 10 or Windows 11 with the **.NET 10 SDK** installed; or
+- Visual Studio 2026 (18.0 or later) with the **.NET desktop development** workload.
+
+The .NET runtime alone is not enough to build MERD. Verify the SDK installation from a new terminal:
+
+```powershell
+dotnet --list-sdks
+```
+
+At least one installed version must start with `10.`.
+
+To install the SDK with WinGet:
+
+```powershell
+winget install Microsoft.DotNet.SDK.10
+```
+
+## Run from source
+
+From the repository root, run:
 
 ```bat
 run.cmd
 ```
 
-Lo script avvia il progetto WPF tramite `dotnet run`.
-
-In alternativa:
+Equivalent command:
 
 ```powershell
-dotnet run --project .\\src\\MERD.Wpf\\MERD.Wpf.csproj
+dotnet run --project .\src\MERD.Wpf\MERD.Wpf.csproj
 ```
 
-## Build del progetto
+With Visual Studio, open `MERD.sln`, set `MERD.Wpf` as the startup project, and press `F5`.
 
-Dalla cartella principale del repository:
+## Build
 
 ```powershell
-dotnet restore MERD.sln
-dotnet build MERD.sln -c Release
+dotnet restore .\MERD.sln
+dotnet build .\MERD.sln --configuration Release
 ```
 
-Gli output intermedi della build vengono generati nelle cartelle `bin` e `obj` dei singoli progetti. Queste cartelle non devono essere versionate.
+Generated `bin`, `obj`, and `artifacts` directories are intentionally ignored by Git.
 
-## Generazione dell'eseguibile `.exe`
+## Publish a standalone `.exe`
 
-Per creare una pubblicazione Windows x64 self-contained e in file singolo, esegui:
+For the common 64-bit Windows target:
 
 ```bat
 publish.cmd
 ```
 
-Il file risultante viene scritto in:
-
-```text
-artifacts\\publish\\win-x64\\MERD.exe
-```
-
-La pubblicazione è **self-contained**: sul computer di destinazione non è necessario installare separatamente il runtime .NET.
-
-Comando equivalente eseguito manualmente:
-
-```powershell
-dotnet publish .\\src\\MERD.Wpf\\MERD.Wpf.csproj `
-  -c Release `
-  -r win-x64 `
-  --self-contained true `
-  -p:PublishSingleFile=true `
-  -p:IncludeNativeLibrariesForSelfExtract=true `
-  -o .\\artifacts\\publish\\win-x64
-```
-
-Per Windows ARM64:
+For Windows on ARM64:
 
 ```bat
 publish.cmd win-arm64
 ```
 
-L'output sarà disponibile in:
+The self-contained executable is written to:
 
 ```text
-artifacts\\publish\\win-arm64\\MERD.exe
+artifacts\publish\<runtime>\MERD.exe
 ```
 
-## Utilizzo con Visual Studio
+A self-contained build includes the required .NET runtime, so the destination computer does not need a separate .NET installation.
 
-1. Apri `MERD.sln`.
-2. Imposta `MERD.Wpf` come progetto di avvio.
-3. Premi `F5` per eseguire con debugger oppure `Ctrl+F5` per eseguire senza debugger.
-4. Usa la configurazione `Release` quando vuoi produrre una build distribuibile.
+## Current features
 
-## Struttura del codice
+- classic, low-overhead WPF interface;
+- dark-gray workspace with a centered A4 editing surface and zoom;
+- chapters, subchapters, and pages;
+- rich-text formatting, paragraph styles, lists, and alignment;
+- resizable images;
+- LaTeX formulas using `$$...$$` markers;
+- resizable freehand drawing boxes;
+- local `.merd` package format based on JSON, assets, and ZIP;
+- autosave and backup;
+- Markdown and DOCX import;
+- Markdown and PDF export;
+- no backend, account, database, or network dependency.
+
+## Source layout
 
 ```text
 src/
-├── MERD.Domain          Modello e regole del documento
-├── MERD.Application     Casi d'uso e contratti applicativi
-├── MERD.Infrastructure  Formato .merd, filesystem, autosave e backup
-├── MERD.ImportExport    Importazione ed esportazione Markdown, DOCX e PDF
-├── MERD.Presentation    ViewModel e stato di presentazione
-└── MERD.Wpf             Interfaccia, rendering e controlli WPF
+├── MERD.Domain          Document model and domain rules
+├── MERD.Application     Use cases and application contracts
+├── MERD.Infrastructure  .merd storage, filesystem, autosave, and backups
+├── MERD.ImportExport    Markdown, DOCX, and PDF conversion
+├── MERD.Presentation    UI-independent presentation state and view models
+└── MERD.Wpf             Windows interface, WPF rendering, and editor controls
 ```
 
-Solo `MERD.Wpf` dipende direttamente da WPF. Il dominio, la logica applicativa, la persistenza e l'import/export rimangono separati in moduli con responsabilità specifiche.
+Only `MERD.Wpf` directly depends on WPF. Document data, application logic, storage, and conversion remain isolated in their own modules.
 
-## Funzionalità attuali
+## Basic usage
 
-* interfaccia WPF classica e leggera;
-* foglio A4 su sfondo grigio scuro;
-* capitoli, sottocapitoli e pagine;
-* formattazione rich text;
-* immagini ridimensionabili;
-* formule LaTeX tramite marcatori `$$`;
-* box per il disegno libero;
-* formato proprietario `.merd` basato su JSON, asset e archivio ZIP;
-* autosave e backup;
-* importazione Markdown e DOCX;
-* esportazione Markdown e PDF.
+1. Create a document with **File > New**.
+2. Use the structure pane to add chapters, subchapters, and pages.
+3. Select a page and write on the A4 surface.
+4. Use the toolbar or the **Format** menu for text formatting.
+5. Insert images, formulas, or drawing boxes from the **Insert** menu.
+6. Save the project as a `.merd` file.
+7. Export a copy as PDF or Markdown when needed.
 
-## File da non versionare
+MERD autosaves dirty documents. If the previous session ended unexpectedly, the application offers to recover the latest autosave on startup.
 
-Il `.gitignore` del repository conserva soltanto sorgenti, configurazione di build, risorse necessarie e questo README. Sono esclusi, tra gli altri:
+## Current limitations
 
-* `bin/` e `obj/`;
-* `.vs/`;
-* `artifacts/`;
-* documenti personali `.merd`;
-* autosave, log, cache e file temporanei;
-* impostazioni locali degli editor.
+- pages are logical A4 editing surfaces, not yet a seamless multi-page Word-style flow;
+- images are flow blocks and do not yet support floating text wrapping;
+- complex DOCX layouts may be simplified during import;
+- PDF output is not guaranteed to be pixel-identical to Microsoft Word;
+- PDF files are export targets, not editable import sources.
 
+## Troubleshooting
+
+### `Microsoft.DotNet.Cli.Parser` / JSON error beginning with `<`
+
+MERD does not require a `global.json` file. If an older copy of the project contains one, delete it:
+
+```powershell
+Remove-Item .\global.json -Force
+```
+
+The `<` error means that the file contains HTML instead of JSON, commonly because a web page was saved under the filename `global.json`.
+
+### No .NET SDK found
+
+Run:
+
+```powershell
+dotnet --list-sdks
+```
+
+If no version beginning with `10.` is listed, install the .NET 10 SDK and open a new terminal before running the build again.

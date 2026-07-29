@@ -42,7 +42,7 @@
         <Border x:Name="EmptyOverlay"
                 Background="#FF353535"
                 Visibility="Collapsed">
-            <TextBlock Text="Seleziona o crea una pagina"
+            <TextBlock Text="Select or create a page"
                        Foreground="#FFD0D0D0"
                        FontSize="18"
                        HorizontalAlignment="Center"

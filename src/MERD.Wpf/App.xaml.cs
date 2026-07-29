@@ -67,7 +67,7 @@ public partial class App : System.Windows.Application
         }
         catch (Exception exception)
         {
-            MessageBox.Show(exception.ToString(), "MERD — errore di avvio", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(exception.ToString(), "MERD — startup error", MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(-1);
         }
     }

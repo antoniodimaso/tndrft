@@ -101,7 +101,7 @@ public sealed class MarkdownExporter : IDocumentExporter
                     builder.Append("![").Append(image.AltText).Append("](").Append(relative).AppendLine(")").AppendLine();
                     break;
                 case DrawingBlock:
-                    builder.AppendLine("> [Disegno MERD non rappresentabile in Markdown puro.]\n");
+                    builder.AppendLine("> [MERD drawing cannot be represented in plain Markdown.]\n");
                     break;
                 case HorizontalRuleBlock:
                     builder.AppendLine("---").AppendLine();

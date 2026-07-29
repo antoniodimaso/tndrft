@@ -1,14 +1,14 @@
-# MERD — repository source-only
-# Ignore everything by default, then explicitly keep only source/build files.
+# MERD — source-only repository
+# Ignore everything by default, then allow only source and build configuration.
 
 *
 
 # Repository essentials
 !/.gitignore
 !/README.md
+!/THIRD_PARTY_NOTICES.md
 !/.editorconfig
 !/MERD.sln
-!/global.json
 !/Directory.Build.props
 !/Directory.Packages.props
 !/run.cmd
@@ -24,17 +24,13 @@
 !/src/**/*.props
 !/src/**/*.targets
 
-# WPF/UI files
+# WPF and application resources
 !/src/**/*.xaml
 !/src/**/*.resx
 !/src/**/*.manifest
-
-# Configuration and structured resources used by source projects
 !/src/**/*.json
 !/src/**/*.xml
 !/src/**/*.config
-
-# Application resources required at build time
 !/src/**/*.ico
 !/src/**/*.png
 !/src/**/*.jpg
@@ -43,7 +39,7 @@
 !/src/**/*.bmp
 !/src/**/*.svg
 
-# Never track generated output, even if it contains source-like files
+# Generated output
 **/bin/
 **/obj/
 /.vs/
@@ -56,7 +52,7 @@
 *.sln.docstates
 *.DotSettings.user
 
-# Logs, temporary files and local packages
+# Logs, temporary files, and local packages
 *.log
 *.tmp
 *.temp
@@ -66,14 +62,14 @@
 *.snupkg
 /packages/
 
-# OS/editor noise
+# OS and editor noise
 .DS_Store
 Thumbs.db
 desktop.ini
 .vscode/
 .idea/
 
-# MERD user documents and autosaves
+# MERD user documents and recovery files
 *.merd
 *.merd.autosave
 *.autosave

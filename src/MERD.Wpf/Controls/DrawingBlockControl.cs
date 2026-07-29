@@ -36,10 +36,10 @@ public sealed class DrawingBlockControl : Border, IDocumentBlockControl
             Background = new SolidColorBrush(Color.FromRgb(238, 238, 238)),
             Height = 27
         };
-        toolbar.Children.Add(CreateButton("Penna", (_, _) => SetPenMode(), "Disegna a mano libera"));
-        toolbar.Children.Add(CreateButton("Gomma", (_, _) => _canvas.EditingMode = InkCanvasEditingMode.EraseByStroke, "Cancella interi tratti"));
-        toolbar.Children.Add(CreateButton("Pulisci", (_, _) => { _canvas.Strokes.Clear(); Changed?.Invoke(this, EventArgs.Empty); }, "Cancella il disegno"));
-        toolbar.Children.Add(CreateButton("×", (_, _) => DeleteRequested?.Invoke(this, EventArgs.Empty), "Elimina il box"));
+        toolbar.Children.Add(CreateButton("Pen", (_, _) => SetPenMode(), "Draw freehand"));
+        toolbar.Children.Add(CreateButton("Eraser", (_, _) => _canvas.EditingMode = InkCanvasEditingMode.EraseByStroke, "Erase whole strokes"));
+        toolbar.Children.Add(CreateButton("Clear", (_, _) => { _canvas.Strokes.Clear(); Changed?.Invoke(this, EventArgs.Empty); }, "Clear the drawing"));
+        toolbar.Children.Add(CreateButton("×", (_, _) => DeleteRequested?.Invoke(this, EventArgs.Empty), "Delete the box"));
         Grid.SetRow(toolbar, 0);
         root.Children.Add(toolbar);
 
@@ -72,7 +72,7 @@ public sealed class DrawingBlockControl : Border, IDocumentBlockControl
             VerticalAlignment = VerticalAlignment.Bottom,
             Background = Brushes.DimGray,
             Cursor = Cursors.SizeNWSE,
-            ToolTip = "Ridimensiona box"
+            ToolTip = "Resize the box"
         };
         thumb.DragDelta += (_, args) =>
         {
@@ -167,13 +167,13 @@ public sealed class DrawingBlockControl : Border, IDocumentBlockControl
     private ContextMenu CreateContextMenu()
     {
         var menu = new ContextMenu();
-        var left = new MenuItem { Header = "Allinea a sinistra" };
+        var left = new MenuItem { Header = "Align left" };
         left.Click += (_, _) => SetAlignment(HorizontalAlignment.Left);
-        var center = new MenuItem { Header = "Centra" };
+        var center = new MenuItem { Header = "Center" };
         center.Click += (_, _) => SetAlignment(HorizontalAlignment.Center);
-        var right = new MenuItem { Header = "Allinea a destra" };
+        var right = new MenuItem { Header = "Align right" };
         right.Click += (_, _) => SetAlignment(HorizontalAlignment.Right);
-        var delete = new MenuItem { Header = "Elimina box" };
+        var delete = new MenuItem { Header = "Delete box" };
         delete.Click += (_, _) => DeleteRequested?.Invoke(this, EventArgs.Empty);
         menu.Items.Add(left);
         menu.Items.Add(center);

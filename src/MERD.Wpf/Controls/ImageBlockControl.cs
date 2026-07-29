@@ -57,7 +57,7 @@ public sealed class ImageBlockControl : Border, IDocumentBlockControl
             VerticalAlignment = VerticalAlignment.Bottom,
             Cursor = System.Windows.Input.Cursors.SizeNWSE,
             Background = Brushes.DimGray,
-            ToolTip = "Trascina per ridimensionare"
+            ToolTip = "Drag to resize"
         };
         thumb.DragDelta += Resize;
         _imageHost.Children.Add(thumb);
@@ -158,7 +158,7 @@ public sealed class ImageBlockControl : Border, IDocumentBlockControl
         var menu = new ContextMenu();
         var preserve = new MenuItem
         {
-            Header = "Mantieni proporzioni",
+            Header = "Preserve aspect ratio",
             IsCheckable = true,
             IsChecked = _block.PreserveAspectRatio
         };
@@ -168,13 +168,13 @@ public sealed class ImageBlockControl : Border, IDocumentBlockControl
             Changed?.Invoke(this, EventArgs.Empty);
         };
 
-        var alignLeft = new MenuItem { Header = "Allinea a sinistra" };
+        var alignLeft = new MenuItem { Header = "Align left" };
         alignLeft.Click += (_, _) => SetAlignment(HorizontalAlignment.Left);
-        var alignCenter = new MenuItem { Header = "Centra" };
+        var alignCenter = new MenuItem { Header = "Center" };
         alignCenter.Click += (_, _) => SetAlignment(HorizontalAlignment.Center);
-        var alignRight = new MenuItem { Header = "Allinea a destra" };
+        var alignRight = new MenuItem { Header = "Align right" };
         alignRight.Click += (_, _) => SetAlignment(HorizontalAlignment.Right);
-        var delete = new MenuItem { Header = "Elimina immagine" };
+        var delete = new MenuItem { Header = "Delete image" };
         delete.Click += (_, _) => DeleteRequested?.Invoke(this, EventArgs.Empty);
 
         menu.Items.Add(preserve);

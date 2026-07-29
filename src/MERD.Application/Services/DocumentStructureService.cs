@@ -6,7 +6,7 @@ public sealed class DocumentStructureService(DocumentSession session)
 {
     public DocumentNode AddChapter(string title)
     {
-        var node = DocumentNode.Chapter(NormalizeTitle(title, "Nuovo capitolo"));
+        var node = DocumentNode.Chapter(NormalizeTitle(title, "New chapter"));
         session.Project.Document.Nodes.Add(node);
         session.MarkDirty();
         return node;
@@ -15,7 +15,7 @@ public sealed class DocumentStructureService(DocumentSession session)
     public DocumentNode AddSubchapter(DocumentNode? parent, string title)
     {
         var target = ResolveContainer(parent);
-        var node = DocumentNode.Subchapter(NormalizeTitle(title, "Nuovo sottocapitolo"));
+        var node = DocumentNode.Subchapter(NormalizeTitle(title, "New subchapter"));
         target.Children.Add(node);
         session.MarkDirty();
         return node;
@@ -23,7 +23,7 @@ public sealed class DocumentStructureService(DocumentSession session)
 
     public DocumentNode AddPage(DocumentNode? parent, string title)
     {
-        var node = DocumentNode.PageNode(NormalizeTitle(title, "Nuova pagina"));
+        var node = DocumentNode.PageNode(NormalizeTitle(title, "New page"));
         if (parent is null)
         {
             session.Project.Document.Nodes.Add(node);
@@ -99,7 +99,7 @@ public sealed class DocumentStructureService(DocumentSession session)
         if (node is null)
         {
             var chapter = session.Project.Document.Nodes.FirstOrDefault(candidate => candidate.Kind == DocumentNodeKind.Chapter);
-            return chapter ?? AddChapter("Capitolo 1");
+            return chapter ?? AddChapter("Chapter 1");
         }
 
         if (node.IsContainer)

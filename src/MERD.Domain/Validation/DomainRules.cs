@@ -18,41 +18,41 @@ public static partial class DomainRules
 
         if (string.IsNullOrWhiteSpace(project.Document.Title))
         {
-            errors.Add("Il documento deve avere un titolo.");
+            errors.Add("The document must have a title.");
         }
 
         if (project.Document.FormatVersion is < 1 or > MerdDocument.CurrentFormatVersion)
         {
-            errors.Add($"Versione formato non supportata: {project.Document.FormatVersion}.");
+            errors.Add($"Unsupported format version: {project.Document.FormatVersion}.");
         }
 
         foreach (var node in project.Document.Traverse())
         {
             if (!ids.Add(node.Id))
             {
-                errors.Add($"Identificatore duplicato nel nodo '{node.Title}'.");
+                errors.Add($"Duplicate identifier in node '{node.Title}'.");
             }
 
             if (string.IsNullOrWhiteSpace(node.Title) || node.Title.Length > MaxTitleLength)
             {
-                errors.Add("Ogni nodo deve avere un titolo valido.");
+                errors.Add("Every node must have a valid title.");
             }
 
             if (node.IsPage)
             {
                 if (node.Page is null)
                 {
-                    errors.Add($"La pagina '{node.Title}' non contiene dati pagina.");
+                    errors.Add($"Page '{node.Title}' does not contain page data.");
                 }
 
                 if (node.Children.Count != 0)
                 {
-                    errors.Add($"La pagina '{node.Title}' non può contenere nodi figli.");
+                    errors.Add($"Page '{node.Title}' cannot contain child nodes.");
                 }
             }
             else if (node.Page is not null)
             {
-                errors.Add($"Il contenitore '{node.Title}' non può contenere dati pagina.");
+                errors.Add($"Container '{node.Title}' cannot contain page data.");
             }
 
             if (node.Page is not null)
@@ -63,14 +63,14 @@ public static partial class DomainRules
 
         if (project.Document.FindFirstPage() is null)
         {
-            errors.Add("Il documento deve contenere almeno una pagina.");
+            errors.Add("The document must contain at least one page.");
         }
 
         foreach (var asset in project.Assets.Values)
         {
             if (asset.Data.LongLength > MaxAssetBytes)
             {
-                errors.Add($"L'asset '{asset.FileName}' supera il limite di {MaxAssetBytes} byte.");
+                errors.Add($"Asset '{asset.FileName}' exceeds the {MaxAssetBytes}-byte limit.");
             }
         }
 
@@ -81,35 +81,35 @@ public static partial class DomainRules
     {
         if (!ids.Add(page.Id))
         {
-            errors.Add("Identificatore pagina duplicato.");
+            errors.Add("Duplicate page identifier.");
         }
 
         if (page.Settings.WidthMm <= 0 || page.Settings.HeightMm <= 0)
         {
-            errors.Add("Le dimensioni della pagina devono essere positive.");
+            errors.Add("Page dimensions must be positive.");
         }
 
         foreach (var block in page.Blocks)
         {
             if (!ids.Add(block.Id))
             {
-                errors.Add("Identificatore blocco duplicato.");
+                errors.Add("Duplicate block identifier.");
             }
 
             switch (block)
             {
                 case ImageBlock image when !project.Assets.ContainsKey(image.AssetId):
-                    errors.Add($"Immagine con asset mancante: {image.AssetId}.");
+                    errors.Add($"Image references a missing asset: {image.AssetId}.");
                     break;
                 case MathBlock math when string.IsNullOrWhiteSpace(math.Latex):
-                    errors.Add("Una formula matematica non può essere vuota.");
+                    errors.Add("A math formula cannot be empty.");
                     break;
                 case DrawingBlock drawing:
                     foreach (var point in drawing.Strokes.SelectMany(stroke => stroke.Points))
                     {
                         if (point.X is < 0 or > 1 || point.Y is < 0 or > 1)
                         {
-                            errors.Add("Un punto di disegno è fuori dall'intervallo normalizzato 0..1.");
+                            errors.Add("A drawing point is outside the normalized 0..1 range.");
                             break;
                         }
                     }
@@ -119,7 +119,7 @@ public static partial class DomainRules
                     {
                         if (!IsColor(run.Style.ForegroundHex) || (run.Style.HighlightHex is not null && !IsColor(run.Style.HighlightHex)))
                         {
-                            errors.Add("Colore testo non valido.");
+                            errors.Add("Invalid text color.");
                         }
                     }
                     break;

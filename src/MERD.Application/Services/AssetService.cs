@@ -12,11 +12,11 @@ public sealed class AssetService(DocumentSession session)
         var info = new FileInfo(path);
         if (!info.Exists)
         {
-            throw new FileNotFoundException("File asset non trovato.", path);
+            throw new FileNotFoundException("Asset file not found.", path);
         }
         if (info.Length > 100L * 1024L * 1024L)
         {
-            throw new InvalidDataException("L’asset supera il limite di 100 MiB.");
+            throw new InvalidDataException("The asset exceeds the 100 MiB limit.");
         }
 
         var data = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);

@@ -67,7 +67,7 @@ public sealed class WpfMessageService : IMessageService
             };
             var ok = new Button { Content = "OK", Width = 82, IsDefault = true };
             ok.Click += (_, _) => { DialogResult = true; Close(); };
-            var cancel = new Button { Content = "Annulla", Width = 82, IsCancel = true };
+            var cancel = new Button { Content = "Cancel", Width = 82, IsCancel = true };
             buttons.Children.Add(ok);
             buttons.Children.Add(cancel);
             Grid.SetRow(buttons, 2);

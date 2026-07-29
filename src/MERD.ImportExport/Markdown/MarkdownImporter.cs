@@ -27,7 +27,7 @@ public sealed partial class MarkdownImporter : IDocumentImporter
 
         var baseDirectory = Path.GetDirectoryName(Path.GetFullPath(path)) ?? Environment.CurrentDirectory;
         DocumentNode currentChapter = DocumentNode.Chapter(project.Document.Title);
-        DocumentNode currentPage = DocumentNode.PageNode("Documento");
+        DocumentNode currentPage = DocumentNode.PageNode("Document");
         currentChapter.Children.Add(currentPage);
         project.Document.Nodes.Add(currentChapter);
         currentPage.Page!.Blocks.Clear();
@@ -174,7 +174,7 @@ public sealed partial class MarkdownImporter : IDocumentImporter
                 }
                 else
                 {
-                    currentPage.Page!.Blocks.Add(ParagraphBlock.FromText($"[Immagine non trovata: {imagePath}]"));
+                    currentPage.Page!.Blocks.Add(ParagraphBlock.FromText($"[Image not found: {imagePath}]"));
                 }
                 continue;
             }
@@ -235,7 +235,7 @@ public sealed partial class MarkdownImporter : IDocumentImporter
         if (document.Nodes.Count == 0)
         {
             var chapter = DocumentNode.Chapter(document.Title);
-            chapter.Children.Add(DocumentNode.PageNode("Documento"));
+            chapter.Children.Add(DocumentNode.PageNode("Document"));
             document.Nodes.Add(chapter);
         }
     }

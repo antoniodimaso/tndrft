@@ -10,7 +10,7 @@ public sealed class DocumentService(
     IProjectRepository repository,
     IClock clock)
 {
-    public MerdProject New(string title = "Documento senza titolo")
+    public MerdProject New(string title = "Untitled document")
     {
         var project = MerdProject.CreateNew(title);
         project.Document.CreatedUtc = clock.UtcNow;
@@ -68,7 +68,7 @@ public sealed class DocumentService(
         var targetPath = path ?? session.CurrentPath;
         if (string.IsNullOrWhiteSpace(targetPath))
         {
-            return OperationResult.Failure("Nessun percorso di salvataggio selezionato.");
+            return OperationResult.Failure("No save path has been selected.");
         }
 
         var validationErrors = DomainRules.Validate(session.Project);

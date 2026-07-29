@@ -82,7 +82,7 @@ public sealed class WpfDocumentMapper(IMessageService messages)
             case HorizontalRuleBlock rule:
                 return WrapControl(new HorizontalRuleControl(rule), changedHandler, deleteHandler);
             default:
-                return new Paragraph(new Run($"[Blocco non supportato: {block.Kind}]"));
+                return new Paragraph(new Run($"[Unsupported block: {block.Kind}]"));
         }
     }
 
@@ -277,7 +277,7 @@ public sealed class WpfDocumentMapper(IMessageService messages)
                 }
                 break;
             case InlineUIContainer:
-                destination.Add(new InlineRun { Text = "[oggetto incorporato]", Style = ReadStyle(inline) });
+                destination.Add(new InlineRun { Text = "[embedded object]", Style = ReadStyle(inline) });
                 break;
         }
     }

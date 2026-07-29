@@ -44,12 +44,12 @@ public sealed class MathBlockControl : Border, IDocumentBlockControl
         DockPanel.SetDock(label, Dock.Left);
         header.Children.Add(label);
 
-        var delete = new Button { Content = "×", Width = 24, Height = 22, ToolTip = "Elimina formula" };
+        var delete = new Button { Content = "×", Width = 24, Height = 22, ToolTip = "Delete formula" };
         delete.Click += (_, _) => DeleteRequested?.Invoke(this, EventArgs.Empty);
         DockPanel.SetDock(delete, Dock.Right);
         header.Children.Add(delete);
 
-        var edit = new Button { Content = "Modifica", MinWidth = 58, Height = 22, ToolTip = "Modifica sorgente LaTeX" };
+        var edit = new Button { Content = "Edit", MinWidth = 58, Height = 22, ToolTip = "Edit LaTeX source" };
         edit.Click += (_, _) => EditFormula();
         DockPanel.SetDock(edit, Dock.Right);
         header.Children.Add(edit);
@@ -95,7 +95,7 @@ public sealed class MathBlockControl : Border, IDocumentBlockControl
 
     private void EditFormula()
     {
-        var value = _messages.PromptMultiline("Sorgente LaTeX della formula:", _block.Latex, "Modifica formula");
+        var value = _messages.PromptMultiline("Formula LaTeX source:", _block.Latex, "Edit formula");
         if (value is null)
         {
             return;
@@ -117,16 +117,16 @@ public sealed class MathBlockControl : Border, IDocumentBlockControl
         }
 
         _formula.Visibility = Visibility.Collapsed;
-        _error.Text = "Formula non valida o non supportata.\n\n$$" + _block.Latex + "$$";
+        _error.Text = "Invalid or unsupported formula.\n\n$$" + _block.Latex + "$$";
         _error.Visibility = Visibility.Visible;
     }
 
     private ContextMenu CreateContextMenu()
     {
         var menu = new ContextMenu();
-        var edit = new MenuItem { Header = "Modifica formula…" };
+        var edit = new MenuItem { Header = "Edit formula…" };
         edit.Click += (_, _) => EditFormula();
-        var delete = new MenuItem { Header = "Elimina formula" };
+        var delete = new MenuItem { Header = "Delete formula" };
         delete.Click += (_, _) => DeleteRequested?.Invoke(this, EventArgs.Empty);
         menu.Items.Add(edit);
         menu.Items.Add(new Separator());

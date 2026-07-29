@@ -20,7 +20,7 @@ public sealed class ImportExportCoordinator(
 
         if (importer is null)
         {
-            return OperationResult<MerdProject>.Failure($"Formato non importabile: {extension}");
+            return OperationResult<MerdProject>.Failure($"Unsupported import format: {extension}");
         }
 
         try
@@ -43,7 +43,7 @@ public sealed class ImportExportCoordinator(
 
         if (exporter is null)
         {
-            return OperationResult.Failure($"Formato non esportabile: {extension}");
+            return OperationResult.Failure($"Unsupported export format: {extension}");
         }
 
         try

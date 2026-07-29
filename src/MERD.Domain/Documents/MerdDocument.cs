@@ -7,16 +7,16 @@ public sealed class MerdDocument
 
     public Guid Id { get; set; } = Guid.NewGuid();
     public int FormatVersion { get; set; } = CurrentFormatVersion;
-    public string Title { get; set; } = "Documento senza titolo";
+    public string Title { get; set; } = "Untitled document";
     public DateTimeOffset CreatedUtc { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset ModifiedUtc { get; set; } = DateTimeOffset.UtcNow;
     public DocumentSettings Settings { get; set; } = new();
     public List<DocumentNode> Nodes { get; set; } = [];
 
-    public static MerdDocument CreateNew(string title = "Documento senza titolo")
+    public static MerdDocument CreateNew(string title = "Untitled document")
     {
-        var chapter = DocumentNode.Chapter("Capitolo 1");
-        chapter.Children.Add(DocumentNode.PageNode("Pagina 1"));
+        var chapter = DocumentNode.Chapter("Chapter 1");
+        chapter.Children.Add(DocumentNode.PageNode("Page 1"));
 
         return new MerdDocument
         {

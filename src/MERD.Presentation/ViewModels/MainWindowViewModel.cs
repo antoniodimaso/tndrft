@@ -93,7 +93,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private string _windowTitle = "MERD";
 
     [ObservableProperty]
-    private string _statusText = "Pronto";
+    private string _statusText = "Ready";
 
     [ObservableProperty]
     private int _wordCount;
@@ -114,17 +114,17 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         var candidate = await _autosave.FindLatestAsync().ConfigureAwait(true);
         if (candidate is not null && _messages.Confirm(
-                "MERD ha trovato un salvataggio automatico non chiuso correttamente. Recuperarlo?"))
+                "MERD found an autosave from a previous session. Recover it?"))
         {
             var recovery = await _documentService.RecoverAsync(candidate.Path, candidate.OriginalPath).ConfigureAwait(true);
             if (recovery.Succeeded)
             {
                 RebuildTree(_session.Project.Document.FindFirstPage()?.Id);
-                StatusText = "Documento recuperato dal salvataggio automatico";
+                StatusText = "Document recovered from autosave";
             }
             else
             {
-                _messages.ShowError(recovery.Error ?? "Recupero automatico non riuscito.");
+                _messages.ShowError(recovery.Error ?? "Autosave recovery failed.");
             }
         }
 
@@ -143,10 +143,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
             return true;
         }
 
-        var save = _messages.Confirm("Il documento contiene modifiche non salvate. Salvarle prima di uscire?", "MERD");
+        var save = _messages.Confirm("The document contains unsaved changes. Save them before exiting?", "MERD");
         if (!save)
         {
-            return _messages.Confirm("Chiudere comunque e perdere le modifiche?", "MERD");
+            return _messages.Confirm("Close anyway and discard the changes?", "MERD");
         }
 
         return await SaveAsync().ConfigureAwait(true);
@@ -177,7 +177,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             {
                 _editor.Clear();
                 _displayedPageId = null;
-                StatusText = target is null ? "Nessuna pagina selezionata" : "Seleziona una pagina";
+                StatusText = target is null ? "No page selected" : "Select a page";
             }
 
             NotifyCommandStates();
@@ -216,7 +216,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         {
             if (SelectedNode?.IsPage != true)
             {
-                _messages.ShowInfo("Seleziona una pagina prima di inserire un’immagine.");
+                _messages.ShowInfo("Select a page before inserting an image.");
                 return;
             }
 
@@ -228,7 +228,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
                     AssetId = asset.Id,
                     AltText = Path.GetFileNameWithoutExtension(asset.FileName)
                 });
-                StatusText = "Immagine inserita";
+                StatusText = "Image inserted";
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
             {
@@ -237,7 +237,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             return;
         }
 
-        _messages.ShowInfo($"Formato non supportato: {extension}");
+        _messages.ShowInfo($"Unsupported format: {extension}");
     }
 
     public async Task AutosaveAsync()
@@ -247,12 +247,12 @@ public sealed partial class MainWindowViewModel : ObservableObject
             _editor.Flush();
             if (await _autosave.SaveIfNeededAsync().ConfigureAwait(true))
             {
-                StatusText = "Salvataggio automatico completato";
+                StatusText = "Autosave completed";
             }
         }
         catch (Exception exception)
         {
-            StatusText = "Autosave non riuscito: " + exception.Message;
+            StatusText = "Autosave failed: " + exception.Message;
         }
     }
 
@@ -274,7 +274,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _documentService.New();
         RebuildTree();
         await NavigateAsync(FindViewModel(_session.Project.Document.FindFirstPage()?.Id)).ConfigureAwait(true);
-        StatusText = "Nuovo documento";
+        StatusText = "New document";
     }
 
     private async Task OpenAsync()
@@ -299,13 +299,13 @@ public sealed partial class MainWindowViewModel : ObservableObject
             var result = await _documentService.OpenAsync(path).ConfigureAwait(true);
             if (!result.Succeeded)
             {
-                _messages.ShowError(result.Error ?? "Impossibile aprire il documento.");
+                _messages.ShowError(result.Error ?? "Could not open the document.");
                 return;
             }
 
             RebuildTree();
             await NavigateAsync(FindViewModel(_session.Project.Document.FindFirstPage()?.Id)).ConfigureAwait(true);
-            StatusText = "Documento aperto";
+            StatusText = "Document opened";
         }
         finally
         {
@@ -331,12 +331,12 @@ public sealed partial class MainWindowViewModel : ObservableObject
         IsBusy = false;
         if (!result.Succeeded)
         {
-            _messages.ShowError(result.Error ?? "Salvataggio non riuscito.");
+            _messages.ShowError(result.Error ?? "Save failed.");
             return false;
         }
 
         await _autosave.DeleteCurrentAsync().ConfigureAwait(true);
-        StatusText = "Documento salvato";
+        StatusText = "Document saved";
         return true;
     }
 
@@ -352,11 +352,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
         var result = await _documentService.SaveAsync(path).ConfigureAwait(true);
         if (!result.Succeeded)
         {
-            _messages.ShowError(result.Error ?? "Salvataggio non riuscito.");
+            _messages.ShowError(result.Error ?? "Save failed.");
             return;
         }
 
-        StatusText = "Documento salvato con nome";
+        StatusText = "Document saved as";
     }
 
     private async Task ImportAsync()
@@ -381,13 +381,13 @@ public sealed partial class MainWindowViewModel : ObservableObject
             var result = await _importExport.ImportAsync(path).ConfigureAwait(true);
             if (!result.Succeeded)
             {
-                _messages.ShowError(result.Error ?? "Importazione non riuscita.");
+                _messages.ShowError(result.Error ?? "Import failed.");
                 return;
             }
 
             RebuildTree();
             await NavigateAsync(FindViewModel(_session.Project.Document.FindFirstPage()?.Id)).ConfigureAwait(true);
-            StatusText = "Documento importato; salvalo come file .merd";
+            StatusText = "Document imported; save it as a .merd file";
         }
         finally
         {
@@ -409,11 +409,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
         IsBusy = false;
         if (!result.Succeeded)
         {
-            _messages.ShowError(result.Error ?? "Esportazione PDF non riuscita.");
+            _messages.ShowError(result.Error ?? "PDF export failed.");
             return;
         }
 
-        StatusText = "PDF esportato";
+        StatusText = "PDF exported";
     }
 
     private async Task ExportMarkdownAsync()
@@ -428,16 +428,16 @@ public sealed partial class MainWindowViewModel : ObservableObject
         var result = await _importExport.ExportAsync(path).ConfigureAwait(true);
         if (!result.Succeeded)
         {
-            _messages.ShowError(result.Error ?? "Esportazione Markdown non riuscita.");
+            _messages.ShowError(result.Error ?? "Markdown export failed.");
             return;
         }
 
-        StatusText = "Markdown esportato";
+        StatusText = "Markdown exported";
     }
 
     private void AddChapter()
     {
-        var title = _messages.Prompt("Nome del capitolo:", "Nuovo capitolo");
+        var title = _messages.Prompt("Chapter name:", "New chapter");
         if (title is null)
         {
             return;
@@ -450,7 +450,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     private void AddSubchapter()
     {
-        var title = _messages.Prompt("Nome del sottocapitolo:", "Nuovo sottocapitolo");
+        var title = _messages.Prompt("Subchapter name:", "New subchapter");
         if (title is null)
         {
             return;
@@ -463,7 +463,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     private void AddPage()
     {
-        var title = _messages.Prompt("Nome della pagina:", "Nuova pagina");
+        var title = _messages.Prompt("Page name:", "New page");
         if (title is null)
         {
             return;
@@ -481,7 +481,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             return;
         }
 
-        var title = _messages.Prompt("Nuovo nome:", SelectedNode.Title);
+        var title = _messages.Prompt("New name:", SelectedNode.Title);
         if (title is not null && _structureService.Rename(SelectedNode.Model, title))
         {
             SelectedNode.Title = SelectedNode.Model.Title;
@@ -496,14 +496,14 @@ public sealed partial class MainWindowViewModel : ObservableObject
             return;
         }
 
-        if (!_messages.Confirm($"Eliminare '{SelectedNode.Title}' e tutto il suo contenuto?"))
+        if (!_messages.Confirm($"Delete '{SelectedNode.Title}' and all of its contents?"))
         {
             return;
         }
 
         if (!_structureService.Delete(SelectedNode.Model))
         {
-            _messages.ShowInfo("Non è possibile eliminare l'ultima pagina del documento.");
+            _messages.ShowInfo("The document's last page cannot be deleted.");
             return;
         }
 
@@ -536,7 +536,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     private void InsertMath()
     {
-        var latex = _messages.PromptMultiline("Formula LaTeX:", @"f(x) = \frac{x^2 + 1}{x - 3}");
+        var latex = _messages.PromptMultiline("LaTeX formula:", @"f(x) = \frac{x^2 + 1}{x - 3}");
         if (latex is not null)
         {
             _editor.InsertMath(new MathBlock { Latex = latex.Trim() });
@@ -553,12 +553,12 @@ public sealed partial class MainWindowViewModel : ObservableObject
             return true;
         }
 
-        if (_messages.Confirm("Salvare le modifiche correnti prima di continuare?"))
+        if (_messages.Confirm("Save the current changes before continuing?"))
         {
             return await SaveAsync().ConfigureAwait(true);
         }
 
-        return _messages.Confirm("Continuare senza salvare? Le modifiche andranno perse.");
+        return _messages.Confirm("Continue without saving? The changes will be lost.");
     }
 
     private void RebuildTree(Guid? selectId = null)
@@ -622,6 +622,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         var invalid = Path.GetInvalidFileNameChars();
         var safe = new string(value.Select(character => invalid.Contains(character) ? '_' : character).ToArray()).Trim();
-        return string.IsNullOrWhiteSpace(safe) ? "documento" : safe;
+        return string.IsNullOrWhiteSpace(safe) ? "document" : safe;
     }
 }

@@ -5,23 +5,23 @@ namespace MERD.Wpf.Services;
 
 public sealed class WpfFileDialogService : IFileDialogService
 {
-    public string? OpenProject() => ShowOpen("File MERD (*.merd)|*.merd|Tutti i file (*.*)|*.*", ".merd");
+    public string? OpenProject() => ShowOpen("MERD files (*.merd)|*.merd|All files (*.*)|*.*", ".merd");
 
     public string? SaveProject(string suggestedFileName) => ShowSave(
-        "File MERD (*.merd)|*.merd",
+        "MERD files (*.merd)|*.merd",
         ".merd",
         suggestedFileName);
 
     public string? OpenImportFile() => ShowOpen(
-        "Documenti supportati (*.md;*.markdown;*.docx)|*.md;*.markdown;*.docx|Markdown (*.md;*.markdown)|*.md;*.markdown|Word (*.docx)|*.docx",
+        "Supported documents (*.md;*.markdown;*.docx)|*.md;*.markdown;*.docx|Markdown (*.md;*.markdown)|*.md;*.markdown|Word (*.docx)|*.docx",
         ".md");
 
-    public string? SavePdf(string suggestedFileName) => ShowSave("Documento PDF (*.pdf)|*.pdf", ".pdf", suggestedFileName);
+    public string? SavePdf(string suggestedFileName) => ShowSave("PDF document (*.pdf)|*.pdf", ".pdf", suggestedFileName);
 
     public string? SaveMarkdown(string suggestedFileName) => ShowSave("Markdown (*.md)|*.md", ".md", suggestedFileName);
 
     public string? OpenImage() => ShowOpen(
-        "Immagini (*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.webp)|*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.webp",
+        "Images (*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.webp)|*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.webp",
         ".png");
 
     private static string? ShowOpen(string filter, string defaultExtension)

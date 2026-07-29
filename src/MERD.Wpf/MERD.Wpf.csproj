@@ -7,13 +7,11 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <RootNamespace>MERD.Wpf</RootNamespace>
     <AssemblyName>MERD</AssemblyName>
+    <Version>0.1.1</Version>
+    <Product>MERD</Product>
+    <Description>Minimal Editor for Rich Documents</Description>
     <ApplicationIcon>Resources\merd.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <PublishSingleFile>true</PublishSingleFile>
-    <SelfContained>true</SelfContained>
-    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <PublishReadyToRun>false</PublishReadyToRun>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\MERD.Domain\MERD.Domain.csproj" />

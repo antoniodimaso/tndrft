@@ -234,8 +234,8 @@ public partial class MainWindow : Window
     private void About_OnClick(object sender, RoutedEventArgs eventArgs)
     {
         MessageBox.Show(
-            "MERD 0.1.0\nMinimal Editor for Rich Documents\n\nEditor locale, modulare e senza backend.\nNo bullshit. Just documents.",
-            "Informazioni su MERD",
+            "MERD 0.1.1\nMinimal Editor for Rich Documents\n\nA local, modular editor with no backend.\nNo bullshit. Just documents.",
+            "About MERD",
             MessageBoxButton.OK,
             MessageBoxImage.Information);
     }

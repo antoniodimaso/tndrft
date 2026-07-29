@@ -8,7 +8,7 @@ public sealed class MerdProject
     public MerdDocument Document { get; set; } = MerdDocument.CreateNew();
     public Dictionary<Guid, ProjectAsset> Assets { get; } = [];
 
-    public static MerdProject CreateNew(string title = "Documento senza titolo") => new()
+    public static MerdProject CreateNew(string title = "Untitled document") => new()
     {
         Document = MerdDocument.CreateNew(title)
     };

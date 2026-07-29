@@ -21,43 +21,43 @@ public sealed class MerdPackageRepository : IProjectRepository
         var info = new FileInfo(path);
         if (!info.Exists)
         {
-            throw new FileNotFoundException("File MERD non trovato.", path);
+            throw new FileNotFoundException("MERD file not found.", path);
         }
 
         if (info.Length > MaxPackageBytes)
         {
-            throw new InvalidDataException("Il file MERD supera la dimensione massima consentita.");
+            throw new InvalidDataException("The MERD file exceeds the maximum allowed size.");
         }
 
         await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
         using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false);
         if (archive.Entries.Count > MaxEntries)
         {
-            throw new InvalidDataException("Il pacchetto MERD contiene troppi elementi.");
+            throw new InvalidDataException("The MERD package contains too many entries.");
         }
 
         var manifestEntry = archive.GetEntry(ManifestEntryName)
-            ?? throw new InvalidDataException("Manifest MERD mancante.");
+            ?? throw new InvalidDataException("MERD manifest is missing.");
         if (manifestEntry.Length > 1024L * 1024L)
         {
-            throw new InvalidDataException("Manifest MERD troppo grande.");
+            throw new InvalidDataException("MERD manifest is too large.");
         }
         var manifest = await DeserializeEntryAsync<MerdManifest>(manifestEntry, cancellationToken).ConfigureAwait(false)
-            ?? throw new InvalidDataException("Manifest MERD non valido.");
+            ?? throw new InvalidDataException("Invalid MERD manifest.");
 
         if (!string.Equals(manifest.Format, MerdDocument.FormatIdentifier, StringComparison.Ordinal) ||
             manifest.Version is < 1 or > MerdDocument.CurrentFormatVersion)
         {
-            throw new InvalidDataException("Formato MERD non supportato.");
+            throw new InvalidDataException("Unsupported MERD format.");
         }
 
         var documentEntry = GetSafeEntry(archive, manifest.DocumentEntry);
         if (documentEntry.Length > 128L * 1024L * 1024L)
         {
-            throw new InvalidDataException("Documento MERD troppo grande.");
+            throw new InvalidDataException("MERD document is too large.");
         }
         var document = await DeserializeEntryAsync<MerdDocument>(documentEntry, cancellationToken).ConfigureAwait(false)
-            ?? throw new InvalidDataException("Documento MERD non valido.");
+            ?? throw new InvalidDataException("Invalid MERD document.");
         var project = new MerdProject { Document = document };
 
         foreach (var assetEntry in manifest.Assets)
@@ -65,13 +65,13 @@ public sealed class MerdPackageRepository : IProjectRepository
             cancellationToken.ThrowIfCancellationRequested();
             if (assetEntry.Length is < 0 or > 100L * 1024L * 1024L)
             {
-                throw new InvalidDataException($"Asset non valido: {assetEntry.FileName}");
+                throw new InvalidDataException($"Invalid asset: {assetEntry.FileName}");
             }
 
             var entry = GetSafeEntry(archive, assetEntry.Entry);
             if (entry.Length != assetEntry.Length)
             {
-                throw new InvalidDataException($"Lunghezza ZIP non valida per l'asset '{assetEntry.FileName}'.");
+                throw new InvalidDataException($"Invalid ZIP length for asset '{assetEntry.FileName}'.");
             }
 
             await using var assetStream = entry.Open();
@@ -80,12 +80,12 @@ public sealed class MerdPackageRepository : IProjectRepository
             var data = memory.ToArray();
             if (data.LongLength != assetEntry.Length)
             {
-                throw new InvalidDataException($"Lunghezza non valida per l'asset '{assetEntry.FileName}'.");
+                throw new InvalidDataException($"Invalid length for asset '{assetEntry.FileName}'.");
             }
             var hash = Convert.ToHexString(SHA256.HashData(data));
             if (!string.Equals(hash, assetEntry.Sha256, StringComparison.OrdinalIgnoreCase))
             {
-                throw new InvalidDataException($"Checksum non valido per l'asset '{assetEntry.FileName}'.");
+                throw new InvalidDataException($"Invalid checksum for asset '{assetEntry.FileName}'.");
             }
 
             project.Assets.Add(assetEntry.Id, new ProjectAsset
@@ -107,7 +107,7 @@ public sealed class MerdPackageRepository : IProjectRepository
         ArgumentNullException.ThrowIfNull(project);
 
         var fullPath = Path.GetFullPath(path);
-        var directory = Path.GetDirectoryName(fullPath) ?? throw new InvalidOperationException("Percorso di salvataggio non valido.");
+        var directory = Path.GetDirectoryName(fullPath) ?? throw new InvalidOperationException("Invalid save path.");
         Directory.CreateDirectory(directory);
 
         var temporaryPath = Path.Combine(directory, $".{Path.GetFileName(fullPath)}.{Guid.NewGuid():N}.tmp");
@@ -202,7 +202,7 @@ public sealed class MerdPackageRepository : IProjectRepository
             total += read;
             if (total > maximumBytes)
             {
-                throw new InvalidDataException("Asset compresso oltre la dimensione dichiarata.");
+                throw new InvalidDataException("Compressed asset exceeds its declared size.");
             }
 
             await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
@@ -226,10 +226,10 @@ public sealed class MerdPackageRepository : IProjectRepository
     {
         if (string.IsNullOrWhiteSpace(name) || name.Contains("..", StringComparison.Ordinal) || Path.IsPathRooted(name))
         {
-            throw new InvalidDataException("Percorso interno al pacchetto non valido.");
+            throw new InvalidDataException("Invalid internal package path.");
         }
 
-        return archive.GetEntry(name) ?? throw new InvalidDataException($"Elemento mancante nel pacchetto: {name}");
+        return archive.GetEntry(name) ?? throw new InvalidDataException($"Missing package entry: {name}");
     }
 
     private static string SanitizeExtension(string extension)
