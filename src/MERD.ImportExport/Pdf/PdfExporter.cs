@@ -1,0 +1,176 @@
+using MERD.Application.Abstractions;
+using MERD.Domain;
+using MERD.Domain.Blocks;
+using MERD.Domain.Documents;
+using MERD.Domain.Styling;
+using QuestPDF.Fluent;
+using QuestPDF.Helpers;
+using QuestPDF.Infrastructure;
+
+namespace MERD.ImportExport.Pdf;
+
+public sealed class PdfExporter(IMathRenderer mathRenderer) : IDocumentExporter
+{
+    public IReadOnlyCollection<string> SupportedExtensions { get; } = [".pdf"];
+
+    public Task ExportAsync(MerdProject project, string path, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        QuestPDF.Settings.License = LicenseType.Community;
+
+        var pages = project.Document.Traverse()
+            .Where(node => node.IsPage && node.Page is not null)
+            .ToArray();
+
+        var document = Document.Create(container =>
+        {
+            foreach (var node in pages)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                ComposePage(container, node, project);
+            }
+        });
+
+        document.GeneratePdf(path);
+        return Task.CompletedTask;
+    }
+
+    private void ComposePage(IDocumentContainer container, DocumentNode node, MerdProject project)
+    {
+        var pageContent = node.Page!;
+        container.Page(page =>
+        {
+            page.Size((float)pageContent.Settings.WidthMm, (float)pageContent.Settings.HeightMm, Unit.Millimetre);
+            page.MarginTop((float)pageContent.Settings.MarginTopMm, Unit.Millimetre);
+            page.MarginRight((float)pageContent.Settings.MarginRightMm, Unit.Millimetre);
+            page.MarginBottom((float)pageContent.Settings.MarginBottomMm, Unit.Millimetre);
+            page.MarginLeft((float)pageContent.Settings.MarginLeftMm, Unit.Millimetre);
+            page.PageColor(ToQuestColor(pageContent.Settings.BackgroundHex));
+            page.DefaultTextStyle(style => style
+                .FontFamily(project.Document.Settings.DefaultFontFamily)
+                .FontSize((float)project.Document.Settings.DefaultFontSizePt));
+
+            page.Content().Column(column =>
+            {
+                column.Spacing(5, Unit.Millimetre);
+                foreach (var block in pageContent.Blocks)
+                {
+                    ComposeBlock(column, block, project);
+                }
+            });
+
+            page.Footer().AlignCenter().Text(text =>
+            {
+                text.Span(node.Title + " · ").FontSize(8).FontColor(Colors.Grey.Darken1);
+                text.CurrentPageNumber().FontSize(8).FontColor(Colors.Grey.Darken1);
+            });
+        });
+    }
+
+    private void ComposeBlock(ColumnDescriptor column, DocumentBlock block, MerdProject project)
+    {
+        switch (block)
+        {
+            case ParagraphBlock paragraph:
+                var item = column.Item();
+                item = paragraph.Style.Alignment switch
+                {
+                    ParagraphAlignment.Center => item.AlignCenter(),
+                    ParagraphAlignment.Right => item.AlignRight(),
+                    _ => item
+                };
+                item.Text(text =>
+                {
+                    foreach (var run in paragraph.Runs)
+                    {
+                        var span = text.Span(run.Text)
+                            .FontFamily(run.Style.FontFamily)
+                            .FontSize((float)run.Style.FontSizePt)
+                            .FontColor(ToQuestColor(run.Style.ForegroundHex));
+                        if (run.Style.Bold) span.Bold();
+                        if (run.Style.Italic) span.Italic();
+                        if (run.Style.Underline) span.Underline();
+                        if (run.Style.Strikethrough) span.Strikethrough();
+                    }
+                });
+                break;
+
+            case ListBlock list:
+                column.Item().Column(listColumn =>
+                {
+                    listColumn.Spacing(2, Unit.Millimetre);
+                    for (var index = 0; index < list.Items.Count; index++)
+                    {
+                        var itemIndex = index;
+                        listColumn.Item().Row(row =>
+                        {
+                            row.ConstantItem(8, Unit.Millimetre)
+                                .Text(list.Ordered ? $"{list.StartIndex + itemIndex}." : "•");
+                            row.RelativeItem().Text(text =>
+                            {
+                                foreach (var run in list.Items[itemIndex].Runs)
+                                {
+                                    var span = text.Span(run.Text)
+                                        .FontFamily(run.Style.FontFamily)
+                                        .FontSize((float)run.Style.FontSizePt)
+                                        .FontColor(ToQuestColor(run.Style.ForegroundHex));
+                                    if (run.Style.Bold) span.Bold();
+                                    if (run.Style.Italic) span.Italic();
+                                }
+                            });
+                        });
+                    }
+                });
+                break;
+
+            case ImageBlock image when project.FindAsset(image.AssetId) is { } asset:
+                var imageContainer = column.Item();
+                imageContainer = image.Alignment switch
+                {
+                    BlockAlignment.Left => imageContainer.AlignLeft(),
+                    BlockAlignment.Right => imageContainer.AlignRight(),
+                    _ => imageContainer.AlignCenter()
+                };
+                imageContainer
+                    .Width((float)image.WidthMm, Unit.Millimetre)
+                    .Height((float)image.HeightMm, Unit.Millimetre)
+                    .Image(asset.Data)
+                    .FitArea();
+                if (!string.IsNullOrWhiteSpace(image.Caption))
+                {
+                    column.Item().AlignCenter().Text(image.Caption).FontSize(9).Italic().FontColor(Colors.Grey.Darken1);
+                }
+                break;
+
+            case MathBlock math:
+                try
+                {
+                    var png = mathRenderer.RenderPng(math.Latex, 18d);
+                    column.Item().AlignCenter().Image(png).FitWidth();
+                }
+                catch
+                {
+                    column.Item().AlignCenter().Text($"$${math.Latex}$$").FontFamily("Cascadia Mono");
+                }
+                break;
+
+            case DrawingBlock drawing:
+                column.Item()
+                    .AlignCenter()
+                    .Width((float)drawing.WidthMm, Unit.Millimetre)
+                    .Height((float)drawing.HeightMm, Unit.Millimetre)
+                    .Svg(SvgDrawingRenderer.Render(drawing));
+                break;
+
+            case HorizontalRuleBlock rule:
+                column.Item().LineHorizontal((float)rule.ThicknessPt).LineColor(ToQuestColor(rule.ColorHex));
+                break;
+        }
+    }
+
+    private static string ToQuestColor(string color)
+    {
+        var value = color.Trim();
+        return value.Length == 9 && value[0] == '#' ? "#" + value[3..] : Colors.Black;
+    }
+}

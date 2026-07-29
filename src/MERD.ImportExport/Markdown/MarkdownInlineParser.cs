@@ -1,0 +1,120 @@
+using MERD.Domain.Blocks;
+using MERD.Domain.Styling;
+
+namespace MERD.ImportExport.Markdown;
+
+internal static class MarkdownInlineParser
+{
+    public static List<InlineRun> Parse(string text)
+    {
+        var result = new List<InlineRun>();
+        var index = 0;
+        var buffer = new System.Text.StringBuilder();
+        var style = new TextStyle();
+
+        void Flush()
+        {
+            if (buffer.Length == 0)
+            {
+                return;
+            }
+
+            result.Add(new InlineRun { Text = buffer.ToString(), Style = style.Clone() });
+            buffer.Clear();
+        }
+
+        while (index < text.Length)
+        {
+            if (Matches(text, index, "**") || Matches(text, index, "__"))
+            {
+                Flush();
+                style.Bold = !style.Bold;
+                index += 2;
+                continue;
+            }
+
+            if (text[index] is '*' or '_')
+            {
+                Flush();
+                style.Italic = !style.Italic;
+                index++;
+                continue;
+            }
+
+            if (Matches(text, index, "~~"))
+            {
+                Flush();
+                style.Strikethrough = !style.Strikethrough;
+                index += 2;
+                continue;
+            }
+
+            if (text[index] == '`')
+            {
+                Flush();
+                var end = text.IndexOf('`', index + 1);
+                if (end >= 0)
+                {
+                    result.Add(new InlineRun
+                    {
+                        Text = text[(index + 1)..end],
+                        Style = new TextStyle
+                        {
+                            FontFamily = "Cascadia Mono",
+                            FontSizePt = TextStyle.DefaultFontSizePt,
+                            ForegroundHex = "#FF202020",
+                            HighlightHex = "#FFF0F0F0"
+                        }
+                    });
+                    index = end + 1;
+                    continue;
+                }
+            }
+
+            if (text[index] == '\\' && index + 1 < text.Length)
+            {
+                index++;
+                buffer.Append(text[index]);
+                index++;
+                continue;
+            }
+
+            buffer.Append(text[index]);
+            index++;
+        }
+
+        Flush();
+        return result.Count == 0 ? [new InlineRun()] : result;
+    }
+
+    public static string ToMarkdown(IEnumerable<InlineRun> runs)
+    {
+        var builder = new System.Text.StringBuilder();
+        foreach (var run in runs)
+        {
+            var value = Escape(run.Text);
+            if (run.Style.Strikethrough)
+            {
+                value = $"~~{value}~~";
+            }
+            if (run.Style.Italic)
+            {
+                value = $"*{value}*";
+            }
+            if (run.Style.Bold)
+            {
+                value = $"**{value}**";
+            }
+            builder.Append(value);
+        }
+        return builder.ToString();
+    }
+
+    private static bool Matches(string text, int index, string token)
+        => index + token.Length <= text.Length && text.AsSpan(index, token.Length).SequenceEqual(token);
+
+    private static string Escape(string value)
+        => value.Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("*", "\\*", StringComparison.Ordinal)
+            .Replace("_", "\\_", StringComparison.Ordinal);
+}
