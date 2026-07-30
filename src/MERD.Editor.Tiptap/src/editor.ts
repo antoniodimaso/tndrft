@@ -249,19 +249,24 @@ function createImageView(props: any) {
   const widthInput = numberInput('W', 20, 190, Number(currentNode.attrs.widthMm ?? 120))
   const heightInput = numberInput('H', 10, 260, Number(currentNode.attrs.heightMm ?? 80))
   const alignment = document.createElement('select')
+  alignment.setAttribute('aria-label', 'Image alignment')
+  alignment.title = 'Image alignment'
   for (const value of ['left', 'center', 'right']) {
     const option = document.createElement('option')
     option.value = value
-    option.textContent = value
+    option.textContent = value[0].toUpperCase() + value.slice(1)
     alignment.append(option)
   }
   alignment.value = alignValue(currentNode.attrs.align)
   const editCaption = document.createElement('button')
   editCaption.type = 'button'
   editCaption.textContent = 'Caption'
+  editCaption.title = 'Edit image caption'
   const remove = document.createElement('button')
   remove.type = 'button'
   remove.textContent = 'Remove'
+  remove.className = 'danger'
+  remove.title = 'Remove image'
   toolbar.append(widthInput.label, heightInput.label, alignment, editCaption, remove)
   figure.append(toolbar, image, missing, caption)
 
@@ -339,12 +344,40 @@ function createMathView(props: any) {
   let currentNode = props.node
   const wrapper = document.createElement('div')
   wrapper.className = 'merd-node merd-math'
+  const toolbar = document.createElement('div')
+  toolbar.className = 'merd-node-toolbar'
+  const alignment = document.createElement('select')
+  alignment.setAttribute('aria-label', 'Formula alignment')
+  alignment.title = 'Formula alignment'
+  for (const value of ['left', 'center', 'right']) {
+    const option = document.createElement('option')
+    option.value = value
+    option.textContent = value[0].toUpperCase() + value.slice(1)
+    alignment.append(option)
+  }
+  const edit = document.createElement('button')
+  edit.type = 'button'
+  edit.textContent = 'Edit formula'
+  edit.title = 'Edit LaTeX formula'
+  const remove = document.createElement('button')
+  remove.type = 'button'
+  remove.textContent = 'Remove'
+  remove.className = 'danger'
+  remove.title = 'Remove formula'
   const output = document.createElement('div')
-  wrapper.append(output)
+  output.className = 'merd-math-output'
+  toolbar.append(alignment, edit, remove)
+  wrapper.append(toolbar, output)
+
+  function editFormula() {
+    const value = prompt('LaTeX formula:', String(currentNode.attrs.latex ?? ''))
+    if (value !== null) updateNodeAttributes(props, { latex: value })
+  }
 
   function render() {
     wrapper.dataset.align = alignValue(currentNode.attrs.align)
-    output.className = ''
+    alignment.value = alignValue(currentNode.attrs.align)
+    output.className = 'merd-math-output'
     try {
       katex.render(String(currentNode.attrs.latex ?? ''), output, {
         displayMode: currentNode.attrs.displayMode !== false,
@@ -352,15 +385,21 @@ function createMathView(props: any) {
         strict: 'warn',
       })
     } catch (error) {
-      output.className = 'merd-math-error'
-      output.textContent = `Invalid LaTeX\n${String(currentNode.attrs.latex ?? '')}\n\n${error instanceof Error ? error.message : String(error)}`
+      output.className = 'merd-math-output merd-math-error'
+      output.textContent = `Invalid LaTeX
+${String(currentNode.attrs.latex ?? '')}
+
+${error instanceof Error ? error.message : String(error)}`
     }
   }
 
-  wrapper.addEventListener('dblclick', () => runNodeAction('Edit formula', () => {
-    const value = prompt('LaTeX formula:', String(currentNode.attrs.latex ?? ''))
-    if (value !== null) updateNodeAttributes(props, { latex: value })
-  }))
+  alignment.addEventListener('change', () => runNodeAction(
+    'Reposition formula',
+    () => updateNodeAttributes(props, { align: alignment.value }),
+  ))
+  edit.addEventListener('click', () => runNodeAction('Edit formula', editFormula))
+  remove.addEventListener('click', () => runNodeAction('Remove formula', () => deleteCurrentNode(props)))
+  output.addEventListener('dblclick', () => runNodeAction('Edit formula', editFormula))
   render()
   return {
     dom: wrapper,
@@ -372,6 +411,7 @@ function createMathView(props: any) {
     },
     selectNode() { wrapper.classList.add('is-selected') },
     deselectNode() { wrapper.classList.remove('is-selected') },
+    stopEvent: (event: Event) => toolbar.contains(event.target as Node),
   }
 }
 
@@ -416,21 +456,29 @@ function createDrawingView(props: any) {
   wrapper.className = 'merd-node merd-drawing'
   const toolbar = document.createElement('div')
   toolbar.className = 'merd-node-toolbar'
+  const colorLabel = document.createElement('label')
+  colorLabel.textContent = 'Pen '
   const color = document.createElement('input')
   color.type = 'color'
   color.value = '#111111'
-  const thickness = numberInput('Pen', 0.2, 8, 0.7)
+  color.title = 'Pen color'
+  color.setAttribute('aria-label', 'Pen color')
+  colorLabel.append(color)
+  const thickness = numberInput('Stroke', 0.2, 8, 0.7)
   thickness.input.step = '0.1'
   const width = numberInput('W', 40, 190, Number(currentNode.attrs.widthMm ?? 150))
   const height = numberInput('H', 25, 260, Number(currentNode.attrs.heightMm ?? 85))
   const clear = document.createElement('button')
   clear.type = 'button'
   clear.textContent = 'Clear'
+  clear.title = 'Clear drawing'
   const remove = document.createElement('button')
   remove.type = 'button'
   remove.textContent = 'Remove'
+  remove.className = 'danger'
+  remove.title = 'Remove drawing'
   const canvas = document.createElement('canvas')
-  toolbar.append(color, thickness.label, width.label, height.label, clear, remove)
+  toolbar.append(colorLabel, thickness.label, width.label, height.label, clear, remove)
   wrapper.append(toolbar, canvas)
 
   function strokes(): Stroke[] {
@@ -769,5 +817,5 @@ window.addEventListener('error', event => {
   })
 })
 window.addEventListener('unhandledrejection', event => reportEditorError('Unhandled promise rejection', event.reason))
-send('ready', { version: '0.2.4' })
+send('ready', { version: '0.2.5' })
 send('statusChanged', status())

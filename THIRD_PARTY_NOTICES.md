@@ -4,6 +4,7 @@ MERD uses the following major third-party components. This notice is information
 
 - Avalonia UI — MIT License
 - Avalonia Controls WebView — MIT License
+- Avalonia Controls ColorPicker — MIT License
 - Tiptap core and open-source extensions — MIT License
 - ProseMirror packages distributed through `@tiptap/pm` — MIT License
 - KaTeX — MIT License

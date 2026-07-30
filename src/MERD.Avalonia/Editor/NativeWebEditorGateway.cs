@@ -284,7 +284,9 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors) : IPageEditorGa
                 status.ParagraphRole,
                 status.Alignment,
                 status.FontFamily,
-                status.FontSize));
+                status.FontSize,
+                status.Foreground,
+                status.Highlight));
         }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException or FormatException)
         {

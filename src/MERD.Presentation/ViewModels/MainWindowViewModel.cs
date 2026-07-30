@@ -119,6 +119,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [ObservableProperty] private string _selectedParagraphRole = "Normal";
     [ObservableProperty] private string _selectedFontFamily = "Segoe UI";
     [ObservableProperty] private double _selectedFontSize = 11;
+    [ObservableProperty] private string? _selectedTextColor = "#202020";
+    [ObservableProperty] private string? _selectedHighlightColor;
 
     public bool IsPageSelected => SelectedNode?.IsPage == true;
 
@@ -217,8 +219,17 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public void SetFontFamily(string value) { SelectedFontFamily = value; _editor.ExecuteCommand("setFontFamily", value); }
     public void SetFontSize(double value) { SelectedFontSize = value; _editor.ExecuteCommand("setFontSize", value); }
     public void SetParagraphRole(string value) { SelectedParagraphRole = value; _editor.ExecuteCommand("setParagraphRole", value); }
-    public void SetTextColor(string value) => _editor.ExecuteCommand("setColor", value);
-    public void SetHighlight(string? value) => _editor.ExecuteCommand(value is null ? "unsetHighlight" : "setHighlight", value);
+    public void SetTextColor(string value)
+    {
+        SelectedTextColor = value;
+        _editor.ExecuteCommand("setColor", value);
+    }
+
+    public void SetHighlight(string? value)
+    {
+        SelectedHighlightColor = value;
+        _editor.ExecuteCommand(value is null ? "unsetHighlight" : "setHighlight", value);
+    }
 
     private AsyncRelayCommand Wrap(Func<Task> action, string operation, Func<bool>? canExecute = null)
     {
@@ -437,6 +448,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
         SelectedParagraphRole = DisplayRole(e.ParagraphRole);
         if (!string.IsNullOrWhiteSpace(e.FontFamily)) SelectedFontFamily = e.FontFamily;
         if (e.FontSize is > 0) SelectedFontSize = e.FontSize.Value;
+        if (!string.IsNullOrWhiteSpace(e.Foreground)) SelectedTextColor = e.Foreground;
+        SelectedHighlightColor = string.IsNullOrWhiteSpace(e.Highlight) ? null : e.Highlight;
     }
 
     private void UpdateWindowState()

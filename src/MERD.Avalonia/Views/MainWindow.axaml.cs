@@ -24,6 +24,8 @@ public sealed partial class MainWindow : Window, IDisposable
     private readonly DispatcherTimer _autosaveTimer;
     private bool _allowClose;
     private bool _syncingToolbar = true;
+    private bool _colorPickersReady;
+    private double _navigationWidth = 260;
     private bool _started;
     private bool _disposed;
 
@@ -63,6 +65,8 @@ public sealed partial class MainWindow : Window, IDisposable
         DataContext = _viewModel;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         SyncToolbarFromViewModel();
+        UpdateNavigationLayout();
+        _colorPickersReady = true;
         _autosaveTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
         _autosaveTimer.Tick += async (_, _) => await _errors.RunAsync("autosave", _viewModel.AutosaveAsync, notifyUser: false);
 
@@ -106,21 +110,39 @@ public sealed partial class MainWindow : Window, IDisposable
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is not (nameof(MainWindowViewModel.SelectedParagraphRole)
+        var updatesToolbar = e.PropertyName is nameof(MainWindowViewModel.SelectedParagraphRole)
             or nameof(MainWindowViewModel.SelectedFontFamily)
             or nameof(MainWindowViewModel.SelectedFontSize)
-            or nameof(MainWindowViewModel.ZoomPercent)))
+            or nameof(MainWindowViewModel.SelectedTextColor)
+            or nameof(MainWindowViewModel.SelectedHighlightColor)
+            or nameof(MainWindowViewModel.ZoomPercent);
+        var updatesNavigation = e.PropertyName is nameof(MainWindowViewModel.IsNavigationVisible);
+
+        if (!updatesToolbar && !updatesNavigation)
         {
             return;
         }
 
+        void ApplyChanges()
+        {
+            if (updatesToolbar)
+            {
+                SyncToolbarFromViewModel();
+            }
+
+            if (updatesNavigation)
+            {
+                UpdateNavigationLayout();
+            }
+        }
+
         if (Dispatcher.UIThread.CheckAccess())
         {
-            SyncToolbarFromViewModel();
+            ApplyChanges();
         }
         else
         {
-            Dispatcher.UIThread.Post(SyncToolbarFromViewModel);
+            Dispatcher.UIThread.Post(ApplyChanges);
         }
     }
 
@@ -132,6 +154,16 @@ public sealed partial class MainWindow : Window, IDisposable
             ParagraphRoleBox.SelectedItem = _viewModel.SelectedParagraphRole;
             FontFamilyBox.SelectedItem = _viewModel.SelectedFontFamily;
             FontSizeBox.SelectedItem = _viewModel.SelectedFontSize;
+            if (TryParseCssColor(_viewModel.SelectedTextColor, out var textColor))
+            {
+                TextColorPicker.Color = textColor;
+            }
+
+            if (TryParseCssColor(_viewModel.SelectedHighlightColor, out var highlightColor))
+            {
+                HighlightColorPicker.Color = highlightColor;
+            }
+
             ZoomSlider.Value = _viewModel.ZoomPercent;
         }
         finally
@@ -192,16 +224,45 @@ public sealed partial class MainWindow : Window, IDisposable
             _viewModel.SetFontSize(value);
     }
 
-    private async void OnTextColorClick(object? sender, RoutedEventArgs e)
+    private void OnTextColorChanged(object? sender, ColorChangedEventArgs e)
     {
-        var value = await _dialogs.PromptAsync("CSS color, for example #202020:", "#000000", "Text color");
-        if (!string.IsNullOrWhiteSpace(value)) _viewModel.SetTextColor(value.Trim());
+        if (_colorPickersReady && !_syncingToolbar)
+        {
+            _viewModel.SetTextColor(ToCssColor(e.NewColor));
+        }
     }
 
-    private async void OnHighlightClick(object? sender, RoutedEventArgs e)
+    private void OnHighlightColorChanged(object? sender, ColorChangedEventArgs e)
     {
-        var value = await _dialogs.PromptAsync("CSS color, for example #fff59d:", "#fff59d", "Highlight color");
-        if (!string.IsNullOrWhiteSpace(value)) _viewModel.SetHighlight(value.Trim());
+        if (_colorPickersReady && !_syncingToolbar)
+        {
+            _viewModel.SetHighlight(ToCssColor(e.NewColor));
+        }
+    }
+
+    private static string ToCssColor(global::Avalonia.Media.Color color)
+        => FormattableString.Invariant($"#{color.R:X2}{color.G:X2}{color.B:X2}");
+
+    private static bool TryParseCssColor(string? value, out global::Avalonia.Media.Color color)
+    {
+        color = default;
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
+        var hex = value.Trim().TrimStart('#');
+        if (hex.Length != 6 || !uint.TryParse(hex, System.Globalization.NumberStyles.HexNumber,
+                System.Globalization.CultureInfo.InvariantCulture, out var rgb))
+        {
+            return false;
+        }
+
+        color = global::Avalonia.Media.Color.FromRgb(
+            (byte)((rgb >> 16) & 0xFF),
+            (byte)((rgb >> 8) & 0xFF),
+            (byte)(rgb & 0xFF));
+        return true;
     }
 
     private void OnZoomChanged(object? sender, global::Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
@@ -210,11 +271,49 @@ public sealed partial class MainWindow : Window, IDisposable
     }
 
     private void OnZoom100Click(object? sender, RoutedEventArgs e) => _viewModel.SetZoom(100);
-    private void OnToggleNavigatorClick(object? sender, RoutedEventArgs e) => _viewModel.ToggleNavigation();
+
+    private void OnToggleNavigatorClick(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel.IsNavigationVisible)
+        {
+            RememberNavigationWidth();
+        }
+
+        _viewModel.ToggleNavigation();
+        UpdateNavigationLayout();
+    }
+
+    private void RememberNavigationWidth()
+    {
+        var actualWidth = WorkspaceGrid.ColumnDefinitions[0].ActualWidth;
+        if (actualWidth >= 200)
+        {
+            _navigationWidth = Math.Clamp(actualWidth, 200, 420);
+        }
+    }
+
+    private void UpdateNavigationLayout()
+    {
+        if (_viewModel.IsNavigationVisible)
+        {
+            WorkspaceGrid.ColumnDefinitions[0].MinWidth = 200;
+            WorkspaceGrid.ColumnDefinitions[0].MaxWidth = 420;
+            WorkspaceGrid.ColumnDefinitions[0].Width = new GridLength(_navigationWidth);
+            WorkspaceGrid.ColumnDefinitions[1].Width = new GridLength(5);
+        }
+        else
+        {
+            WorkspaceGrid.ColumnDefinitions[0].MinWidth = 0;
+            WorkspaceGrid.ColumnDefinitions[0].MaxWidth = 0;
+            WorkspaceGrid.ColumnDefinitions[0].Width = new GridLength(0);
+            WorkspaceGrid.ColumnDefinitions[1].Width = new GridLength(0);
+        }
+    }
+
     private void OnExitClick(object? sender, RoutedEventArgs e) => Close();
 
     private async void OnAboutClick(object? sender, RoutedEventArgs e)
         => await _dialogs.ShowInfoAsync(
-            "MERD 0.2.4\nMinimal Editor for Rich Documents\n\nAvalonia + NativeWebView + Tiptap/ProseMirror\nLocal-first, modular and cross-platform.",
+            "MERD 0.2.5\nMinimal Editor for Rich Documents\n\nAvalonia + NativeWebView + Tiptap/ProseMirror\nLocal-first, modular and cross-platform.",
             "About MERD");
 }

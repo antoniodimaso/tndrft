@@ -2,23 +2,106 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="MERD.Avalonia.App"
              RequestedThemeVariant="Light">
+  <Application.Resources>
+    <!-- MERD semantic design tokens. Keep raw colors here rather than scattered across views. -->
+    <SolidColorBrush x:Key="MerdWindowBackgroundBrush">#F3F3F3</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdSurfaceBrush">#FFFFFF</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdSubtleSurfaceBrush">#F8F8F8</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdToolbarBrush">#FAFAFA</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdWorkspaceBrush">#303030</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdBorderBrush">#D1D1D1</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdStrongBorderBrush">#B9B9B9</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdTextBrush">#202020</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdMutedTextBrush">#666666</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdAccentBrush">#315F8F</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdAccentSubtleBrush">#E8F1FA</SolidColorBrush>
+  </Application.Resources>
+
   <Application.Styles>
-    <FluentTheme DensityStyle="Compact" />
+    <FluentTheme DensityStyle="Normal" />
+    <StyleInclude Source="avares://Avalonia.Controls.ColorPicker/Themes/Fluent/Fluent.xaml" />
+
     <Style Selector="Window">
       <Setter Property="FontFamily" Value="Inter, Segoe UI, Arial" />
       <Setter Property="FontSize" Value="13" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdTextBrush}" />
+      <Setter Property="Background" Value="{DynamicResource MerdWindowBackgroundBrush}" />
     </Style>
+
+    <Style Selector="Menu">
+      <Setter Property="Background" Value="{DynamicResource MerdSurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource MerdBorderBrush}" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+    </Style>
+
     <Style Selector="Button.toolbar">
-      <Setter Property="MinWidth" Value="28" />
-      <Setter Property="MinHeight" Value="26" />
-      <Setter Property="Padding" Value="5,2" />
+      <Setter Property="MinWidth" Value="34" />
+      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="Padding" Value="8,4" />
+      <Setter Property="Margin" Value="1" />
+      <Setter Property="CornerRadius" Value="4" />
+    </Style>
+
+    <Style Selector="ToggleButton.toolbar">
+      <Setter Property="MinWidth" Value="34" />
+      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="Padding" Value="8,4" />
+      <Setter Property="Margin" Value="1" />
+      <Setter Property="CornerRadius" Value="4" />
+    </Style>
+
+    <Style Selector="ComboBox.toolbar-combo">
+      <Setter Property="MinHeight" Value="32" />
       <Setter Property="Margin" Value="1" />
     </Style>
-    <Style Selector="ToggleButton.toolbar">
-      <Setter Property="MinWidth" Value="28" />
-      <Setter Property="MinHeight" Value="26" />
-      <Setter Property="Padding" Value="5,2" />
+
+    <Style Selector="ColorPicker.toolbar-color">
+      <Setter Property="Width" Value="38" />
+      <Setter Property="Height" Value="32" />
       <Setter Property="Margin" Value="1" />
+      <Setter Property="CornerRadius" Value="4" />
+    </Style>
+
+    <Style Selector="Border.toolbar-group">
+      <Setter Property="BorderBrush" Value="{DynamicResource MerdBorderBrush}" />
+      <Setter Property="BorderThickness" Value="0,0,1,0" />
+      <Setter Property="Padding" Value="8,4,12,4" />
+      <Setter Property="Margin" Value="0,0,4,0" />
+    </Style>
+
+    <Style Selector="TextBlock.toolbar-group-label">
+      <Setter Property="FontSize" Value="10" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdMutedTextBrush}" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="0,3,0,0" />
+    </Style>
+
+    <Style Selector="TextBlock.section-title">
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdTextBrush}" />
+    </Style>
+
+    <Style Selector="TextBlock.section-caption">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdMutedTextBrush}" />
+    </Style>
+
+    <Style Selector="TreeView">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+
+    <Style Selector="TreeViewItem">
+      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="Padding" Value="6,3" />
+      <Setter Property="Margin" Value="0,1" />
+    </Style>
+
+    <Style Selector="Border.status-segment">
+      <Setter Property="BorderBrush" Value="{DynamicResource MerdBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1,0,0,0" />
+      <Setter Property="Padding" Value="12,0" />
     </Style>
   </Application.Styles>
 </Application>

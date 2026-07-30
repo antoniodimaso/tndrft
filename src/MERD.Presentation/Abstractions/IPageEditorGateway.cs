@@ -36,7 +36,9 @@ public sealed class EditorStatusChangedEventArgs : EventArgs
         string paragraphRole = "normal",
         string alignment = "left",
         string? fontFamily = null,
-        double? fontSize = null)
+        double? fontSize = null,
+        string? foreground = null,
+        string? highlight = null)
     {
         WordCount = wordCount;
         CharacterCount = characterCount;
@@ -51,6 +53,8 @@ public sealed class EditorStatusChangedEventArgs : EventArgs
         Alignment = alignment;
         FontFamily = fontFamily;
         FontSize = fontSize;
+        Foreground = foreground;
+        Highlight = highlight;
     }
 
     public int WordCount { get; }
@@ -66,4 +70,6 @@ public sealed class EditorStatusChangedEventArgs : EventArgs
     public string Alignment { get; }
     public string? FontFamily { get; }
     public double? FontSize { get; }
+    public string? Foreground { get; }
+    public string? Highlight { get; }
 }
