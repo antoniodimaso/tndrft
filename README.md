@@ -37,10 +37,3 @@ Autosaves and logs are kept under the platform's local application-data director
 ```text
 %LOCALAPPDATA%\MERD
 ```
-
-When an operation fails, check the newest file under the `Logs` directory. Recoverable editor and UI errors are reported instead of silently terminating the process whenever continuing is considered safe.
-
-
-## Version 0.2.2
-
-Fixes the Avalonia multiline-dialog scrollbar API, null-safe NativeWebView messages, deterministic logging and resource disposal. It also documents and revalidates the one-way module dependency boundaries.
