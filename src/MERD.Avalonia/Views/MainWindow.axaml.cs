@@ -157,11 +157,13 @@ public sealed partial class MainWindow : Window, IDisposable
             if (TryParseCssColor(_viewModel.SelectedTextColor, out var textColor))
             {
                 TextColorPicker.Color = textColor;
+                TextColorSwatch.Background = new global::Avalonia.Media.SolidColorBrush(textColor);
             }
 
             if (TryParseCssColor(_viewModel.SelectedHighlightColor, out var highlightColor))
             {
                 HighlightColorPicker.Color = highlightColor;
+                HighlightColorSwatch.Background = new global::Avalonia.Media.SolidColorBrush(highlightColor);
             }
 
             ZoomSlider.Value = _viewModel.ZoomPercent;
@@ -228,6 +230,7 @@ public sealed partial class MainWindow : Window, IDisposable
     {
         if (_colorPickersReady && !_syncingToolbar)
         {
+            TextColorSwatch.Background = new global::Avalonia.Media.SolidColorBrush(e.NewColor);
             _viewModel.SetTextColor(ToCssColor(e.NewColor));
         }
     }
@@ -236,9 +239,14 @@ public sealed partial class MainWindow : Window, IDisposable
     {
         if (_colorPickersReady && !_syncingToolbar)
         {
+            HighlightColorSwatch.Background = new global::Avalonia.Media.SolidColorBrush(e.NewColor);
             _viewModel.SetHighlight(ToCssColor(e.NewColor));
         }
     }
+
+
+    private void OnClearHighlightClick(object? sender, RoutedEventArgs e)
+        => _viewModel.SetHighlight(null);
 
     private static string ToCssColor(global::Avalonia.Media.Color color)
         => FormattableString.Invariant($"#{color.R:X2}{color.G:X2}{color.B:X2}");
@@ -312,8 +320,4 @@ public sealed partial class MainWindow : Window, IDisposable
 
     private void OnExitClick(object? sender, RoutedEventArgs e) => Close();
 
-    private async void OnAboutClick(object? sender, RoutedEventArgs e)
-        => await _dialogs.ShowInfoAsync(
-            "MERD 0.2.6\nMinimal Editor for Rich Documents\n\nAvalonia + NativeWebView + Tiptap/ProseMirror\nLocal-first, modular and cross-platform.",
-            "About MERD");
 }

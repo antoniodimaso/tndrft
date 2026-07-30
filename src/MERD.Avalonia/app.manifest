@@ -2,7 +2,7 @@
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
   <assemblyIdentity
       name="MERD"
-      version="0.2.6.0"
+      version="0.2.7.0"
       processorArchitecture="*"
       type="win32" />
 

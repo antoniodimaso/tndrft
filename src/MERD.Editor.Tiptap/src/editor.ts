@@ -817,5 +817,5 @@ window.addEventListener('error', event => {
   })
 })
 window.addEventListener('unhandledrejection', event => reportEditorError('Unhandled promise rejection', event.reason))
-send('ready', { version: '0.2.6' })
+send('ready', { version: '0.2.7' })
 send('statusChanged', status())

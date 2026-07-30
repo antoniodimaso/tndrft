@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using MERD.Application.Abstractions;
@@ -9,6 +10,11 @@ namespace MERD.Avalonia.Services;
 
 public sealed class AvaloniaDialogService(Window owner) : IFileDialogService, IMessageService
 {
+    private static readonly IBrush DialogBackgroundBrush = new SolidColorBrush(Color.Parse("#F3F3F3"));
+    private static readonly IBrush DialogSurfaceBrush = new SolidColorBrush(Color.Parse("#FFFFFF"));
+    private static readonly IBrush DialogTextBrush = new SolidColorBrush(Color.Parse("#202020"));
+    private static readonly IBrush DialogErrorBrush = new SolidColorBrush(Color.Parse("#A4262C"));
+
     private static readonly FilePickerFileType MerdFiles = new("MERD documents")
     {
         Patterns = ["*.merd"],
@@ -96,6 +102,8 @@ public sealed class AvaloniaDialogService(Window owner) : IFileDialogService, IM
             MinWidth = 360,
             SizeToContent = SizeToContent.Height,
             CanResize = false,
+            ShowInTaskbar = false,
+            Background = DialogBackgroundBrush,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Content = BuildMessageContent(message, buttons, isError, out var yes, out var no, out var ok)
         };
@@ -110,10 +118,12 @@ public sealed class AvaloniaDialogService(Window owner) : IFileDialogService, IM
         yes = null; no = null; ok = null;
         var text = new TextBlock
         {
-            Text = message,
-            TextWrapping = global::Avalonia.Media.TextWrapping.Wrap,
+            Text = string.IsNullOrWhiteSpace(message) ? "No message was provided." : message,
+            TextWrapping = TextWrapping.Wrap,
             MaxWidth = 620,
-            Foreground = isError ? global::Avalonia.Media.Brushes.DarkRed : null
+            FontSize = 14,
+            LineHeight = 20,
+            Foreground = isError ? DialogErrorBrush : DialogTextBrush
         };
         var buttonPanel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8 };
         if (buttons == MessageButtons.YesNo)
@@ -128,7 +138,13 @@ public sealed class AvaloniaDialogService(Window owner) : IFileDialogService, IM
             ok = new Button { Content = "OK", MinWidth = 82, IsDefault = true, IsCancel = true };
             buttonPanel.Children.Add(ok);
         }
-        return new StackPanel { Margin = new Thickness(20), Spacing = 18, Children = { text, buttonPanel } };
+        return new StackPanel
+        {
+            Margin = new Thickness(20),
+            Spacing = 18,
+            Background = DialogSurfaceBrush,
+            Children = { text, buttonPanel }
+        };
     }
 
     private async Task<string?> ShowPromptAsync(string title, string message, string initialValue, bool multiline)
@@ -139,7 +155,8 @@ public sealed class AvaloniaDialogService(Window owner) : IFileDialogService, IM
             AcceptsReturn = multiline,
             TextWrapping = multiline ? global::Avalonia.Media.TextWrapping.Wrap : global::Avalonia.Media.TextWrapping.NoWrap,
             MinHeight = multiline ? 150 : 0,
-            MinWidth = 430
+            MinWidth = 430,
+            Foreground = DialogTextBrush
         };
         ScrollViewer.SetVerticalScrollBarVisibility(
             input,
@@ -155,14 +172,22 @@ public sealed class AvaloniaDialogService(Window owner) : IFileDialogService, IM
             Width = 520,
             SizeToContent = SizeToContent.Height,
             CanResize = multiline,
+            ShowInTaskbar = false,
+            Background = DialogBackgroundBrush,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Content = new StackPanel
             {
                 Margin = new Thickness(20),
                 Spacing = 12,
+                Background = DialogSurfaceBrush,
                 Children =
                 {
-                    new TextBlock { Text = message, TextWrapping = global::Avalonia.Media.TextWrapping.Wrap },
+                    new TextBlock
+                    {
+                        Text = string.IsNullOrWhiteSpace(message) ? "Enter a value." : message,
+                        TextWrapping = TextWrapping.Wrap,
+                        Foreground = DialogTextBrush
+                    },
                     input,
                     buttons
                 }

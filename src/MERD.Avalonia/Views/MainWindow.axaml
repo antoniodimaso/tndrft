@@ -58,12 +58,9 @@
         <MenuItem Header="Zoom _100%" Click="OnZoom100Click" HotKey="Ctrl+0" />
       </MenuItem>
 
-      <MenuItem Header="_Help">
-        <MenuItem Header="_About MERD" Click="OnAboutClick" />
-      </MenuItem>
     </Menu>
 
-    <!-- Grouped command bar: spacing and dividers communicate which controls belong together. -->
+    <!-- Compact icon command bar. Each divider marks a distinct editing concern. -->
     <Border Grid.Row="1"
             Background="{DynamicResource MerdToolbarBrush}"
             BorderBrush="{DynamicResource MerdStrongBorderBrush}"
@@ -71,126 +68,192 @@
       <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
         <StackPanel Orientation="Horizontal" Margin="8,4" Spacing="0">
           <Border Classes="toolbar-group">
-            <Grid RowDefinitions="Auto,Auto">
-              <StackPanel Orientation="Horizontal" Spacing="4">
-                <ComboBox x:Name="ParagraphRoleBox"
-                          Classes="toolbar-combo"
-                          Width="118"
-                          ItemsSource="{Binding ParagraphRoles}"
-                          SelectionChanged="OnParagraphRoleChanged"
-                          ToolTip.Tip="Paragraph style" />
-                <ComboBox x:Name="FontFamilyBox"
-                          Classes="toolbar-combo"
-                          Width="154"
-                          ItemsSource="{Binding FontFamilies}"
-                          SelectionChanged="OnFontFamilyChanged"
-                          ToolTip.Tip="Font family" />
-                <ComboBox x:Name="FontSizeBox"
-                          Classes="toolbar-combo"
-                          Width="70"
-                          ItemsSource="{Binding FontSizes}"
-                          SelectionChanged="OnFontSizeChanged"
-                          ToolTip.Tip="Font size" />
-              </StackPanel>
-              <TextBlock Grid.Row="1" Classes="toolbar-group-label" Text="Text style" />
-            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <ComboBox x:Name="ParagraphRoleBox"
+                        Classes="toolbar-combo"
+                        Width="118"
+                        ItemsSource="{Binding ParagraphRoles}"
+                        SelectionChanged="OnParagraphRoleChanged"
+                        ToolTip.Tip="Paragraph style" />
+              <ComboBox x:Name="FontFamilyBox"
+                        Classes="toolbar-combo"
+                        Width="154"
+                        ItemsSource="{Binding FontFamilies}"
+                        SelectionChanged="OnFontFamilyChanged"
+                        ToolTip.Tip="Font family" />
+              <ComboBox x:Name="FontSizeBox"
+                        Classes="toolbar-combo"
+                        Width="70"
+                        ItemsSource="{Binding FontSizes}"
+                        SelectionChanged="OnFontSizeChanged"
+                        ToolTip.Tip="Font size" />
+            </StackPanel>
           </Border>
 
           <Border Classes="toolbar-group">
-            <Grid RowDefinitions="Auto,Auto">
-              <StackPanel Orientation="Horizontal" Spacing="2">
-                <ToggleButton Classes="toolbar" Content="B" FontWeight="Bold"
-                              IsChecked="{Binding IsBold, Mode=OneWay}"
-                              Command="{Binding EditorCommand}" CommandParameter="toggleBold"
-                              ToolTip.Tip="Bold (Ctrl+B)" />
-                <ToggleButton Classes="toolbar" Content="I" FontStyle="Italic"
-                              IsChecked="{Binding IsItalic, Mode=OneWay}"
-                              Command="{Binding EditorCommand}" CommandParameter="toggleItalic"
-                              ToolTip.Tip="Italic (Ctrl+I)" />
-                <ToggleButton Classes="toolbar" Content="U"
-                              IsChecked="{Binding IsUnderline, Mode=OneWay}"
-                              Command="{Binding EditorCommand}" CommandParameter="toggleUnderline"
-                              ToolTip.Tip="Underline (Ctrl+U)" />
-                <ToggleButton Classes="toolbar" Content="S"
-                              IsChecked="{Binding IsStrike, Mode=OneWay}"
-                              Command="{Binding EditorCommand}" CommandParameter="toggleStrike"
-                              ToolTip.Tip="Strikethrough" />
-                <Button Classes="toolbar" Content="x²"
-                        Command="{Binding EditorCommand}" CommandParameter="toggleSuperscript"
-                        ToolTip.Tip="Superscript" />
-                <Button Classes="toolbar" Content="x₂"
-                        Command="{Binding EditorCommand}" CommandParameter="toggleSubscript"
-                        ToolTip.Tip="Subscript" />
-              </StackPanel>
-              <TextBlock Grid.Row="1" Classes="toolbar-group-label" Text="Formatting" />
-            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="2">
+              <ToggleButton Classes="toolbar"
+                            IsChecked="{Binding IsBold, Mode=OneWay}"
+                            Command="{Binding EditorCommand}"
+                            CommandParameter="toggleBold"
+                            ToolTip.Tip="Bold (Ctrl+B)"
+                            AutomationProperties.Name="Bold">
+                <PathIcon Classes="toolbar-icon" Data="{StaticResource IconTextBold}" />
+              </ToggleButton>
+              <ToggleButton Classes="toolbar"
+                            IsChecked="{Binding IsItalic, Mode=OneWay}"
+                            Command="{Binding EditorCommand}"
+                            CommandParameter="toggleItalic"
+                            ToolTip.Tip="Italic (Ctrl+I)"
+                            AutomationProperties.Name="Italic">
+                <PathIcon Classes="toolbar-icon" Data="{StaticResource IconTextItalic}" />
+              </ToggleButton>
+              <ToggleButton Classes="toolbar"
+                            IsChecked="{Binding IsUnderline, Mode=OneWay}"
+                            Command="{Binding EditorCommand}"
+                            CommandParameter="toggleUnderline"
+                            ToolTip.Tip="Underline (Ctrl+U)"
+                            AutomationProperties.Name="Underline">
+                <PathIcon Classes="toolbar-icon" Data="{StaticResource IconTextUnderline}" />
+              </ToggleButton>
+              <ToggleButton Classes="toolbar"
+                            IsChecked="{Binding IsStrike, Mode=OneWay}"
+                            Command="{Binding EditorCommand}"
+                            CommandParameter="toggleStrike"
+                            ToolTip.Tip="Strikethrough"
+                            AutomationProperties.Name="Strikethrough">
+                <PathIcon Classes="toolbar-icon" Data="{StaticResource IconTextStrikethrough}" />
+              </ToggleButton>
+            </StackPanel>
           </Border>
 
           <Border Classes="toolbar-group">
-            <Grid RowDefinitions="Auto,Auto">
-              <StackPanel Orientation="Horizontal" Spacing="4">
-                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                  <TextBlock Text="Text" Foreground="{DynamicResource MerdMutedTextBrush}" VerticalAlignment="Center" />
-                  <ColorPicker x:Name="TextColorPicker"
-                               Classes="toolbar-color"
-                               Color="#202020"
-                               IsAlphaEnabled="False"
-                               IsAlphaVisible="False"
-                               IsHexInputVisible="False"
-                               IsColorComponentsVisible="False"
-                               IsColorPaletteVisible="True"
-                               IsColorSpectrumVisible="True"
-                               ColorChanged="OnTextColorChanged"
-                               ToolTip.Tip="Choose text color" />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                  <TextBlock Text="Highlight" Foreground="{DynamicResource MerdMutedTextBrush}" VerticalAlignment="Center" />
-                  <ColorPicker x:Name="HighlightColorPicker"
-                               Classes="toolbar-color"
-                               Color="#FFF59D"
-                               IsAlphaEnabled="False"
-                               IsAlphaVisible="False"
-                               IsHexInputVisible="False"
-                               IsColorComponentsVisible="False"
-                               IsColorPaletteVisible="True"
-                               IsColorSpectrumVisible="True"
-                               ColorChanged="OnHighlightColorChanged"
-                               ToolTip.Tip="Choose highlight color" />
-                </StackPanel>
-                <Button Classes="toolbar"
-                        Content="Clear"
-                        Command="{Binding EditorCommand}"
-                        CommandParameter="unsetHighlight"
-                        ToolTip.Tip="Remove highlight" />
-              </StackPanel>
-              <TextBlock Grid.Row="1" Classes="toolbar-group-label" Text="Color" />
-            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="2">
+              <Button Classes="toolbar color-command"
+                      ToolTip.Tip="Text color"
+                      AutomationProperties.Name="Text color">
+                <Button.Content>
+                  <Grid RowDefinitions="*,3" Width="20" Height="22">
+                    <PathIcon Classes="toolbar-icon" Data="{StaticResource IconTextColor}" />
+                    <Border x:Name="TextColorSwatch"
+                            Grid.Row="1"
+                            Classes="color-swatch"
+                            Background="#202020" />
+                  </Grid>
+                </Button.Content>
+                <Button.Flyout>
+                  <Flyout>
+                    <Border Classes="color-flyout">
+                      <StackPanel Spacing="10">
+                        <TextBlock Text="Text color"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource MerdTextBrush}" />
+                        <ColorView x:Name="TextColorPicker"
+                                   Width="300"
+                                   Color="#202020"
+                                   IsAlphaEnabled="False"
+                                   IsAlphaVisible="False"
+                                   IsHexInputVisible="False"
+                                   IsColorComponentsVisible="False"
+                                   IsColorPaletteVisible="True"
+                                   IsColorSpectrumVisible="True"
+                                   ColorChanged="OnTextColorChanged" />
+                      </StackPanel>
+                    </Border>
+                  </Flyout>
+                </Button.Flyout>
+              </Button>
+
+              <Button Classes="toolbar color-command"
+                      ToolTip.Tip="Highlight color"
+                      AutomationProperties.Name="Highlight color">
+                <Button.Content>
+                  <Grid RowDefinitions="*,3" Width="20" Height="22">
+                    <PathIcon Classes="toolbar-icon" Data="{StaticResource IconHighlight}" />
+                    <Border x:Name="HighlightColorSwatch"
+                            Grid.Row="1"
+                            Classes="color-swatch"
+                            Background="#FFF59D" />
+                  </Grid>
+                </Button.Content>
+                <Button.Flyout>
+                  <Flyout>
+                    <Border Classes="color-flyout">
+                      <StackPanel Spacing="10">
+                        <TextBlock Text="Highlight color"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource MerdTextBrush}" />
+                        <ColorView x:Name="HighlightColorPicker"
+                                   Width="300"
+                                   Color="#FFF59D"
+                                   IsAlphaEnabled="False"
+                                   IsAlphaVisible="False"
+                                   IsHexInputVisible="False"
+                                   IsColorComponentsVisible="False"
+                                   IsColorPaletteVisible="True"
+                                   IsColorSpectrumVisible="True"
+                                   ColorChanged="OnHighlightColorChanged" />
+                        <Separator />
+                        <Button HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Left"
+                                Click="OnClearHighlightClick"
+                                ToolTip.Tip="Remove highlighting from the selection">
+                          <StackPanel Orientation="Horizontal" Spacing="8">
+                            <PathIcon Width="18" Height="18" Data="{StaticResource IconEraser}" />
+                            <TextBlock Text="Remove highlight" VerticalAlignment="Center" />
+                          </StackPanel>
+                        </Button>
+                      </StackPanel>
+                    </Border>
+                  </Flyout>
+                </Button.Flyout>
+              </Button>
+            </StackPanel>
+          </Border>
+
+          <Border Classes="toolbar-group">
+            <StackPanel Orientation="Horizontal" Spacing="2">
+              <Button Classes="toolbar"
+                      Command="{Binding EditorCommand}"
+                      CommandParameter="alignLeft"
+                      ToolTip.Tip="Align left"
+                      AutomationProperties.Name="Align left">
+                <PathIcon Classes="toolbar-icon" Data="{StaticResource IconTextAlignLeft}" />
+              </Button>
+              <Button Classes="toolbar"
+                      Command="{Binding EditorCommand}"
+                      CommandParameter="alignCenter"
+                      ToolTip.Tip="Align center"
+                      AutomationProperties.Name="Align center">
+                <PathIcon Classes="toolbar-icon" Data="{StaticResource IconTextAlignCenter}" />
+              </Button>
+              <Button Classes="toolbar"
+                      Command="{Binding EditorCommand}"
+                      CommandParameter="alignRight"
+                      ToolTip.Tip="Align right"
+                      AutomationProperties.Name="Align right">
+                <PathIcon Classes="toolbar-icon" Data="{StaticResource IconTextAlignRight}" />
+              </Button>
+            </StackPanel>
           </Border>
 
           <Border Classes="toolbar-group" BorderThickness="0">
-            <Grid RowDefinitions="Auto,Auto">
-              <StackPanel Orientation="Horizontal" Spacing="2">
-                <Button Classes="toolbar" Content="Left"
-                        Command="{Binding EditorCommand}" CommandParameter="alignLeft"
-                        ToolTip.Tip="Align left" />
-                <Button Classes="toolbar" Content="Center"
-                        Command="{Binding EditorCommand}" CommandParameter="alignCenter"
-                        ToolTip.Tip="Align center" />
-                <Button Classes="toolbar" Content="Right"
-                        Command="{Binding EditorCommand}" CommandParameter="alignRight"
-                        ToolTip.Tip="Align right" />
-                <Button Classes="toolbar" Content="Justify"
-                        Command="{Binding EditorCommand}" CommandParameter="alignJustify"
-                        ToolTip.Tip="Justify" />
-                <Button Classes="toolbar" Content="• List"
-                        Command="{Binding EditorCommand}" CommandParameter="toggleBulletList"
-                        ToolTip.Tip="Bulleted list" />
-                <Button Classes="toolbar" Content="1. List"
-                        Command="{Binding EditorCommand}" CommandParameter="toggleOrderedList"
-                        ToolTip.Tip="Numbered list" />
-              </StackPanel>
-              <TextBlock Grid.Row="1" Classes="toolbar-group-label" Text="Paragraph" />
-            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="2">
+              <Button Classes="toolbar"
+                      Command="{Binding EditorCommand}"
+                      CommandParameter="toggleBulletList"
+                      ToolTip.Tip="Bulleted list"
+                      AutomationProperties.Name="Bulleted list">
+                <PathIcon Classes="toolbar-icon" Data="{StaticResource IconTextBulletList}" />
+              </Button>
+              <Button Classes="toolbar"
+                      Command="{Binding EditorCommand}"
+                      CommandParameter="toggleOrderedList"
+                      ToolTip.Tip="Numbered list"
+                      AutomationProperties.Name="Numbered list">
+                <PathIcon Classes="toolbar-icon" Data="{StaticResource IconTextNumberList}" />
+              </Button>
+            </StackPanel>
           </Border>
         </StackPanel>
       </ScrollViewer>
@@ -208,19 +271,7 @@
               Background="{DynamicResource MerdSurfaceBrush}"
               BorderBrush="{DynamicResource MerdBorderBrush}"
               BorderThickness="0,0,1,0">
-        <Grid RowDefinitions="Auto,*">
-          <Border Padding="14,12"
-                  Background="{DynamicResource MerdSubtleSurfaceBrush}"
-                  BorderBrush="{DynamicResource MerdBorderBrush}"
-                  BorderThickness="0,0,0,1">
-            <StackPanel Spacing="2">
-              <TextBlock Classes="section-title" Text="Document outline" />
-              <TextBlock Classes="section-caption" Text="Chapters, subchapters and pages" />
-            </StackPanel>
-          </Border>
-
-          <TreeView x:Name="DocumentTree"
-                    Grid.Row="1"
+        <TreeView x:Name="DocumentTree"
                     Margin="8"
                     ItemsSource="{Binding RootNodes}"
                     SelectedItem="{Binding SelectedNode, Mode=TwoWay}"
@@ -248,7 +299,6 @@
               </TreeDataTemplate>
             </TreeView.ItemTemplate>
           </TreeView>
-        </Grid>
       </Border>
 
       <GridSplitter Grid.Column="1"
@@ -259,7 +309,7 @@
                     DragIncrement="4"
                     KeyboardIncrement="8"
                     ShowsPreview="True"
-                    ToolTip.Tip="Drag to resize the document outline" />
+                    ToolTip.Tip="Drag to resize the navigation pane" />
 
       <Grid Grid.Column="2" Background="{DynamicResource MerdWorkspaceBrush}">
         <NativeWebView x:Name="EditorWebView"
