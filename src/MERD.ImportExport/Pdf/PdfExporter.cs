@@ -67,7 +67,7 @@ public sealed class PdfExporter : IDocumentExporter
         });
     }
 
-    private void ComposeBlock(ColumnDescriptor column, DocumentBlock block, MerdProject project)
+    private static void ComposeBlock(ColumnDescriptor column, DocumentBlock block, MerdProject project)
     {
         switch (block)
         {

@@ -5,7 +5,7 @@ using MERD.Avalonia.Views;
 
 namespace MERD.Avalonia;
 
-public sealed partial class App : Application
+public sealed partial class App : global::Avalonia.Application
 {
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 

@@ -220,8 +220,13 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public void SetTextColor(string value) => _editor.ExecuteCommand("setColor", value);
     public void SetHighlight(string? value) => _editor.ExecuteCommand(value is null ? "unsetHighlight" : "setHighlight", value);
 
-    private IAsyncRelayCommand Wrap(Func<Task> action, string operation, Func<bool>? canExecute = null)
-        => new AsyncRelayCommand(() => _errors.RunAsync(operation, action), canExecute);
+    private AsyncRelayCommand Wrap(Func<Task> action, string operation, Func<bool>? canExecute = null)
+    {
+        Func<Task> execute = () => _errors.RunAsync(operation, action);
+        return canExecute is null
+            ? new AsyncRelayCommand(execute)
+            : new AsyncRelayCommand(execute, canExecute);
+    }
 
     private async Task NewAsync()
     {

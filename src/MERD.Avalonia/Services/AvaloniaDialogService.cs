@@ -111,9 +111,9 @@ public sealed class AvaloniaDialogService(Window owner) : IFileDialogService, IM
         var text = new TextBlock
         {
             Text = message,
-            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+            TextWrapping = global::Avalonia.Media.TextWrapping.Wrap,
             MaxWidth = 620,
-            Foreground = isError ? Avalonia.Media.Brushes.DarkRed : null
+            Foreground = isError ? global::Avalonia.Media.Brushes.DarkRed : null
         };
         var buttonPanel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8 };
         if (buttons == MessageButtons.YesNo)
@@ -137,10 +137,10 @@ public sealed class AvaloniaDialogService(Window owner) : IFileDialogService, IM
         {
             Text = initialValue,
             AcceptsReturn = multiline,
-            TextWrapping = multiline ? Avalonia.Media.TextWrapping.Wrap : Avalonia.Media.TextWrapping.NoWrap,
+            TextWrapping = multiline ? global::Avalonia.Media.TextWrapping.Wrap : global::Avalonia.Media.TextWrapping.NoWrap,
             MinHeight = multiline ? 150 : 0,
             MinWidth = 430,
-            VerticalScrollBarVisibility = multiline ? Avalonia.Controls.Primitives.ScrollBarVisibility.Auto : Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled
+            VerticalScrollBarVisibility = multiline ? global::Avalonia.Controls.Primitives.ScrollBarVisibility.Auto : global::Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled
         };
         var ok = new Button { Content = "OK", MinWidth = 82, IsDefault = true };
         var cancel = new Button { Content = "Cancel", MinWidth = 82, IsCancel = true };
@@ -158,7 +158,7 @@ public sealed class AvaloniaDialogService(Window owner) : IFileDialogService, IM
                 Spacing = 12,
                 Children =
                 {
-                    new TextBlock { Text = message, TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+                    new TextBlock { Text = message, TextWrapping = global::Avalonia.Media.TextWrapping.Wrap },
                     input,
                     buttons
                 }

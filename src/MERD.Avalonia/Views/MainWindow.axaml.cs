@@ -192,7 +192,7 @@ public sealed partial class MainWindow : Window
         if (!string.IsNullOrWhiteSpace(value)) _viewModel.SetHighlight(value.Trim());
     }
 
-    private void OnZoomChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    private void OnZoomChanged(object? sender, global::Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {
         if (!_syncingToolbar) _viewModel.SetZoom(e.NewValue);
     }
@@ -203,6 +203,6 @@ public sealed partial class MainWindow : Window
 
     private async void OnAboutClick(object? sender, RoutedEventArgs e)
         => await _dialogs.ShowInfoAsync(
-            "MERD 0.2.0\nMinimal Editor for Rich Documents\n\nAvalonia + NativeWebView + Tiptap/ProseMirror\nLocal-first, modular and cross-platform.",
+            "MERD 0.2.1\nMinimal Editor for Rich Documents\n\nAvalonia + NativeWebView + Tiptap/ProseMirror\nLocal-first, modular and cross-platform.",
             "About MERD");
 }

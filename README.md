@@ -136,3 +136,8 @@ Autosaves and logs are kept under the platform's local application-data director
 ```
 
 When an operation fails, check the newest file under the `Logs` directory. Recoverable editor and UI errors are reported instead of silently terminating the process whenever continuing is considered safe.
+
+
+## Version 0.2.1
+
+Fixes namespace collisions between `MERD.Application`, `MERD.Avalonia`, and the Avalonia framework namespaces. It also removes the analyzer warnings reported by the first Windows publish attempt.
