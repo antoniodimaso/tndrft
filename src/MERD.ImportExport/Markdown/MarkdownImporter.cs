@@ -129,7 +129,7 @@ public sealed partial class MarkdownImporter : IDocumentImporter
                 }
                 else if (level == 2)
                 {
-                    var section = DocumentNode.Subchapter(title);
+                    var section = DocumentNode.Chapter(title);
                     currentPage = DocumentNode.PageNode(title);
                     currentPage.Page!.Blocks.Clear();
                     section.Children.Add(currentPage);

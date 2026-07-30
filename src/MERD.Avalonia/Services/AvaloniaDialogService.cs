@@ -3,17 +3,17 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
-using Avalonia.Threading;
 using MERD.Application.Abstractions;
 
 namespace MERD.Avalonia.Services;
 
 public sealed class AvaloniaDialogService(Window owner) : IFileDialogService, IMessageService
 {
-    private static readonly IBrush DialogBackgroundBrush = new SolidColorBrush(Color.Parse("#F3F3F3"));
-    private static readonly IBrush DialogSurfaceBrush = new SolidColorBrush(Color.Parse("#FFFFFF"));
-    private static readonly IBrush DialogTextBrush = new SolidColorBrush(Color.Parse("#202020"));
-    private static readonly IBrush DialogErrorBrush = new SolidColorBrush(Color.Parse("#A4262C"));
+    private static IBrush DialogBackgroundBrush => UiThemeService.GetBrush("MerdDialogBackgroundBrush", "#ECE9D8");
+    private static IBrush DialogTextBrush => UiThemeService.GetBrush("MerdDialogTextBrush", "#101010");
+    private static IBrush DialogInputBrush => UiThemeService.GetBrush("MerdDialogInputBrush", "#FFFFFF");
+    private static IBrush DialogBorderBrush => UiThemeService.GetBrush("MerdStrongBorderBrush", "#7F9DB9");
+    private static IBrush DialogErrorBrush => UiThemeService.GetBrush("MerdErrorBrush", "#B42318");
 
     private static readonly FilePickerFileType MerdFiles = new("MERD documents")
     {
@@ -95,56 +95,49 @@ public sealed class AvaloniaDialogService(Window owner) : IFileDialogService, IM
 
     private async Task<MessageResult> ShowMessageAsync(string title, string message, MessageButtons buttons, bool isError = false)
     {
-        var dialog = new Window
+        var yes = buttons == MessageButtons.YesNo ? CreateDialogButton("Yes", isDefault: true) : null;
+        var no = buttons == MessageButtons.YesNo ? CreateDialogButton("No", isCancel: true) : null;
+        var ok = buttons == MessageButtons.Ok ? CreateDialogButton("OK", isDefault: true, isCancel: true) : null;
+        var buttonPanel = new StackPanel
         {
-            Title = title,
-            Width = 470,
-            MinWidth = 360,
-            SizeToContent = SizeToContent.Height,
-            CanResize = false,
-            ShowInTaskbar = false,
-            Background = DialogBackgroundBrush,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = BuildMessageContent(message, buttons, isError, out var yes, out var no, out var ok)
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Spacing = 8
         };
+        if (yes is not null) buttonPanel.Children.Add(yes);
+        if (no is not null) buttonPanel.Children.Add(no);
+        if (ok is not null) buttonPanel.Children.Add(ok);
+
+        var dialog = CreateDialogWindow(title, 470, canResize: false);
+        dialog.Content = new Border
+        {
+            Padding = new Thickness(20),
+            Background = DialogBackgroundBrush,
+            Child = new StackPanel
+            {
+                Spacing = 18,
+                Background = Brushes.Transparent,
+                Children =
+                {
+                    new TextBlock
+                    {
+                        Text = string.IsNullOrWhiteSpace(message) ? "No message was provided." : message,
+                        TextWrapping = TextWrapping.Wrap,
+                        MaxWidth = 620,
+                        FontSize = 14,
+                        LineHeight = 20,
+                        Foreground = isError ? DialogErrorBrush : DialogTextBrush,
+                        Background = Brushes.Transparent
+                    },
+                    buttonPanel
+                }
+            }
+        };
+
         yes?.AddHandler(Button.ClickEvent, (_, _) => dialog.Close(MessageResult.Yes));
         no?.AddHandler(Button.ClickEvent, (_, _) => dialog.Close(MessageResult.No));
         ok?.AddHandler(Button.ClickEvent, (_, _) => dialog.Close(MessageResult.Ok));
         return await dialog.ShowDialog<MessageResult>(owner);
-    }
-
-    private static StackPanel BuildMessageContent(string message, MessageButtons buttons, bool isError, out Button? yes, out Button? no, out Button? ok)
-    {
-        yes = null; no = null; ok = null;
-        var text = new TextBlock
-        {
-            Text = string.IsNullOrWhiteSpace(message) ? "No message was provided." : message,
-            TextWrapping = TextWrapping.Wrap,
-            MaxWidth = 620,
-            FontSize = 14,
-            LineHeight = 20,
-            Foreground = isError ? DialogErrorBrush : DialogTextBrush
-        };
-        var buttonPanel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8 };
-        if (buttons == MessageButtons.YesNo)
-        {
-            yes = new Button { Content = "Yes", MinWidth = 82, IsDefault = true };
-            no = new Button { Content = "No", MinWidth = 82, IsCancel = true };
-            buttonPanel.Children.Add(yes);
-            buttonPanel.Children.Add(no);
-        }
-        else
-        {
-            ok = new Button { Content = "OK", MinWidth = 82, IsDefault = true, IsCancel = true };
-            buttonPanel.Children.Add(ok);
-        }
-        return new StackPanel
-        {
-            Margin = new Thickness(20),
-            Spacing = 18,
-            Background = DialogSurfaceBrush,
-            Children = { text, buttonPanel }
-        };
     }
 
     private async Task<string?> ShowPromptAsync(string title, string message, string initialValue, bool multiline)
@@ -153,51 +146,83 @@ public sealed class AvaloniaDialogService(Window owner) : IFileDialogService, IM
         {
             Text = initialValue,
             AcceptsReturn = multiline,
-            TextWrapping = multiline ? global::Avalonia.Media.TextWrapping.Wrap : global::Avalonia.Media.TextWrapping.NoWrap,
+            TextWrapping = multiline ? TextWrapping.Wrap : TextWrapping.NoWrap,
             MinHeight = multiline ? 150 : 0,
             MinWidth = 430,
-            Foreground = DialogTextBrush
+            Foreground = DialogTextBrush,
+            Background = DialogInputBrush,
+            BorderBrush = DialogBorderBrush
         };
         ScrollViewer.SetVerticalScrollBarVisibility(
             input,
             multiline
                 ? global::Avalonia.Controls.Primitives.ScrollBarVisibility.Auto
                 : global::Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled);
-        var ok = new Button { Content = "OK", MinWidth = 82, IsDefault = true };
-        var cancel = new Button { Content = "Cancel", MinWidth = 82, IsCancel = true };
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8, Children = { ok, cancel } };
-        var dialog = new Window
+
+        var ok = CreateDialogButton("OK", isDefault: true);
+        var cancel = CreateDialogButton("Cancel", isCancel: true);
+        var buttons = new StackPanel
         {
-            Title = title,
-            Width = 520,
-            SizeToContent = SizeToContent.Height,
-            CanResize = multiline,
-            ShowInTaskbar = false,
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Spacing = 8,
+            Children = { ok, cancel }
+        };
+
+        var dialog = CreateDialogWindow(title, 520, canResize: multiline);
+        dialog.Content = new Border
+        {
+            Padding = new Thickness(20),
             Background = DialogBackgroundBrush,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new StackPanel
+            Child = new StackPanel
             {
-                Margin = new Thickness(20),
                 Spacing = 12,
-                Background = DialogSurfaceBrush,
+                Background = Brushes.Transparent,
                 Children =
                 {
                     new TextBlock
                     {
                         Text = string.IsNullOrWhiteSpace(message) ? "Enter a value." : message,
                         TextWrapping = TextWrapping.Wrap,
-                        Foreground = DialogTextBrush
+                        Foreground = DialogTextBrush,
+                        Background = Brushes.Transparent
                     },
                     input,
                     buttons
                 }
             }
         };
+
         ok.Click += (_, _) => dialog.Close(input.Text);
         cancel.Click += (_, _) => dialog.Close(null);
-        dialog.Opened += (_, _) => { input.Focus(); input.SelectAll(); };
+        dialog.Opened += (_, _) =>
+        {
+            input.Focus();
+            input.SelectAll();
+        };
         return await dialog.ShowDialog<string?>(owner);
     }
+
+    private static Window CreateDialogWindow(string title, double width, bool canResize) => new()
+    {
+        Title = title,
+        Width = width,
+        MinWidth = 360,
+        SizeToContent = SizeToContent.Height,
+        CanResize = canResize,
+        ShowInTaskbar = false,
+        Background = DialogBackgroundBrush,
+        Foreground = DialogTextBrush,
+        WindowStartupLocation = WindowStartupLocation.CenterOwner
+    };
+
+    private static Button CreateDialogButton(string text, bool isDefault = false, bool isCancel = false) => new()
+    {
+        Content = text,
+        MinWidth = 82,
+        IsDefault = isDefault,
+        IsCancel = isCancel
+    };
 
     private enum MessageButtons { Ok, YesNo }
     private enum MessageResult { None, Ok, Yes, No }

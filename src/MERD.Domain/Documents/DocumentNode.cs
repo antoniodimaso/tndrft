@@ -8,18 +8,12 @@ public sealed class DocumentNode
     public List<DocumentNode> Children { get; set; } = [];
     public PageContent? Page { get; set; }
 
-    public bool IsContainer => Kind is DocumentNodeKind.Chapter or DocumentNodeKind.Subchapter;
+    public bool IsContainer => Kind is DocumentNodeKind.Chapter or DocumentNodeKind.LegacyChapter;
     public bool IsPage => Kind == DocumentNodeKind.Page;
 
     public static DocumentNode Chapter(string title) => new()
     {
         Kind = DocumentNodeKind.Chapter,
-        Title = title
-    };
-
-    public static DocumentNode Subchapter(string title) => new()
-    {
-        Kind = DocumentNodeKind.Subchapter,
         Title = title
     };
 
@@ -33,7 +27,8 @@ public sealed class DocumentNode
 
 public enum DocumentNodeKind
 {
-    Chapter,
-    Subchapter,
-    Page
+    Chapter = 0,
+    // Retained only so documents created before 0.2.8 keep loading.
+    LegacyChapter = 1,
+    Page = 2
 }

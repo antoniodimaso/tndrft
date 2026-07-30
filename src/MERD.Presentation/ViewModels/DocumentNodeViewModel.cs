@@ -6,12 +6,18 @@ namespace MERD.Presentation.ViewModels;
 
 public sealed partial class DocumentNodeViewModel : ObservableObject
 {
-    public DocumentNodeViewModel(DocumentNode model, DocumentNodeViewModel? parent = null)
+    public DocumentNodeViewModel(
+        DocumentNode model,
+        DocumentNodeViewModel? parent = null,
+        bool isLastSibling = true)
     {
         Model = model;
         Parent = parent;
+        IsLastSibling = isLastSibling;
+        HasNextSibling = !isLastSibling;
         Children = new ObservableCollection<DocumentNodeViewModel>(
-            model.Children.Select(child => new DocumentNodeViewModel(child, this)));
+            model.Children.Select((child, index) =>
+                new DocumentNodeViewModel(child, this, index == model.Children.Count - 1)));
     }
 
     public DocumentNode Model { get; }
@@ -21,13 +27,9 @@ public sealed partial class DocumentNodeViewModel : ObservableObject
     public Guid Id => Model.Id;
     public DocumentNodeKind Kind => Model.Kind;
     public bool IsPage => Model.IsPage;
-    public string DisplayPrefix => Kind switch
-    {
-        DocumentNodeKind.Chapter => "C",
-        DocumentNodeKind.Subchapter => "S",
-        DocumentNodeKind.Page => "P",
-        _ => string.Empty
-    };
+    public bool IsContainer => Model.IsContainer;
+    public bool IsLastSibling { get; }
+    public bool HasNextSibling { get; }
 
     public string Title
     {

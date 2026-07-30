@@ -18,6 +18,7 @@ namespace MERD.Avalonia.Views;
 public sealed partial class MainWindow : Window, IDisposable
 {
     private readonly MainWindowViewModel _viewModel;
+    private readonly UiThemeService _themeService;
     private readonly AvaloniaDialogService _dialogs;
     private readonly ApplicationErrorHandler _errors;
     private readonly NativeWebEditorGateway _editorGateway;
@@ -32,6 +33,10 @@ public sealed partial class MainWindow : Window, IDisposable
     public MainWindow()
     {
         InitializeComponent();
+
+        _themeService = new UiThemeService();
+        _themeService.ApplyStoredTheme();
+        UpdateThemeMenuHeaders();
 
         var paths = new AppPaths();
         _dialogs = new AvaloniaDialogService(this);
@@ -316,6 +321,26 @@ public sealed partial class MainWindow : Window, IDisposable
             WorkspaceGrid.ColumnDefinitions[0].Width = new GridLength(0);
             WorkspaceGrid.ColumnDefinitions[1].Width = new GridLength(0);
         }
+    }
+
+
+    private void OnModernThemeClick(object? sender, RoutedEventArgs e)
+    {
+        _themeService.Apply(MerdUiTheme.Modern);
+        UpdateThemeMenuHeaders();
+    }
+
+    private void OnClassicThemeClick(object? sender, RoutedEventArgs e)
+    {
+        _themeService.Apply(MerdUiTheme.WindowsXp);
+        UpdateThemeMenuHeaders();
+    }
+
+    private void UpdateThemeMenuHeaders()
+    {
+        var classic = _themeService.CurrentTheme == MerdUiTheme.WindowsXp;
+        ModernThemeMenuItem.Header = classic ? "Modern" : "✓ Modern";
+        ClassicThemeMenuItem.Header = classic ? "✓ Windows XP-like" : "Windows XP-like";
     }
 
     private void OnExitClick(object? sender, RoutedEventArgs e) => Close();

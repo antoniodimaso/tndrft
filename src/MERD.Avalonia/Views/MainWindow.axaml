@@ -46,7 +46,6 @@
 
       <MenuItem Header="_Document">
         <MenuItem Header="Add _Chapter…" Command="{Binding AddChapterCommand}" />
-        <MenuItem Header="Add _Subchapter…" Command="{Binding AddSubchapterCommand}" />
         <MenuItem Header="Add _Page…" Command="{Binding AddPageCommand}" />
         <Separator />
         <MenuItem Header="_Rename selected…" Command="{Binding RenameNodeCommand}" />
@@ -56,6 +55,11 @@
       <MenuItem Header="_View">
         <MenuItem Header="Toggle _Navigator" Click="OnToggleNavigatorClick" HotKey="Ctrl+Shift+B" />
         <MenuItem Header="Zoom _100%" Click="OnZoom100Click" HotKey="Ctrl+0" />
+        <Separator />
+        <MenuItem Header="_Customize">
+          <MenuItem x:Name="ModernThemeMenuItem" Header="Modern" Click="OnModernThemeClick" />
+          <MenuItem x:Name="ClassicThemeMenuItem" Header="Windows XP-like" Click="OnClassicThemeClick" />
+        </MenuItem>
       </MenuItem>
 
     </Menu>
@@ -98,7 +102,7 @@
                             CommandParameter="toggleBold"
                             ToolTip.Tip="Bold (Ctrl+B)"
                             AutomationProperties.Name="Bold">
-                <PathIcon Classes="toolbar-icon" Data="{StaticResource IconTextBold}" />
+                <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/bold.png" />
               </ToggleButton>
               <ToggleButton Classes="toolbar"
                             IsChecked="{Binding IsItalic, Mode=OneWay}"
@@ -106,7 +110,7 @@
                             CommandParameter="toggleItalic"
                             ToolTip.Tip="Italic (Ctrl+I)"
                             AutomationProperties.Name="Italic">
-                <PathIcon Classes="toolbar-icon" Data="{StaticResource IconTextItalic}" />
+                <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/italic.png" />
               </ToggleButton>
               <ToggleButton Classes="toolbar"
                             IsChecked="{Binding IsUnderline, Mode=OneWay}"
@@ -114,7 +118,7 @@
                             CommandParameter="toggleUnderline"
                             ToolTip.Tip="Underline (Ctrl+U)"
                             AutomationProperties.Name="Underline">
-                <PathIcon Classes="toolbar-icon" Data="{StaticResource IconTextUnderline}" />
+                <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/underline.png" />
               </ToggleButton>
               <ToggleButton Classes="toolbar"
                             IsChecked="{Binding IsStrike, Mode=OneWay}"
@@ -122,7 +126,7 @@
                             CommandParameter="toggleStrike"
                             ToolTip.Tip="Strikethrough"
                             AutomationProperties.Name="Strikethrough">
-                <PathIcon Classes="toolbar-icon" Data="{StaticResource IconTextStrikethrough}" />
+                <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/strike.png" />
               </ToggleButton>
             </StackPanel>
           </Border>
@@ -134,7 +138,7 @@
                       AutomationProperties.Name="Text color">
                 <Button.Content>
                   <Grid RowDefinitions="*,3" Width="20" Height="22">
-                    <PathIcon Classes="toolbar-icon" Data="{StaticResource IconTextColor}" />
+                    <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/text-color.png" />
                     <Border x:Name="TextColorSwatch"
                             Grid.Row="1"
                             Classes="color-swatch"
@@ -169,7 +173,7 @@
                       AutomationProperties.Name="Highlight color">
                 <Button.Content>
                   <Grid RowDefinitions="*,3" Width="20" Height="22">
-                    <PathIcon Classes="toolbar-icon" Data="{StaticResource IconHighlight}" />
+                    <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/highlight.png" />
                     <Border x:Name="HighlightColorSwatch"
                             Grid.Row="1"
                             Classes="color-swatch"
@@ -199,7 +203,7 @@
                                 Click="OnClearHighlightClick"
                                 ToolTip.Tip="Remove highlighting from the selection">
                           <StackPanel Orientation="Horizontal" Spacing="8">
-                            <PathIcon Width="18" Height="18" Data="{StaticResource IconEraser}" />
+                            <Image Width="18" Height="18" Source="avares://MERD/Assets/Icons/eraser.png" />
                             <TextBlock Text="Remove highlight" VerticalAlignment="Center" />
                           </StackPanel>
                         </Button>
@@ -218,21 +222,21 @@
                       CommandParameter="alignLeft"
                       ToolTip.Tip="Align left"
                       AutomationProperties.Name="Align left">
-                <PathIcon Classes="toolbar-icon" Data="{StaticResource IconTextAlignLeft}" />
+                <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/align-left.png" />
               </Button>
               <Button Classes="toolbar"
                       Command="{Binding EditorCommand}"
                       CommandParameter="alignCenter"
                       ToolTip.Tip="Align center"
                       AutomationProperties.Name="Align center">
-                <PathIcon Classes="toolbar-icon" Data="{StaticResource IconTextAlignCenter}" />
+                <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/align-center.png" />
               </Button>
               <Button Classes="toolbar"
                       Command="{Binding EditorCommand}"
                       CommandParameter="alignRight"
                       ToolTip.Tip="Align right"
                       AutomationProperties.Name="Align right">
-                <PathIcon Classes="toolbar-icon" Data="{StaticResource IconTextAlignRight}" />
+                <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/align-right.png" />
               </Button>
             </StackPanel>
           </Border>
@@ -244,14 +248,14 @@
                       CommandParameter="toggleBulletList"
                       ToolTip.Tip="Bulleted list"
                       AutomationProperties.Name="Bulleted list">
-                <PathIcon Classes="toolbar-icon" Data="{StaticResource IconTextBulletList}" />
+                <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/bullets.png" />
               </Button>
               <Button Classes="toolbar"
                       Command="{Binding EditorCommand}"
                       CommandParameter="toggleOrderedList"
                       ToolTip.Tip="Numbered list"
                       AutomationProperties.Name="Numbered list">
-                <PathIcon Classes="toolbar-icon" Data="{StaticResource IconTextNumberList}" />
+                <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/numbering.png" />
               </Button>
             </StackPanel>
           </Border>
@@ -268,37 +272,38 @@
 
       <Border Grid.Column="0"
               IsVisible="{Binding IsNavigationVisible}"
-              Background="{DynamicResource MerdSurfaceBrush}"
-              BorderBrush="{DynamicResource MerdBorderBrush}"
+              Background="{DynamicResource MerdPanelBrush}"
+              BorderBrush="{DynamicResource MerdStrongBorderBrush}"
               BorderThickness="0,0,1,0">
         <TreeView x:Name="DocumentTree"
-                    Margin="8"
-                    ItemsSource="{Binding RootNodes}"
-                    SelectedItem="{Binding SelectedNode, Mode=TwoWay}"
-                    SelectionChanged="OnDocumentTreeSelectionChanged">
-            <TreeView.ItemTemplate>
-              <TreeDataTemplate DataType="vm:DocumentNodeViewModel" ItemsSource="{Binding Children}">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Border Width="24"
-                          Height="22"
-                          CornerRadius="4"
-                          Background="{DynamicResource MerdAccentSubtleBrush}"
-                          BorderBrush="{DynamicResource MerdBorderBrush}"
-                          BorderThickness="1">
-                    <TextBlock Text="{Binding DisplayPrefix}"
-                               HorizontalAlignment="Center"
-                               VerticalAlignment="Center"
-                               Foreground="{DynamicResource MerdAccentBrush}"
-                               FontWeight="SemiBold"
-                               FontSize="10" />
-                  </Border>
-                  <TextBlock Text="{Binding Title}"
-                             VerticalAlignment="Center"
-                             TextTrimming="CharacterEllipsis" />
-                </StackPanel>
-              </TreeDataTemplate>
-            </TreeView.ItemTemplate>
-          </TreeView>
+                  Margin="6"
+                  ItemsSource="{Binding RootNodes}"
+                  SelectedItem="{Binding SelectedNode, Mode=TwoWay}"
+                  SelectionChanged="OnDocumentTreeSelectionChanged">
+          <TreeView.ItemTemplate>
+            <TreeDataTemplate DataType="vm:DocumentNodeViewModel" ItemsSource="{Binding Children}">
+              <Grid ColumnDefinitions="18,22,*" Height="24">
+                <!-- Classic tree connector: upper stem, optional continuation and branch. -->
+                <Grid Grid.Column="0" RowDefinitions="*,*" Width="18" Height="24">
+                  <Border Grid.Row="0" Width="1" HorizontalAlignment="Center" Background="{DynamicResource MerdTreeGuideBrush}" />
+                  <Border Grid.Row="1" Width="1" HorizontalAlignment="Center" Background="{DynamicResource MerdTreeGuideBrush}" IsVisible="{Binding HasNextSibling}" />
+                  <Border Grid.RowSpan="2" Width="9" Height="1" Margin="9,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" Background="{DynamicResource MerdTreeGuideBrush}" />
+                </Grid>
+
+                <Grid Grid.Column="1" Width="20" Height="20" VerticalAlignment="Center">
+                  <Image Source="avares://MERD/Assets/Icons/folder.png" Width="18" Height="18" IsVisible="{Binding IsContainer}" />
+                  <Image Source="avares://MERD/Assets/Icons/page.png" Width="18" Height="18" IsVisible="{Binding IsPage}" />
+                </Grid>
+
+                <TextBlock Grid.Column="2"
+                           Margin="3,0,0,0"
+                           Text="{Binding Title}"
+                           VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" />
+              </Grid>
+            </TreeDataTemplate>
+          </TreeView.ItemTemplate>
+        </TreeView>
       </Border>
 
       <GridSplitter Grid.Column="1"

@@ -63,7 +63,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
         ExportMarkdownCommand = Wrap(ExportMarkdownAsync, "export Markdown");
 
         AddChapterCommand = Wrap(AddChapterAsync, "create a chapter");
-        AddSubchapterCommand = Wrap(AddSubchapterAsync, "create a subchapter");
         AddPageCommand = Wrap(AddPageAsync, "create a page");
         RenameNodeCommand = Wrap(RenameSelectedAsync, "rename an item", () => SelectedNode is not null);
         DeleteNodeCommand = Wrap(DeleteSelectedAsync, "delete an item", () => SelectedNode is not null);
@@ -93,7 +92,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public IAsyncRelayCommand ExportPdfCommand { get; }
     public IAsyncRelayCommand ExportMarkdownCommand { get; }
     public IAsyncRelayCommand AddChapterCommand { get; }
-    public IAsyncRelayCommand AddSubchapterCommand { get; }
     public IAsyncRelayCommand AddPageCommand { get; }
     public IAsyncRelayCommand RenameNodeCommand { get; }
     public IAsyncRelayCommand DeleteNodeCommand { get; }
@@ -341,19 +339,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         var title = await _messages.PromptAsync("Chapter name:", "New chapter");
         if (title is null) return;
-        var node = _structure.AddChapter(title);
+        var node = _structure.AddChapter(SelectedNode?.Model, title);
         RebuildTree(node.Id);
         await NavigateAsync(FindViewModel(node.Id));
     }
 
-    private async Task AddSubchapterAsync()
-    {
-        var title = await _messages.PromptAsync("Subchapter name:", "New subchapter");
-        if (title is null) return;
-        var node = _structure.AddSubchapter(SelectedNode?.Model, title);
-        RebuildTree(node.Id);
-        await NavigateAsync(FindViewModel(node.Id));
-    }
 
     private async Task AddPageAsync()
     {
@@ -425,7 +415,13 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         var desiredId = selectId ?? SelectedNode?.Id ?? _session.CurrentPageNodeId;
         RootNodes.Clear();
-        foreach (var node in _session.Project.Document.Nodes) RootNodes.Add(new DocumentNodeViewModel(node));
+        for (var index = 0; index < _session.Project.Document.Nodes.Count; index++)
+        {
+            var node = _session.Project.Document.Nodes[index];
+            RootNodes.Add(new DocumentNodeViewModel(
+                node,
+                isLastSibling: index == _session.Project.Document.Nodes.Count - 1));
+        }
         SelectedNode = FindViewModel(desiredId);
         NotifyCommandStates();
         UpdateWindowState();

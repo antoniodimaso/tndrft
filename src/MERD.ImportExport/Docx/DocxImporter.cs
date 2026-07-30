@@ -56,7 +56,7 @@ public sealed class DocxImporter : IDocumentImporter
                     }
                     else if (IsHeading(styleId, 2) && text.Length != 0)
                     {
-                        var section = DocumentNode.Subchapter(text);
+                        var section = DocumentNode.Chapter(text);
                         currentPage = DocumentNode.PageNode(text);
                         currentPage.Page!.Blocks.Clear();
                         section.Children.Add(currentPage);

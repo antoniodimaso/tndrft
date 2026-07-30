@@ -35,13 +35,10 @@ public sealed class MarkdownExporter : IDocumentExporter
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (node.Kind == DocumentNodeKind.Chapter)
+        if (node.IsContainer)
         {
-            builder.Append("# ").AppendLine(node.Title).AppendLine();
-        }
-        else if (node.Kind == DocumentNodeKind.Subchapter)
-        {
-            builder.Append("## ").AppendLine(node.Title).AppendLine();
+            var headingLevel = Math.Clamp(level, 1, 6);
+            builder.Append(new string('#', headingLevel)).Append(' ').AppendLine(node.Title).AppendLine();
         }
         else if (node.Page is not null)
         {

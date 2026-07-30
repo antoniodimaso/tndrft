@@ -4,22 +4,22 @@ namespace MERD.Application.Services;
 
 public sealed class DocumentStructureService(DocumentSession session)
 {
-    public DocumentNode AddChapter(string title)
+    public DocumentNode AddChapter(DocumentNode? parent, string title)
     {
         var node = DocumentNode.Chapter(NormalizeTitle(title, "New chapter"));
-        session.Project.Document.Nodes.Add(node);
+        if (parent is null)
+        {
+            session.Project.Document.Nodes.Add(node);
+        }
+        else
+        {
+            ResolveContainer(parent).Children.Add(node);
+        }
+
         session.MarkDirty();
         return node;
     }
 
-    public DocumentNode AddSubchapter(DocumentNode? parent, string title)
-    {
-        var target = ResolveContainer(parent);
-        var node = DocumentNode.Subchapter(NormalizeTitle(title, "New subchapter"));
-        target.Children.Add(node);
-        session.MarkDirty();
-        return node;
-    }
 
     public DocumentNode AddPage(DocumentNode? parent, string title)
     {
@@ -99,7 +99,7 @@ public sealed class DocumentStructureService(DocumentSession session)
         if (node is null)
         {
             var chapter = session.Project.Document.Nodes.FirstOrDefault(candidate => candidate.Kind == DocumentNodeKind.Chapter);
-            return chapter ?? AddChapter("Chapter 1");
+            return chapter ?? AddChapter(null, "Chapter 1");
         }
 
         if (node.IsContainer)

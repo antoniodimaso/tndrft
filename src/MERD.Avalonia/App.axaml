@@ -3,32 +3,28 @@
              x:Class="MERD.Avalonia.App"
              RequestedThemeVariant="Light">
   <Application.Resources>
-    <!-- MERD semantic design tokens. Keep raw colors here rather than scattered across views. -->
-    <SolidColorBrush x:Key="MerdWindowBackgroundBrush">#F3F3F3</SolidColorBrush>
-    <SolidColorBrush x:Key="MerdSurfaceBrush">#FFFFFF</SolidColorBrush>
-    <SolidColorBrush x:Key="MerdSubtleSurfaceBrush">#F8F8F8</SolidColorBrush>
-    <SolidColorBrush x:Key="MerdToolbarBrush">#FAFAFA</SolidColorBrush>
+    <!-- Windows XP-like is the default; the Customize menu can restore the modern theme. -->
+    <FontFamily x:Key="MerdUiFontFamily">Tahoma, Segoe UI, Arial</FontFamily>
+    <CornerRadius x:Key="MerdControlCornerRadius">2</CornerRadius>
+    <SolidColorBrush x:Key="MerdWindowBackgroundBrush">#ECE9D8</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdSurfaceBrush">#F4F1E5</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdSubtleSurfaceBrush">#F8F6EC</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdToolbarBrush">#ECE9D8</SolidColorBrush>
     <SolidColorBrush x:Key="MerdWorkspaceBrush">#303030</SolidColorBrush>
-    <SolidColorBrush x:Key="MerdBorderBrush">#D1D1D1</SolidColorBrush>
-    <SolidColorBrush x:Key="MerdStrongBorderBrush">#B9B9B9</SolidColorBrush>
-    <SolidColorBrush x:Key="MerdTextBrush">#202020</SolidColorBrush>
-    <SolidColorBrush x:Key="MerdMutedTextBrush">#666666</SolidColorBrush>
-    <SolidColorBrush x:Key="MerdAccentBrush">#315F8F</SolidColorBrush>
-    <SolidColorBrush x:Key="MerdAccentSubtleBrush">#E8F1FA</SolidColorBrush>
-
-    <!-- Fluent UI System Icons, Microsoft Corporation, MIT License. -->
-    <StreamGeometry x:Key="IconTextBold">M6.93514 4.43963C7.21647 4.15815 7.59813 4 7.99609 4H12.3795C15.0161 4 16.9995 6.18211 16.9995 8.62541C16.9995 9.60205 16.6828 10.5367 16.1341 11.307C17.211 12.134 17.9995 13.4274 17.9995 15.12C17.9995 18.2315 15.301 20 13.1195 20H7.99951C7.17108 20 6.49951 19.3284 6.49951 18.5L6.49609 5.50082C6.49588 5.10285 6.65382 4.72111 6.93514 4.43963ZM9.49869 10.2499H12.3795C13.2824 10.2499 13.9995 9.49051 13.9995 8.62541C13.9995 7.76 13.2814 7 12.3795 7H9.49691L9.49869 10.2499ZM9.49951 13.2499V17H13.1195C13.9927 17 14.9995 16.2464 14.9995 15.12C14.9995 13.9901 14.0248 13.2499 13.1195 13.2499H9.49951Z</StreamGeometry>
-    <StreamGeometry x:Key="IconTextItalic">M18.75 4C19.1642 4 19.5 4.33579 19.5 4.75C19.5 5.16421 19.1642 5.5 18.75 5.5H15.2676L10.3359 18.5H13.75C14.1642 18.5 14.5 18.8358 14.5 19.25C14.5 19.6642 14.1642 20 13.75 20H5.25C4.83579 20 4.5 19.6642 4.5 19.25C4.5 18.8358 4.83579 18.5 5.25 18.5H8.73242L13.6641 5.5H10.25C9.83579 5.5 9.5 5.16421 9.5 4.75C9.5 4.33579 9.83579 4 10.25 4H18.75Z</StreamGeometry>
-    <StreamGeometry x:Key="IconTextUnderline">M6.75001 19H17.25C17.6642 19 18 19.3358 18 19.75C18 20.1297 17.7179 20.4435 17.3518 20.4932L17.25 20.5H6.75001C6.33579 20.5 6.00001 20.1642 6.00001 19.75C6.00001 19.3703 6.28216 19.0565 6.64824 19.0068L6.75001 19ZM17.25 4C17.6297 4 17.9435 4.28215 17.9932 4.64823L18 4.75V10.75C18 15.1437 15.9371 17.5 11.9971 17.5C8.14241 17.5 6.08619 15.2446 6.00265 11.0336L6 10.75V4.75C6 4.33579 6.33579 4 6.75001 4C7.1297 4 7.44349 4.28215 7.49315 4.64823L7.5 4.75V10.7507C7.49647 14.3568 8.93346 16 11.9971 16C14.9824 16 16.4251 14.4395 16.4972 11.0235L16.5 10.75V4.75C16.5 4.33579 16.8358 4 17.25 4Z</StreamGeometry>
-    <StreamGeometry x:Key="IconTextStrikethrough">M4.75 12.0002H19.2507C19.6649 12.0002 20.0007 12.3359 20.0007 12.7502C20.0007 13.1299 19.7185 13.4437 19.3524 13.4933L19.2507 13.5002L16.2763 13.5001C17.1552 14.3132 17.6124 15.2931 17.6124 16.4347C17.6124 19.2599 14.3804 21.0745 10.8577 20.6651C8.6233 20.4054 7.04896 19.5095 6.22285 17.9632C6.02767 17.5978 6.16562 17.1434 6.53097 16.9482C6.89632 16.7531 7.35071 16.891 7.54589 17.2564C8.11607 18.3236 9.2483 18.968 11.0308 19.1751C13.7738 19.4939 16.1124 18.1809 16.1124 16.4347C16.1124 15.2627 15.3072 14.3077 13.547 13.5485L13.431 13.5L4.75 13.5002C4.3703 13.5002 4.05651 13.218 4.00685 12.8519L4 12.7502C4 12.3705 4.28215 12.0567 4.64823 12.007L4.75 12.0002ZM6.26098 8.12336C6.41313 5.29223 9.08273 3.65466 12.5845 4.06162C14.7732 4.31598 16.4484 5.11481 17.5674 6.47091C17.8311 6.79039 17.7858 7.2631 17.4663 7.52674C17.1469 7.79038 16.6742 7.74512 16.4105 7.42564C15.5584 6.393 14.2394 5.76405 12.4113 5.55159C9.69368 5.23576 7.76098 6.35648 7.76098 8.12336C7.76098 8.89538 7.99478 9.47149 8.59075 10.1045L8.71896 10.2372C8.81323 10.3327 8.91566 10.4324 8.96956 10.4763L9 10.4979H7.08082L7.05613 10.4589C6.91314 10.2526 6.1997 9.26354 6.26098 8.12336Z</StreamGeometry>
-    <StreamGeometry x:Key="IconTextColor">M18.75 15C19.9926 15 21 16.0074 21 17.25V19.75C21 20.9926 19.9926 22 18.75 22H5.25C4.00736 22 3 20.9926 3 19.75V17.25C3 16.0074 4.00736 15 5.25 15H18.75ZM5.25 16.5C4.83579 16.5 4.5 16.8358 4.5 17.25V19.75C4.5 20.1642 4.83579 20.5 5.25 20.5H18.75C19.1642 20.5 19.5 20.1642 19.5 19.75V17.25C19.5 16.8358 19.1642 16.5 18.75 16.5H5.25ZM12 2C12.3079 2 12.5842 2.18827 12.6973 2.47461L16.4473 11.9746C16.5993 12.3598 16.4106 12.7951 16.0254 12.9473C15.6402 13.0993 15.2049 12.9106 15.0527 12.5254L14.0547 9.99707C14.0366 9.99837 14.0184 10 14 10H10C9.98126 10 9.96274 9.99842 9.94434 9.99707L8.94727 12.5254C8.79513 12.9106 8.35985 13.0993 7.97461 12.9473C7.58942 12.7951 7.40067 12.3598 7.55273 11.9746L11.3027 2.47461L11.3525 2.37207C11.4855 2.14423 11.7306 2 12 2ZM10.5361 8.5H13.4639L12 4.79102L10.5361 8.5Z</StreamGeometry>
-    <StreamGeometry x:Key="IconHighlight">M20.2586 2.00391C20.6383 2.00425 20.9518 2.28669 21.0011 2.65281L21.0079 2.75458L21.0038 7.25229C21.0009 8.40861 20.1271 9.36025 19.0029 9.48624L19.0025 11.746C19.0025 12.9369 18.0773 13.9117 16.9065 13.9908L16.7525 13.996L16.501 13.9959L16.5018 16.7876C16.5018 17.6026 16.0617 18.3489 15.3601 18.7458L15.2058 18.8254L8.57108 21.9317C8.10485 22.1499 7.57412 21.8446 7.5096 21.3531L7.50307 21.2524L7.503 13.9959L7.25 13.996C6.05914 13.996 5.08436 13.0708 5.00519 11.9001L5 11.746L5.00044 9.48671C3.92882 9.36846 3.08392 8.49764 3.00589 7.4144L3 7.25039V2.75391C3 2.33969 3.33579 2.00391 3.75 2.00391C4.1297 2.00391 4.44349 2.28606 4.49315 2.65214L4.5 2.75391V7.25039C4.5 7.63009 4.78215 7.94388 5.14823 7.99355L5.25 8.00039L18.7513 8.00039C19.1316 7.99977 19.4461 7.71712 19.4967 7.35138L19.5038 7.24972L19.5079 2.75323C19.5083 2.33902 19.8444 2.00353 20.2586 2.00391ZM15.001 13.9959H9.003L9.00307 20.0731L14.5698 17.4669C14.8004 17.3589 14.9582 17.1427 14.994 16.8953L15.0018 16.7876L15.001 13.9959ZM17.502 9.49991H6.5V11.746C6.5 12.1257 6.78215 12.4395 7.14823 12.4892L7.25 12.496H16.7525C17.1322 12.496 17.446 12.2139 17.4956 11.8478L17.5025 11.746L17.502 9.49991Z</StreamGeometry>
-    <StreamGeometry x:Key="IconEraser">M15.8697 2.66878L20.8382 7.6373C21.7169 8.51598 21.7169 9.9406 20.8382 10.8193L12.1564 19.4998L18.2543 19.5C18.634 19.5 18.9478 19.7821 18.9975 20.1482L19.0043 20.25C19.0043 20.6297 18.7222 20.9435 18.3561 20.9931L18.2543 21L9.84431 21.0012C9.2281 21.0348 8.6007 20.8163 8.12998 20.3456L3.16145 15.377C2.28277 14.4984 2.28277 13.0737 3.16145 12.1951L12.6877 2.66878C13.5664 1.7901 14.991 1.7901 15.8697 2.66878ZM5.70844 11.7678L4.22211 13.2557C3.92922 13.5486 3.92922 14.0235 4.22211 14.3164L9.19064 19.2849C9.33708 19.4314 9.52903 19.5046 9.72097 19.5046L9.74985 19.5L9.78834 19.5016C9.95725 19.4864 10.122 19.4142 10.2513 19.2849L11.7374 17.7978L5.70844 11.7678ZM13.7484 3.72944L6.76944 10.7068L12.7984 16.7368L19.7776 9.75862C20.0705 9.46573 20.0705 8.99085 19.7776 8.69796L14.8091 3.72944C14.5162 3.43654 14.0413 3.43654 13.7484 3.72944Z</StreamGeometry>
-    <StreamGeometry x:Key="IconTextAlignLeft">M2 5.75C2 5.33579 2.33579 5 2.75 5H18.25C18.6642 5 19 5.33579 19 5.75C19 6.16421 18.6642 6.5 18.25 6.5H2.75C2.33579 6.5 2 6.16421 2 5.75ZM2 18.75C2 18.3358 2.33579 18 2.75 18H13.25C13.6642 18 14 18.3358 14 18.75C14 19.1642 13.6642 19.5 13.25 19.5H2.75C2.33579 19.5 2 19.1642 2 18.75ZM2.75 11.5C2.33579 11.5 2 11.8358 2 12.25C2 12.6642 2.33579 13 2.75 13H21.25C21.6642 13 22 12.6642 22 12.25C22 11.8358 21.6642 11.5 21.25 11.5H2.75Z</StreamGeometry>
-    <StreamGeometry x:Key="IconTextAlignCenter">M4 5.75C4 5.33579 4.33579 5 4.75 5H19.25C19.6642 5 20 5.33579 20 5.75C20 6.16421 19.6642 6.5 19.25 6.5H4.75C4.33579 6.5 4 6.16421 4 5.75ZM6 18.75C6 18.3358 6.33579 18 6.75 18H17.25C17.6642 18 18 18.3358 18 18.75C18 19.1642 17.6642 19.5 17.25 19.5H6.75C6.33579 19.5 6 19.1642 6 18.75ZM2.75 11.5C2.33579 11.5 2 11.8358 2 12.25C2 12.6642 2.33579 13 2.75 13H21.25C21.6642 13 22 12.6642 22 12.25C22 11.8358 21.6642 11.5 21.25 11.5H2.75Z</StreamGeometry>
-    <StreamGeometry x:Key="IconTextAlignRight">M5 5.75C5 5.33579 5.33579 5 5.75 5H21.25C21.6642 5 22 5.33579 22 5.75C22 6.16421 21.6642 6.5 21.25 6.5H5.75C5.33579 6.5 5 6.16421 5 5.75ZM10 18.75C10 18.3358 10.3358 18 10.75 18H21.25C21.6642 18 22 18.3358 22 18.75C22 19.1642 21.6642 19.5 21.25 19.5H10.75C10.3358 19.5 10 19.1642 10 18.75ZM2.75 11.5C2.33579 11.5 2 11.8358 2 12.25C2 12.6642 2.33579 13 2.75 13H21.25C21.6642 13 22 12.6642 22 12.25C22 11.8358 21.6642 11.5 21.25 11.5H2.75Z</StreamGeometry>
-    <StreamGeometry x:Key="IconTextBulletList">M3.24929 17.5C3.93925 17.5 4.49858 18.0593 4.49858 18.7493C4.49858 19.4393 3.93925 19.9986 3.24929 19.9986C2.55933 19.9986 2 19.4393 2 18.7493C2 18.0593 2.55933 17.5 3.24929 17.5ZM6.75 18H21.25C21.6642 18 22 18.3358 22 18.75C22 19.1297 21.7178 19.4435 21.3518 19.4932L21.25 19.5H6.75C6.33579 19.5 6 19.1642 6 18.75C6 18.3703 6.28215 18.0565 6.64823 18.0068L6.75 18ZM3.24929 11C3.93925 11 4.49858 11.5593 4.49858 12.2493C4.49858 12.9393 3.93925 13.4986 3.24929 13.4986C2.55933 13.4986 2 12.9393 2 12.2493C2 11.5593 2.55933 11 3.24929 11ZM6.75 11.5H21.25C21.6642 11.5 22 11.8358 22 12.25C22 12.6297 21.7178 12.9435 21.3518 12.9932L21.25 13H6.75C6.33579 13 6 12.6642 6 12.25C6 11.8703 6.28215 11.5565 6.64823 11.5068L6.75 11.5ZM3.24929 4.5C3.93925 4.5 4.49858 5.05933 4.49858 5.74929C4.49858 6.43925 3.93925 6.99858 3.24929 6.99858C2.55933 6.99858 2 6.43925 2 5.74929C2 5.05933 2.55933 4.5 3.24929 4.5ZM6.75 5H21.25C21.6642 5 22 5.33579 22 5.75C22 6.1297 21.7178 6.44349 21.3518 6.49315L21.25 6.5H6.75C6.33579 6.5 6 6.16421 6 5.75C6 5.3703 6.28215 5.05651 6.64823 5.00685L6.75 5Z</StreamGeometry>
-    <StreamGeometry x:Key="IconTextNumberList">M6.0001 2.75007C6.0001 2.39585 5.75227 2.08992 5.40576 2.0164C5.06011 1.94307 4.7103 2.12094 4.5658 2.44311L4.56426 2.44645C4.56226 2.45075 4.55842 2.45889 4.55275 2.47049C4.5414 2.49373 4.52282 2.53063 4.49704 2.57815C4.44527 2.67364 4.36584 2.80953 4.2594 2.96255C4.04176 3.27544 3.73538 3.62496 3.35275 3.86399C3.00144 4.08344 2.89456 4.54613 3.11401 4.89743C3.33346 5.24873 3.79615 5.35562 4.14746 5.13616C4.27205 5.05833 4.38956 4.97481 4.5001 4.88772V7.25007C4.5001 7.66429 4.83589 8.00007 5.2501 8.00007C5.66431 8.00007 6.0001 7.66429 6.0001 7.25007V2.75007ZM20.4995 18.7501C20.4995 18.3359 20.1637 18.0001 19.7495 18.0001H10.7495C10.3353 18.0001 9.99951 18.3359 9.99951 18.7501C9.99951 19.1643 10.3353 19.5001 10.7495 19.5001H19.7495C20.1637 19.5001 20.4995 19.1643 20.4995 18.7501ZM20.4995 12.2437C20.4995 11.8295 20.1637 11.4937 19.7495 11.4937H10.7495C10.3353 11.4937 9.99951 11.8295 9.99951 12.2437C9.99951 12.658 10.3353 12.9937 10.7495 12.9937H19.7495C20.1637 12.9937 20.4995 12.658 20.4995 12.2437ZM20.4995 5.75008C20.4995 5.33586 20.1637 5.00008 19.7495 5.00008H10.7495C10.3353 5.00008 9.99951 5.33586 9.99951 5.75008C9.99951 6.16429 10.3353 6.50008 10.7495 6.50008H19.7495C20.1637 6.50008 20.4995 6.16429 20.4995 5.75008ZM5.15093 10.52C4.84957 10.4668 4.47444 10.5864 4.28031 10.7805C3.98741 11.0733 3.51253 11.0733 3.21965 10.7804C2.92677 10.4875 2.92678 10.0127 3.21969 9.71977C3.77556 9.16393 4.65044 8.90848 5.41157 9.04278C5.809 9.11291 6.2173 9.29717 6.52722 9.64842C6.8426 10.0058 7 10.4727 7 11.0001C7 11.6195 6.72895 12.0801 6.39406 12.4206C6.1163 12.7029 5.76315 12.9311 5.48826 13.1087L5.40874 13.1602C5.21348 13.2871 5.05428 13.3971 4.92686 13.5001H6.25C6.66421 13.5001 7 13.8359 7 14.2501C7 14.6643 6.6642 15.0001 6.24999 15.0001H3.75C3.33579 15.0001 3 14.6643 3 14.2501C3 12.9365 3.98385 12.2972 4.57505 11.913L4.63522 11.8739C4.95259 11.6678 5.16843 11.5275 5.32469 11.3687C5.45855 11.2326 5.5 11.1307 5.5 11.0001C5.5 10.7775 5.43865 10.6819 5.40247 10.6409C5.36083 10.5937 5.28475 10.5436 5.15093 10.52ZM2.96967 21.2804C2.96967 21.2804 3.06251 21.3641 2.97426 21.2849L2.97962 21.2902L2.9929 21.3028C3.00287 21.3122 3.01509 21.3233 3.02956 21.336C3.05848 21.3613 3.09653 21.3928 3.14375 21.4282C3.2381 21.499 3.36996 21.5861 3.53959 21.6709C3.88131 21.8418 4.37043 22.0001 5 22.0001C5.63921 22.0001 6.19596 21.8187 6.60132 21.4606C7.00922 21.1001 7.21163 20.6032 7.19553 20.1011C7.18219 19.6847 7.02903 19.3054 6.76986 19.0001C7.02903 18.6948 7.18219 18.3155 7.19553 17.8991C7.21163 17.3969 7.00922 16.9 6.60132 16.5396C6.19596 16.1814 5.63921 16.0001 5 16.0001C4.37043 16.0001 3.88131 16.1584 3.53959 16.3293C3.36996 16.4141 3.2381 16.5012 3.14375 16.572C3.09653 16.6074 3.05848 16.6389 3.02956 16.6642C3.01509 16.6768 3.00287 16.688 2.9929 16.6973L2.97962 16.71L2.97423 16.7152L2.97189 16.7176L2.97091 16.7185L2.96967 16.7197C2.67678 17.0126 2.67678 17.4875 2.96967 17.7804C3.2586 18.0693 3.72462 18.0732 4.01834 17.7921C4.0217 17.7892 4.03018 17.7821 4.04375 17.772C4.0744 17.749 4.13004 17.7111 4.21041 17.6709C4.36869 17.5918 4.62957 17.5001 5 17.5001C5.36079 17.5001 5.53601 17.6 5.60812 17.6637C5.67768 17.7251 5.69823 17.7907 5.6963 17.8511C5.69423 17.9156 5.66403 18.0028 5.57278 18.0819C5.4845 18.1585 5.30962 18.2501 5 18.2501C4.58579 18.2501 4.25 18.5859 4.25 19.0001C4.25 19.4143 4.58579 19.7501 5 19.7501C5.30962 19.7501 5.4845 19.8417 5.57278 19.9183C5.66403 19.9974 5.69423 20.0845 5.6963 20.1491C5.69823 20.2094 5.67768 20.275 5.60812 20.3365C5.53601 20.4002 5.36079 20.5001 5 20.5001C4.62957 20.5001 4.36869 20.4084 4.21041 20.3293C4.13004 20.2891 4.0744 20.2512 4.04375 20.2282C4.03018 20.218 4.0217 20.2109 4.01834 20.208C3.72462 19.9269 3.2586 19.9308 2.96967 20.2197C2.67678 20.5126 2.67678 20.9875 2.96967 21.2804ZM2.97189 16.7176L2.97091 16.7185C2.9776 16.713 3.17182 16.5516 2.97189 16.7176Z</StreamGeometry>
+    <SolidColorBrush x:Key="MerdBorderBrush">#ACA899</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdStrongBorderBrush">#7F9DB9</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdTextBrush">#101010</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdMutedTextBrush">#4B4B4B</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdAccentBrush">#316AC5</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdAccentSubtleBrush">#D6E5FA</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdPanelBrush">#44484F</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdPanelTextBrush">#FFFFFF</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdPanelMutedTextBrush">#D6D9DE</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdTreeGuideBrush">#A7ADB5</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdDialogBackgroundBrush">#ECE9D8</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdDialogTextBrush">#101010</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdDialogInputBrush">#FFFFFF</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdErrorBrush">#B42318</SolidColorBrush>
   </Application.Resources>
 
   <Application.Styles>
@@ -36,7 +32,7 @@
     <StyleInclude Source="avares://Avalonia.Controls.ColorPicker/Themes/Fluent/Fluent.xaml" />
 
     <Style Selector="Window">
-      <Setter Property="FontFamily" Value="Inter, Segoe UI, Arial" />
+      <Setter Property="FontFamily" Value="{DynamicResource MerdUiFontFamily}" />
       <Setter Property="FontSize" Value="13" />
       <Setter Property="Foreground" Value="{DynamicResource MerdTextBrush}" />
       <Setter Property="Background" Value="{DynamicResource MerdWindowBackgroundBrush}" />
@@ -49,43 +45,56 @@
     </Style>
 
     <Style Selector="Button.toolbar">
-      <Setter Property="MinWidth" Value="34" />
-      <Setter Property="MinHeight" Value="32" />
-      <Setter Property="Padding" Value="8,4" />
+      <Setter Property="MinWidth" Value="32" />
+      <Setter Property="MinHeight" Value="30" />
+      <Setter Property="Padding" Value="6,3" />
       <Setter Property="Margin" Value="1" />
-      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="CornerRadius" Value="{DynamicResource MerdControlCornerRadius}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource MerdBorderBrush}" />
     </Style>
-
     <Style Selector="ToggleButton.toolbar">
-      <Setter Property="MinWidth" Value="34" />
-      <Setter Property="MinHeight" Value="32" />
-      <Setter Property="Padding" Value="8,4" />
+      <Setter Property="MinWidth" Value="32" />
+      <Setter Property="MinHeight" Value="30" />
+      <Setter Property="Padding" Value="6,3" />
       <Setter Property="Margin" Value="1" />
-      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="CornerRadius" Value="{DynamicResource MerdControlCornerRadius}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource MerdBorderBrush}" />
+    </Style>
+    <Style Selector="Button.toolbar:pointerover">
+      <Setter Property="Background" Value="{DynamicResource MerdAccentSubtleBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource MerdStrongBorderBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.toolbar:pointerover">
+      <Setter Property="Background" Value="{DynamicResource MerdAccentSubtleBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource MerdStrongBorderBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.toolbar:checked">
+      <Setter Property="Background" Value="{DynamicResource MerdAccentBrush}" />
+      <Setter Property="Foreground" Value="White" />
     </Style>
 
     <Style Selector="ComboBox.toolbar-combo">
-      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="MinHeight" Value="30" />
       <Setter Property="Margin" Value="1" />
     </Style>
-
 
     <Style Selector="Border.toolbar-group">
       <Setter Property="BorderBrush" Value="{DynamicResource MerdBorderBrush}" />
       <Setter Property="BorderThickness" Value="0,0,1,0" />
-      <Setter Property="Padding" Value="8,3,12,3" />
-      <Setter Property="Margin" Value="0,0,4,0" />
+      <Setter Property="Padding" Value="7,2,10,2" />
+      <Setter Property="Margin" Value="0,0,3,0" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
-    <Style Selector="PathIcon.toolbar-icon">
-      <Setter Property="Width" Value="18" />
-      <Setter Property="Height" Value="18" />
+    <Style Selector="Image.toolbar-icon">
+      <Setter Property="Width" Value="20" />
+      <Setter Property="Height" Value="20" />
+      <Setter Property="Stretch" Value="Uniform" />
     </Style>
 
     <Style Selector="Button.color-command">
-      <Setter Property="MinWidth" Value="38" />
-      <Setter Property="Padding" Value="7,4" />
+      <Setter Property="MinWidth" Value="36" />
+      <Setter Property="Padding" Value="6,3" />
     </Style>
 
     <Style Selector="Border.color-swatch">
@@ -97,24 +106,30 @@
 
     <Style Selector="Border.color-flyout">
       <Setter Property="Padding" Value="14" />
-      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="CornerRadius" Value="{DynamicResource MerdControlCornerRadius}" />
       <Setter Property="Background" Value="{DynamicResource MerdSurfaceBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource MerdBorderBrush}" />
       <Setter Property="BorderThickness" Value="1" />
     </Style>
 
-
-
-
     <Style Selector="TreeView">
       <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdPanelTextBrush}" />
       <Setter Property="BorderThickness" Value="0" />
     </Style>
-
     <Style Selector="TreeViewItem">
-      <Setter Property="MinHeight" Value="32" />
-      <Setter Property="Padding" Value="6,3" />
-      <Setter Property="Margin" Value="0,1" />
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="Padding" Value="3,2" />
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdPanelTextBrush}" />
+    </Style>
+    <Style Selector="TreeViewItem:pointerover">
+      <Setter Property="Background" Value="{DynamicResource MerdAccentSubtleBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdTextBrush}" />
+    </Style>
+    <Style Selector="TreeViewItem:selected">
+      <Setter Property="Background" Value="{DynamicResource MerdAccentBrush}" />
+      <Setter Property="Foreground" Value="White" />
     </Style>
 
     <Style Selector="Border.status-segment">
