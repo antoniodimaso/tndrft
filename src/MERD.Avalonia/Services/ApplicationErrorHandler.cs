@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Avalonia.Threading;
 using MERD.Application.Abstractions;
@@ -26,10 +27,11 @@ public sealed class ApplicationErrorHandler(IMessageService messages, IAppPaths 
         {
             Directory.CreateDirectory(LogsDirectory);
             var path = Path.Combine(LogsDirectory, $"merd-{DateTimeOffset.Now:yyyyMMdd}.log");
+            var timestamp = DateTimeOffset.Now.ToString("O", CultureInfo.InvariantCulture);
             var entry = new StringBuilder()
                 .AppendLine(new string('-', 80))
-                .AppendLine($"Time: {DateTimeOffset.Now:O}")
-                .AppendLine($"Operation: {operation}")
+                .AppendLine("Time: " + timestamp)
+                .AppendLine("Operation: " + operation)
                 .AppendLine(exception.ToString())
                 .ToString();
             File.AppendAllText(path, entry);

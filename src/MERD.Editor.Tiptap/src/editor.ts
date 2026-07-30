@@ -671,5 +671,5 @@ function receive(message: Envelope): void {
 window.merdHost = { receive }
 window.addEventListener('error', event => send('error', { message: event.message, stack: event.error?.stack ?? '' }))
 window.addEventListener('unhandledrejection', event => send('error', { message: String(event.reason), stack: event.reason?.stack ?? '' }))
-send('ready', { version: '0.2.1' })
+send('ready', { version: '0.2.2' })
 send('statusChanged', status())

@@ -150,6 +150,12 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors) : IPageEditorGa
     private void OnWebMessageReceived(object? sender, WebMessageReceivedEventArgs e)
     {
         var body = e.Body;
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            errors.Report(new InvalidDataException("The embedded editor sent an empty message."), "process editor message");
+            return;
+        }
+
         if (Dispatcher.UIThread.CheckAccess())
         {
             ProcessWebMessage(body);

@@ -35,7 +35,7 @@ public sealed class PdfExporter : IDocumentExporter
         return Task.CompletedTask;
     }
 
-    private void ComposePage(IDocumentContainer container, DocumentNode node, MerdProject project)
+    private static void ComposePage(IDocumentContainer container, DocumentNode node, MerdProject project)
     {
         var pageContent = node.Page!;
         container.Page(page =>

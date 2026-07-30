@@ -19,6 +19,24 @@ MERD deliberately separates application concerns:
 
 Avalonia controls the application. Tiptap controls the open page. C# controls data, files and formats.
 
+Dependency direction is intentionally one-way:
+
+```text
+MERD.Domain
+    ↑
+MERD.Application
+    ↑                 ↑
+MERD.Infrastructure  MERD.ImportExport
+    ↑                 ↑
+MERD.Presentation     │
+    ↑                 │
+MERD.Avalonia (composition root)
+
+MERD.Editor.Contracts ← MERD.Avalonia → MERD.Editor.Tiptap through JSON messages
+```
+
+`MERD.Avalonia` is the outer composition root, so it is the only .NET module allowed to know the concrete storage, import/export and UI adapters at startup. The inner modules never reference Avalonia, NativeWebView, HTML, Tiptap or ProseMirror. Infrastructure and import/export implement contracts declared by `MERD.Application`; they do not call the desktop shell.
+
 ## Current features
 
 - minimal desktop UI with classic menus and one compact formatting toolbar;
@@ -138,6 +156,6 @@ Autosaves and logs are kept under the platform's local application-data director
 When an operation fails, check the newest file under the `Logs` directory. Recoverable editor and UI errors are reported instead of silently terminating the process whenever continuing is considered safe.
 
 
-## Version 0.2.1
+## Version 0.2.2
 
-Fixes namespace collisions between `MERD.Application`, `MERD.Avalonia`, and the Avalonia framework namespaces. It also removes the analyzer warnings reported by the first Windows publish attempt.
+Fixes the Avalonia multiline-dialog scrollbar API, null-safe NativeWebView messages, deterministic logging and resource disposal. It also documents and revalidates the one-way module dependency boundaries.

@@ -15,7 +15,7 @@ using MERD.Presentation.ViewModels;
 
 namespace MERD.Avalonia.Views;
 
-public sealed partial class MainWindow : Window
+public sealed partial class MainWindow : Window, IDisposable
 {
     private readonly MainWindowViewModel _viewModel;
     private readonly AvaloniaDialogService _dialogs;
@@ -25,6 +25,7 @@ public sealed partial class MainWindow : Window
     private bool _allowClose;
     private bool _syncingToolbar = true;
     private bool _started;
+    private bool _disposed;
 
     public MainWindow()
     {
@@ -83,12 +84,23 @@ public sealed partial class MainWindow : Window
         });
     }
 
-    private void OnClosed(object? sender, EventArgs e)
+    private void OnClosed(object? sender, EventArgs e) => Dispose();
+
+    public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
         _autosaveTimer.Stop();
+        Opened -= OnOpened;
+        Closed -= OnClosed;
         Dispatcher.UIThread.UnhandledException -= OnUnhandledUiException;
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         _editorGateway.Dispose();
+        GC.SuppressFinalize(this);
     }
 
 
@@ -203,6 +215,6 @@ public sealed partial class MainWindow : Window
 
     private async void OnAboutClick(object? sender, RoutedEventArgs e)
         => await _dialogs.ShowInfoAsync(
-            "MERD 0.2.1\nMinimal Editor for Rich Documents\n\nAvalonia + NativeWebView + Tiptap/ProseMirror\nLocal-first, modular and cross-platform.",
+            "MERD 0.2.2\nMinimal Editor for Rich Documents\n\nAvalonia + NativeWebView + Tiptap/ProseMirror\nLocal-first, modular and cross-platform.",
             "About MERD");
 }

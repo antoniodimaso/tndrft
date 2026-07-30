@@ -105,7 +105,7 @@ public sealed class AvaloniaDialogService(Window owner) : IFileDialogService, IM
         return await dialog.ShowDialog<MessageResult>(owner);
     }
 
-    private static Control BuildMessageContent(string message, MessageButtons buttons, bool isError, out Button? yes, out Button? no, out Button? ok)
+    private static StackPanel BuildMessageContent(string message, MessageButtons buttons, bool isError, out Button? yes, out Button? no, out Button? ok)
     {
         yes = null; no = null; ok = null;
         var text = new TextBlock
@@ -139,9 +139,13 @@ public sealed class AvaloniaDialogService(Window owner) : IFileDialogService, IM
             AcceptsReturn = multiline,
             TextWrapping = multiline ? global::Avalonia.Media.TextWrapping.Wrap : global::Avalonia.Media.TextWrapping.NoWrap,
             MinHeight = multiline ? 150 : 0,
-            MinWidth = 430,
-            VerticalScrollBarVisibility = multiline ? global::Avalonia.Controls.Primitives.ScrollBarVisibility.Auto : global::Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled
+            MinWidth = 430
         };
+        ScrollViewer.SetVerticalScrollBarVisibility(
+            input,
+            multiline
+                ? global::Avalonia.Controls.Primitives.ScrollBarVisibility.Auto
+                : global::Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled);
         var ok = new Button { Content = "OK", MinWidth = 82, IsDefault = true };
         var cancel = new Button { Content = "Cancel", MinWidth = 82, IsCancel = true };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8, Children = { ok, cancel } };
