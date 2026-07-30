@@ -254,7 +254,7 @@ function createImageView(props: any) {
   for (const value of ['left', 'center', 'right']) {
     const option = document.createElement('option')
     option.value = value
-    option.textContent = value[0].toUpperCase() + value.slice(1)
+    option.textContent = value.charAt(0).toUpperCase() + value.slice(1)
     alignment.append(option)
   }
   alignment.value = alignValue(currentNode.attrs.align)
@@ -352,7 +352,7 @@ function createMathView(props: any) {
   for (const value of ['left', 'center', 'right']) {
     const option = document.createElement('option')
     option.value = value
-    option.textContent = value[0].toUpperCase() + value.slice(1)
+    option.textContent = value.charAt(0).toUpperCase() + value.slice(1)
     alignment.append(option)
   }
   const edit = document.createElement('button')
@@ -817,5 +817,5 @@ window.addEventListener('error', event => {
   })
 })
 window.addEventListener('unhandledrejection', event => reportEditorError('Unhandled promise rejection', event.reason))
-send('ready', { version: '0.2.5' })
+send('ready', { version: '0.2.6' })
 send('statusChanged', status())

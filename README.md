@@ -156,10 +156,14 @@ Autosaves and logs are kept under the platform's local application-data director
 When an operation fails, check the newest file under the version-specific directory inside `Logs`, for example:
 
 ```text
-%LOCALAPPDATA%\MERD\Logs\0.2.5
+%LOCALAPPDATA%\MERD\Logs\0.2.6
 ```
 
 Separating diagnostics by application version prevents obsolete WPF and current Avalonia failures from being mixed in the same daily log. Recoverable editor and UI errors are reported instead of silently terminating the process whenever continuing is considered safe.
+
+## Version 0.2.6
+
+Fixes strict TypeScript checks in the image and formula alignment selectors by using a safe label transformation that cannot index an empty string. The repository ignore rules now explicitly cover .NET, NuGet, npm, TypeScript, test, coverage, IDE, operating-system and publish artifacts, including the locally generated npm lockfile.
 
 ## Version 0.2.5
 

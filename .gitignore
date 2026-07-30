@@ -1,10 +1,11 @@
-# Ignore everything by default.
+# MERD uses an allowlist: files are ignored unless explicitly kept below.
 *
 
-# Keep repository metadata and build instructions.
+# Repository metadata and build instructions.
 !.gitignore
 !.editorconfig
 !README.md
+!UI_DESIGN_NOTES.md
 !THIRD_PARTY_NOTICES.md
 !Directory.Build.props
 !Directory.Packages.props
@@ -14,7 +15,7 @@
 !run.sh
 !publish.sh
 
-# Keep source directories and source/configuration files.
+# Source directories and hand-authored source/configuration files.
 !src/
 !src/**/
 !src/**/*.cs
@@ -25,19 +26,102 @@
 !src/**/*.css
 !src/**/*.html
 !src/**/*.mjs
+!src/**/*.xml
+!src/**/*.manifest
 
-# Generated output and local data stay ignored.
-src/**/bin/
-src/**/obj/
+# -----------------------------------------------------------------------------
+# Generated .NET / MSBuild / NuGet artifacts
+# -----------------------------------------------------------------------------
+**/bin/
+**/obj/
+**/Debug/
+**/Release/
+**/x86/
+**/x64/
+**/arm/
+**/arm64/
+artifacts/
+publish/
+out/
+build/
+TestResults/
+coverage/
+.coverage/
+
+*.dll
+*.exe
+*.pdb
+*.mdb
+*.deps.json
+*.runtimeconfig.json
+*.cache
+*.binlog
+*.trx
+*.coverage
+*.coveragexml
+*.nupkg
+*.snupkg
+*.nuget.g.props
+*.nuget.g.targets
+*.csproj.FileListAbsolute.txt
+*.AssemblyInfo.cs
+*.AssemblyAttributes.cs
+*.g.cs
+*.g.i.cs
+project.assets.json
+project.nuget.cache
+
+# -----------------------------------------------------------------------------
+# Generated Node.js / npm / TypeScript / bundler artifacts
+# -----------------------------------------------------------------------------
 src/MERD.Editor.Tiptap/node_modules/
 src/MERD.Editor.Tiptap/dist/
-artifacts/
+src/MERD.Editor.Tiptap/package-lock.json
+src/MERD.Editor.Tiptap/npm-shrinkwrap.json
+**/.npm/
+**/.cache/
+**/.parcel-cache/
+**/.vite/
+**/.turbo/
+**/.eslintcache
+*.tsbuildinfo
+*.map
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# -----------------------------------------------------------------------------
+# IDE, editor and operating-system files
+# -----------------------------------------------------------------------------
+.vs/
+.vscode/
+.idea/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# -----------------------------------------------------------------------------
+# Local MERD documents, diagnostics and temporary files
+# -----------------------------------------------------------------------------
 *.merd
 *.merd.autosave
 *.autosave
 *.log
 *.tmp
+*.temp
 *.bak
-.vs/
-.vscode/
-.idea/
+*.old
+*.orig
+*.swp
+*.swo
+~$*

@@ -314,6 +314,6 @@ public sealed partial class MainWindow : Window, IDisposable
 
     private async void OnAboutClick(object? sender, RoutedEventArgs e)
         => await _dialogs.ShowInfoAsync(
-            "MERD 0.2.5\nMinimal Editor for Rich Documents\n\nAvalonia + NativeWebView + Tiptap/ProseMirror\nLocal-first, modular and cross-platform.",
+            "MERD 0.2.6\nMinimal Editor for Rich Documents\n\nAvalonia + NativeWebView + Tiptap/ProseMirror\nLocal-first, modular and cross-platform.",
             "About MERD");
 }
