@@ -1,0 +1,24 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="MERD.Avalonia.App"
+             RequestedThemeVariant="Light">
+  <Application.Styles>
+    <FluentTheme DensityStyle="Compact" />
+    <Style Selector="Window">
+      <Setter Property="FontFamily" Value="Inter, Segoe UI, Arial" />
+      <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="Button.toolbar">
+      <Setter Property="MinWidth" Value="28" />
+      <Setter Property="MinHeight" Value="26" />
+      <Setter Property="Padding" Value="5,2" />
+      <Setter Property="Margin" Value="1" />
+    </Style>
+    <Style Selector="ToggleButton.toolbar">
+      <Setter Property="MinWidth" Value="28" />
+      <Setter Property="MinHeight" Value="26" />
+      <Setter Property="Padding" Value="5,2" />
+      <Setter Property="Margin" Value="1" />
+    </Style>
+  </Application.Styles>
+</Application>

@@ -2,23 +2,22 @@ namespace MERD.Application.Abstractions;
 
 public interface IFileDialogService
 {
-    string? OpenProject();
-    string? SaveProject(string suggestedFileName);
-    string? OpenImportFile();
-    string? SavePdf(string suggestedFileName);
-    string? SaveMarkdown(string suggestedFileName);
-    string? OpenImage();
+    Task<string?> OpenProjectAsync(CancellationToken cancellationToken = default);
+    Task<string?> SaveProjectAsync(string suggestedFileName, CancellationToken cancellationToken = default);
+    Task<string?> OpenImportFileAsync(CancellationToken cancellationToken = default);
+    Task<string?> SavePdfAsync(string suggestedFileName, CancellationToken cancellationToken = default);
+    Task<string?> SaveMarkdownAsync(string suggestedFileName, CancellationToken cancellationToken = default);
+    Task<string?> OpenImageAsync(CancellationToken cancellationToken = default);
 }
 
 public interface IMessageService
 {
-    void ShowInfo(string message, string title = "MERD");
-    void ShowError(string message, string title = "MERD");
-    bool Confirm(string message, string title = "MERD");
-    string? Prompt(string message, string initialValue = "", string title = "MERD");
-    string? PromptMultiline(string message, string initialValue = "", string title = "MERD");
+    Task ShowInfoAsync(string message, string title = "MERD");
+    Task ShowErrorAsync(string message, string title = "MERD");
+    Task<bool> ConfirmAsync(string message, string title = "MERD");
+    Task<string?> PromptAsync(string message, string initialValue = "", string title = "MERD");
+    Task<string?> PromptMultilineAsync(string message, string initialValue = "", string title = "MERD");
 }
-
 
 public interface IErrorHandler
 {

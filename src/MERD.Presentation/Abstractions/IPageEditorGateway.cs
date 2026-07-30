@@ -12,24 +12,58 @@ public interface IPageEditorGateway
 
     void ShowPage(PageContent page, MerdProject project);
     void Clear();
-    void Flush();
+    Task FlushAsync(CancellationToken cancellationToken = default);
     void Focus();
     void InsertImage(ImageBlock image);
     void InsertMath(MathBlock math);
     void InsertDrawing(DrawingBlock drawing);
+    void ExecuteCommand(string command, object? argument = null);
     void SetZoom(double zoomFactor);
 }
 
 public sealed class EditorStatusChangedEventArgs : EventArgs
 {
-    public EditorStatusChangedEventArgs(int wordCount, int characterCount, double zoomFactor)
+    public EditorStatusChangedEventArgs(
+        int wordCount,
+        int characterCount,
+        double zoomFactor,
+        bool canUndo = false,
+        bool canRedo = false,
+        bool bold = false,
+        bool italic = false,
+        bool underline = false,
+        bool strike = false,
+        string paragraphRole = "normal",
+        string alignment = "left",
+        string? fontFamily = null,
+        double? fontSize = null)
     {
         WordCount = wordCount;
         CharacterCount = characterCount;
         ZoomFactor = zoomFactor;
+        CanUndo = canUndo;
+        CanRedo = canRedo;
+        Bold = bold;
+        Italic = italic;
+        Underline = underline;
+        Strike = strike;
+        ParagraphRole = paragraphRole;
+        Alignment = alignment;
+        FontFamily = fontFamily;
+        FontSize = fontSize;
     }
 
     public int WordCount { get; }
     public int CharacterCount { get; }
     public double ZoomFactor { get; }
+    public bool CanUndo { get; }
+    public bool CanRedo { get; }
+    public bool Bold { get; }
+    public bool Italic { get; }
+    public bool Underline { get; }
+    public bool Strike { get; }
+    public string ParagraphRole { get; }
+    public string Alignment { get; }
+    public string? FontFamily { get; }
+    public double? FontSize { get; }
 }

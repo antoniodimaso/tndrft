@@ -1,0 +1,74 @@
+:root {
+  color-scheme: light;
+  --page-width: 210mm;
+  --page-height: 297mm;
+  --page-margin-top: 20mm;
+  --page-margin-right: 20mm;
+  --page-margin-bottom: 20mm;
+  --page-margin-left: 20mm;
+  --page-background: #fff;
+  --zoom: 1;
+  --ink: #111;
+  --muted: #666;
+  --border: #a8a8a8;
+  --selection: #b9d7ff;
+  --accent: #305f91;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; background: #383838; }
+body { font-family: "Segoe UI", Inter, Arial, sans-serif; color: var(--ink); overflow: auto; }
+#workspace { min-height: 100vh; padding: 28px 40px 90px; display: flex; justify-content: center; align-items: flex-start; }
+.paper {
+  width: var(--page-width);
+  min-height: var(--page-height);
+  padding: var(--page-margin-top) var(--page-margin-right) var(--page-margin-bottom) var(--page-margin-left);
+  background: var(--page-background);
+  border: 1px solid #222;
+  box-shadow: 0 2px 10px rgba(0,0,0,.42);
+  transform: scale(var(--zoom));
+  transform-origin: top center;
+  margin-bottom: calc((var(--zoom) - 1) * var(--page-height));
+}
+
+.tiptap { min-height: calc(var(--page-height) - var(--page-margin-top) - var(--page-margin-bottom)); outline: none; font-size: 11pt; line-height: 1.15; }
+.tiptap ::selection { background: var(--selection); }
+.tiptap p { margin: 0 0 6pt; min-height: 1.15em; }
+.tiptap h1, .tiptap h2, .tiptap h3 { margin: 12pt 0 6pt; line-height: 1.18; }
+.tiptap h1 { font-size: 24pt; }
+.tiptap h1[data-role="title"] { font-size: 30pt; text-align: center; margin-top: 0; }
+.tiptap h2 { font-size: 18pt; }
+.tiptap h3 { font-size: 14pt; }
+.tiptap p[data-role="quote"] { border-left: 3px solid #999; padding-left: 10pt; color: #444; font-style: italic; }
+.tiptap p[data-role="code"] { font-family: "Cascadia Mono", Consolas, monospace; background: #f1f1f1; padding: 8pt; white-space: pre-wrap; }
+.tiptap p[data-role="caption"] { text-align: center; color: #555; font-size: 9pt; }
+.tiptap ul, .tiptap ol { margin: 0 0 6pt; padding-left: 22pt; }
+.tiptap hr { border: 0; border-top: 1px solid #808080; margin: 10pt 0; }
+.tiptap a { color: #1d5e9f; text-decoration: underline; }
+.tiptap .is-editor-empty:first-child::before { color: #999; content: "Start writing…"; float: left; height: 0; pointer-events: none; }
+
+.merd-node { margin: 10pt 0; user-select: none; }
+.merd-node.is-selected { outline: 2px solid var(--accent); outline-offset: 3px; }
+.merd-node-toolbar { display: flex; align-items: center; gap: 6px; padding: 4px 0; font: 12px "Segoe UI", sans-serif; color: #333; }
+.merd-node-toolbar button, .merd-node-toolbar input, .merd-node-toolbar select { font: inherit; }
+.merd-node-toolbar button { border: 1px solid #999; background: #efefef; padding: 2px 7px; cursor: pointer; }
+.merd-node-toolbar button:hover { background: #ddd; }
+.merd-node-toolbar input[type="number"] { width: 62px; }
+
+.merd-image { display: flex; flex-direction: column; }
+.merd-image[data-align="left"] { align-items: flex-start; }
+.merd-image[data-align="center"] { align-items: center; }
+.merd-image[data-align="right"] { align-items: flex-end; }
+.merd-image img { display: block; max-width: 100%; object-fit: contain; border: 1px solid transparent; }
+.merd-image figcaption { color: #555; font-size: 9pt; margin-top: 4pt; text-align: center; }
+.merd-image .missing { width: 120mm; min-height: 28mm; border: 1px dashed #b44; color: #922; display: grid; place-items: center; background: #fff5f5; }
+
+.merd-math { text-align: center; padding: 8pt; overflow-x: auto; }
+.merd-math[data-align="left"] { text-align: left; }
+.merd-math[data-align="right"] { text-align: right; }
+.merd-math-error { color: #a11; background: #fff0f0; border: 1px solid #e2aaaa; padding: 6pt; font-family: monospace; white-space: pre-wrap; }
+
+.merd-drawing { display: flex; flex-direction: column; align-items: center; }
+.merd-drawing canvas { border: 1px solid #777; touch-action: none; cursor: crosshair; max-width: 100%; }
+
+#fatal-error { position: fixed; inset: 16px; z-index: 9999; background: #fff2f2; color: #7d1111; border: 2px solid #a22; padding: 18px; white-space: pre-wrap; overflow: auto; }

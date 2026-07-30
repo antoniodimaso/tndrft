@@ -1,0 +1,166 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:MERD.Presentation.ViewModels"
+        x:Class="MERD.Avalonia.Views.MainWindow"
+        x:Name="RootWindow"
+        Title="{Binding WindowTitle}"
+        Width="1280"
+        Height="860"
+        MinWidth="900"
+        MinHeight="620"
+        Background="#2F2F2F"
+        Closing="OnClosing">
+
+  <Grid RowDefinitions="Auto,Auto,*,Auto">
+    <Menu Grid.Row="0" Background="#F2F2F2">
+      <MenuItem Header="_File">
+        <MenuItem Header="_New" Command="{Binding NewCommand}" HotKey="Ctrl+N" />
+        <MenuItem Header="_Open…" Command="{Binding OpenCommand}" HotKey="Ctrl+O" />
+        <Separator />
+        <MenuItem Header="_Save" Command="{Binding SaveCommand}" HotKey="Ctrl+S" />
+        <MenuItem Header="Save _As…" Command="{Binding SaveAsCommand}" HotKey="Ctrl+Shift+S" />
+        <Separator />
+        <MenuItem Header="_Import…" Command="{Binding ImportCommand}" />
+        <MenuItem Header="Export _PDF…" Command="{Binding ExportPdfCommand}" />
+        <MenuItem Header="Export _Markdown…" Command="{Binding ExportMarkdownCommand}" />
+        <Separator />
+        <MenuItem Header="E_xit" Click="OnExitClick" />
+      </MenuItem>
+
+      <MenuItem Header="_Edit">
+        <MenuItem Header="_Undo" Command="{Binding EditorCommand}" CommandParameter="undo" IsEnabled="{Binding CanUndo}" HotKey="Ctrl+Z" />
+        <MenuItem Header="_Redo" Command="{Binding EditorCommand}" CommandParameter="redo" IsEnabled="{Binding CanRedo}" HotKey="Ctrl+Y" />
+        <Separator />
+        <MenuItem Header="Cu_t" Command="{Binding EditorCommand}" CommandParameter="cut" HotKey="Ctrl+X" />
+        <MenuItem Header="_Copy" Command="{Binding EditorCommand}" CommandParameter="copy" HotKey="Ctrl+C" />
+        <MenuItem Header="_Paste" Command="{Binding EditorCommand}" CommandParameter="paste" HotKey="Ctrl+V" />
+        <MenuItem Header="Select _All" Command="{Binding EditorCommand}" CommandParameter="selectAll" HotKey="Ctrl+A" />
+        <MenuItem Header="Clear _Formatting" Command="{Binding EditorCommand}" CommandParameter="clearFormatting" />
+      </MenuItem>
+
+      <MenuItem Header="_Insert">
+        <MenuItem Header="_Image…" Command="{Binding InsertImageCommand}" />
+        <MenuItem Header="_Formula…" Command="{Binding InsertMathCommand}" />
+        <MenuItem Header="_Drawing box" Command="{Binding InsertDrawingCommand}" />
+      </MenuItem>
+
+      <MenuItem Header="_Document">
+        <MenuItem Header="Add _Chapter…" Command="{Binding AddChapterCommand}" />
+        <MenuItem Header="Add _Subchapter…" Command="{Binding AddSubchapterCommand}" />
+        <MenuItem Header="Add _Page…" Command="{Binding AddPageCommand}" />
+        <Separator />
+        <MenuItem Header="_Rename selected…" Command="{Binding RenameNodeCommand}" />
+        <MenuItem Header="_Delete selected…" Command="{Binding DeleteNodeCommand}" />
+      </MenuItem>
+
+      <MenuItem Header="_View">
+        <MenuItem Header="Toggle _Navigator" Click="OnToggleNavigatorClick" HotKey="Ctrl+Shift+B" />
+        <MenuItem Header="Zoom _100%" Click="OnZoom100Click" HotKey="Ctrl+0" />
+      </MenuItem>
+
+      <MenuItem Header="_Help">
+        <MenuItem Header="_About MERD" Click="OnAboutClick" />
+      </MenuItem>
+    </Menu>
+
+    <!-- Formatting belongs only here; document/file actions remain in the menus. -->
+    <Border Grid.Row="1" Background="#E8E8E8" BorderBrush="#B7B7B7" BorderThickness="0,0,0,1">
+      <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+        <StackPanel Orientation="Horizontal" Margin="5,3" Spacing="3">
+          <ComboBox x:Name="ParagraphRoleBox"
+                    Width="112"
+                    ItemsSource="{Binding ParagraphRoles}"
+                    SelectionChanged="OnParagraphRoleChanged" />
+          <ComboBox x:Name="FontFamilyBox"
+                    Width="150"
+                    ItemsSource="{Binding FontFamilies}"
+                    SelectionChanged="OnFontFamilyChanged" />
+          <ComboBox x:Name="FontSizeBox"
+                    Width="68"
+                    ItemsSource="{Binding FontSizes}"
+                    SelectionChanged="OnFontSizeChanged" />
+
+          <Separator Margin="4,0" />
+          <ToggleButton Classes="toolbar" Content="B" FontWeight="Bold" IsChecked="{Binding IsBold, Mode=OneWay}"
+                        Command="{Binding EditorCommand}" CommandParameter="toggleBold" ToolTip.Tip="Bold" />
+          <ToggleButton Classes="toolbar" Content="I" FontStyle="Italic" IsChecked="{Binding IsItalic, Mode=OneWay}"
+                        Command="{Binding EditorCommand}" CommandParameter="toggleItalic" ToolTip.Tip="Italic" />
+          <ToggleButton Classes="toolbar" Content="U" IsChecked="{Binding IsUnderline, Mode=OneWay}"
+                        Command="{Binding EditorCommand}" CommandParameter="toggleUnderline" ToolTip.Tip="Underline" />
+          <ToggleButton Classes="toolbar" Content="S" IsChecked="{Binding IsStrike, Mode=OneWay}"
+                        Command="{Binding EditorCommand}" CommandParameter="toggleStrike" ToolTip.Tip="Strikethrough" />
+          <Button Classes="toolbar" Content="x²" Command="{Binding EditorCommand}" CommandParameter="toggleSuperscript" ToolTip.Tip="Superscript" />
+          <Button Classes="toolbar" Content="x₂" Command="{Binding EditorCommand}" CommandParameter="toggleSubscript" ToolTip.Tip="Subscript" />
+
+          <Separator Margin="4,0" />
+          <Button Classes="toolbar" Content="A" Click="OnTextColorClick" ToolTip.Tip="Text color" />
+          <Button Classes="toolbar" Content="HL" Click="OnHighlightClick" ToolTip.Tip="Highlight color" />
+          <Button Classes="toolbar" Content="×HL" Command="{Binding EditorCommand}" CommandParameter="unsetHighlight" ToolTip.Tip="Remove highlight" />
+
+          <Separator Margin="4,0" />
+          <Button Classes="toolbar" Content="≡L" Command="{Binding EditorCommand}" CommandParameter="alignLeft" ToolTip.Tip="Align left" />
+          <Button Classes="toolbar" Content="≡C" Command="{Binding EditorCommand}" CommandParameter="alignCenter" ToolTip.Tip="Align center" />
+          <Button Classes="toolbar" Content="≡R" Command="{Binding EditorCommand}" CommandParameter="alignRight" ToolTip.Tip="Align right" />
+          <Button Classes="toolbar" Content="≡J" Command="{Binding EditorCommand}" CommandParameter="alignJustify" ToolTip.Tip="Justify" />
+          <Button Classes="toolbar" Content="• List" Command="{Binding EditorCommand}" CommandParameter="toggleBulletList" ToolTip.Tip="Bulleted list" />
+          <Button Classes="toolbar" Content="1. List" Command="{Binding EditorCommand}" CommandParameter="toggleOrderedList" ToolTip.Tip="Numbered list" />
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+
+    <Grid Grid.Row="2" ColumnDefinitions="Auto,*">
+      <Border Grid.Column="0"
+              Width="238"
+              IsVisible="{Binding IsNavigationVisible}"
+              Background="#F5F5F5"
+              BorderBrush="#A9A9A9"
+              BorderThickness="0,0,1,0">
+        <Grid RowDefinitions="Auto,*">
+          <Border Padding="9,7" BorderBrush="#D0D0D0" BorderThickness="0,0,0,1">
+            <TextBlock Text="DOCUMENT" FontWeight="SemiBold" Foreground="#444" />
+          </Border>
+          <TreeView x:Name="DocumentTree"
+                    Grid.Row="1"
+                    Margin="4"
+                    ItemsSource="{Binding RootNodes}"
+                    SelectedItem="{Binding SelectedNode, Mode=TwoWay}"
+                    SelectionChanged="OnDocumentTreeSelectionChanged">
+            <TreeView.ItemTemplate>
+              <TreeDataTemplate DataType="vm:DocumentNodeViewModel" ItemsSource="{Binding Children}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Border Width="20" Height="18" Background="#E1E1E1" BorderBrush="#B5B5B5" BorderThickness="1">
+                    <TextBlock Text="{Binding DisplayPrefix}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="10" />
+                  </Border>
+                  <TextBlock Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+              </TreeDataTemplate>
+            </TreeView.ItemTemplate>
+          </TreeView>
+        </Grid>
+      </Border>
+
+      <Grid Grid.Column="1" Background="#383838">
+        <NativeWebView x:Name="EditorWebView" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
+        <Border IsVisible="{Binding IsBusy}" Background="#66000000">
+          <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
+            <ProgressBar Width="220" IsIndeterminate="True" />
+            <TextBlock Text="Working…" Foreground="White" HorizontalAlignment="Center" />
+          </StackPanel>
+        </Border>
+      </Grid>
+    </Grid>
+
+    <Border Grid.Row="3" Background="#ECECEC" BorderBrush="#B7B7B7" BorderThickness="0,1,0,0" Padding="7,3">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+        <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Margin="12,0" Text="{Binding WordCount, StringFormat='Words: {0}'}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="2" Margin="12,0" Text="{Binding CharacterCount, StringFormat='Characters: {0}'}" VerticalAlignment="Center" />
+        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <TextBlock Text="Zoom" />
+          <Slider x:Name="ZoomSlider" Width="115" Minimum="50" Maximum="200" ValueChanged="OnZoomChanged" />
+          <TextBlock Width="42" Text="{Binding ZoomPercent, StringFormat='{}{0:0}%'}" />
+        </StackPanel>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

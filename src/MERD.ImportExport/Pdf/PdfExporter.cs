@@ -9,7 +9,7 @@ using QuestPDF.Infrastructure;
 
 namespace MERD.ImportExport.Pdf;
 
-public sealed class PdfExporter(IMathRenderer mathRenderer) : IDocumentExporter
+public sealed class PdfExporter : IDocumentExporter
 {
     public IReadOnlyCollection<string> SupportedExtensions { get; } = [".pdf"];
 
@@ -143,15 +143,23 @@ public sealed class PdfExporter(IMathRenderer mathRenderer) : IDocumentExporter
                 break;
 
             case MathBlock math:
-                try
+                // PDF export remains fully local and platform-neutral. The original LaTeX
+                // is preserved even when a TeX renderer is unavailable in the export layer.
+                var mathItem = column.Item();
+                mathItem = math.Alignment switch
                 {
-                    var png = mathRenderer.RenderPng(math.Latex, 18d);
-                    column.Item().AlignCenter().Image(png).FitWidth();
-                }
-                catch
-                {
-                    column.Item().AlignCenter().Text($"$${math.Latex}$$").FontFamily("Cascadia Mono");
-                }
+                    BlockAlignment.Left => mathItem.AlignLeft(),
+                    BlockAlignment.Right => mathItem.AlignRight(),
+                    _ => mathItem.AlignCenter()
+                };
+                mathItem
+                    .Border(1)
+                    .BorderColor(Colors.Grey.Lighten2)
+                    .Background(Colors.Grey.Lighten4)
+                    .Padding(8)
+                    .Text($"$${math.Latex}$$")
+                    .FontFamily("Cascadia Mono")
+                    .FontSize(11);
                 break;
 
             case DrawingBlock drawing:

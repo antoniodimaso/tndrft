@@ -4,7 +4,6 @@ using CommunityToolkit.Mvvm.Input;
 using MERD.Application.Abstractions;
 using MERD.Application.Services;
 using MERD.Domain.Blocks;
-using MERD.Domain.Documents;
 using MERD.Presentation.Abstractions;
 
 namespace MERD.Presentation.ViewModels;
@@ -12,12 +11,12 @@ namespace MERD.Presentation.ViewModels;
 public sealed partial class MainWindowViewModel : ObservableObject
 {
     private readonly DocumentSession _session;
-    private readonly DocumentService _documentService;
-    private readonly DocumentStructureService _structureService;
-    private readonly AssetService _assetService;
-    private readonly ImportExportCoordinator _importExport;
+    private readonly DocumentService _documents;
+    private readonly DocumentStructureService _structure;
+    private readonly AssetService _assets;
+    private readonly ImportExportCoordinator _conversion;
     private readonly AutosaveCoordinator _autosave;
-    private readonly IFileDialogService _dialogs;
+    private readonly IFileDialogService _files;
     private readonly IMessageService _messages;
     private readonly IErrorHandler _errors;
     private readonly IPageEditorGateway _editor;
@@ -26,54 +25,65 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public MainWindowViewModel(
         DocumentSession session,
-        DocumentService documentService,
-        DocumentStructureService structureService,
-        AssetService assetService,
-        ImportExportCoordinator importExport,
+        DocumentService documents,
+        DocumentStructureService structure,
+        AssetService assets,
+        ImportExportCoordinator conversion,
         AutosaveCoordinator autosave,
-        IFileDialogService dialogs,
+        IFileDialogService files,
         IMessageService messages,
         IErrorHandler errors,
         IPageEditorGateway editor)
     {
         _session = session;
-        _documentService = documentService;
-        _structureService = structureService;
-        _assetService = assetService;
-        _importExport = importExport;
+        _documents = documents;
+        _structure = structure;
+        _assets = assets;
+        _conversion = conversion;
         _autosave = autosave;
-        _dialogs = dialogs;
+        _files = files;
         _messages = messages;
         _errors = errors;
         _editor = editor;
 
-        _session.StateChanged += OnSessionStateChanged;
-        _editor.ContentChanged += OnEditorContentChanged;
+        _session.StateChanged += (_, _) => UpdateWindowState();
+        _editor.ContentChanged += (_, _) =>
+        {
+            _session.MarkDirty();
+            UpdateWindowState();
+        };
         _editor.StatusChanged += OnEditorStatusChanged;
 
-        NewCommand = new AsyncRelayCommand(() => _errors.RunAsync("create a new document", NewAsync));
-        OpenCommand = new AsyncRelayCommand(() => _errors.RunAsync("open a document", OpenAsync));
-        SaveCommand = new AsyncRelayCommand(() => _errors.RunAsync("save the document", async () => { await SaveAsync().ConfigureAwait(true); }));
-        SaveAsCommand = new AsyncRelayCommand(() => _errors.RunAsync("save the document under a new name", SaveAsAsync));
-        ImportCommand = new AsyncRelayCommand(() => _errors.RunAsync("import a document", ImportAsync));
-        ExportPdfCommand = new AsyncRelayCommand(() => _errors.RunAsync("export the document as PDF", ExportPdfAsync));
-        ExportMarkdownCommand = new AsyncRelayCommand(() => _errors.RunAsync("export the document as Markdown", ExportMarkdownAsync));
-        AddChapterCommand = new RelayCommand(() => _errors.Run("create a chapter", AddChapter));
-        AddSubchapterCommand = new RelayCommand(() => _errors.Run("create a subchapter", AddSubchapter));
-        AddPageCommand = new RelayCommand(() => _errors.Run("create a page", AddPage));
-        RenameNodeCommand = new RelayCommand(() => _errors.Run("rename a document item", RenameSelectedNode), () => SelectedNode is not null);
-        DeleteNodeCommand = new RelayCommand(() => _errors.Run("delete a document item", DeleteSelectedNode), () => SelectedNode is not null);
-        InsertImageCommand = new AsyncRelayCommand(() => _errors.RunAsync("insert an image", InsertImageAsync), () => SelectedNode?.IsPage == true);
-        InsertMathCommand = new RelayCommand(() => _errors.Run("insert a formula", InsertMath), () => SelectedNode?.IsPage == true);
-        InsertDrawingCommand = new RelayCommand(() => _errors.Run("insert a drawing box", InsertDrawing), () => SelectedNode?.IsPage == true);
+        NewCommand = Wrap(NewAsync, "create a new document");
+        OpenCommand = Wrap(OpenAsync, "open a document");
+        SaveCommand = Wrap(async () => { await SaveAsync(); }, "save the document");
+        SaveAsCommand = Wrap(SaveAsAsync, "save the document under a new name");
+        ImportCommand = Wrap(ImportAsync, "import a document");
+        ExportPdfCommand = Wrap(ExportPdfAsync, "export PDF");
+        ExportMarkdownCommand = Wrap(ExportMarkdownAsync, "export Markdown");
+
+        AddChapterCommand = Wrap(AddChapterAsync, "create a chapter");
+        AddSubchapterCommand = Wrap(AddSubchapterAsync, "create a subchapter");
+        AddPageCommand = Wrap(AddPageAsync, "create a page");
+        RenameNodeCommand = Wrap(RenameSelectedAsync, "rename an item", () => SelectedNode is not null);
+        DeleteNodeCommand = Wrap(DeleteSelectedAsync, "delete an item", () => SelectedNode is not null);
+
+        InsertImageCommand = Wrap(InsertImageAsync, "insert an image", () => IsPageSelected);
+        InsertMathCommand = Wrap(InsertMathAsync, "insert a formula", () => IsPageSelected);
+        InsertDrawingCommand = new RelayCommand(() => _editor.InsertDrawing(new DrawingBlock()), () => IsPageSelected);
+        EditorCommand = new RelayCommand<string>(command =>
+        {
+            if (!string.IsNullOrWhiteSpace(command)) _editor.ExecuteCommand(command);
+        });
 
         RebuildTree();
         UpdateWindowState();
     }
 
     public ObservableCollection<DocumentNodeViewModel> RootNodes { get; } = [];
-
-    public bool IsPageSelected => SelectedNode?.IsPage == true;
+    public IReadOnlyList<string> ParagraphRoles { get; } = ["Normal", "Title", "Heading 1", "Heading 2", "Heading 3", "Quote", "Code", "Caption"];
+    public IReadOnlyList<string> FontFamilies { get; } = ["Arial", "Calibri", "Cambria", "Cascadia Mono", "Georgia", "Inter", "Segoe UI", "Times New Roman"];
+    public IReadOnlyList<double> FontSizes { get; } = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 64, 72];
 
     public IAsyncRelayCommand NewCommand { get; }
     public IAsyncRelayCommand OpenCommand { get; }
@@ -82,95 +92,69 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public IAsyncRelayCommand ImportCommand { get; }
     public IAsyncRelayCommand ExportPdfCommand { get; }
     public IAsyncRelayCommand ExportMarkdownCommand { get; }
-    public IRelayCommand AddChapterCommand { get; }
-    public IRelayCommand AddSubchapterCommand { get; }
-    public IRelayCommand AddPageCommand { get; }
-    public IRelayCommand RenameNodeCommand { get; }
-    public IRelayCommand DeleteNodeCommand { get; }
+    public IAsyncRelayCommand AddChapterCommand { get; }
+    public IAsyncRelayCommand AddSubchapterCommand { get; }
+    public IAsyncRelayCommand AddPageCommand { get; }
+    public IAsyncRelayCommand RenameNodeCommand { get; }
+    public IAsyncRelayCommand DeleteNodeCommand { get; }
     public IAsyncRelayCommand InsertImageCommand { get; }
-    public IRelayCommand InsertMathCommand { get; }
+    public IAsyncRelayCommand InsertMathCommand { get; }
     public IRelayCommand InsertDrawingCommand { get; }
+    public IRelayCommand<string> EditorCommand { get; }
 
-    [ObservableProperty]
-    private DocumentNodeViewModel? _selectedNode;
+    [ObservableProperty] private DocumentNodeViewModel? _selectedNode;
+    [ObservableProperty] private string _windowTitle = "MERD";
+    [ObservableProperty] private string _statusText = "Ready";
+    [ObservableProperty] private int _wordCount;
+    [ObservableProperty] private int _characterCount;
+    [ObservableProperty] private double _zoomPercent = 100;
+    [ObservableProperty] private bool _isNavigationVisible = true;
+    [ObservableProperty] private bool _isBusy;
+    [ObservableProperty] private bool _isBold;
+    [ObservableProperty] private bool _isItalic;
+    [ObservableProperty] private bool _isUnderline;
+    [ObservableProperty] private bool _isStrike;
+    [ObservableProperty] private bool _canUndo;
+    [ObservableProperty] private bool _canRedo;
+    [ObservableProperty] private string _selectedParagraphRole = "Normal";
+    [ObservableProperty] private string _selectedFontFamily = "Segoe UI";
+    [ObservableProperty] private double _selectedFontSize = 11;
 
-    [ObservableProperty]
-    private string _windowTitle = "MERD";
-
-    [ObservableProperty]
-    private string _statusText = "Ready";
-
-    [ObservableProperty]
-    private int _wordCount;
-
-    [ObservableProperty]
-    private int _characterCount;
-
-    [ObservableProperty]
-    private double _zoomPercent = 100d;
-
-    [ObservableProperty]
-    private bool _isNavigationVisible = true;
-
-    [ObservableProperty]
-    private bool _isBusy;
+    public bool IsPageSelected => SelectedNode?.IsPage == true;
 
     public async Task InitializeAsync()
     {
-        var candidate = await _autosave.FindLatestAsync().ConfigureAwait(true);
-        if (candidate is not null && _messages.Confirm(
-                "MERD found an autosave from a previous session. Recover it?"))
+        var candidate = await _autosave.FindLatestAsync();
+        if (candidate is not null && await _messages.ConfirmAsync("MERD found a recoverable autosave. Recover it?"))
         {
-            var recovery = await _documentService.RecoverAsync(candidate.Path, candidate.OriginalPath).ConfigureAwait(true);
-            if (recovery.Succeeded)
-            {
-                RebuildTree(_session.Project.Document.FindFirstPage()?.Id);
-                StatusText = "Document recovered from autosave";
-            }
+            var result = await _documents.RecoverAsync(candidate.Path, candidate.OriginalPath);
+            if (!result.Succeeded)
+                await _messages.ShowErrorAsync(result.Error ?? "Autosave recovery failed.");
             else
-            {
-                _messages.ShowError(recovery.Error ?? "Autosave recovery failed.");
-            }
+                StatusText = "Recovered autosave";
         }
 
-        var first = FindViewModel(_session.Project.Document.FindFirstPage()?.Id);
-        if (first is not null)
-        {
-            await NavigateAsync(first).ConfigureAwait(true);
-        }
+        RebuildTree(_session.Project.Document.FindFirstPage()?.Id);
+        await NavigateAsync(FindViewModel(_session.Project.Document.FindFirstPage()?.Id));
     }
 
     public async Task<bool> RequestCloseAsync()
     {
-        _editor.Flush();
-        if (!_session.IsDirty)
-        {
-            return true;
-        }
-
-        var save = _messages.Confirm("The document contains unsaved changes. Save them before exiting?", "MERD");
-        if (!save)
-        {
-            return _messages.Confirm("Close anyway and discard the changes?", "MERD");
-        }
-
-        return await SaveAsync().ConfigureAwait(true);
+        await _editor.FlushAsync();
+        if (!_session.IsDirty) return true;
+        if (await _messages.ConfirmAsync("Save the document before closing?")) return await SaveAsync();
+        return await _messages.ConfirmAsync("Discard the unsaved changes and close?");
     }
 
     public async Task NavigateAsync(DocumentNodeViewModel? target)
     {
-        if (_navigating || (target == SelectedNode && target?.Id == _displayedPageId))
-        {
-            return;
-        }
-
+        if (_navigating || (target == SelectedNode && target?.Id == _displayedPageId)) return;
         _navigating = true;
         try
         {
-            _editor.Flush();
+            await _editor.FlushAsync();
             SelectedNode = target;
             _session.CurrentPageNodeId = target?.IsPage == true ? target.Id : null;
-
             if (target?.Model.Page is { } page)
             {
                 _editor.ShowPage(page, _session.Project);
@@ -184,117 +168,75 @@ public sealed partial class MainWindowViewModel : ObservableObject
                 _displayedPageId = null;
                 StatusText = target is null ? "No page selected" : "Select a page";
             }
-
             NotifyCommandStates();
         }
-        finally
-        {
-            _navigating = false;
-        }
-
+        finally { _navigating = false; }
         await Task.CompletedTask;
     }
-
 
     public async Task HandleDroppedFileAsync(string path)
     {
         var extension = Path.GetExtension(path).ToLowerInvariant();
         if (extension == ".merd")
         {
-            if (await ConfirmDiscardIfNeededAsync().ConfigureAwait(true))
-            {
-                await OpenPathAsync(path).ConfigureAwait(true);
-            }
-            return;
+            if (await ConfirmDiscardAsync()) await OpenPathAsync(path);
         }
-
-        if (extension is ".md" or ".markdown" or ".docx")
+        else if (extension is ".md" or ".markdown" or ".docx")
         {
-            if (await ConfirmDiscardIfNeededAsync().ConfigureAwait(true))
-            {
-                await ImportPathAsync(path).ConfigureAwait(true);
-            }
-            return;
+            if (await ConfirmDiscardAsync()) await ImportPathAsync(path);
         }
-
-        if (extension is ".png" or ".jpg" or ".jpeg" or ".gif" or ".bmp" or ".webp")
+        else if (extension is ".png" or ".jpg" or ".jpeg" or ".gif" or ".bmp" or ".webp")
         {
-            if (SelectedNode?.IsPage != true)
-            {
-                _messages.ShowInfo("Select a page before inserting an image.");
-                return;
-            }
-
-            try
-            {
-                var asset = await _assetService.AddFileAsync(path).ConfigureAwait(true);
-                _editor.InsertImage(new ImageBlock
-                {
-                    AssetId = asset.Id,
-                    AltText = Path.GetFileNameWithoutExtension(asset.FileName)
-                });
-                StatusText = "Image inserted";
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
-            {
-                _messages.ShowError(exception.Message);
-            }
-            return;
+            if (!IsPageSelected) await _messages.ShowInfoAsync("Select a page before inserting an image.");
+            else await AddImageFromPathAsync(path);
         }
-
-        _messages.ShowInfo($"Unsupported format: {extension}");
+        else await _messages.ShowInfoAsync($"Unsupported format: {extension}");
     }
 
     public async Task AutosaveAsync()
     {
         try
         {
-            _editor.Flush();
-            if (await _autosave.SaveIfNeededAsync().ConfigureAwait(true))
-            {
-                StatusText = "Autosave completed";
-            }
+            await _editor.FlushAsync();
+            if (await _autosave.SaveIfNeededAsync()) StatusText = "Autosaved";
         }
-        catch (Exception exception)
+        catch (Exception ex)
         {
-            _errors.Report(exception, "autosave the document", notifyUser: false);
-            StatusText = "Autosave failed; details were written to the log";
+            _errors.Report(ex, "autosave", false);
+            StatusText = "Autosave failed; see logs";
         }
     }
 
     public void SetZoom(double percent)
     {
-        ZoomPercent = Math.Clamp(percent, 50d, 200d);
+        ZoomPercent = Math.Clamp(percent, 50, 200);
         _editor.SetZoom(ZoomPercent / 100d);
     }
 
     public void ToggleNavigation() => IsNavigationVisible = !IsNavigationVisible;
+    public void SetFontFamily(string value) { SelectedFontFamily = value; _editor.ExecuteCommand("setFontFamily", value); }
+    public void SetFontSize(double value) { SelectedFontSize = value; _editor.ExecuteCommand("setFontSize", value); }
+    public void SetParagraphRole(string value) { SelectedParagraphRole = value; _editor.ExecuteCommand("setParagraphRole", value); }
+    public void SetTextColor(string value) => _editor.ExecuteCommand("setColor", value);
+    public void SetHighlight(string? value) => _editor.ExecuteCommand(value is null ? "unsetHighlight" : "setHighlight", value);
+
+    private IAsyncRelayCommand Wrap(Func<Task> action, string operation, Func<bool>? canExecute = null)
+        => new AsyncRelayCommand(() => _errors.RunAsync(operation, action), canExecute);
 
     private async Task NewAsync()
     {
-        if (!await ConfirmDiscardIfNeededAsync().ConfigureAwait(true))
-        {
-            return;
-        }
-
-        _documentService.New();
+        if (!await ConfirmDiscardAsync()) return;
+        _documents.New();
         RebuildTree();
-        await NavigateAsync(FindViewModel(_session.Project.Document.FindFirstPage()?.Id)).ConfigureAwait(true);
+        await NavigateAsync(FindViewModel(_session.Project.Document.FindFirstPage()?.Id));
         StatusText = "New document";
     }
 
     private async Task OpenAsync()
     {
-        if (!await ConfirmDiscardIfNeededAsync().ConfigureAwait(true))
-        {
-            return;
-        }
-
-        var path = _dialogs.OpenProject();
-        if (path is not null)
-        {
-            await OpenPathAsync(path).ConfigureAwait(true);
-        }
+        if (!await ConfirmDiscardAsync()) return;
+        var path = await _files.OpenProjectAsync();
+        if (path is not null) await OpenPathAsync(path);
     }
 
     private async Task OpenPathAsync(string path)
@@ -302,96 +244,47 @@ public sealed partial class MainWindowViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var result = await _documentService.OpenAsync(path).ConfigureAwait(true);
-            if (!result.Succeeded)
-            {
-                _messages.ShowError(result.Error ?? "Could not open the document.");
-                return;
-            }
-
+            var result = await _documents.OpenAsync(path);
+            if (!result.Succeeded) { await _messages.ShowErrorAsync(result.Error ?? "Open failed."); return; }
             RebuildTree();
-            await NavigateAsync(FindViewModel(_session.Project.Document.FindFirstPage()?.Id)).ConfigureAwait(true);
+            await NavigateAsync(FindViewModel(_session.Project.Document.FindFirstPage()?.Id));
             StatusText = "Document opened";
         }
-        finally
-        {
-            IsBusy = false;
-        }
+        finally { IsBusy = false; }
     }
 
     private async Task<bool> SaveAsync()
     {
-        _editor.Flush();
-        var path = _session.CurrentPath;
-        if (path is null)
-        {
-            path = _dialogs.SaveProject(SafeFileName(_session.Project.Document.Title) + ".merd");
-            if (path is null)
-            {
-                return false;
-            }
-        }
-
+        await _editor.FlushAsync();
+        var path = _session.CurrentPath ?? await _files.SaveProjectAsync(SafeFileName(_session.Project.Document.Title) + ".merd");
+        if (path is null) return false;
         IsBusy = true;
         try
         {
-            var result = await _documentService.SaveAsync(path).ConfigureAwait(true);
-            if (!result.Succeeded)
-            {
-                _messages.ShowError(result.Error ?? "Save failed.");
-                return false;
-            }
-
-            await _autosave.DeleteCurrentAsync().ConfigureAwait(true);
+            var result = await _documents.SaveAsync(path);
+            if (!result.Succeeded) { await _messages.ShowErrorAsync(result.Error ?? "Save failed."); return false; }
+            await _autosave.DeleteCurrentAsync();
             StatusText = "Document saved";
             return true;
         }
-        finally
-        {
-            IsBusy = false;
-        }
+        finally { IsBusy = false; }
     }
 
     private async Task SaveAsAsync()
     {
-        _editor.Flush();
-        var path = _dialogs.SaveProject(SafeFileName(_session.Project.Document.Title) + ".merd");
-        if (path is null)
-        {
-            return;
-        }
-
-        IsBusy = true;
-        try
-        {
-            var result = await _documentService.SaveAsync(path).ConfigureAwait(true);
-            if (!result.Succeeded)
-            {
-                _messages.ShowError(result.Error ?? "Save failed.");
-                return;
-            }
-
-            await _autosave.DeleteCurrentAsync().ConfigureAwait(true);
-            StatusText = "Document saved as";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        var path = await _files.SaveProjectAsync(SafeFileName(_session.Project.Document.Title) + ".merd");
+        if (path is null) return;
+        await _editor.FlushAsync();
+        var result = await _documents.SaveAsync(path);
+        if (!result.Succeeded) await _messages.ShowErrorAsync(result.Error ?? "Save failed.");
+        else StatusText = "Document saved";
     }
 
     private async Task ImportAsync()
     {
-        if (!await ConfirmDiscardIfNeededAsync().ConfigureAwait(true))
-        {
-            return;
-        }
-
-        var path = _dialogs.OpenImportFile();
-        if (path is not null)
-        {
-            await ImportPathAsync(path).ConfigureAwait(true);
-        }
+        if (!await ConfirmDiscardAsync()) return;
+        var path = await _files.OpenImportFileAsync();
+        if (path is not null) await ImportPathAsync(path);
     }
 
     private async Task ImportPathAsync(string path)
@@ -399,248 +292,150 @@ public sealed partial class MainWindowViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var result = await _importExport.ImportAsync(path).ConfigureAwait(true);
-            if (!result.Succeeded)
-            {
-                _messages.ShowError(result.Error ?? "Import failed.");
-                return;
-            }
-
+            var result = await _conversion.ImportAsync(path);
+            if (!result.Succeeded) { await _messages.ShowErrorAsync(result.Error ?? "Import failed."); return; }
             RebuildTree();
-            await NavigateAsync(FindViewModel(_session.Project.Document.FindFirstPage()?.Id)).ConfigureAwait(true);
-            StatusText = "Document imported; save it as a .merd file";
+            await NavigateAsync(FindViewModel(_session.Project.Document.FindFirstPage()?.Id));
+            StatusText = "Imported; save as .merd";
         }
-        finally
-        {
-            IsBusy = false;
-        }
+        finally { IsBusy = false; }
     }
 
     private async Task ExportPdfAsync()
     {
-        _editor.Flush();
-        var path = _dialogs.SavePdf(SafeFileName(_session.Project.Document.Title) + ".pdf");
-        if (path is null)
-        {
-            return;
-        }
-
-        IsBusy = true;
-        try
-        {
-            var result = await _importExport.ExportAsync(path).ConfigureAwait(true);
-            if (!result.Succeeded)
-            {
-                _messages.ShowError(result.Error ?? "PDF export failed.");
-                return;
-            }
-
-            StatusText = "PDF exported";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        await _editor.FlushAsync();
+        var path = await _files.SavePdfAsync(SafeFileName(_session.Project.Document.Title) + ".pdf");
+        if (path is null) return;
+        var result = await _conversion.ExportAsync(path);
+        if (!result.Succeeded) await _messages.ShowErrorAsync(result.Error ?? "PDF export failed.");
+        else StatusText = "PDF exported";
     }
 
     private async Task ExportMarkdownAsync()
     {
-        _editor.Flush();
-        var path = _dialogs.SaveMarkdown(SafeFileName(_session.Project.Document.Title) + ".md");
-        if (path is null)
-        {
-            return;
-        }
-
-        IsBusy = true;
-        try
-        {
-            var result = await _importExport.ExportAsync(path).ConfigureAwait(true);
-            if (!result.Succeeded)
-            {
-                _messages.ShowError(result.Error ?? "Markdown export failed.");
-                return;
-            }
-
-            StatusText = "Markdown exported";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        await _editor.FlushAsync();
+        var path = await _files.SaveMarkdownAsync(SafeFileName(_session.Project.Document.Title) + ".md");
+        if (path is null) return;
+        var result = await _conversion.ExportAsync(path);
+        if (!result.Succeeded) await _messages.ShowErrorAsync(result.Error ?? "Markdown export failed.");
+        else StatusText = "Markdown exported";
     }
 
-    private void AddChapter()
+    private async Task AddChapterAsync()
     {
-        var title = _messages.Prompt("Chapter name:", "New chapter");
-        if (title is null)
-        {
-            return;
-        }
-
-        var node = _structureService.AddChapter(title);
+        var title = await _messages.PromptAsync("Chapter name:", "New chapter");
+        if (title is null) return;
+        var node = _structure.AddChapter(title);
         RebuildTree(node.Id);
-        _ = _errors.RunAsync("navigate to the new chapter", () => NavigateAsync(FindViewModel(node.Id)));
+        await NavigateAsync(FindViewModel(node.Id));
     }
 
-    private void AddSubchapter()
+    private async Task AddSubchapterAsync()
     {
-        var title = _messages.Prompt("Subchapter name:", "New subchapter");
-        if (title is null)
-        {
-            return;
-        }
-
-        var node = _structureService.AddSubchapter(SelectedNode?.Model, title);
+        var title = await _messages.PromptAsync("Subchapter name:", "New subchapter");
+        if (title is null) return;
+        var node = _structure.AddSubchapter(SelectedNode?.Model, title);
         RebuildTree(node.Id);
-        _ = _errors.RunAsync("navigate to the new subchapter", () => NavigateAsync(FindViewModel(node.Id)));
+        await NavigateAsync(FindViewModel(node.Id));
     }
 
-    private void AddPage()
+    private async Task AddPageAsync()
     {
-        var title = _messages.Prompt("Page name:", "New page");
-        if (title is null)
-        {
-            return;
-        }
-
-        var node = _structureService.AddPage(SelectedNode?.Model, title);
+        var title = await _messages.PromptAsync("Page name:", "New page");
+        if (title is null) return;
+        var node = _structure.AddPage(SelectedNode?.Model, title);
         RebuildTree(node.Id);
-        _ = _errors.RunAsync("navigate to the new page", () => NavigateAsync(FindViewModel(node.Id)));
+        await NavigateAsync(FindViewModel(node.Id));
     }
 
-    private void RenameSelectedNode()
+    private async Task RenameSelectedAsync()
     {
-        if (SelectedNode is null)
-        {
-            return;
-        }
-
-        var title = _messages.Prompt("New name:", SelectedNode.Title);
-        if (title is not null && _structureService.Rename(SelectedNode.Model, title))
+        if (SelectedNode is null) return;
+        var title = await _messages.PromptAsync("New name:", SelectedNode.Title);
+        if (title is not null && _structure.Rename(SelectedNode.Model, title))
         {
             SelectedNode.Title = SelectedNode.Model.Title;
             UpdateWindowState();
         }
     }
 
-    private void DeleteSelectedNode()
+    private async Task DeleteSelectedAsync()
     {
-        if (SelectedNode is null)
+        if (SelectedNode is null) return;
+        if (!await _messages.ConfirmAsync($"Delete '{SelectedNode.Title}' and all of its contents?")) return;
+        if (!_structure.Delete(SelectedNode.Model))
         {
+            await _messages.ShowInfoAsync("The last page cannot be deleted.");
             return;
         }
-
-        if (!_messages.Confirm($"Delete '{SelectedNode.Title}' and all of its contents?"))
-        {
-            return;
-        }
-
-        if (!_structureService.Delete(SelectedNode.Model))
-        {
-            _messages.ShowInfo("The document's last page cannot be deleted.");
-            return;
-        }
-
         RebuildTree();
-        _ = _errors.RunAsync("navigate after deleting an item", () => NavigateAsync(FindViewModel(_session.Project.Document.FindFirstPage()?.Id)));
+        await NavigateAsync(FindViewModel(_session.Project.Document.FindFirstPage()?.Id));
     }
 
     private async Task InsertImageAsync()
     {
-        var path = _dialogs.OpenImage();
-        if (path is null)
-        {
-            return;
-        }
+        var path = await _files.OpenImageAsync();
+        if (path is not null) await AddImageFromPathAsync(path);
+    }
 
+    private async Task AddImageFromPathAsync(string path)
+    {
         try
         {
-            var asset = await _assetService.AddFileAsync(path).ConfigureAwait(true);
-            _editor.InsertImage(new ImageBlock
-            {
-                AssetId = asset.Id,
-                AltText = Path.GetFileNameWithoutExtension(asset.FileName)
-            });
+            var asset = await _assets.AddFileAsync(path);
+            _editor.InsertImage(new ImageBlock { AssetId = asset.Id, AltText = Path.GetFileNameWithoutExtension(asset.FileName) });
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            _messages.ShowError(exception.Message);
+            await _messages.ShowErrorAsync(ex.Message);
         }
     }
 
-    private void InsertMath()
+    private async Task InsertMathAsync()
     {
-        var latex = _messages.PromptMultiline("LaTeX formula:", @"f(x) = \frac{x^2 + 1}{x - 3}");
-        if (latex is not null)
-        {
-            _editor.InsertMath(new MathBlock { Latex = latex.Trim() });
-        }
+        var latex = await _messages.PromptMultilineAsync("LaTeX formula:", @"f(x) = \frac{x^2 + 1}{x - 3}");
+        if (!string.IsNullOrWhiteSpace(latex)) _editor.InsertMath(new MathBlock { Latex = latex.Trim() });
     }
 
-    private void InsertDrawing() => _editor.InsertDrawing(new DrawingBlock());
-
-    private async Task<bool> ConfirmDiscardIfNeededAsync()
+    private async Task<bool> ConfirmDiscardAsync()
     {
-        _editor.Flush();
-        if (!_session.IsDirty)
-        {
-            return true;
-        }
-
-        if (_messages.Confirm("Save the current changes before continuing?"))
-        {
-            return await SaveAsync().ConfigureAwait(true);
-        }
-
-        return _messages.Confirm("Continue without saving? The changes will be lost.");
+        await _editor.FlushAsync();
+        if (!_session.IsDirty) return true;
+        if (await _messages.ConfirmAsync("Save the current changes before continuing?")) return await SaveAsync();
+        return await _messages.ConfirmAsync("Continue without saving? Changes will be lost.");
     }
 
     private void RebuildTree(Guid? selectId = null)
     {
         var desiredId = selectId ?? SelectedNode?.Id ?? _session.CurrentPageNodeId;
         RootNodes.Clear();
-        foreach (var node in _session.Project.Document.Nodes)
-        {
-            RootNodes.Add(new DocumentNodeViewModel(node));
-        }
-
+        foreach (var node in _session.Project.Document.Nodes) RootNodes.Add(new DocumentNodeViewModel(node));
         SelectedNode = FindViewModel(desiredId);
         NotifyCommandStates();
         UpdateWindowState();
     }
 
     private DocumentNodeViewModel? FindViewModel(Guid? id)
+        => id is null ? null : RootNodes.SelectMany(root => root.Traverse()).FirstOrDefault(node => node.Id == id.Value);
+
+    private void OnEditorStatusChanged(object? sender, EditorStatusChangedEventArgs e)
     {
-        if (id is null)
-        {
-            return null;
-        }
-
-        return RootNodes.SelectMany(root => root.Traverse()).FirstOrDefault(node => node.Id == id.Value);
-    }
-
-    private void OnSessionStateChanged(object? sender, EventArgs eventArgs) => UpdateWindowState();
-
-    private void OnEditorContentChanged(object? sender, EventArgs eventArgs)
-    {
-        _session.MarkDirty();
-        UpdateWindowState();
-    }
-
-    private void OnEditorStatusChanged(object? sender, EditorStatusChangedEventArgs eventArgs)
-    {
-        WordCount = eventArgs.WordCount;
-        CharacterCount = eventArgs.CharacterCount;
-        ZoomPercent = Math.Round(eventArgs.ZoomFactor * 100d);
+        WordCount = e.WordCount;
+        CharacterCount = e.CharacterCount;
+        ZoomPercent = Math.Round(e.ZoomFactor * 100);
+        CanUndo = e.CanUndo;
+        CanRedo = e.CanRedo;
+        IsBold = e.Bold;
+        IsItalic = e.Italic;
+        IsUnderline = e.Underline;
+        IsStrike = e.Strike;
+        SelectedParagraphRole = DisplayRole(e.ParagraphRole);
+        if (!string.IsNullOrWhiteSpace(e.FontFamily)) SelectedFontFamily = e.FontFamily;
+        if (e.FontSize is > 0) SelectedFontSize = e.FontSize.Value;
     }
 
     private void UpdateWindowState()
-    {
-        var dirty = _session.IsDirty ? "*" : string.Empty;
-        WindowTitle = $"{dirty}{_session.Project.Document.Title} — MERD";
-        OnPropertyChanged(nameof(WindowTitle));
-    }
+        => WindowTitle = $"{(_session.IsDirty ? "*" : string.Empty)}{_session.Project.Document.Title} — MERD";
 
     partial void OnSelectedNodeChanged(DocumentNodeViewModel? value)
     {
@@ -657,10 +452,16 @@ public sealed partial class MainWindowViewModel : ObservableObject
         InsertDrawingCommand.NotifyCanExecuteChanged();
     }
 
+    private static string DisplayRole(string value) => value switch
+    {
+        "title" => "Title", "heading1" => "Heading 1", "heading2" => "Heading 2", "heading3" => "Heading 3",
+        "quote" => "Quote", "code" => "Code", "caption" => "Caption", _ => "Normal"
+    };
+
     private static string SafeFileName(string value)
     {
         var invalid = Path.GetInvalidFileNameChars();
-        var safe = new string(value.Select(character => invalid.Contains(character) ? '_' : character).ToArray()).Trim();
+        var safe = new string(value.Select(c => invalid.Contains(c) ? '_' : c).ToArray()).Trim();
         return string.IsNullOrWhiteSpace(safe) ? "document" : safe;
     }
 }

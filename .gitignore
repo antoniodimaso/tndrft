@@ -1,75 +1,43 @@
-# MERD — source-only repository
-# Ignore everything by default, then allow only source and build configuration.
-
+# Ignore everything by default.
 *
 
-# Repository essentials
-!/.gitignore
-!/README.md
-!/THIRD_PARTY_NOTICES.md
-!/.editorconfig
-!/MERD.sln
-!/Directory.Build.props
-!/Directory.Packages.props
-!/run.cmd
-!/publish.cmd
+# Keep repository metadata and build instructions.
+!.gitignore
+!.editorconfig
+!README.md
+!THIRD_PARTY_NOTICES.md
+!Directory.Build.props
+!Directory.Packages.props
+!MERD.sln
+!run.cmd
+!publish.cmd
+!run.sh
+!publish.sh
 
-# Source tree
-!/src/
-!/src/**/
+# Keep source directories and source/configuration files.
+!src/
+!src/**/
+!src/**/*.cs
+!src/**/*.csproj
+!src/**/*.axaml
+!src/**/*.json
+!src/**/*.ts
+!src/**/*.css
+!src/**/*.html
+!src/**/*.mjs
 
-# C# and project files
-!/src/**/*.cs
-!/src/**/*.csproj
-!/src/**/*.props
-!/src/**/*.targets
-
-# WPF and application resources
-!/src/**/*.xaml
-!/src/**/*.resx
-!/src/**/*.manifest
-!/src/**/*.json
-!/src/**/*.xml
-!/src/**/*.config
-!/src/**/*.ico
-!/src/**/*.png
-!/src/**/*.jpg
-!/src/**/*.jpeg
-!/src/**/*.gif
-!/src/**/*.bmp
-!/src/**/*.svg
-
-# Generated output
-**/bin/
-**/obj/
-/.vs/
-/artifacts/
-
-# User- and machine-specific files
-*.user
-*.suo
-*.userosscache
-*.sln.docstates
-*.DotSettings.user
-
-# Logs, temporary files, and local packages
-*.log
-*.tmp
-*.temp
-*.bak
-*.cache
-*.nupkg
-*.snupkg
-/packages/
-
-# OS and editor noise
-.DS_Store
-Thumbs.db
-desktop.ini
-.vscode/
-.idea/
-
-# MERD user documents and recovery files
+# Generated output and local data stay ignored.
+src/**/bin/
+src/**/obj/
+src/MERD.Editor.Tiptap/node_modules/
+src/MERD.Editor.Tiptap/dist/
+artifacts/
 *.merd
 *.merd.autosave
 *.autosave
+*.log
+*.tmp
+*.bak
+.vs/
+.vscode/
+.idea/

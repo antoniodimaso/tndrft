@@ -1,50 +1,53 @@
 @echo off
-setlocal EnableExtensions
+setlocal
 cd /d "%~dp0"
 
-echo MERD source launcher
-
-echo.
-if exist "%CD%\global.json" (
-    echo ERROR: A global.json file is present in the repository root.
-    echo MERD does not require this file. Delete it and run this script again.
-    echo.
-    pause
-    exit /b 2
+where dotnet >nul 2>nul || (
+  echo ERROR: .NET SDK was not found. Install .NET 10 SDK.
+  exit /b 1
+)
+where node >nul 2>nul || (
+  echo ERROR: Node.js was not found. Install Node.js 22 or newer.
+  exit /b 1
+)
+where npm >nul 2>nul || (
+  echo ERROR: npm was not found.
+  exit /b 1
 )
 
-where dotnet >nul 2>&1
-if errorlevel 1 (
-    echo ERROR: The dotnet command was not found.
-    echo Install the .NET 10 SDK, then open a new terminal.
-    echo Command: winget install Microsoft.DotNet.SDK.10
-    echo.
-    pause
-    exit /b 3
+dotnet --list-sdks | findstr /b "10." >nul || (
+  echo ERROR: MERD requires a .NET 10 SDK.
+  exit /b 1
+)
+for /f %%V in ('node -p "parseInt(process.versions.node.split('.')[0], 10)"') do set "NODE_MAJOR=%%V"
+if not defined NODE_MAJOR (
+  echo ERROR: The Node.js version could not be determined.
+  exit /b 1
+)
+if %NODE_MAJOR% LSS 22 (
+  echo ERROR: MERD requires Node.js 22 or newer.
+  exit /b 1
 )
 
-pushd "%TEMP%" >nul
-for /f "delims=" %%S in ('dotnet --list-sdks 2^>nul ^| findstr /b /c:"10."') do set "MERD_DOTNET_SDK=%%S"
-popd >nul
-
-if not defined MERD_DOTNET_SDK (
-    echo ERROR: No .NET 10 SDK was found.
-    echo Install the SDK, not only the runtime:
-    echo winget install Microsoft.DotNet.SDK.10
-    echo.
-    pause
-    exit /b 4
+echo Building the local Tiptap editor...
+pushd "src\MERD.Editor.Tiptap"
+if exist package-lock.json (
+  call npm ci --no-audit --no-fund
+) else (
+  call npm install --no-audit --no-fund
 )
+if errorlevel 1 goto :frontend_error
+call npm run typecheck
+if errorlevel 1 goto :frontend_error
+call npm run build
+if errorlevel 1 goto :frontend_error
+popd
 
-echo Using SDK: %MERD_DOTNET_SDK%
-echo.
-dotnet run --project ".\src\MERD.Wpf\MERD.Wpf.csproj"
-set "EXIT_CODE=%ERRORLEVEL%"
+echo Starting MERD...
+dotnet run --project "src\MERD.Avalonia\MERD.Avalonia.csproj" -c Debug
+exit /b %errorlevel%
 
-if not "%EXIT_CODE%"=="0" (
-    echo.
-    echo MERD exited with code %EXIT_CODE%.
-    pause
-)
-
-exit /b %EXIT_CODE%
+:frontend_error
+popd
+echo ERROR: The Tiptap frontend could not be built.
+exit /b 1

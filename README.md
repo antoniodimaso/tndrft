@@ -1,155 +1,138 @@
 # MERD
 
-**MERD — Minimal Editor for Rich Documents** is a lightweight, local-first, modular document editor for Windows.
+**MERD — Minimal Editor for Rich Documents** is a local-first, modular document editor built with Avalonia and Tiptap.
 
 > No bullshit. Just documents.
 
+## Architecture
+
+MERD deliberately separates application concerns:
+
+- `MERD.Domain` defines documents, chapters, pages, blocks, styles and assets.
+- `MERD.Application` contains use cases and platform contracts.
+- `MERD.Infrastructure` reads and writes `.merd` ZIP packages, autosaves, backups and logs.
+- `MERD.ImportExport` imports Markdown/DOCX and exports Markdown/PDF.
+- `MERD.Presentation` contains UI state and commands without Avalonia types.
+- `MERD.Editor.Contracts` defines the versioned JSON protocol between C# and the editor.
+- `MERD.Avalonia` is the cross-platform desktop shell: menus, navigator, dialogs and native platform integration.
+- `MERD.Editor.Tiptap` is the embedded Tiptap/ProseMirror editor, including formulas, images and drawing boxes.
+
+Avalonia controls the application. Tiptap controls the open page. C# controls data, files and formats.
+
+## Current features
+
+- minimal desktop UI with classic menus and one compact formatting toolbar;
+- Avalonia desktop shell for Windows, macOS and Linux;
+- local Tiptap/ProseMirror editor hosted in Avalonia `NativeWebView`;
+- rich-text formatting, headings, alignment, lists, keyboard shortcuts, undo and redo;
+- chapters, subchapters and logical A4 pages;
+- resizable images stored as project assets;
+- block LaTeX formulas rendered locally with KaTeX, including `$$...$$` input;
+- resizable freehand drawing boxes;
+- `.merd` documents stored as versioned JSON and assets inside ZIP packages;
+- autosave, backups, guarded page switching and diagnostic logs;
+- Markdown and DOCX import;
+- Markdown and PDF export.
+
+Logical A4 pages are independent document pages selected from the navigator. Automatic Word-style text flow from one physical sheet into the next is not part of this release.
+
 ## Requirements
 
-Choose either of these development setups:
+- .NET 10 SDK;
+- Node.js 22 or newer with npm;
+- a native web runtime:
+  - Windows: Microsoft Edge WebView2;
+  - macOS: WKWebView is included with the operating system;
+  - Linux: WPE WebKit, for example `libwpewebkit-2.0-1` on recent Debian/Ubuntu.
 
-- Windows 10 or Windows 11 with the **.NET 10 SDK** installed; or
-- Visual Studio 2026 (18.0 or later) with the **.NET desktop development** workload.
-
-The .NET runtime alone is not enough to build MERD. Verify the SDK installation from a new terminal:
-
-```powershell
-dotnet --list-sdks
-```
-
-At least one installed version must start with `10.`.
-
-To install the SDK with WinGet:
-
-```powershell
-winget install Microsoft.DotNet.SDK.10
-```
+Node.js is needed only to compile the local editor bundle. The published application runs locally, does not start a Node.js server and does not require a MERD backend or database.
 
 ## Run from source
 
-From the repository root, run:
+### Windows
 
 ```bat
 run.cmd
 ```
 
-Equivalent command:
+### macOS or Linux
 
-```powershell
-dotnet run --project .\src\MERD.Wpf\MERD.Wpf.csproj
+```bash
+./run.sh
 ```
 
-With Visual Studio, open `MERD.sln`, set `MERD.Wpf` as the startup project, and press `F5`.
+The script installs the version-pinned frontend dependencies, type-checks and bundles Tiptap locally, then launches the Avalonia project. On the first successful frontend install, npm creates `package-lock.json`; commit that file to make transitive dependency resolution reproducible.
 
-## Build
+## Build manually
 
 ```powershell
-dotnet restore .\MERD.sln
-dotnet build .\MERD.sln --configuration Release
+cd src/MERD.Editor.Tiptap
+npm install --no-audit --no-fund
+npm run typecheck
+npm run build
+cd ../..
+
+dotnet restore MERD.sln
+dotnet build MERD.sln -c Release
 ```
 
-Generated `bin`, `obj`, and `artifacts` directories are intentionally ignored by Git.
+## Publish
 
-## Publish a standalone `.exe`
-
-For the common 64-bit Windows target:
+### Windows x64
 
 ```bat
-publish.cmd
+publish.cmd win-x64
 ```
 
-For Windows on ARM64:
+Output:
+
+```text
+artifacts\publish\win-x64\
+```
+
+### Other targets
 
 ```bat
 publish.cmd win-arm64
+publish.cmd linux-x64
+publish.cmd osx-x64
+publish.cmd osx-arm64
 ```
 
-The self-contained executable is written to:
+On macOS or Linux:
 
-```text
-artifacts\publish\<runtime>\MERD.exe
+```bash
+./publish.sh linux-x64
+./publish.sh osx-arm64
 ```
 
-A self-contained build includes the required .NET runtime, so the destination computer does not need a separate .NET installation.
+The application is published as a self-contained folder rather than a single executable because the local HTML, JavaScript, CSS, fonts and native WebView components are application resources.
 
-## Current features
+## Visual Studio / Rider
 
-- classic, low-overhead WPF interface with a single dedicated formatting toolbar;
-- dark-gray workspace with a centered A4 editing surface and zoom;
-- chapters, subchapters, and pages;
-- rich-text formatting, paragraph styles, lists, and alignment;
-- resizable images;
-- LaTeX formulas using `$$...$$` markers;
-- resizable freehand drawing boxes;
-- local `.merd` package format based on JSON, assets, and ZIP;
-- autosave and backup;
-- Markdown and DOCX import;
-- Markdown and PDF export;
-- no backend, account, database, or network dependency.
-
-## Source layout
-
-```text
-src/
-├── MERD.Domain          Document model and domain rules
-├── MERD.Application     Use cases and application contracts
-├── MERD.Infrastructure  .merd storage, filesystem, autosave, and backups
-├── MERD.ImportExport    Markdown, DOCX, and PDF conversion
-├── MERD.Presentation    UI-independent presentation state and view models
-└── MERD.Wpf             Windows interface, WPF rendering, and editor controls
-```
-
-Only `MERD.Wpf` directly depends on WPF. Document data, application logic, storage, and conversion remain isolated in their own modules.
-
-## Basic usage
-
-1. Create a document with **File > New**.
-2. Use the structure pane to add chapters, subchapters, and pages.
-3. Select a page and write on the A4 surface.
-4. Use the formatting toolbar for typography, colors, alignment, and lists.
-5. Insert images, formulas, or drawing boxes from the **Insert** menu.
-6. Save the project as a `.merd` file.
-7. Export a copy as PDF or Markdown when needed.
-
-MERD autosaves dirty documents. If the previous session ended unexpectedly, the application offers to recover the latest autosave on startup.
-
-
-## Error handling and logs
-
-User-interface commands are protected by a central error boundary. When an operation fails, MERD keeps the window open whenever recovery is safe, shows a readable error message, and writes the technical stack trace to:
-
-```text
-%LOCALAPPDATA%\MERD\Logs
-```
-
-Include the newest log file when reporting a reproducible failure.
-
-## Current limitations
-
-- pages are logical A4 editing surfaces, not yet a seamless multi-page Word-style flow;
-- images are flow blocks and do not yet support floating text wrapping;
-- complex DOCX layouts may be simplified during import;
-- PDF output is not guaranteed to be pixel-identical to Microsoft Word;
-- PDF files are export targets, not editable import sources.
-
-## Troubleshooting
-
-### `Microsoft.DotNet.Cli.Parser` / JSON error beginning with `<`
-
-MERD does not require a `global.json` file. If an older copy of the project contains one, delete it:
+Before building from an IDE, build the editor bundle once:
 
 ```powershell
-Remove-Item .\global.json -Force
+cd src/MERD.Editor.Tiptap
+npm install
+npm run typecheck
+npm run build
 ```
 
-The `<` error means that the file contains HTML instead of JSON, commonly because a web page was saved under the filename `global.json`.
+Then open `MERD.sln` and use `MERD.Avalonia` as the startup project.
 
-### No .NET SDK found
+## MERD file format
 
-Run:
+A `.merd` file is a ZIP package containing a manifest, the platform-neutral document model and binary assets. Tiptap JSON is converted at the editor boundary; Avalonia, HTML, DOM and browser-specific objects are never serialized into the document.
 
-```powershell
-dotnet --list-sdks
+This preserves the existing neutral MERD format while allowing the editor implementation to evolve independently.
+
+## Data locations
+
+Autosaves and logs are kept under the platform's local application-data directory in a `MERD` folder. On Windows this is usually:
+
+```text
+%LOCALAPPDATA%\MERD
 ```
 
-If no version beginning with `10.` is listed, install the .NET 10 SDK and open a new terminal before running the build again.
+When an operation fails, check the newest file under the `Logs` directory. Recoverable editor and UI errors are reported instead of silently terminating the process whenever continuing is considered safe.
