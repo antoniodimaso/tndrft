@@ -7,7 +7,7 @@ namespace MERD.Avalonia.Services;
 
 public sealed class ApplicationErrorHandler(IMessageService messages, IAppPaths paths) : IErrorHandler
 {
-    public string LogsDirectory => paths.LogsDirectory;
+    public string LogsDirectory => DiagnosticLogPaths.GetVersionDirectory(paths.LogsDirectory);
 
     public void Run(string operation, Action action, bool notifyUser = true)
     {
@@ -31,6 +31,9 @@ public sealed class ApplicationErrorHandler(IMessageService messages, IAppPaths 
             var entry = new StringBuilder()
                 .AppendLine(new string('-', 80))
                 .AppendLine("Time: " + timestamp)
+                .AppendLine("MERD version: " + DiagnosticLogPaths.ApplicationVersion)
+                .AppendLine("OS: " + Environment.OSVersion)
+                .AppendLine("Runtime: " + Environment.Version)
                 .AppendLine("Operation: " + operation)
                 .AppendLine(exception.ToString())
                 .ToString();

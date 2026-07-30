@@ -1,4 +1,5 @@
 using Avalonia;
+using MERD.Avalonia.Services;
 
 namespace MERD.Avalonia;
 
@@ -36,13 +37,22 @@ internal static class Program
     {
         try
         {
-            var path = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "MERD", "Logs", "fatal.log");
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.AppendAllText(
-                path,
-                $"{new string('-', 80)}{Environment.NewLine}{DateTimeOffset.Now:O}{Environment.NewLine}{context}{Environment.NewLine}{error}{Environment.NewLine}");
+            var directory = DiagnosticLogPaths.GetDefaultVersionDirectory();
+            Directory.CreateDirectory(directory);
+
+            var path = Path.Combine(directory, "fatal.log");
+            var entry = string.Join(
+                Environment.NewLine,
+                new string('-', 80),
+                DateTimeOffset.Now.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
+                $"MERD version: {DiagnosticLogPaths.ApplicationVersion}",
+                $"OS: {Environment.OSVersion}",
+                $"Runtime: {Environment.Version}",
+                context,
+                error?.ToString() ?? "No exception object was supplied.",
+                string.Empty);
+
+            File.AppendAllText(path, entry);
         }
         catch
         {

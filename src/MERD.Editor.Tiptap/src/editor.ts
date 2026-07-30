@@ -40,6 +40,61 @@ function send(type: string, payload: JsonRecord | null = null): void {
   }
 }
 
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+function errorStack(error: unknown): string {
+  return error instanceof Error ? error.stack ?? '' : ''
+}
+
+function reportEditorError(context: string, error: unknown): void {
+  send('error', {
+    message: `${context}: ${errorMessage(error)}`,
+    stack: errorStack(error),
+  })
+}
+
+function runNodeAction(context: string, action: () => void): void {
+  try {
+    action()
+  } catch (error) {
+    reportEditorError(context, error)
+  }
+}
+
+function nodePosition(props: any): number {
+  const position = typeof props.getPos === 'function' ? props.getPos() : props.getPos
+  if (typeof position !== 'number' || !Number.isInteger(position) || position < 0) {
+    throw new Error('The editor could not resolve the current node position.')
+  }
+  return position
+}
+
+function updateNodeAttributes(props: any, attributes: JsonRecord): void {
+  const position = nodePosition(props)
+  const { state, dispatch } = props.editor.view
+  const node = state.doc.nodeAt(position)
+  if (!node) throw new Error('The node no longer exists in the current document.')
+
+  dispatch(state.tr.setNodeMarkup(
+    position,
+    node.type,
+    { ...node.attrs, ...attributes },
+    node.marks,
+  ))
+}
+
+function deleteCurrentNode(props: any): void {
+  const position = nodePosition(props)
+  const { state, dispatch } = props.editor.view
+  const node = state.doc.nodeAt(position)
+  if (!node) throw new Error('The node no longer exists in the current document.')
+
+  dispatch(state.tr.delete(position, position + node.nodeSize))
+  props.editor.commands.focus()
+}
+
 function safeNumber(value: unknown, fallback: number): number {
   const parsed = typeof value === 'number' ? value : Number(value)
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback
@@ -230,18 +285,21 @@ function createImageView(props: any) {
     alignment.value = alignValue(attrs.align)
   }
 
-  const commitSize = () => props.updateAttributes({
+  const commitSize = () => updateNodeAttributes(props, {
     widthMm: safeNumber(widthInput.input.value, 120),
     heightMm: safeNumber(heightInput.input.value, 80),
   })
-  widthInput.input.addEventListener('change', commitSize)
-  heightInput.input.addEventListener('change', commitSize)
-  alignment.addEventListener('change', () => props.updateAttributes({ align: alignment.value }))
-  editCaption.addEventListener('click', () => {
+  widthInput.input.addEventListener('change', () => runNodeAction('Resize image', commitSize))
+  heightInput.input.addEventListener('change', () => runNodeAction('Resize image', commitSize))
+  alignment.addEventListener('change', () => runNodeAction(
+    'Reposition image',
+    () => updateNodeAttributes(props, { align: alignment.value }),
+  ))
+  editCaption.addEventListener('click', () => runNodeAction('Edit image caption', () => {
     const value = prompt('Image caption:', String(currentNode.attrs.caption ?? ''))
-    if (value !== null) props.updateAttributes({ caption: value })
-  })
-  remove.addEventListener('click', () => props.deleteNode())
+    if (value !== null) updateNodeAttributes(props, { caption: value })
+  }))
+  remove.addEventListener('click', () => runNodeAction('Remove image', () => deleteCurrentNode(props)))
   render()
 
   return {
@@ -299,10 +357,10 @@ function createMathView(props: any) {
     }
   }
 
-  wrapper.addEventListener('dblclick', () => {
+  wrapper.addEventListener('dblclick', () => runNodeAction('Edit formula', () => {
     const value = prompt('LaTeX formula:', String(currentNode.attrs.latex ?? ''))
-    if (value !== null) props.updateAttributes({ latex: value })
-  })
+    if (value !== null) updateNodeAttributes(props, { latex: value })
+  }))
   render()
   return {
     dom: wrapper,
@@ -376,7 +434,29 @@ function createDrawingView(props: any) {
   wrapper.append(toolbar, canvas)
 
   function strokes(): Stroke[] {
-    return Array.isArray(currentNode.attrs.strokes) ? structuredClone(currentNode.attrs.strokes) : []
+    const value = currentNode.attrs.strokes
+    if (!Array.isArray(value)) return []
+
+    return value.map((candidate: unknown) => {
+      const stroke = candidate && typeof candidate === 'object' ? candidate as Record<string, unknown> : {}
+      const points = Array.isArray(stroke.points)
+        ? stroke.points.map((candidatePoint: unknown) => {
+            const point = candidatePoint && typeof candidatePoint === 'object'
+              ? candidatePoint as Record<string, unknown>
+              : {}
+            return {
+              x: Math.max(0, Math.min(1, safeNumberOrZero(point.x))),
+              y: Math.max(0, Math.min(1, safeNumberOrZero(point.y))),
+            }
+          })
+        : []
+
+      return {
+        color: typeof stroke.color === 'string' ? stroke.color : '#111111',
+        thicknessMm: safeNumber(stroke.thicknessMm, 0.7),
+        points,
+      }
+    })
   }
 
   function resizeAndDraw() {
@@ -419,13 +499,17 @@ function createDrawingView(props: any) {
     }
   }
 
-  canvas.addEventListener('pointerdown', event => {
+  canvas.addEventListener('pointerdown', event => runNodeAction('Start drawing stroke', () => {
     event.preventDefault()
     canvas.setPointerCapture(event.pointerId)
     drawing = true
-    activeStroke = { color: color.value, thicknessMm: safeNumber(thickness.input.value, 0.7), points: [pointFromEvent(event)] }
-  })
-  canvas.addEventListener('pointermove', event => {
+    activeStroke = {
+      color: color.value,
+      thicknessMm: safeNumber(thickness.input.value, 0.7),
+      points: [pointFromEvent(event)],
+    }
+  }))
+  canvas.addEventListener('pointermove', event => runNodeAction('Draw stroke', () => {
     if (!drawing || !activeStroke) return
     activeStroke.points.push(pointFromEvent(event))
     const context = canvas.getContext('2d')
@@ -434,22 +518,28 @@ function createDrawingView(props: any) {
       resizeAndDraw()
       drawStroke(context, activeStroke, rect.width, rect.height)
     }
-  })
-  const finish = () => {
+  }))
+  const finish = () => runNodeAction('Commit drawing stroke', () => {
     if (!drawing || !activeStroke) return
     drawing = false
     const next = strokes()
     next.push(activeStroke)
     activeStroke = null
-    props.updateAttributes({ strokes: next })
-  }
+    updateNodeAttributes(props, { strokes: next })
+  })
   canvas.addEventListener('pointerup', finish)
   canvas.addEventListener('pointercancel', finish)
-  const commitSize = () => props.updateAttributes({ widthMm: safeNumber(width.input.value, 150), heightMm: safeNumber(height.input.value, 85) })
-  width.input.addEventListener('change', commitSize)
-  height.input.addEventListener('change', commitSize)
-  clear.addEventListener('click', () => props.updateAttributes({ strokes: [] }))
-  remove.addEventListener('click', () => props.deleteNode())
+  const commitSize = () => updateNodeAttributes(props, {
+    widthMm: safeNumber(width.input.value, 150),
+    heightMm: safeNumber(height.input.value, 85),
+  })
+  width.input.addEventListener('change', () => runNodeAction('Resize drawing', commitSize))
+  height.input.addEventListener('change', () => runNodeAction('Resize drawing', commitSize))
+  clear.addEventListener('click', () => runNodeAction(
+    'Clear drawing',
+    () => updateNodeAttributes(props, { strokes: [] }),
+  ))
+  remove.addEventListener('click', () => runNodeAction('Remove drawing', () => deleteCurrentNode(props)))
   resizeAndDraw()
 
   return {
@@ -669,7 +759,15 @@ function receive(message: Envelope): void {
 }
 
 window.merdHost = { receive }
-window.addEventListener('error', event => send('error', { message: event.message, stack: event.error?.stack ?? '' }))
-window.addEventListener('unhandledrejection', event => send('error', { message: String(event.reason), stack: event.reason?.stack ?? '' }))
-send('ready', { version: '0.2.2' })
+window.addEventListener('error', event => {
+  const location = event.filename
+    ? ` (${event.filename}:${event.lineno}:${event.colno})`
+    : ''
+  send('error', {
+    message: `${event.message || 'JavaScript error'}${location}`,
+    stack: event.error?.stack ?? '',
+  })
+})
+window.addEventListener('unhandledrejection', event => reportEditorError('Unhandled promise rejection', event.reason))
+send('ready', { version: '0.2.4' })
 send('statusChanged', status())
