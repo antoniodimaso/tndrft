@@ -557,45 +557,6 @@ public sealed partial class MainWindow : Window, IDisposable
         AlternativeThemeMenuItem.Header = alternative ? "✓ Alternative" : "Alternative";
     }
 
-    private void OnTitleBarPointerPressed(object? sender, PointerPressedEventArgs e)
-    {
-        if (FindAncestorButton(e.Source) is not null)
-        {
-            return;
-        }
-
-        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
-        {
-            BeginMoveDrag(e);
-        }
-    }
-
-    private void OnTitleBarDoubleTapped(object? sender, TappedEventArgs e)
-    {
-        if (FindAncestorButton(e.Source) is null)
-        {
-            ToggleMaximized();
-        }
-    }
-
-    private static Button? FindAncestorButton(object? source)
-        => source is Button button
-            ? button
-            : (source as Control)?.FindAncestorOfType<Button>();
-
-    private void OnMinimizeClick(object? sender, RoutedEventArgs e)
-        => WindowState = WindowState.Minimized;
-
-    private void OnMaximizeRestoreClick(object? sender, RoutedEventArgs e)
-        => ToggleMaximized();
-
-    private void ToggleMaximized()
-        => WindowState = WindowState == WindowState.Maximized
-            ? WindowState.Normal
-            : WindowState.Maximized;
-
-    private void OnCloseClick(object? sender, RoutedEventArgs e) => Close();
-
     private void OnExitClick(object? sender, RoutedEventArgs e) => Close();
 
 }

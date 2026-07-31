@@ -17,7 +17,6 @@
     <SolidColorBrush x:Key="SystemControlBackgroundAccentBrush">#316AC5</SolidColorBrush>
 
     <SolidColorBrush x:Key="MerdWindowBackgroundBrush">#C9CCD1</SolidColorBrush>
-    <SolidColorBrush x:Key="MerdTitleBarBrush">#4B4F56</SolidColorBrush>
     <SolidColorBrush x:Key="MerdMenuBrush">#2F3338</SolidColorBrush>
     <SolidColorBrush x:Key="MerdToolbarBrush">#2F3338</SolidColorBrush>
     <SolidColorBrush x:Key="MerdStatusBarBrush">#4B4F56</SolidColorBrush>
@@ -68,22 +67,6 @@
     </Style>
     <Style Selector="MenuItem:disabled">
       <Setter Property="Foreground" Value="{DynamicResource MerdPanelMutedTextBrush}" />
-    </Style>
-
-    <Style Selector="Button.caption">
-      <Setter Property="Width" Value="44" />
-      <Setter Property="Height" Value="30" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="Margin" Value="0" />
-      <Setter Property="CornerRadius" Value="0" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Foreground" Value="{DynamicResource MerdChromeTextBrush}" />
-      <Setter Property="FontSize" Value="15" />
-    </Style>
-    <Style Selector="Button.caption:pointerover">
-      <Setter Property="Background" Value="{DynamicResource MerdAccentBrush}" />
-      <Setter Property="Foreground" Value="White" />
     </Style>
 
     <Style Selector="Button.toolbar">

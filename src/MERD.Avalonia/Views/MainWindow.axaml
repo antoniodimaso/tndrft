@@ -9,52 +9,18 @@
         MinWidth="940"
         MinHeight="640"
         Icon="avares://MERD/Assets/Icons/page.png"
+        WindowDecorations="Full"
+        ExtendClientAreaToDecorationsHint="False"
+        ExtendClientAreaTitleBarHeightHint="-1"
+        TransparencyLevelHint="None"
+        CanResize="True"
+        CanMinimize="True"
+        CanMaximize="True"
         Background="{DynamicResource MerdWindowBackgroundBrush}"
-        WindowDecorations="BorderOnly"
-        ExtendClientAreaToDecorationsHint="True"
-        ExtendClientAreaTitleBarHeightHint="30"
         Closing="OnClosing">
 
-  <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
-    <Border x:Name="TitleBar"
-            Grid.Row="0"
-            Height="30"
-            Background="{DynamicResource MerdTitleBarBrush}"
-            BorderBrush="{DynamicResource MerdBorderBrush}"
-            BorderThickness="0,0,0,1"
-            PointerPressed="OnTitleBarPointerPressed"
-            DoubleTapped="OnTitleBarDoubleTapped">
-      <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto">
-        <Image Width="18"
-               Height="18"
-               Margin="8,0,7,0"
-               VerticalAlignment="Center"
-               Source="avares://MERD/Assets/Icons/page.png" />
-        <TextBlock Grid.Column="1"
-                   Text="{Binding WindowTitle}"
-                   Foreground="{DynamicResource MerdChromeTextBrush}"
-                   FontWeight="SemiBold"
-                   VerticalAlignment="Center"
-                   TextTrimming="CharacterEllipsis" />
-        <Button Grid.Column="2"
-                Classes="caption"
-                Content="—"
-                ToolTip.Tip="Minimize"
-                Click="OnMinimizeClick" />
-        <Button Grid.Column="3"
-                Classes="caption"
-                Content="□"
-                ToolTip.Tip="Maximize or restore"
-                Click="OnMaximizeRestoreClick" />
-        <Button Grid.Column="4"
-                Classes="caption"
-                Content="×"
-                ToolTip.Tip="Close"
-                Click="OnCloseClick" />
-      </Grid>
-    </Border>
-
-    <Menu Grid.Row="1">
+  <Grid RowDefinitions="Auto,Auto,*,Auto">
+    <Menu Grid.Row="0">
       <MenuItem Header="_File">
         <MenuItem Header="_New" Command="{Binding NewCommand}" HotKey="Ctrl+N" />
         <MenuItem Header="_Open…" Command="{Binding OpenCommand}" HotKey="Ctrl+O" />
@@ -107,7 +73,7 @@
     </Menu>
 
     <!-- Compact icon command bar. Each divider marks a distinct editing concern. -->
-    <Border Grid.Row="2"
+    <Border Grid.Row="1"
             Background="{DynamicResource MerdToolbarBrush}"
             BorderBrush="{DynamicResource MerdStrongBorderBrush}"
             BorderThickness="0,0,0,1">
@@ -305,7 +271,7 @@
       </ScrollViewer>
     </Border>
 
-    <Grid x:Name="WorkspaceGrid" Grid.Row="3">
+    <Grid x:Name="WorkspaceGrid" Grid.Row="2">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="260" MinWidth="200" MaxWidth="420" />
         <ColumnDefinition Width="5" />
@@ -399,7 +365,7 @@
       </Grid>
     </Grid>
 
-    <Border Grid.Row="4"
+    <Border Grid.Row="3"
             Background="{DynamicResource MerdStatusBarBrush}"
             BorderBrush="{DynamicResource MerdStrongBorderBrush}"
             BorderThickness="0,1,0,0"

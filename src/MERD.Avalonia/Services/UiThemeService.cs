@@ -115,7 +115,6 @@ public sealed class UiThemeService
         new Dictionary<string, string>
         {
             ["MerdWindowBackgroundBrush"] = "#C9CCD1",
-            ["MerdTitleBarBrush"] = "#4B4F56",
             ["MerdMenuBrush"] = "#2F3338",
             ["MerdToolbarBrush"] = "#2F3338",
             ["MerdStatusBarBrush"] = "#4B4F56",
@@ -145,7 +144,6 @@ public sealed class UiThemeService
         new Dictionary<string, string>
         {
             ["MerdWindowBackgroundBrush"] = "#F3F3F3",
-            ["MerdTitleBarBrush"] = "#F3F3F3",
             ["MerdMenuBrush"] = "#FFFFFF",
             ["MerdToolbarBrush"] = "#FAFAFA",
             ["MerdStatusBarBrush"] = "#FFFFFF",
