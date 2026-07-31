@@ -2,6 +2,14 @@ using MERD.Domain.Documents;
 
 namespace MERD.Application.Services;
 
+public enum DocumentNodeMovePlacement
+{
+    Before,
+    Inside,
+    After,
+    Root
+}
+
 public sealed class DocumentStructureService(DocumentSession session)
 {
     public DocumentNode AddChapter(DocumentNode? parent, string title)
@@ -19,7 +27,6 @@ public sealed class DocumentStructureService(DocumentSession session)
         session.MarkDirty();
         return node;
     }
-
 
     public DocumentNode AddPage(DocumentNode? parent, string title)
     {
@@ -59,22 +66,96 @@ public sealed class DocumentStructureService(DocumentSession session)
             return false;
         }
 
-        if (session.Project.Document.Nodes.Remove(node))
+        var owner = FindOwningCollection(node);
+        if (owner is null || !owner.Remove(node))
         {
-            session.MarkDirty();
-            return true;
+            return false;
         }
 
-        foreach (var candidate in session.Project.Document.Traverse().Where(item => item.IsContainer))
+        session.MarkDirty();
+        return true;
+    }
+
+    public bool CanMove(DocumentNode node, DocumentNode? target, DocumentNodeMovePlacement placement)
+    {
+        if (FindOwningCollection(node) is null || ReferenceEquals(node, target))
         {
-            if (candidate.Children.Remove(node))
-            {
-                session.MarkDirty();
-                return true;
-            }
+            return false;
         }
 
-        return false;
+        if (target is not null && Contains(node, target))
+        {
+            return false;
+        }
+
+        return placement switch
+        {
+            DocumentNodeMovePlacement.Root => target is null,
+            DocumentNodeMovePlacement.Inside => target?.IsContainer == true,
+            DocumentNodeMovePlacement.Before or DocumentNodeMovePlacement.After =>
+                target is not null && FindOwningCollection(target) is not null,
+            _ => false
+        };
+    }
+
+    public bool Move(DocumentNode node, DocumentNode? target, DocumentNodeMovePlacement placement)
+    {
+        if (!CanMove(node, target, placement))
+        {
+            return false;
+        }
+
+        var source = FindOwningCollection(node)!;
+        List<DocumentNode> destination;
+        int destinationIndex;
+
+        switch (placement)
+        {
+            case DocumentNodeMovePlacement.Root:
+                destination = session.Project.Document.Nodes;
+                destinationIndex = destination.Count;
+                break;
+
+            case DocumentNodeMovePlacement.Inside:
+                destination = target!.Children;
+                destinationIndex = destination.Count;
+                break;
+
+            case DocumentNodeMovePlacement.Before:
+            case DocumentNodeMovePlacement.After:
+                destination = FindOwningCollection(target!)!;
+                destinationIndex = destination.IndexOf(target!);
+                if (placement == DocumentNodeMovePlacement.After)
+                {
+                    destinationIndex++;
+                }
+                break;
+
+            default:
+                return false;
+        }
+
+        var sourceIndex = source.IndexOf(node);
+        if (sourceIndex < 0)
+        {
+            return false;
+        }
+
+        if (ReferenceEquals(source, destination) && sourceIndex < destinationIndex)
+        {
+            destinationIndex--;
+        }
+
+        if (ReferenceEquals(source, destination) && sourceIndex == destinationIndex)
+        {
+            return false;
+        }
+
+        source.RemoveAt(sourceIndex);
+        destinationIndex = Math.Clamp(destinationIndex, 0, destination.Count);
+        destination.Insert(destinationIndex, node);
+        session.MarkDirty();
+        return true;
     }
 
     public DocumentNode? FindParent(DocumentNode child)
@@ -90,6 +171,26 @@ public sealed class DocumentStructureService(DocumentSession session)
         return null;
     }
 
+    private List<DocumentNode>? FindOwningCollection(DocumentNode node)
+    {
+        if (session.Project.Document.Nodes.Contains(node))
+        {
+            return session.Project.Document.Nodes;
+        }
+
+        foreach (var candidate in session.Project.Document.Traverse().Where(item => item.IsContainer))
+        {
+            if (candidate.Children.Contains(node))
+            {
+                return candidate.Children;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool Contains(DocumentNode ancestor, DocumentNode candidate)
+        => ancestor.Children.Any(child => ReferenceEquals(child, candidate) || Contains(child, candidate));
 
     private static int CountPages(DocumentNode node)
         => (node.IsPage ? 1 : 0) + node.Children.Sum(CountPages);

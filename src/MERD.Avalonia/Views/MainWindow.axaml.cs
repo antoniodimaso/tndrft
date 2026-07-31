@@ -1,6 +1,9 @@
 using System.ComponentModel;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using Avalonia.Threading;
 using MERD.Application.Abstractions;
 using MERD.Application.Services;
@@ -29,10 +32,18 @@ public sealed partial class MainWindow : Window, IDisposable
     private double _navigationWidth = 260;
     private bool _started;
     private bool _disposed;
+    private DocumentNodeViewModel? _dragCandidate;
+    private DocumentNodeViewModel? _dragSource;
+    private DocumentNodeViewModel? _dropTarget;
+    private TreeViewItem? _dropTargetItem;
+    private DocumentNodeMovePlacement _dropPlacement = DocumentNodeMovePlacement.Root;
+    private Point _dragStart;
+    private bool _canDrop;
 
     public MainWindow()
     {
         InitializeComponent();
+        RegisterDocumentTreePointerHandlers();
 
         _themeService = new UiThemeService();
         _themeService.ApplyStoredTheme();
@@ -78,6 +89,32 @@ public sealed partial class MainWindow : Window, IDisposable
         Dispatcher.UIThread.UnhandledException += OnUnhandledUiException;
         Opened += OnOpened;
         Closed += OnClosed;
+    }
+
+
+    private void RegisterDocumentTreePointerHandlers()
+    {
+        const RoutingStrategies routes = RoutingStrategies.Bubble;
+        DocumentTree.AddHandler(
+            InputElement.PointerPressedEvent,
+            OnDocumentTreePointerPressed,
+            routes,
+            handledEventsToo: true);
+        DocumentTree.AddHandler(
+            InputElement.PointerMovedEvent,
+            OnDocumentTreePointerMoved,
+            routes,
+            handledEventsToo: true);
+        DocumentTree.AddHandler(
+            InputElement.PointerReleasedEvent,
+            OnDocumentTreePointerReleased,
+            routes,
+            handledEventsToo: true);
+        DocumentTree.AddHandler(
+            InputElement.PointerCaptureLostEvent,
+            OnDocumentTreePointerCaptureLost,
+            RoutingStrategies.Direct,
+            handledEventsToo: true);
     }
 
     private async void OnOpened(object? sender, EventArgs e)
@@ -213,6 +250,183 @@ public sealed partial class MainWindow : Window, IDisposable
             await _errors.RunAsync("navigate to page", () => _viewModel.NavigateAsync(node));
     }
 
+    private void OnDocumentTreePointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        var point = e.GetCurrentPoint(DocumentTree);
+        if (!point.Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        var position = e.GetPosition(DocumentTree);
+        var item = FindTreeViewItemAt(position);
+        if (item?.DataContext is not DocumentNodeViewModel node)
+        {
+            ResetTreeDrag();
+            return;
+        }
+
+        _dragCandidate = node;
+        _dragStart = position;
+    }
+
+    private void OnDocumentTreePointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (_dragCandidate is null)
+        {
+            return;
+        }
+
+        if (!e.GetCurrentPoint(DocumentTree).Properties.IsLeftButtonPressed)
+        {
+            ResetTreeDrag();
+            return;
+        }
+
+        if (_dragSource is null)
+        {
+            var position = e.GetPosition(DocumentTree);
+            var delta = position - _dragStart;
+            if (Math.Abs(delta.X) < 5 && Math.Abs(delta.Y) < 5)
+            {
+                return;
+            }
+
+            _dragSource = _dragCandidate;
+            e.Pointer.Capture(DocumentTree);
+        }
+
+        UpdateTreeDropTarget(FindTreeViewItemAt(e.GetPosition(DocumentTree)), e);
+        e.Handled = true;
+    }
+
+    private async void OnDocumentTreePointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        var source = _dragSource;
+        var target = _dropTarget;
+        var placement = _dropPlacement;
+        var canDrop = _canDrop;
+        e.Pointer.Capture(null);
+        ResetTreeDrag();
+
+        if (source is null || !canDrop)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        await _errors.RunAsync(
+            "move document item",
+            () => _viewModel.MoveNodeAsync(source, target, placement));
+    }
+
+    private void OnDocumentTreePointerCaptureLost(object? sender, PointerCaptureLostEventArgs e)
+        => ResetTreeDrag();
+
+    private void UpdateTreeDropTarget(TreeViewItem? item, PointerEventArgs e)
+    {
+        ClearTreeDropVisual();
+
+        var position = e.GetPosition(DocumentTree);
+        if (position.X < 0 || position.Y < 0 ||
+            position.X > DocumentTree.Bounds.Width || position.Y > DocumentTree.Bounds.Height)
+        {
+            _dropTarget = null;
+            _dropTargetItem = null;
+            _dropPlacement = DocumentNodeMovePlacement.Root;
+            _canDrop = false;
+            return;
+        }
+
+        _dropTargetItem = item;
+        _dropTarget = item?.DataContext as DocumentNodeViewModel;
+        _dropPlacement = DetermineDropPlacement(item, _dropTarget, e);
+        _canDrop = _dragSource is not null &&
+                   _viewModel.CanMoveNode(_dragSource, _dropTarget, _dropPlacement);
+
+        if (!_canDrop)
+        {
+            return;
+        }
+
+        if (_dropTargetItem is null)
+        {
+            DocumentTree.Classes.Add("drag-root");
+            return;
+        }
+
+        _dropTargetItem.Classes.Add(_dropPlacement switch
+        {
+            DocumentNodeMovePlacement.Before => "drag-before",
+            DocumentNodeMovePlacement.Inside => "drag-inside",
+            DocumentNodeMovePlacement.After => "drag-after",
+            _ => "drag-inside"
+        });
+    }
+
+    private static DocumentNodeMovePlacement DetermineDropPlacement(
+        TreeViewItem? item,
+        DocumentNodeViewModel? target,
+        PointerEventArgs e)
+    {
+        if (item is null || target is null)
+        {
+            return DocumentNodeMovePlacement.Root;
+        }
+
+        var height = Math.Max(item.Bounds.Height, 1);
+        var y = e.GetPosition(item).Y;
+        if (target.IsContainer && y >= height * 0.25 && y <= height * 0.75)
+        {
+            return DocumentNodeMovePlacement.Inside;
+        }
+
+        return y < height / 2
+            ? DocumentNodeMovePlacement.Before
+            : DocumentNodeMovePlacement.After;
+    }
+
+    private TreeViewItem? FindTreeViewItemAt(Point position)
+    {
+        foreach (var element in DocumentTree.GetInputElementsAt(position))
+        {
+            if (element is TreeViewItem item)
+            {
+                return item;
+            }
+
+            if (element is Control control && control.FindAncestorOfType<TreeViewItem>() is { } ancestor)
+            {
+                return ancestor;
+            }
+        }
+
+        return null;
+    }
+
+    private void ResetTreeDrag()
+    {
+        ClearTreeDropVisual();
+        _dragCandidate = null;
+        _dragSource = null;
+        _dropTarget = null;
+        _dropTargetItem = null;
+        _dropPlacement = DocumentNodeMovePlacement.Root;
+        _canDrop = false;
+    }
+
+    private void ClearTreeDropVisual()
+    {
+        if (_dropTargetItem is not null)
+        {
+            _dropTargetItem.Classes.Remove("drag-before");
+            _dropTargetItem.Classes.Remove("drag-inside");
+            _dropTargetItem.Classes.Remove("drag-after");
+        }
+
+        DocumentTree.Classes.Remove("drag-root");
+    }
+
     private void OnParagraphRoleChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (!_syncingToolbar && ParagraphRoleBox.SelectedItem is string value)
@@ -330,18 +544,57 @@ public sealed partial class MainWindow : Window, IDisposable
         UpdateThemeMenuHeaders();
     }
 
-    private void OnClassicThemeClick(object? sender, RoutedEventArgs e)
+    private void OnAlternativeThemeClick(object? sender, RoutedEventArgs e)
     {
-        _themeService.Apply(MerdUiTheme.WindowsXp);
+        _themeService.Apply(MerdUiTheme.Alternative);
         UpdateThemeMenuHeaders();
     }
 
     private void UpdateThemeMenuHeaders()
     {
-        var classic = _themeService.CurrentTheme == MerdUiTheme.WindowsXp;
-        ModernThemeMenuItem.Header = classic ? "Modern" : "✓ Modern";
-        ClassicThemeMenuItem.Header = classic ? "✓ Windows XP-like" : "Windows XP-like";
+        var alternative = _themeService.CurrentTheme == MerdUiTheme.Alternative;
+        ModernThemeMenuItem.Header = alternative ? "Modern" : "✓ Modern";
+        AlternativeThemeMenuItem.Header = alternative ? "✓ Alternative" : "Alternative";
     }
+
+    private void OnTitleBarPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (FindAncestorButton(e.Source) is not null)
+        {
+            return;
+        }
+
+        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            BeginMoveDrag(e);
+        }
+    }
+
+    private void OnTitleBarDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if (FindAncestorButton(e.Source) is null)
+        {
+            ToggleMaximized();
+        }
+    }
+
+    private static Button? FindAncestorButton(object? source)
+        => source is Button button
+            ? button
+            : (source as Control)?.FindAncestorOfType<Button>();
+
+    private void OnMinimizeClick(object? sender, RoutedEventArgs e)
+        => WindowState = WindowState.Minimized;
+
+    private void OnMaximizeRestoreClick(object? sender, RoutedEventArgs e)
+        => ToggleMaximized();
+
+    private void ToggleMaximized()
+        => WindowState = WindowState == WindowState.Maximized
+            ? WindowState.Normal
+            : WindowState.Maximized;
+
+    private void OnCloseClick(object? sender, RoutedEventArgs e) => Close();
 
     private void OnExitClick(object? sender, RoutedEventArgs e) => Close();
 

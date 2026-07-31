@@ -7,7 +7,7 @@ namespace MERD.Avalonia.Services;
 public enum MerdUiTheme
 {
     Modern,
-    WindowsXp
+    Alternative
 }
 
 public sealed class UiThemeService
@@ -17,7 +17,7 @@ public sealed class UiThemeService
         "MERD",
         "ui-settings.json");
 
-    public MerdUiTheme CurrentTheme { get; private set; } = MerdUiTheme.WindowsXp;
+    public MerdUiTheme CurrentTheme { get; private set; } = MerdUiTheme.Alternative;
 
     public void ApplyStoredTheme()
     {
@@ -26,7 +26,7 @@ public sealed class UiThemeService
             if (File.Exists(_settingsPath))
             {
                 var settings = JsonSerializer.Deserialize<UiSettings>(File.ReadAllText(_settingsPath));
-                if (settings?.Theme is not null && Enum.TryParse<MerdUiTheme>(settings.Theme, true, out var theme))
+                if (TryParseStoredTheme(settings?.Theme, out var theme))
                 {
                     Apply(theme, persist: false);
                     return;
@@ -38,7 +38,7 @@ public sealed class UiThemeService
             // Corrupt preferences must not prevent the editor from starting.
         }
 
-        Apply(MerdUiTheme.WindowsXp, persist: false);
+        Apply(MerdUiTheme.Alternative, persist: false);
     }
 
     public void Apply(MerdUiTheme theme, bool persist = true)
@@ -46,11 +46,23 @@ public sealed class UiThemeService
         var resources = global::Avalonia.Application.Current?.Resources
             ?? throw new InvalidOperationException("Application resources are not available.");
 
-        var palette = theme == MerdUiTheme.WindowsXp ? ClassicPalette : ModernPalette;
+        var palette = theme == MerdUiTheme.Alternative ? AlternativePalette : ModernPalette;
         foreach (var (key, value) in palette.Brushes)
         {
             resources[key] = new SolidColorBrush(Color.Parse(value));
         }
+
+        var accent = Color.Parse(palette.Brushes["MerdAccentBrush"]);
+        resources["SystemAccentColor"] = accent;
+        resources["SystemAccentColorLight1"] = accent;
+        resources["SystemAccentColorLight2"] = accent;
+        resources["SystemAccentColorLight3"] = accent;
+        resources["SystemAccentColorDark1"] = accent;
+        resources["SystemAccentColorDark2"] = accent;
+        resources["SystemAccentColorDark3"] = accent;
+        resources["SystemControlHighlightAccentBrush"] = new SolidColorBrush(accent);
+        resources["SystemControlForegroundAccentBrush"] = new SolidColorBrush(accent);
+        resources["SystemControlBackgroundAccentBrush"] = new SolidColorBrush(accent);
 
         resources["MerdUiFontFamily"] = new FontFamily(palette.FontFamily);
         resources["MerdControlCornerRadius"] = new CornerRadius(palette.CornerRadius);
@@ -83,31 +95,46 @@ public sealed class UiThemeService
         return new SolidColorBrush(Color.Parse(fallback));
     }
 
+    private static bool TryParseStoredTheme(string? value, out MerdUiTheme theme)
+    {
+        if (string.Equals(value, "WindowsXp", StringComparison.OrdinalIgnoreCase))
+        {
+            theme = MerdUiTheme.Alternative;
+            return true;
+        }
+
+        return Enum.TryParse(value, true, out theme);
+    }
+
     private sealed record UiSettings(string? Theme);
     private sealed record ThemePalette(string FontFamily, double CornerRadius, IReadOnlyDictionary<string, string> Brushes);
 
-    private static readonly ThemePalette ClassicPalette = new(
+    private static readonly ThemePalette AlternativePalette = new(
         "Tahoma, Segoe UI, Arial",
         2,
         new Dictionary<string, string>
         {
-            ["MerdWindowBackgroundBrush"] = "#ECE9D8",
-            ["MerdSurfaceBrush"] = "#F4F1E5",
-            ["MerdSubtleSurfaceBrush"] = "#F8F6EC",
-            ["MerdToolbarBrush"] = "#ECE9D8",
-            ["MerdWorkspaceBrush"] = "#303030",
-            ["MerdBorderBrush"] = "#ACA899",
-            ["MerdStrongBorderBrush"] = "#7F9DB9",
-            ["MerdTextBrush"] = "#101010",
-            ["MerdMutedTextBrush"] = "#4B4B4B",
+            ["MerdWindowBackgroundBrush"] = "#C9CCD1",
+            ["MerdTitleBarBrush"] = "#4B4F56",
+            ["MerdMenuBrush"] = "#2F3338",
+            ["MerdToolbarBrush"] = "#2F3338",
+            ["MerdStatusBarBrush"] = "#4B4F56",
+            ["MerdSurfaceBrush"] = "#F2F2F2",
+            ["MerdSubtleSurfaceBrush"] = "#E4E6E8",
+            ["MerdWorkspaceBrush"] = "#C9CCD1",
+            ["MerdBorderBrush"] = "#20242A",
+            ["MerdStrongBorderBrush"] = "#69717A",
+            ["MerdTextBrush"] = "#171717",
+            ["MerdMutedTextBrush"] = "#4A4A4A",
+            ["MerdChromeTextBrush"] = "#FFFFFF",
             ["MerdAccentBrush"] = "#316AC5",
             ["MerdAccentSubtleBrush"] = "#D6E5FA",
-            ["MerdPanelBrush"] = "#44484F",
+            ["MerdPanelBrush"] = "#4B4F56",
             ["MerdPanelTextBrush"] = "#FFFFFF",
-            ["MerdPanelMutedTextBrush"] = "#D6D9DE",
-            ["MerdTreeGuideBrush"] = "#A7ADB5",
-            ["MerdDialogBackgroundBrush"] = "#ECE9D8",
-            ["MerdDialogTextBrush"] = "#101010",
+            ["MerdPanelMutedTextBrush"] = "#DDE1E6",
+            ["MerdTreeGuideBrush"] = "#AAB0B8",
+            ["MerdDialogBackgroundBrush"] = "#D9DBDE",
+            ["MerdDialogTextBrush"] = "#171717",
             ["MerdDialogInputBrush"] = "#FFFFFF",
             ["MerdErrorBrush"] = "#B42318"
         });
@@ -118,14 +145,18 @@ public sealed class UiThemeService
         new Dictionary<string, string>
         {
             ["MerdWindowBackgroundBrush"] = "#F3F3F3",
+            ["MerdTitleBarBrush"] = "#F3F3F3",
+            ["MerdMenuBrush"] = "#FFFFFF",
+            ["MerdToolbarBrush"] = "#FAFAFA",
+            ["MerdStatusBarBrush"] = "#FFFFFF",
             ["MerdSurfaceBrush"] = "#FFFFFF",
             ["MerdSubtleSurfaceBrush"] = "#F8F8F8",
-            ["MerdToolbarBrush"] = "#FAFAFA",
-            ["MerdWorkspaceBrush"] = "#303030",
+            ["MerdWorkspaceBrush"] = "#E1E1E1",
             ["MerdBorderBrush"] = "#D1D1D1",
             ["MerdStrongBorderBrush"] = "#B9B9B9",
             ["MerdTextBrush"] = "#202020",
             ["MerdMutedTextBrush"] = "#666666",
+            ["MerdChromeTextBrush"] = "#202020",
             ["MerdAccentBrush"] = "#315F8F",
             ["MerdAccentSubtleBrush"] = "#E8F1FA",
             ["MerdPanelBrush"] = "#FFFFFF",

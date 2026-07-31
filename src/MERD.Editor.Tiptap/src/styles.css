@@ -13,12 +13,12 @@
   --subtle: #f7f7f7;
   --border: #d0d0d0;
   --strong-border: #ababab;
-  --selection: #b8d6ff;
-  --accent: #315f8f;
-  --accent-subtle: #e8f1fa;
+  --selection: #316ac5;
+  --accent: #316ac5;
+  --accent-subtle: #d6e5fa;
   --danger: #a1262f;
   --danger-subtle: #fdf0f1;
-  --workspace: #303030;
+  --workspace: #c9ccd1;
 }
 
 * { box-sizing: border-box; }
@@ -56,7 +56,7 @@ body {
   font-size: 11pt;
   line-height: 1.25;
 }
-.tiptap ::selection { background: var(--selection); }
+.tiptap ::selection { background: var(--selection); color: #ffffff; }
 .tiptap p { margin: 0 0 7pt; min-height: 1.25em; }
 .tiptap h1, .tiptap h2, .tiptap h3 { margin: 14pt 0 7pt; line-height: 1.2; }
 .tiptap h1 { font-size: 24pt; }

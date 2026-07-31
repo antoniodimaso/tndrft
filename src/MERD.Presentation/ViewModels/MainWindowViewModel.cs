@@ -166,12 +166,43 @@ public sealed partial class MainWindowViewModel : ObservableObject
             {
                 _editor.Clear();
                 _displayedPageId = null;
-                StatusText = target is null ? "No page selected" : "Select a page";
+                WordCount = 0;
+                CharacterCount = 0;
+                CanUndo = false;
+                CanRedo = false;
+                IsBold = false;
+                IsItalic = false;
+                IsUnderline = false;
+                IsStrike = false;
+                StatusText = target is null ? "No page selected" : $"{target.Title} — chapter";
             }
             NotifyCommandStates();
         }
         finally { _navigating = false; }
         await Task.CompletedTask;
+    }
+
+    public bool CanMoveNode(
+        DocumentNodeViewModel source,
+        DocumentNodeViewModel? target,
+        DocumentNodeMovePlacement placement)
+        => _structure.CanMove(source.Model, target?.Model, placement);
+
+    public async Task MoveNodeAsync(
+        DocumentNodeViewModel source,
+        DocumentNodeViewModel? target,
+        DocumentNodeMovePlacement placement)
+    {
+        await _editor.FlushAsync();
+        var selectedId = SelectedNode?.Id;
+        if (!_structure.Move(source.Model, target?.Model, placement))
+        {
+            return;
+        }
+
+        RebuildTree(selectedId);
+        await NavigateAsync(FindViewModel(selectedId));
+        StatusText = $"Moved {source.Title}";
     }
 
     public async Task HandleDroppedFileAsync(string path)

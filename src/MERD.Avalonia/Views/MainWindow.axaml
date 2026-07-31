@@ -8,11 +8,53 @@
         Height="880"
         MinWidth="940"
         MinHeight="640"
+        Icon="avares://MERD/Assets/Icons/page.png"
         Background="{DynamicResource MerdWindowBackgroundBrush}"
+        WindowDecorations="BorderOnly"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaTitleBarHeightHint="30"
         Closing="OnClosing">
 
-  <Grid RowDefinitions="Auto,Auto,*,Auto">
-    <Menu Grid.Row="0">
+  <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
+    <Border x:Name="TitleBar"
+            Grid.Row="0"
+            Height="30"
+            Background="{DynamicResource MerdTitleBarBrush}"
+            BorderBrush="{DynamicResource MerdBorderBrush}"
+            BorderThickness="0,0,0,1"
+            PointerPressed="OnTitleBarPointerPressed"
+            DoubleTapped="OnTitleBarDoubleTapped">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto">
+        <Image Width="18"
+               Height="18"
+               Margin="8,0,7,0"
+               VerticalAlignment="Center"
+               Source="avares://MERD/Assets/Icons/page.png" />
+        <TextBlock Grid.Column="1"
+                   Text="{Binding WindowTitle}"
+                   Foreground="{DynamicResource MerdChromeTextBrush}"
+                   FontWeight="SemiBold"
+                   VerticalAlignment="Center"
+                   TextTrimming="CharacterEllipsis" />
+        <Button Grid.Column="2"
+                Classes="caption"
+                Content="—"
+                ToolTip.Tip="Minimize"
+                Click="OnMinimizeClick" />
+        <Button Grid.Column="3"
+                Classes="caption"
+                Content="□"
+                ToolTip.Tip="Maximize or restore"
+                Click="OnMaximizeRestoreClick" />
+        <Button Grid.Column="4"
+                Classes="caption"
+                Content="×"
+                ToolTip.Tip="Close"
+                Click="OnCloseClick" />
+      </Grid>
+    </Border>
+
+    <Menu Grid.Row="1">
       <MenuItem Header="_File">
         <MenuItem Header="_New" Command="{Binding NewCommand}" HotKey="Ctrl+N" />
         <MenuItem Header="_Open…" Command="{Binding OpenCommand}" HotKey="Ctrl+O" />
@@ -27,7 +69,7 @@
         <MenuItem Header="E_xit" Click="OnExitClick" />
       </MenuItem>
 
-      <MenuItem Header="_Edit">
+      <MenuItem Header="_Edit" IsEnabled="{Binding IsPageSelected}">
         <MenuItem Header="_Undo" Command="{Binding EditorCommand}" CommandParameter="undo" IsEnabled="{Binding CanUndo}" HotKey="Ctrl+Z" />
         <MenuItem Header="_Redo" Command="{Binding EditorCommand}" CommandParameter="redo" IsEnabled="{Binding CanRedo}" HotKey="Ctrl+Y" />
         <Separator />
@@ -58,19 +100,19 @@
         <Separator />
         <MenuItem Header="_Customize">
           <MenuItem x:Name="ModernThemeMenuItem" Header="Modern" Click="OnModernThemeClick" />
-          <MenuItem x:Name="ClassicThemeMenuItem" Header="Windows XP-like" Click="OnClassicThemeClick" />
+          <MenuItem x:Name="AlternativeThemeMenuItem" Header="Alternative" Click="OnAlternativeThemeClick" />
         </MenuItem>
       </MenuItem>
 
     </Menu>
 
     <!-- Compact icon command bar. Each divider marks a distinct editing concern. -->
-    <Border Grid.Row="1"
+    <Border Grid.Row="2"
             Background="{DynamicResource MerdToolbarBrush}"
             BorderBrush="{DynamicResource MerdStrongBorderBrush}"
             BorderThickness="0,0,0,1">
       <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-        <StackPanel Orientation="Horizontal" Margin="8,4" Spacing="0">
+        <StackPanel Orientation="Horizontal" Margin="8,4" Spacing="0" IsEnabled="{Binding IsPageSelected}">
           <Border Classes="toolbar-group">
             <StackPanel Orientation="Horizontal" Spacing="4">
               <ComboBox x:Name="ParagraphRoleBox"
@@ -263,7 +305,7 @@
       </ScrollViewer>
     </Border>
 
-    <Grid x:Name="WorkspaceGrid" Grid.Row="2">
+    <Grid x:Name="WorkspaceGrid" Grid.Row="3">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="260" MinWidth="200" MaxWidth="420" />
         <ColumnDefinition Width="5" />
@@ -282,25 +324,27 @@
                   SelectionChanged="OnDocumentTreeSelectionChanged">
           <TreeView.ItemTemplate>
             <TreeDataTemplate DataType="vm:DocumentNodeViewModel" ItemsSource="{Binding Children}">
-              <Grid ColumnDefinitions="18,22,*" Height="24">
-                <!-- Classic tree connector: upper stem, optional continuation and branch. -->
-                <Grid Grid.Column="0" RowDefinitions="*,*" Width="18" Height="24">
-                  <Border Grid.Row="0" Width="1" HorizontalAlignment="Center" Background="{DynamicResource MerdTreeGuideBrush}" />
-                  <Border Grid.Row="1" Width="1" HorizontalAlignment="Center" Background="{DynamicResource MerdTreeGuideBrush}" IsVisible="{Binding HasNextSibling}" />
-                  <Border Grid.RowSpan="2" Width="9" Height="1" Margin="9,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" Background="{DynamicResource MerdTreeGuideBrush}" />
-                </Grid>
+              <Border Classes="tree-row" BorderThickness="0">
+                <Grid ColumnDefinitions="18,22,*" Height="24">
+                  <!-- Classic tree connector: upper stem, optional continuation and branch. -->
+                  <Grid Grid.Column="0" RowDefinitions="*,*" Width="18" Height="24">
+                    <Border Grid.Row="0" Width="1" HorizontalAlignment="Center" Background="{DynamicResource MerdTreeGuideBrush}" />
+                    <Border Grid.Row="1" Width="1" HorizontalAlignment="Center" Background="{DynamicResource MerdTreeGuideBrush}" IsVisible="{Binding HasNextSibling}" />
+                    <Border Grid.RowSpan="2" Width="9" Height="1" Margin="9,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" Background="{DynamicResource MerdTreeGuideBrush}" />
+                  </Grid>
 
-                <Grid Grid.Column="1" Width="20" Height="20" VerticalAlignment="Center">
-                  <Image Source="avares://MERD/Assets/Icons/folder.png" Width="18" Height="18" IsVisible="{Binding IsContainer}" />
-                  <Image Source="avares://MERD/Assets/Icons/page.png" Width="18" Height="18" IsVisible="{Binding IsPage}" />
-                </Grid>
+                  <Grid Grid.Column="1" Width="20" Height="20" VerticalAlignment="Center">
+                    <Image Source="avares://MERD/Assets/Icons/folder.png" Width="18" Height="18" IsVisible="{Binding IsContainer}" />
+                    <Image Source="avares://MERD/Assets/Icons/page.png" Width="18" Height="18" IsVisible="{Binding IsPage}" />
+                  </Grid>
 
-                <TextBlock Grid.Column="2"
-                           Margin="3,0,0,0"
-                           Text="{Binding Title}"
-                           VerticalAlignment="Center"
-                           TextTrimming="CharacterEllipsis" />
-              </Grid>
+                  <TextBlock Grid.Column="2"
+                             Margin="3,0,0,0"
+                             Text="{Binding Title}"
+                             VerticalAlignment="Center"
+                             TextTrimming="CharacterEllipsis" />
+                </Grid>
+              </Border>
             </TreeDataTemplate>
           </TreeView.ItemTemplate>
         </TreeView>
@@ -318,8 +362,24 @@
 
       <Grid Grid.Column="2" Background="{DynamicResource MerdWorkspaceBrush}">
         <NativeWebView x:Name="EditorWebView"
+                       IsVisible="{Binding IsPageSelected}"
                        HorizontalAlignment="Stretch"
                        VerticalAlignment="Stretch" />
+        <Border IsVisible="{Binding !IsPageSelected}"
+                Background="{DynamicResource MerdWorkspaceBrush}">
+          <StackPanel HorizontalAlignment="Center"
+                      VerticalAlignment="Center"
+                      Spacing="6">
+            <TextBlock Text="Select a page to edit"
+                       Foreground="{DynamicResource MerdMutedTextBrush}"
+                       FontSize="16"
+                       FontWeight="SemiBold"
+                       HorizontalAlignment="Center" />
+            <TextBlock Text="Chapters organize pages and do not contain editable sheets."
+                       Foreground="{DynamicResource MerdMutedTextBrush}"
+                       HorizontalAlignment="Center" />
+          </StackPanel>
+        </Border>
         <Border IsVisible="{Binding IsBusy}" Background="#66000000">
           <Border HorizontalAlignment="Center"
                   VerticalAlignment="Center"
@@ -339,37 +399,43 @@
       </Grid>
     </Grid>
 
-    <Border Grid.Row="3"
-            Background="{DynamicResource MerdSurfaceBrush}"
+    <Border Grid.Row="4"
+            Background="{DynamicResource MerdStatusBarBrush}"
             BorderBrush="{DynamicResource MerdStrongBorderBrush}"
             BorderThickness="0,1,0,0"
             Padding="10,5">
       <Grid ColumnDefinitions="*,Auto,Auto,Auto">
         <TextBlock Text="{Binding StatusText}"
-                   Foreground="{DynamicResource MerdMutedTextBrush}"
+                   Foreground="{DynamicResource MerdChromeTextBrush}"
                    VerticalAlignment="Center"
                    TextTrimming="CharacterEllipsis" />
 
         <Border Grid.Column="1" Classes="status-segment">
-          <TextBlock Text="{Binding WordCount, StringFormat='Words  {0}'}" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding WordCount, StringFormat='Words  {0}'}"
+                     Foreground="{DynamicResource MerdChromeTextBrush}"
+                     VerticalAlignment="Center" />
         </Border>
 
         <Border Grid.Column="2" Classes="status-segment">
-          <TextBlock Text="{Binding CharacterCount, StringFormat='Characters  {0}'}" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding CharacterCount, StringFormat='Characters  {0}'}"
+                     Foreground="{DynamicResource MerdChromeTextBrush}"
+                     VerticalAlignment="Center" />
         </Border>
 
         <Border Grid.Column="3" Classes="status-segment">
           <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-            <TextBlock Text="Zoom" Foreground="{DynamicResource MerdMutedTextBrush}" />
+            <TextBlock Text="Zoom" Foreground="{DynamicResource MerdPanelMutedTextBrush}" />
             <Slider x:Name="ZoomSlider"
                     Width="120"
                     Minimum="50"
                     Maximum="200"
                     TickFrequency="10"
+                    Foreground="{DynamicResource MerdAccentBrush}"
                     ValueChanged="OnZoomChanged"
                     ToolTip.Tip="Document zoom" />
             <TextBlock Width="44"
                        HorizontalAlignment="Right"
+                       Foreground="{DynamicResource MerdChromeTextBrush}"
                        Text="{Binding ZoomPercent, StringFormat='{}{0:0}%'}" />
           </StackPanel>
         </Border>
