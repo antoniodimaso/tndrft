@@ -9,15 +9,25 @@ public sealed partial class DocumentNodeViewModel : ObservableObject
     public DocumentNodeViewModel(
         DocumentNode model,
         DocumentNodeViewModel? parent = null,
-        bool isLastSibling = true)
+        bool isLastSibling = true,
+        Dictionary<Guid, bool>? expansionStates = null)
     {
         Model = model;
         Parent = parent;
         IsLastSibling = isLastSibling;
         HasNextSibling = !isLastSibling;
+        if (expansionStates?.TryGetValue(model.Id, out var isExpanded) == true)
+        {
+            _isExpanded = isExpanded;
+        }
+
         Children = new ObservableCollection<DocumentNodeViewModel>(
             model.Children.Select((child, index) =>
-                new DocumentNodeViewModel(child, this, index == model.Children.Count - 1)));
+                new DocumentNodeViewModel(
+                    child,
+                    this,
+                    index == model.Children.Count - 1,
+                    expansionStates)));
     }
 
     public DocumentNode Model { get; }

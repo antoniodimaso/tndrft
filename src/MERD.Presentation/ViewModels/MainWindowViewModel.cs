@@ -25,6 +25,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private DictionaryEntryViewModel[] _dictionaryEntries = [];
     private string? _lastEditorDictionarySignature;
     private readonly Dictionary<string, bool> _dictionaryGroupExpansion = new(StringComparer.CurrentCultureIgnoreCase);
+    private readonly Dictionary<Guid, bool> _navigationExpansion = [];
     private bool _navigating;
     private Guid? _displayedPageNodeId;
 
@@ -581,18 +582,43 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private void RebuildTree(Guid? selectId = null)
     {
         var desiredId = selectId ?? SelectedNode?.Id ?? _session.CurrentPageNodeId;
+        CaptureNavigationExpansion();
+        PruneNavigationExpansion();
+
         RootNodes.Clear();
         for (var index = 0; index < _session.Project.Document.Nodes.Count; index++)
         {
             var node = _session.Project.Document.Nodes[index];
             RootNodes.Add(new DocumentNodeViewModel(
                 node,
-                isLastSibling: index == _session.Project.Document.Nodes.Count - 1));
+                isLastSibling: index == _session.Project.Document.Nodes.Count - 1,
+                expansionStates: _navigationExpansion));
         }
         SelectedNode = FindViewModel(desiredId);
         NotifyCommandStates();
         RefreshDictionary();
         UpdateWindowState();
+    }
+
+    private void CaptureNavigationExpansion()
+    {
+        foreach (var node in RootNodes.SelectMany(root => root.Traverse()).Where(node => node.IsContainer))
+        {
+            _navigationExpansion[node.Id] = node.IsExpanded;
+        }
+    }
+
+    private void PruneNavigationExpansion()
+    {
+        var currentContainerIds = _session.Project.Document.Traverse()
+            .Where(node => node.IsContainer)
+            .Select(node => node.Id)
+            .ToHashSet();
+
+        foreach (var staleId in _navigationExpansion.Keys.Where(id => !currentContainerIds.Contains(id)).ToArray())
+        {
+            _navigationExpansion.Remove(staleId);
+        }
     }
 
     private DocumentNodeViewModel? FindViewModel(Guid? id)
