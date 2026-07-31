@@ -26,6 +26,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private readonly ApplicationErrorHandler _errors;
     private readonly NativeWebEditorGateway _editorGateway;
     private readonly DispatcherTimer _autosaveTimer;
+    private readonly DispatcherTimer _editorThemeTimer;
     private bool _allowClose;
     private bool _closePromptActive;
     private bool _syncingToolbar = true;
@@ -54,6 +55,11 @@ public sealed partial class MainWindow : Window, IDisposable
         _dialogs = new AvaloniaDialogService(this);
         _errors = new ApplicationErrorHandler(_dialogs, paths);
         _editorGateway = new NativeWebEditorGateway(_errors);
+        _editorThemeTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(100)
+        };
+        _editorThemeTimer.Tick += OnEditorThemeTimerTick;
         _themeService.ThemeChanged += OnThemeChanged;
 
         var session = new DocumentSession();
@@ -144,6 +150,8 @@ public sealed partial class MainWindow : Window, IDisposable
 
         _disposed = true;
         _autosaveTimer.Stop();
+        _editorThemeTimer.Stop();
+        _editorThemeTimer.Tick -= OnEditorThemeTimerTick;
         Opened -= OnOpened;
         Closed -= OnClosed;
         Dispatcher.UIThread.UnhandledException -= OnUnhandledUiException;
@@ -593,7 +601,8 @@ public sealed partial class MainWindow : Window, IDisposable
         void Apply()
         {
             UpdateThemeMenuHeaders();
-            ApplyEditorTheme();
+            _editorThemeTimer.Stop();
+            _editorThemeTimer.Start();
         }
 
         if (Dispatcher.UIThread.CheckAccess())
@@ -604,6 +613,12 @@ public sealed partial class MainWindow : Window, IDisposable
         {
             Dispatcher.UIThread.Post(Apply);
         }
+    }
+
+    private void OnEditorThemeTimerTick(object? sender, EventArgs e)
+    {
+        _editorThemeTimer.Stop();
+        ApplyEditorTheme();
     }
 
     private void ApplyEditorTheme()

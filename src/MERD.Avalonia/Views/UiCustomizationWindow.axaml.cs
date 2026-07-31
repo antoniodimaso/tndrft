@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Threading;
 using MERD.Avalonia.Services;
 
 namespace MERD.Avalonia.Views;
@@ -17,11 +18,19 @@ public sealed partial class UiCustomizationWindow : Window
     private bool _syncing;
     private bool _committed;
     private bool _restored;
+    private readonly DispatcherTimer _previewTimer;
+    private string? _pendingPreviewKey;
+    private string? _pendingPreviewColor;
 
     public UiCustomizationWindow(UiThemeService themeService)
     {
         _themeService = themeService;
         _snapshot = themeService.CaptureSnapshot();
+        _previewTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(220)
+        };
+        _previewTimer.Tick += OnPreviewTimerTick;
         InitializeComponent();
 
         LoadColors(themeService.GetCurrentColors());
@@ -46,6 +55,8 @@ public sealed partial class UiCustomizationWindow : Window
 
     private void OnColorSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
+        FlushPendingPreview();
+
         if (SelectedEntry is not { } entry)
         {
             return;
@@ -73,6 +84,11 @@ public sealed partial class UiCustomizationWindow : Window
             return;
         }
 
+        if (entry.Color == e.NewColor)
+        {
+            return;
+        }
+
         entry.Color = e.NewColor;
         _syncing = true;
         try
@@ -85,7 +101,7 @@ public sealed partial class UiCustomizationWindow : Window
             _syncing = false;
         }
 
-        Preview();
+        SchedulePreview(entry);
     }
 
     private void OnHexColorLostFocus(object? sender, RoutedEventArgs e) => ApplyHexColor();
@@ -128,7 +144,7 @@ public sealed partial class UiCustomizationWindow : Window
             _syncing = false;
         }
 
-        Preview();
+        SchedulePreview(entry);
     }
 
     private void OnResetAlternativeClick(object? sender, RoutedEventArgs e)
@@ -139,17 +155,47 @@ public sealed partial class UiCustomizationWindow : Window
 
     private void ResetTo(MerdUiTheme theme)
     {
+        CancelPendingPreview();
         var selectedKey = SelectedEntry?.Key;
         LoadColors(_themeService.GetPresetColors(theme));
         ColorList.ItemsSource = _entries;
         ColorList.SelectedItem = selectedKey is null
             ? _entries.FirstOrDefault()
             : _entries.FirstOrDefault(entry => entry.Key == selectedKey) ?? _entries.FirstOrDefault();
-        Preview();
+        _themeService.PreviewCustom(ToDictionary());
     }
 
-    private void Preview()
-        => _themeService.PreviewCustom(ToDictionary());
+    private void SchedulePreview(UiColorEntry entry)
+    {
+        _pendingPreviewKey = entry.Key;
+        _pendingPreviewColor = UiThemeService.ToHex(entry.Color);
+        _previewTimer.Stop();
+        _previewTimer.Start();
+    }
+
+    private void OnPreviewTimerTick(object? sender, EventArgs e)
+        => FlushPendingPreview();
+
+    private void FlushPendingPreview()
+    {
+        _previewTimer.Stop();
+        var key = _pendingPreviewKey;
+        var color = _pendingPreviewColor;
+        _pendingPreviewKey = null;
+        _pendingPreviewColor = null;
+
+        if (key is not null && color is not null)
+        {
+            _themeService.PreviewCustomColor(key, color);
+        }
+    }
+
+    private void CancelPendingPreview()
+    {
+        _previewTimer.Stop();
+        _pendingPreviewKey = null;
+        _pendingPreviewColor = null;
+    }
 
     private Dictionary<string, string> ToDictionary()
         => _entries.ToDictionary(
@@ -165,6 +211,7 @@ public sealed partial class UiCustomizationWindow : Window
             return;
         }
 
+        CancelPendingPreview();
         _themeService.ApplyCustom(ToDictionary(), persist: true);
         _committed = true;
         Close(true);
@@ -172,12 +219,15 @@ public sealed partial class UiCustomizationWindow : Window
 
     private void OnCancelClick(object? sender, RoutedEventArgs e)
     {
+        CancelPendingPreview();
         RestoreSnapshot();
         Close(false);
     }
 
     private void OnClosing(object? sender, WindowClosingEventArgs e)
     {
+        CancelPendingPreview();
+        _previewTimer.Tick -= OnPreviewTimerTick;
         if (!_committed)
         {
             RestoreSnapshot();
@@ -198,7 +248,7 @@ public sealed partial class UiCustomizationWindow : Window
     private sealed class UiColorEntry : INotifyPropertyChanged
     {
         private Color _color;
-        private IBrush _brush;
+        private readonly SolidColorBrush _brush;
 
         public UiColorEntry(string key, string label, string group, Color color)
         {
@@ -226,20 +276,12 @@ public sealed partial class UiCustomizationWindow : Window
                 }
 
                 _color = value;
-                Brush = new SolidColorBrush(value);
+                _brush.Color = value;
                 OnPropertyChanged();
             }
         }
 
-        public IBrush Brush
-        {
-            get => _brush;
-            private set
-            {
-                _brush = value;
-                OnPropertyChanged();
-            }
-        }
+        public IBrush Brush => _brush;
 
         private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
             => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));

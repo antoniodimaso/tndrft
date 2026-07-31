@@ -127,6 +127,29 @@ public sealed class UiThemeService
     public void PreviewCustom(IReadOnlyDictionary<string, string> colors)
         => ApplyCustom(colors, persist: false);
 
+    public void PreviewCustomColor(string key, string color)
+    {
+        if (!Definitions.Any(definition => string.Equals(definition.Key, key, StringComparison.Ordinal)) ||
+            !TryNormalizeColor(color, out var normalized))
+        {
+            return;
+        }
+
+        var resources = global::Avalonia.Application.Current?.Resources
+            ?? throw new InvalidOperationException("Application resources are not available.");
+        var parsed = Color.Parse(normalized);
+        if (!SetBrushColor(resources, key, parsed))
+        {
+            return;
+        }
+
+        // A ColorView can emit dozens of changes per second. During preview we update
+        // only the requested MERD brush; rebuilding all Fluent aliases here would
+        // invalidate most of the visual tree and can create an unbounded render queue.
+        CurrentTheme = MerdUiTheme.Custom;
+        ThemeChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     public UiThemeSnapshot CaptureSnapshot()
         => new(CurrentTheme, GetCurrentColors(), GetCurrentFontFamily(), GetCurrentCornerRadius());
 
@@ -250,12 +273,30 @@ public sealed class UiThemeService
             var value = colors.TryGetValue(definition.Key, out var candidate) && TryNormalizeColor(candidate, out var normalized)
                 ? normalized
                 : fallback;
-            resources[definition.Key] = new SolidColorBrush(Color.Parse(value));
+            SetBrushColor(resources, definition.Key, Color.Parse(value));
         }
 
         resources["MerdUiFontFamily"] = new FontFamily(fontFamily);
         resources["MerdControlCornerRadius"] = new CornerRadius(Math.Clamp(cornerRadius, 0, 16));
         ApplyFluentResourceAliases(resources);
+    }
+
+
+    private static bool SetBrushColor(IResourceDictionary resources, string key, Color color)
+    {
+        if (resources.TryGetResource(key, null, out var resource) && resource is SolidColorBrush brush)
+        {
+            if (brush.Color == color)
+            {
+                return false;
+            }
+
+            brush.Color = color;
+            return true;
+        }
+
+        resources[key] = new SolidColorBrush(color);
+        return true;
     }
 
     private static void ApplyFluentResourceAliases(IResourceDictionary resources)
