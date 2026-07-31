@@ -103,6 +103,14 @@ public sealed class MarkdownExporter : IDocumentExporter
                 case HorizontalRuleBlock:
                     builder.AppendLine("---").AppendLine();
                     break;
+                case DefinitionBlock definition:
+                    builder.Append("> **").Append(definition.Term.Replace("*", "\\*", StringComparison.Ordinal)).AppendLine("**");
+                    foreach (var line in definition.PlainText.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n'))
+                    {
+                        builder.Append("> ").AppendLine(line);
+                    }
+                    builder.AppendLine();
+                    break;
             }
         }
     }

@@ -134,8 +134,38 @@ public static class TiptapDocumentMapper
                 ["color"] = ToCssColor(rule.ColorHex)
             }
         },
+        DefinitionBlock definition => ToDefinitionNode(definition),
         _ => throw new NotSupportedException($"Unsupported MERD block: {block.GetType().Name}")
     };
+
+
+    private static JsonObject ToDefinitionNode(DefinitionBlock definition)
+    {
+        var content = new JsonArray();
+        foreach (var block in definition.Blocks.Where(CanNestInDefinition))
+        {
+            content.Add(ToNode(block));
+        }
+
+        if (content.Count == 0)
+        {
+            content.Add(ToParagraphNode(ParagraphBlock.FromText(string.Empty)));
+        }
+
+        return new JsonObject
+        {
+            ["type"] = "definitionBlock",
+            ["attrs"] = new JsonObject
+            {
+                ["blockId"] = definition.Id.ToString("D"),
+                ["term"] = DocumentDictionaryIndex.NormalizeDisplayTerm(definition.Term)
+            },
+            ["content"] = content
+        };
+    }
+
+    private static bool CanNestInDefinition(DocumentBlock block)
+        => block is not DefinitionBlock;
 
     private static JsonObject ToParagraphNode(ParagraphBlock paragraph)
     {
@@ -308,10 +338,42 @@ public static class TiptapDocumentMapper
             "mathBlock" => FromMathNode(node),
             "drawingBlock" => FromDrawingNode(node),
             "horizontalRule" => FromRuleNode(node),
+            "definitionBlock" => FromDefinitionNode(node),
             "blockquote" => FromBlockquoteNode(node),
             "codeBlock" => FromCodeBlockNode(node),
             _ => null
         };
+    }
+
+
+    private static DefinitionBlock FromDefinitionNode(JsonObject node)
+    {
+        var attrs = node["attrs"] as JsonObject;
+        var blocks = new List<DocumentBlock>();
+        if (node["content"] is JsonArray content)
+        {
+            foreach (var child in content.OfType<JsonObject>())
+            {
+                var block = FromNode(child);
+                if (block is not null and not DefinitionBlock)
+                {
+                    blocks.Add(block);
+                }
+            }
+        }
+
+        return new DefinitionBlock
+        {
+            Id = ParseGuid(attrs?["blockId"]),
+            Term = NormalizeDefinitionTerm(attrs?["term"]?.GetValue<string>()),
+            Blocks = blocks.Count == 0 ? [ParagraphBlock.FromText(string.Empty)] : blocks
+        };
+    }
+
+    private static string NormalizeDefinitionTerm(string? value)
+    {
+        var term = DocumentDictionaryIndex.NormalizeDisplayTerm(value);
+        return term.Length == 0 ? "Definition" : term;
     }
 
     private static ParagraphBlock FromParagraphNode(JsonObject node)

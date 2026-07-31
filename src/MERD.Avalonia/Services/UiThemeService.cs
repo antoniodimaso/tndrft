@@ -221,6 +221,7 @@ public sealed class UiThemeService
             ["accentSubtle"] = colors["MerdSelectionBrush"],
             ["danger"] = colors["MerdErrorBrush"],
             ["dangerSubtle"] = colors["MerdSurfaceBrush"],
+            ["definitionBorder"] = colors["MerdErrorBrush"],
             ["link"] = colors["MerdSelectionBrush"],
             ["placeholder"] = colors["MerdMutedTextBrush"],
             ["shadow"] = colors["MerdShadowBrush"]

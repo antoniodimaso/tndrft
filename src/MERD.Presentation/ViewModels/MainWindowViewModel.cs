@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using MERD.Application.Abstractions;
 using MERD.Application.Services;
 using MERD.Domain.Blocks;
+using MERD.Domain.Documents;
 using MERD.Presentation.Abstractions;
 
 namespace MERD.Presentation.ViewModels;
@@ -20,8 +21,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private readonly IMessageService _messages;
     private readonly IErrorHandler _errors;
     private readonly IPageEditorGateway _editor;
+    private readonly Dictionary<Guid, IReadOnlyList<EditorDefinitionSnapshot>> _liveDefinitionsByPageContentId = [];
+    private DictionaryEntryViewModel[] _dictionaryEntries = [];
+    private string? _lastEditorDictionarySignature;
     private bool _navigating;
-    private Guid? _displayedPageId;
+    private Guid? _displayedPageNodeId;
 
     public MainWindowViewModel(
         DocumentSession session,
@@ -53,6 +57,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
             UpdateWindowState();
         };
         _editor.StatusChanged += OnEditorStatusChanged;
+        _editor.DefinitionsChanged += OnEditorDefinitionsChanged;
+        _editor.DictionaryEntryActivated += OnDictionaryEntryActivated;
 
         NewCommand = Wrap(NewAsync, "create a new document");
         OpenCommand = Wrap(OpenAsync, "open a document");
@@ -69,17 +75,29 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
         InsertImageCommand = Wrap(InsertImageAsync, "insert an image", () => IsPageSelected);
         InsertMathCommand = Wrap(InsertMathAsync, "insert a formula", () => IsPageSelected);
+        InsertDefinitionCommand = Wrap(InsertDefinitionAsync, "insert a dictionary entry", () => IsPageSelected);
         InsertDrawingCommand = new RelayCommand(() => _editor.InsertDrawing(new DrawingBlock()), () => IsPageSelected);
+        SelectDictionaryEntryCommand = new RelayCommand<DictionaryEntryViewModel>(SelectDictionaryEntry);
+        OpenDictionarySourceCommand = Wrap(
+            OpenDictionarySourceAsync,
+            "open a dictionary source",
+            () => SelectedDictionaryEntry is not null);
         EditorCommand = new RelayCommand<string>(command =>
         {
-            if (!string.IsNullOrWhiteSpace(command)) _editor.ExecuteCommand(command);
+            if (!string.IsNullOrWhiteSpace(command))
+            {
+                _editor.ExecuteCommand(command);
+            }
         });
 
         RebuildTree();
         UpdateWindowState();
     }
 
+    public event EventHandler<ToolPanelRequestedEventArgs>? ToolPanelRequested;
+
     public ObservableCollection<DocumentNodeViewModel> RootNodes { get; } = [];
+    public ObservableCollection<DictionaryLetterGroupViewModel> DictionaryGroups { get; } = [];
     public IReadOnlyList<string> ParagraphRoles { get; } = ["Normal", "Title", "Heading 1", "Heading 2", "Heading 3", "Quote", "Code", "Caption"];
     public IReadOnlyList<string> FontFamilies { get; } = ["Arial", "Calibri", "Cambria", "Cascadia Mono", "Georgia", "Inter", "Segoe UI", "Times New Roman"];
     public IReadOnlyList<double> FontSizes { get; } = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 64, 72];
@@ -97,16 +115,20 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public IAsyncRelayCommand DeleteNodeCommand { get; }
     public IAsyncRelayCommand InsertImageCommand { get; }
     public IAsyncRelayCommand InsertMathCommand { get; }
+    public IAsyncRelayCommand InsertDefinitionCommand { get; }
     public IRelayCommand InsertDrawingCommand { get; }
+    public IRelayCommand<DictionaryEntryViewModel> SelectDictionaryEntryCommand { get; }
+    public IAsyncRelayCommand OpenDictionarySourceCommand { get; }
     public IRelayCommand<string> EditorCommand { get; }
 
     [ObservableProperty] private DocumentNodeViewModel? _selectedNode;
+    [ObservableProperty] private DictionaryEntryViewModel? _selectedDictionaryEntry;
+    [ObservableProperty] private string _dictionarySearchText = string.Empty;
     [ObservableProperty] private string _windowTitle = "MERD";
     [ObservableProperty] private string _statusText = "Ready";
     [ObservableProperty] private int _wordCount;
     [ObservableProperty] private int _characterCount;
     [ObservableProperty] private double _zoomPercent = 100;
-    [ObservableProperty] private bool _isNavigationVisible = true;
     [ObservableProperty] private bool _isBusy;
     [ObservableProperty] private bool _isBold;
     [ObservableProperty] private bool _isItalic;
@@ -121,6 +143,14 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [ObservableProperty] private string? _selectedHighlightColor;
 
     public bool IsPageSelected => SelectedNode?.IsPage == true;
+    public bool HasDictionaryEntries => _dictionaryEntries.Length != 0;
+    public bool HasDictionaryMatches => DictionaryGroups.Count != 0;
+    public string DictionaryListEmptyMessage => HasDictionaryEntries
+        ? "No dictionary entries match the search."
+        : "Add a Dictionary Entry from Insert or the toolbar.";
+    public bool HasSelectedDictionaryEntry => SelectedDictionaryEntry is not null;
+    public int DictionaryEntryCount => _dictionaryEntries.Length;
+    public string DictionaryEntryCountLabel => DictionaryEntryCount == 1 ? "1 entry" : $"{DictionaryEntryCount} entries";
 
     public async Task InitializeAsync()
     {
@@ -129,11 +159,16 @@ public sealed partial class MainWindowViewModel : ObservableObject
         {
             var result = await _documents.RecoverAsync(candidate.Path, candidate.OriginalPath);
             if (!result.Succeeded)
+            {
                 await _messages.ShowErrorAsync(result.Error ?? "Autosave recovery failed.");
+            }
             else
+            {
                 StatusText = "Recovered autosave";
+            }
         }
 
+        ResetDictionaryCache();
         RebuildTree(_session.Project.Document.FindFirstPage()?.Id);
         await NavigateAsync(FindViewModel(_session.Project.Document.FindFirstPage()?.Id));
     }
@@ -148,7 +183,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public async Task NavigateAsync(DocumentNodeViewModel? target)
     {
-        if (_navigating || (target == SelectedNode && target?.Id == _displayedPageId)) return;
+        if (_navigating || (target == SelectedNode && target?.Id == _displayedPageNodeId))
+        {
+            return;
+        }
+
         _navigating = true;
         try
         {
@@ -158,14 +197,15 @@ public sealed partial class MainWindowViewModel : ObservableObject
             if (target?.Model.Page is { } page)
             {
                 _editor.ShowPage(page, _session.Project);
+                PublishEditorDictionary(force: true);
                 _editor.Focus();
-                _displayedPageId = target.Id;
+                _displayedPageNodeId = target.Id;
                 StatusText = target.Title;
             }
             else
             {
                 _editor.Clear();
-                _displayedPageId = null;
+                _displayedPageNodeId = null;
                 WordCount = 0;
                 CharacterCount = 0;
                 CanUndo = false;
@@ -178,8 +218,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
             }
             NotifyCommandStates();
         }
-        finally { _navigating = false; }
-        await Task.CompletedTask;
+        finally
+        {
+            _navigating = false;
+        }
     }
 
     public bool CanMoveNode(
@@ -221,7 +263,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
             if (!IsPageSelected) await _messages.ShowInfoAsync("Select a page before inserting an image.");
             else await AddImageFromPathAsync(path);
         }
-        else await _messages.ShowInfoAsync($"Unsupported format: {extension}");
+        else
+        {
+            await _messages.ShowInfoAsync($"Unsupported format: {extension}");
+        }
     }
 
     public async Task AutosaveAsync()
@@ -229,7 +274,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
         try
         {
             await _editor.FlushAsync();
-            if (await _autosave.SaveIfNeededAsync()) StatusText = "Autosaved";
+            if (await _autosave.SaveIfNeededAsync())
+            {
+                StatusText = "Autosaved";
+            }
         }
         catch (Exception ex)
         {
@@ -244,15 +292,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _editor.SetZoom(ZoomPercent / 100d);
     }
 
-    public void ToggleNavigation() => IsNavigationVisible = !IsNavigationVisible;
     public void SetFontFamily(string value) { SelectedFontFamily = value; _editor.ExecuteCommand("setFontFamily", value); }
     public void SetFontSize(double value) { SelectedFontSize = value; _editor.ExecuteCommand("setFontSize", value); }
     public void SetParagraphRole(string value) { SelectedParagraphRole = value; _editor.ExecuteCommand("setParagraphRole", value); }
-    public void SetTextColor(string value)
-    {
-        SelectedTextColor = value;
-        _editor.ExecuteCommand("setColor", value);
-    }
+    public void SetTextColor(string value) { SelectedTextColor = value; _editor.ExecuteCommand("setColor", value); }
 
     public void SetHighlight(string? value)
     {
@@ -272,6 +315,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         if (!await ConfirmDiscardAsync()) return;
         _documents.New();
+        ResetDictionaryCache();
         RebuildTree();
         await NavigateAsync(FindViewModel(_session.Project.Document.FindFirstPage()?.Id));
         StatusText = "New document";
@@ -290,12 +334,21 @@ public sealed partial class MainWindowViewModel : ObservableObject
         try
         {
             var result = await _documents.OpenAsync(path);
-            if (!result.Succeeded) { await _messages.ShowErrorAsync(result.Error ?? "Open failed."); return; }
+            if (!result.Succeeded)
+            {
+                await _messages.ShowErrorAsync(result.Error ?? "Open failed.");
+                return;
+            }
+
+            ResetDictionaryCache();
             RebuildTree();
             await NavigateAsync(FindViewModel(_session.Project.Document.FindFirstPage()?.Id));
             StatusText = "Document opened";
         }
-        finally { IsBusy = false; }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     private async Task<bool> SaveAsync()
@@ -307,12 +360,19 @@ public sealed partial class MainWindowViewModel : ObservableObject
         try
         {
             var result = await _documents.SaveAsync(path);
-            if (!result.Succeeded) { await _messages.ShowErrorAsync(result.Error ?? "Save failed."); return false; }
+            if (!result.Succeeded)
+            {
+                await _messages.ShowErrorAsync(result.Error ?? "Save failed.");
+                return false;
+            }
             await _autosave.DeleteCurrentAsync();
             StatusText = "Document saved";
             return true;
         }
-        finally { IsBusy = false; }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     private async Task SaveAsAsync()
@@ -338,12 +398,21 @@ public sealed partial class MainWindowViewModel : ObservableObject
         try
         {
             var result = await _conversion.ImportAsync(path);
-            if (!result.Succeeded) { await _messages.ShowErrorAsync(result.Error ?? "Import failed."); return; }
+            if (!result.Succeeded)
+            {
+                await _messages.ShowErrorAsync(result.Error ?? "Import failed.");
+                return;
+            }
+
+            ResetDictionaryCache();
             RebuildTree();
             await NavigateAsync(FindViewModel(_session.Project.Document.FindFirstPage()?.Id));
             StatusText = "Imported; save as .merd";
         }
-        finally { IsBusy = false; }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     private async Task ExportPdfAsync()
@@ -375,7 +444,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
         await NavigateAsync(FindViewModel(node.Id));
     }
 
-
     private async Task AddPageAsync()
     {
         var title = await _messages.PromptAsync("Page name:", "New page");
@@ -392,6 +460,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         if (title is not null && _structure.Rename(SelectedNode.Model, title))
         {
             SelectedNode.Title = SelectedNode.Model.Title;
+            RefreshDictionary();
             UpdateWindowState();
         }
     }
@@ -434,6 +503,71 @@ public sealed partial class MainWindowViewModel : ObservableObject
         if (!string.IsNullOrWhiteSpace(latex)) _editor.InsertMath(new MathBlock { Latex = latex.Trim() });
     }
 
+    private async Task InsertDefinitionAsync()
+    {
+        var rawTerm = await _messages.PromptAsync("Dictionary term:", string.Empty, "New dictionary entry");
+        if (rawTerm is null) return;
+
+        var term = DocumentDictionaryIndex.NormalizeDisplayTerm(rawTerm);
+        if (term.Length == 0)
+        {
+            await _messages.ShowInfoAsync("Enter a word or phrase for the dictionary entry.");
+            return;
+        }
+        if (term.Length > DocumentDictionaryIndex.MaxTermLength)
+        {
+            await _messages.ShowInfoAsync($"Dictionary terms can contain at most {DocumentDictionaryIndex.MaxTermLength} characters.");
+            return;
+        }
+
+        var key = DocumentDictionaryIndex.NormalizeKey(term);
+        var existing = _dictionaryEntries.FirstOrDefault(entry => DocumentDictionaryIndex.NormalizeKey(entry.Term) == key);
+        if (existing is not null)
+        {
+            SelectDictionaryEntry(existing);
+            await _messages.ShowInfoAsync($"“{existing.Term}” already exists in this document's dictionary.");
+            return;
+        }
+
+        var definition = new DefinitionBlock
+        {
+            Term = term,
+            Blocks = [ParagraphBlock.FromText(string.Empty)]
+        };
+        _editor.InsertDefinition(definition);
+
+        if (SelectedNode?.Model.Page is { } currentPage)
+        {
+            var definitions = _liveDefinitionsByPageContentId.TryGetValue(currentPage.Id, out var live)
+                ? live.ToList()
+                : DocumentDictionaryIndex.EnumerateDefinitions(currentPage.Blocks)
+                    .Select(item => new EditorDefinitionSnapshot(item.Id, item.Term, item.PlainText))
+                    .ToList();
+            definitions.Add(new EditorDefinitionSnapshot(definition.Id, definition.Term, string.Empty));
+            _liveDefinitionsByPageContentId[currentPage.Id] = definitions;
+            RefreshDictionary();
+            SelectedDictionaryEntry = _dictionaryEntries.FirstOrDefault(entry => entry.BlockId == definition.Id);
+        }
+
+        ToolPanelRequested?.Invoke(this, new ToolPanelRequestedEventArgs("dictionary"));
+    }
+
+    private async Task OpenDictionarySourceAsync()
+    {
+        var entry = SelectedDictionaryEntry;
+        if (entry is null) return;
+
+        var page = FindViewModel(entry.PageNodeId);
+        if (page is null)
+        {
+            await _messages.ShowInfoAsync("The page containing this definition no longer exists.");
+            return;
+        }
+
+        await NavigateAsync(page);
+        _editor.FocusDefinition(entry.BlockId);
+    }
+
     private async Task<bool> ConfirmDiscardAsync()
     {
         await _editor.FlushAsync();
@@ -455,6 +589,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
         SelectedNode = FindViewModel(desiredId);
         NotifyCommandStates();
+        RefreshDictionary();
         UpdateWindowState();
     }
 
@@ -479,6 +614,156 @@ public sealed partial class MainWindowViewModel : ObservableObject
         SelectedHighlightColor = string.IsNullOrWhiteSpace(e.Highlight) ? null : e.Highlight;
     }
 
+    private void OnEditorDefinitionsChanged(object? sender, EditorDefinitionsChangedEventArgs e)
+    {
+        if (_liveDefinitionsByPageContentId.TryGetValue(e.PageId, out var current) &&
+            current.SequenceEqual(e.Definitions))
+        {
+            return;
+        }
+
+        _liveDefinitionsByPageContentId[e.PageId] = e.Definitions;
+        RefreshDictionary();
+    }
+
+    private void OnDictionaryEntryActivated(object? sender, EditorDictionaryEntryActivatedEventArgs e)
+    {
+        var entry = _dictionaryEntries.FirstOrDefault(candidate => candidate.BlockId == e.BlockId);
+        if (entry is null) return;
+        SelectDictionaryEntry(entry);
+    }
+
+    private void SelectDictionaryEntry(DictionaryEntryViewModel? entry)
+    {
+        if (entry is null) return;
+        SelectedDictionaryEntry = entry;
+        ToolPanelRequested?.Invoke(this, new ToolPanelRequestedEventArgs("dictionary"));
+    }
+
+    private void ResetDictionaryCache()
+    {
+        _liveDefinitionsByPageContentId.Clear();
+        _lastEditorDictionarySignature = null;
+        SelectedDictionaryEntry = null;
+        RefreshDictionary();
+    }
+
+    private void RefreshDictionary()
+    {
+        var selectedBlockId = SelectedDictionaryEntry?.BlockId;
+        _dictionaryEntries = BuildDictionaryEntries();
+        SelectedDictionaryEntry = selectedBlockId is null
+            ? null
+            : _dictionaryEntries.FirstOrDefault(entry => entry.BlockId == selectedBlockId.Value);
+
+        RebuildDictionaryGroups();
+        OnPropertyChanged(nameof(HasDictionaryEntries));
+        OnPropertyChanged(nameof(DictionaryEntryCount));
+        OnPropertyChanged(nameof(DictionaryEntryCountLabel));
+        OnPropertyChanged(nameof(HasSelectedDictionaryEntry));
+        OpenDictionarySourceCommand.NotifyCanExecuteChanged();
+        PublishEditorDictionary();
+    }
+
+    private void RebuildDictionaryGroups()
+    {
+        var search = DictionarySearchText?.Trim() ?? string.Empty;
+        var visibleEntries = string.IsNullOrEmpty(search)
+            ? _dictionaryEntries
+            : _dictionaryEntries.Where(entry =>
+                entry.Term.Contains(search, StringComparison.CurrentCultureIgnoreCase) ||
+                entry.DefinitionText.Contains(search, StringComparison.CurrentCultureIgnoreCase))
+                .ToArray();
+
+        DictionaryGroups.Clear();
+        foreach (var group in visibleEntries
+                     .GroupBy(entry => entry.GroupKey)
+                     .OrderBy(group => group.Key == "#" ? 1 : 0)
+                     .ThenBy(group => group.Key, StringComparer.CurrentCulture))
+        {
+            DictionaryGroups.Add(new DictionaryLetterGroupViewModel(
+                group.Key,
+                group.OrderBy(entry => entry.Term, StringComparer.CurrentCultureIgnoreCase)
+                    .ThenBy(entry => entry.DocumentOrder)));
+        }
+
+        OnPropertyChanged(nameof(HasDictionaryMatches));
+        OnPropertyChanged(nameof(DictionaryListEmptyMessage));
+    }
+
+    private DictionaryEntryViewModel[] BuildDictionaryEntries()
+    {
+        var result = new List<DictionaryEntryViewModel>();
+        var order = 0;
+        var pageNodes = _session.Project.Document.Traverse()
+            .Where(node => node.IsPage && node.Page is not null)
+            .ToArray();
+        var validPageContentIds = pageNodes.Select(node => node.Page!.Id).ToHashSet();
+
+        foreach (var stalePageId in _liveDefinitionsByPageContentId.Keys.Where(id => !validPageContentIds.Contains(id)).ToArray())
+        {
+            _liveDefinitionsByPageContentId.Remove(stalePageId);
+        }
+
+        foreach (var pageNode in pageNodes)
+        {
+            var definitions = _liveDefinitionsByPageContentId.TryGetValue(pageNode.Page!.Id, out var live)
+                ? live
+                : DocumentDictionaryIndex.EnumerateDefinitions(pageNode.Page.Blocks)
+                    .Select(definition => new EditorDefinitionSnapshot(
+                        definition.Id,
+                        definition.Term,
+                        definition.PlainText))
+                    .ToArray();
+
+            foreach (var definition in definitions)
+            {
+                var term = DocumentDictionaryIndex.NormalizeDisplayTerm(definition.Term);
+                if (term.Length == 0) continue;
+
+                result.Add(new DictionaryEntryViewModel(new DictionaryEntryReference(
+                    definition.BlockId,
+                    term,
+                    definition.Content?.Trim() ?? string.Empty,
+                    pageNode.Id,
+                    pageNode.Title,
+                    order++)));
+            }
+        }
+
+        return result
+            .OrderBy(entry => entry.Term, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(entry => entry.DocumentOrder)
+            .ToArray();
+    }
+
+    private EditorDictionaryEntry[] CreateEditorDictionary()
+        => _dictionaryEntries
+            .GroupBy(entry => DocumentDictionaryIndex.NormalizeKey(entry.Term), StringComparer.Ordinal)
+            .Select(group => group.OrderBy(entry => entry.DocumentOrder).First())
+            .Select(entry => new EditorDictionaryEntry(entry.BlockId, entry.Term))
+            .ToArray();
+
+    private void PublishEditorDictionary(bool force = false)
+    {
+        if (!_editor.IsAttached)
+        {
+            return;
+        }
+
+        var entries = CreateEditorDictionary();
+        var signature = string.Join(
+            "\u001E",
+            entries.Select(entry => $"{entry.BlockId:D}\u001F{DocumentDictionaryIndex.NormalizeKey(entry.Term)}"));
+        if (!force && string.Equals(signature, _lastEditorDictionarySignature, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _lastEditorDictionarySignature = signature;
+        _editor.SetDictionaryEntries(entries);
+    }
+
     private void UpdateWindowState()
         => WindowTitle = $"{(_session.IsDirty ? "*" : string.Empty)}{_session.Project.Document.Title} — MERD";
 
@@ -488,12 +773,26 @@ public sealed partial class MainWindowViewModel : ObservableObject
         NotifyCommandStates();
     }
 
+    partial void OnSelectedDictionaryEntryChanged(DictionaryEntryViewModel? value)
+    {
+        foreach (var entry in _dictionaryEntries)
+        {
+            entry.IsSelected = ReferenceEquals(entry, value);
+        }
+
+        OnPropertyChanged(nameof(HasSelectedDictionaryEntry));
+        OpenDictionarySourceCommand.NotifyCanExecuteChanged();
+    }
+
+    partial void OnDictionarySearchTextChanged(string value) => RebuildDictionaryGroups();
+
     private void NotifyCommandStates()
     {
         RenameNodeCommand.NotifyCanExecuteChanged();
         DeleteNodeCommand.NotifyCanExecuteChanged();
         InsertImageCommand.NotifyCanExecuteChanged();
         InsertMathCommand.NotifyCanExecuteChanged();
+        InsertDefinitionCommand.NotifyCanExecuteChanged();
         InsertDrawingCommand.NotifyCanExecuteChanged();
     }
 
@@ -509,4 +808,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
         var safe = new string(value.Select(c => invalid.Contains(c) ? '_' : c).ToArray()).Trim();
         return string.IsNullOrWhiteSpace(safe) ? "document" : safe;
     }
+}
+
+public sealed class ToolPanelRequestedEventArgs(string panelId) : EventArgs
+{
+    public string PanelId { get; } = panelId;
 }

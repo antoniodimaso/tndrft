@@ -137,6 +137,8 @@ public sealed class MerdPackageRepository : IProjectRepository
         string? originalPath,
         CancellationToken cancellationToken)
     {
+        project.Document.FormatVersion = MerdDocument.CurrentFormatVersion;
+
         var manifest = new MerdManifest
         {
             Format = MerdDocument.FormatIdentifier,

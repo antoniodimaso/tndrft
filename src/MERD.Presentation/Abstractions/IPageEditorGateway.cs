@@ -9,6 +9,8 @@ public interface IPageEditorGateway
     bool IsAttached { get; }
     event EventHandler? ContentChanged;
     event EventHandler<EditorStatusChangedEventArgs>? StatusChanged;
+    event EventHandler<EditorDefinitionsChangedEventArgs>? DefinitionsChanged;
+    event EventHandler<EditorDictionaryEntryActivatedEventArgs>? DictionaryEntryActivated;
 
     void ShowPage(PageContent page, MerdProject project);
     void Clear();
@@ -17,6 +19,9 @@ public interface IPageEditorGateway
     void InsertImage(ImageBlock image);
     void InsertMath(MathBlock math);
     void InsertDrawing(DrawingBlock drawing);
+    void InsertDefinition(DefinitionBlock definition);
+    void SetDictionaryEntries(IReadOnlyList<EditorDictionaryEntry> entries);
+    void FocusDefinition(Guid blockId);
     void ExecuteCommand(string command, object? argument = null);
     void SetZoom(double zoomFactor);
 }
@@ -72,4 +77,22 @@ public sealed class EditorStatusChangedEventArgs : EventArgs
     public double? FontSize { get; }
     public string? Foreground { get; }
     public string? Highlight { get; }
+}
+
+
+public sealed record EditorDefinitionSnapshot(Guid BlockId, string Term, string Content);
+
+public sealed class EditorDefinitionsChangedEventArgs(
+    Guid pageId,
+    IReadOnlyList<EditorDefinitionSnapshot> definitions) : EventArgs
+{
+    public Guid PageId { get; } = pageId;
+    public IReadOnlyList<EditorDefinitionSnapshot> Definitions { get; } = definitions;
+}
+
+public sealed record EditorDictionaryEntry(Guid BlockId, string Term);
+
+public sealed class EditorDictionaryEntryActivatedEventArgs(Guid blockId) : EventArgs
+{
+    public Guid BlockId { get; } = blockId;
 }

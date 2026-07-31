@@ -1,0 +1,37 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="MERD.Avalonia.Docking.FloatingToolPanelWindow"
+        Width="360"
+        Height="520"
+        MinWidth="260"
+        MinHeight="220"
+        WindowDecorations="Full"
+        ExtendClientAreaToDecorationsHint="False"
+        TransparencyLevelHint="None"
+        Background="{DynamicResource MerdWindowBackgroundBrush}">
+  <Grid RowDefinitions="Auto,*">
+    <Border Grid.Row="0"
+            MinHeight="30"
+            Background="{DynamicResource MerdChromeBrush}"
+            BorderBrush="{DynamicResource MerdBorderBrush}"
+            BorderThickness="0,0,0,1">
+      <Button Classes="tool-panel-command"
+              HorizontalAlignment="Right"
+              Margin="2"
+              Content="Dock…"
+              ToolTip.Tip="Dock this panel"
+              AutomationProperties.Name="Dock panel">
+        <Button.Flyout>
+          <MenuFlyout>
+            <MenuItem Header="Dock left" Click="OnDockLeft" />
+            <MenuItem Header="Dock top" Click="OnDockTop" />
+            <MenuItem Header="Dock right" Click="OnDockRight" />
+            <MenuItem Header="Dock bottom" Click="OnDockBottom" />
+            <MenuItem Header="Close panel" Click="OnClosePanel" />
+          </MenuFlyout>
+        </Button.Flyout>
+      </Button>
+    </Border>
+    <ContentControl x:Name="PanelContent" Grid.Row="1" />
+  </Grid>
+</Window>

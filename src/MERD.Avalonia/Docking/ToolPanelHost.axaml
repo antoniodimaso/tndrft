@@ -1,0 +1,43 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="MERD.Avalonia.Docking.ToolPanelHost">
+  <Border Background="{DynamicResource MerdPanelBrush}"
+          BorderBrush="{DynamicResource MerdBorderBrush}"
+          BorderThickness="1">
+    <Grid RowDefinitions="Auto,*">
+      <Border Grid.Row="0"
+              MinHeight="30"
+              Background="{DynamicResource MerdChromeBrush}"
+              BorderBrush="{DynamicResource MerdBorderBrush}"
+              BorderThickness="0,0,0,1">
+        <Grid ColumnDefinitions="*,Auto">
+          <ScrollViewer HorizontalScrollBarVisibility="Hidden"
+                        VerticalScrollBarVisibility="Disabled">
+            <StackPanel x:Name="TabStrip"
+                        Orientation="Horizontal"
+                        Margin="4,2"
+                        Spacing="2" />
+          </ScrollViewer>
+          <Button Grid.Column="1"
+                  Classes="tool-panel-command"
+                  Margin="2"
+                  Content="⋯"
+                  ToolTip.Tip="Panel options"
+                  AutomationProperties.Name="Panel options">
+            <Button.Flyout>
+              <MenuFlyout>
+                <MenuItem Header="Dock left" Click="OnDockLeft" />
+                <MenuItem Header="Dock top" Click="OnDockTop" />
+                <MenuItem Header="Dock right" Click="OnDockRight" />
+                <MenuItem Header="Dock bottom" Click="OnDockBottom" />
+                    <MenuItem Header="Detach window" Click="OnFloat" />
+                <MenuItem Header="Close panel" Click="OnClose" />
+              </MenuFlyout>
+            </Button.Flyout>
+          </Button>
+        </Grid>
+      </Border>
+      <ContentControl x:Name="PanelContent" Grid.Row="1" />
+    </Grid>
+  </Border>
+</UserControl>

@@ -4,7 +4,7 @@ namespace MERD.Editor.Contracts;
 
 public static class EditorProtocol
 {
-    public const int CurrentVersion = 1;
+    public const int CurrentVersion = 2;
 }
 
 public static class EditorMessageTypes
@@ -13,6 +13,8 @@ public static class EditorMessageTypes
     public const string ContentChanged = "contentChanged";
     public const string Dirty = "dirty";
     public const string StatusChanged = "statusChanged";
+    public const string DictionaryChanged = "dictionaryChanged";
+    public const string DictionaryEntryActivated = "dictionaryEntryActivated";
     public const string Error = "error";
 
     public const string LoadDocument = "loadDocument";
@@ -24,6 +26,9 @@ public static class EditorMessageTypes
     public const string InsertImage = "insertImage";
     public const string InsertMath = "insertMath";
     public const string InsertDrawing = "insertDrawing";
+    public const string InsertDefinition = "insertDefinition";
+    public const string SetDictionary = "setDictionary";
+    public const string FocusDefinition = "focusDefinition";
     public const string RequestSnapshot = "requestSnapshot";
 }
 

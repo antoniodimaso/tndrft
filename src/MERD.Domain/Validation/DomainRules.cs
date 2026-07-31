@@ -15,6 +15,7 @@ public static partial class DomainRules
 
         var errors = new List<string>();
         var ids = new HashSet<Guid>();
+        var dictionaryTerms = new HashSet<string>(StringComparer.Ordinal);
 
         if (string.IsNullOrWhiteSpace(project.Document.Title))
         {
@@ -57,7 +58,7 @@ public static partial class DomainRules
 
             if (node.Page is not null)
             {
-                ValidatePage(node.Page, project, errors, ids);
+                ValidatePage(node.Page, project, errors, ids, dictionaryTerms);
             }
         }
 
@@ -77,7 +78,12 @@ public static partial class DomainRules
         return errors;
     }
 
-    private static void ValidatePage(PageContent page, MerdProject project, List<string> errors, HashSet<Guid> ids)
+    private static void ValidatePage(
+        PageContent page,
+        MerdProject project,
+        List<string> errors,
+        HashSet<Guid> ids,
+        HashSet<string> dictionaryTerms)
     {
         if (!ids.Add(page.Id))
         {
@@ -89,7 +95,18 @@ public static partial class DomainRules
             errors.Add("Page dimensions must be positive.");
         }
 
-        foreach (var block in page.Blocks)
+        ValidateBlocks(page.Blocks, project, errors, ids, dictionaryTerms, insideDefinition: false);
+    }
+
+    private static void ValidateBlocks(
+        IEnumerable<DocumentBlock> blocks,
+        MerdProject project,
+        List<string> errors,
+        HashSet<Guid> ids,
+        HashSet<string> dictionaryTerms,
+        bool insideDefinition)
+    {
+        foreach (var block in blocks)
         {
             if (!ids.Add(block.Id))
             {
@@ -101,9 +118,11 @@ public static partial class DomainRules
                 case ImageBlock image when !project.Assets.ContainsKey(image.AssetId):
                     errors.Add($"Image references a missing asset: {image.AssetId}.");
                     break;
+
                 case MathBlock math when string.IsNullOrWhiteSpace(math.Latex):
                     errors.Add("A math formula cannot be empty.");
                     break;
+
                 case DrawingBlock drawing:
                     foreach (var point in drawing.Strokes.SelectMany(stroke => stroke.Points))
                     {
@@ -114,14 +133,34 @@ public static partial class DomainRules
                         }
                     }
                     break;
+
                 case ParagraphBlock paragraph:
                     foreach (var run in paragraph.Runs)
                     {
-                        if (!IsColor(run.Style.ForegroundHex) || (run.Style.HighlightHex is not null && !IsColor(run.Style.HighlightHex)))
+                        if (!IsColor(run.Style.ForegroundHex) ||
+                            (run.Style.HighlightHex is not null && !IsColor(run.Style.HighlightHex)))
                         {
                             errors.Add("Invalid text color.");
                         }
                     }
+                    break;
+
+                case DefinitionBlock definition:
+                    var term = DocumentDictionaryIndex.NormalizeDisplayTerm(definition.Term);
+                    if (insideDefinition)
+                    {
+                        errors.Add("Dictionary entries cannot be nested inside other dictionary entries.");
+                    }
+                    if (term.Length == 0 || term.Length > DocumentDictionaryIndex.MaxTermLength)
+                    {
+                        errors.Add($"Dictionary terms must contain between 1 and {DocumentDictionaryIndex.MaxTermLength} characters.");
+                    }
+                    else if (!dictionaryTerms.Add(DocumentDictionaryIndex.NormalizeKey(term)))
+                    {
+                        errors.Add($"The dictionary term '{term}' is defined more than once.");
+                    }
+
+                    ValidateBlocks(definition.Blocks, project, errors, ids, dictionaryTerms, insideDefinition: true);
                     break;
             }
         }

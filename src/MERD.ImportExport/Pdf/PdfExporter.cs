@@ -173,6 +173,34 @@ public sealed class PdfExporter : IDocumentExporter
             case HorizontalRuleBlock rule:
                 column.Item().LineHorizontal((float)rule.ThicknessPt).LineColor(ToQuestColor(rule.ColorHex));
                 break;
+
+            case DefinitionBlock definition:
+                column.Item()
+                    .Border(2)
+                    .BorderColor("#7F1D1D")
+                    .Column(definitionColumn =>
+                    {
+                        definitionColumn.Item()
+                            .Background("#F8EAEA")
+                            .BorderBottom(1)
+                            .BorderColor("#7F1D1D")
+                            .Padding(7)
+                            .Text(definition.Term)
+                            .Bold()
+                            .FontColor("#7F1D1D");
+
+                        definitionColumn.Item()
+                            .Padding(9)
+                            .Column(bodyColumn =>
+                            {
+                                bodyColumn.Spacing(3, Unit.Millimetre);
+                                foreach (var nestedBlock in definition.Blocks)
+                                {
+                                    ComposeBlock(bodyColumn, nestedBlock, project);
+                                }
+                            });
+                    });
+                break;
         }
     }
 

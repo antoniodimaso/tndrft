@@ -1,12 +1,11 @@
 using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.VisualTree;
 using Avalonia.Threading;
 using MERD.Application.Abstractions;
 using MERD.Application.Services;
+using MERD.Avalonia.Docking;
 using MERD.Avalonia.Editor;
 using MERD.Avalonia.Services;
 using MERD.ImportExport.Docx;
@@ -27,25 +26,17 @@ public sealed partial class MainWindow : Window, IDisposable
     private readonly NativeWebEditorGateway _editorGateway;
     private readonly DispatcherTimer _autosaveTimer;
     private readonly DispatcherTimer _editorThemeTimer;
+    private readonly ToolPanelManager _toolPanels;
     private bool _allowClose;
     private bool _closePromptActive;
     private bool _syncingToolbar = true;
     private bool _colorPickersReady;
-    private double _navigationWidth = 260;
     private bool _started;
     private bool _disposed;
-    private DocumentNodeViewModel? _dragCandidate;
-    private DocumentNodeViewModel? _dragSource;
-    private DocumentNodeViewModel? _dropTarget;
-    private TreeViewItem? _dropTargetItem;
-    private DocumentNodeMovePlacement _dropPlacement = DocumentNodeMovePlacement.Root;
-    private Point _dragStart;
-    private bool _canDrop;
 
     public MainWindow()
     {
         InitializeComponent();
-        RegisterDocumentTreePointerHandlers();
 
         _themeService = new UiThemeService();
         _themeService.ApplyStoredTheme();
@@ -88,8 +79,28 @@ public sealed partial class MainWindow : Window, IDisposable
 
         DataContext = _viewModel;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        _viewModel.ToolPanelRequested += OnToolPanelRequested;
+
+        _toolPanels = new ToolPanelManager(
+            this,
+            LeftToolHost,
+            TopToolHost,
+            RightToolHost,
+            BottomToolHost,
+            WorkspaceGrid.ColumnDefinitions[0],
+            WorkspaceGrid.ColumnDefinitions[1],
+            WorkspaceGrid.ColumnDefinitions[3],
+            WorkspaceGrid.ColumnDefinitions[4],
+            WorkspaceGrid.RowDefinitions[0],
+            WorkspaceGrid.RowDefinitions[1],
+            WorkspaceGrid.RowDefinitions[3],
+            WorkspaceGrid.RowDefinitions[4]);
+        _toolPanels.Register("navigator", "Navigator", new DocumentNavigatorView(_viewModel, _errors), ToolPanelPlacement.Left, 260);
+        _toolPanels.Register("dictionary", "Dictionary", new DictionaryView(_viewModel), ToolPanelPlacement.Right, 320);
+        _toolPanels.LayoutChanged += OnToolPanelLayoutChanged;
+        UpdateToolPanelMenuHeaders();
+
         SyncToolbarFromViewModel();
-        UpdateNavigationLayout();
         _colorPickersReady = true;
         _autosaveTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
         _autosaveTimer.Tick += async (_, _) => await _errors.RunAsync("autosave", _viewModel.AutosaveAsync, notifyUser: false);
@@ -100,37 +111,14 @@ public sealed partial class MainWindow : Window, IDisposable
     }
 
 
-    private void RegisterDocumentTreePointerHandlers()
-    {
-        const RoutingStrategies routes = RoutingStrategies.Bubble;
-        DocumentTree.AddHandler(
-            InputElement.PointerPressedEvent,
-            OnDocumentTreePointerPressed,
-            routes,
-            handledEventsToo: true);
-        DocumentTree.AddHandler(
-            InputElement.PointerMovedEvent,
-            OnDocumentTreePointerMoved,
-            routes,
-            handledEventsToo: true);
-        DocumentTree.AddHandler(
-            InputElement.PointerReleasedEvent,
-            OnDocumentTreePointerReleased,
-            routes,
-            handledEventsToo: true);
-        DocumentTree.AddHandler(
-            InputElement.PointerCaptureLostEvent,
-            OnDocumentTreePointerCaptureLost,
-            RoutingStrategies.Direct,
-            handledEventsToo: true);
-    }
-
     private async void OnOpened(object? sender, EventArgs e)
     {
         if (_started) return;
         _started = true;
         await _errors.RunAsync("start MERD", async () =>
         {
+            _toolPanels.Initialize();
+            UpdateToolPanelMenuHeaders();
             _editorGateway.Attach(EditorWebView, EditorAssetLocator.GetEditorUri());
             ApplyEditorTheme();
             await _viewModel.InitializeAsync();
@@ -156,7 +144,10 @@ public sealed partial class MainWindow : Window, IDisposable
         Closed -= OnClosed;
         Dispatcher.UIThread.UnhandledException -= OnUnhandledUiException;
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        _viewModel.ToolPanelRequested -= OnToolPanelRequested;
         _themeService.ThemeChanged -= OnThemeChanged;
+        _toolPanels.LayoutChanged -= OnToolPanelLayoutChanged;
+        _toolPanels.Dispose();
         _editorGateway.Dispose();
         GC.SuppressFinalize(this);
     }
@@ -170,34 +161,10 @@ public sealed partial class MainWindow : Window, IDisposable
             or nameof(MainWindowViewModel.SelectedTextColor)
             or nameof(MainWindowViewModel.SelectedHighlightColor)
             or nameof(MainWindowViewModel.ZoomPercent);
-        var updatesNavigation = e.PropertyName is nameof(MainWindowViewModel.IsNavigationVisible);
+        if (!updatesToolbar) return;
 
-        if (!updatesToolbar && !updatesNavigation)
-        {
-            return;
-        }
-
-        void ApplyChanges()
-        {
-            if (updatesToolbar)
-            {
-                SyncToolbarFromViewModel();
-            }
-
-            if (updatesNavigation)
-            {
-                UpdateNavigationLayout();
-            }
-        }
-
-        if (Dispatcher.UIThread.CheckAccess())
-        {
-            ApplyChanges();
-        }
-        else
-        {
-            Dispatcher.UIThread.Post(ApplyChanges);
-        }
+        if (Dispatcher.UIThread.CheckAccess()) SyncToolbarFromViewModel();
+        else Dispatcher.UIThread.Post(SyncToolbarFromViewModel);
     }
 
     private void SyncToolbarFromViewModel()
@@ -255,6 +222,7 @@ public sealed partial class MainWindow : Window, IDisposable
         {
             if (!await _viewModel.HasUnsavedChangesAsync())
             {
+                _toolPanels.PrepareOwnerClose();
                 _allowClose = true;
                 Close();
                 return;
@@ -270,6 +238,7 @@ public sealed partial class MainWindow : Window, IDisposable
 
             if (shouldClose)
             {
+                _toolPanels.PrepareOwnerClose();
                 _allowClose = true;
                 Close();
             }
@@ -282,189 +251,6 @@ public sealed partial class MainWindow : Window, IDisposable
         {
             _closePromptActive = false;
         }
-    }
-
-    private async void OnDocumentTreeSelectionChanged(object? sender, SelectionChangedEventArgs e)
-    {
-        if (DocumentTree.SelectedItem is DocumentNodeViewModel node)
-            await _errors.RunAsync("navigate to page", () => _viewModel.NavigateAsync(node));
-    }
-
-    private void OnDocumentTreePointerPressed(object? sender, PointerPressedEventArgs e)
-    {
-        var point = e.GetCurrentPoint(DocumentTree);
-        if (!point.Properties.IsLeftButtonPressed)
-        {
-            return;
-        }
-
-        var position = e.GetPosition(DocumentTree);
-        var item = FindTreeViewItemAt(position);
-        if (item?.DataContext is not DocumentNodeViewModel node)
-        {
-            ResetTreeDrag();
-            return;
-        }
-
-        _dragCandidate = node;
-        _dragStart = position;
-    }
-
-    private void OnDocumentTreePointerMoved(object? sender, PointerEventArgs e)
-    {
-        if (_dragCandidate is null)
-        {
-            return;
-        }
-
-        if (!e.GetCurrentPoint(DocumentTree).Properties.IsLeftButtonPressed)
-        {
-            ResetTreeDrag();
-            return;
-        }
-
-        if (_dragSource is null)
-        {
-            var position = e.GetPosition(DocumentTree);
-            var delta = position - _dragStart;
-            if (Math.Abs(delta.X) < 5 && Math.Abs(delta.Y) < 5)
-            {
-                return;
-            }
-
-            _dragSource = _dragCandidate;
-            e.Pointer.Capture(DocumentTree);
-        }
-
-        UpdateTreeDropTarget(FindTreeViewItemAt(e.GetPosition(DocumentTree)), e);
-        e.Handled = true;
-    }
-
-    private async void OnDocumentTreePointerReleased(object? sender, PointerReleasedEventArgs e)
-    {
-        var source = _dragSource;
-        var target = _dropTarget;
-        var placement = _dropPlacement;
-        var canDrop = _canDrop;
-        e.Pointer.Capture(null);
-        ResetTreeDrag();
-
-        if (source is null || !canDrop)
-        {
-            return;
-        }
-
-        e.Handled = true;
-        await _errors.RunAsync(
-            "move document item",
-            () => _viewModel.MoveNodeAsync(source, target, placement));
-    }
-
-    private void OnDocumentTreePointerCaptureLost(object? sender, PointerCaptureLostEventArgs e)
-        => ResetTreeDrag();
-
-    private void UpdateTreeDropTarget(TreeViewItem? item, PointerEventArgs e)
-    {
-        ClearTreeDropVisual();
-
-        var position = e.GetPosition(DocumentTree);
-        if (position.X < 0 || position.Y < 0 ||
-            position.X > DocumentTree.Bounds.Width || position.Y > DocumentTree.Bounds.Height)
-        {
-            _dropTarget = null;
-            _dropTargetItem = null;
-            _dropPlacement = DocumentNodeMovePlacement.Root;
-            _canDrop = false;
-            return;
-        }
-
-        _dropTargetItem = item;
-        _dropTarget = item?.DataContext as DocumentNodeViewModel;
-        _dropPlacement = DetermineDropPlacement(item, _dropTarget, e);
-        _canDrop = _dragSource is not null &&
-                   _viewModel.CanMoveNode(_dragSource, _dropTarget, _dropPlacement);
-
-        if (!_canDrop)
-        {
-            return;
-        }
-
-        if (_dropTargetItem is null)
-        {
-            DocumentTree.Classes.Add("drag-root");
-            return;
-        }
-
-        _dropTargetItem.Classes.Add(_dropPlacement switch
-        {
-            DocumentNodeMovePlacement.Before => "drag-before",
-            DocumentNodeMovePlacement.Inside => "drag-inside",
-            DocumentNodeMovePlacement.After => "drag-after",
-            _ => "drag-inside"
-        });
-    }
-
-    private static DocumentNodeMovePlacement DetermineDropPlacement(
-        TreeViewItem? item,
-        DocumentNodeViewModel? target,
-        PointerEventArgs e)
-    {
-        if (item is null || target is null)
-        {
-            return DocumentNodeMovePlacement.Root;
-        }
-
-        var height = Math.Max(item.Bounds.Height, 1);
-        var y = e.GetPosition(item).Y;
-        if (target.IsContainer && y >= height * 0.25 && y <= height * 0.75)
-        {
-            return DocumentNodeMovePlacement.Inside;
-        }
-
-        return y < height / 2
-            ? DocumentNodeMovePlacement.Before
-            : DocumentNodeMovePlacement.After;
-    }
-
-    private TreeViewItem? FindTreeViewItemAt(Point position)
-    {
-        foreach (var element in DocumentTree.GetInputElementsAt(position))
-        {
-            if (element is TreeViewItem item)
-            {
-                return item;
-            }
-
-            if (element is Control control && control.FindAncestorOfType<TreeViewItem>() is { } ancestor)
-            {
-                return ancestor;
-            }
-        }
-
-        return null;
-    }
-
-    private void ResetTreeDrag()
-    {
-        ClearTreeDropVisual();
-        _dragCandidate = null;
-        _dragSource = null;
-        _dropTarget = null;
-        _dropTargetItem = null;
-        _dropPlacement = DocumentNodeMovePlacement.Root;
-        _canDrop = false;
-    }
-
-    private void ClearTreeDropVisual()
-    {
-        if (_dropTargetItem is not null)
-        {
-            _dropTargetItem.Classes.Remove("drag-before");
-            _dropTargetItem.Classes.Remove("drag-inside");
-            _dropTargetItem.Classes.Remove("drag-after");
-        }
-
-        DocumentTree.Classes.Remove("drag-root");
     }
 
     private void OnParagraphRoleChanged(object? sender, SelectionChangedEventArgs e)
@@ -540,43 +326,29 @@ public sealed partial class MainWindow : Window, IDisposable
     private void OnZoom100Click(object? sender, RoutedEventArgs e) => _viewModel.SetZoom(100);
 
     private void OnToggleNavigatorClick(object? sender, RoutedEventArgs e)
-    {
-        if (_viewModel.IsNavigationVisible)
-        {
-            RememberNavigationWidth();
-        }
+        => _toolPanels.Toggle("navigator");
 
-        _viewModel.ToggleNavigation();
-        UpdateNavigationLayout();
+    private void OnToggleDictionaryClick(object? sender, RoutedEventArgs e)
+        => _toolPanels.Toggle("dictionary");
+
+    private void OnResetPanelLayoutClick(object? sender, RoutedEventArgs e)
+        => _toolPanels.ResetLayout();
+
+    private void OnToolPanelRequested(object? sender, ToolPanelRequestedEventArgs e)
+    {
+        void Show() => _toolPanels.Show(e.PanelId);
+        if (Dispatcher.UIThread.CheckAccess()) Show();
+        else Dispatcher.UIThread.Post(Show);
     }
 
-    private void RememberNavigationWidth()
-    {
-        var actualWidth = WorkspaceGrid.ColumnDefinitions[0].ActualWidth;
-        if (actualWidth >= 200)
-        {
-            _navigationWidth = Math.Clamp(actualWidth, 200, 420);
-        }
-    }
+    private void OnToolPanelLayoutChanged(object? sender, EventArgs e)
+        => UpdateToolPanelMenuHeaders();
 
-    private void UpdateNavigationLayout()
+    private void UpdateToolPanelMenuHeaders()
     {
-        if (_viewModel.IsNavigationVisible)
-        {
-            WorkspaceGrid.ColumnDefinitions[0].MinWidth = 200;
-            WorkspaceGrid.ColumnDefinitions[0].MaxWidth = 420;
-            WorkspaceGrid.ColumnDefinitions[0].Width = new GridLength(_navigationWidth);
-            WorkspaceGrid.ColumnDefinitions[1].Width = new GridLength(5);
-        }
-        else
-        {
-            WorkspaceGrid.ColumnDefinitions[0].MinWidth = 0;
-            WorkspaceGrid.ColumnDefinitions[0].MaxWidth = 0;
-            WorkspaceGrid.ColumnDefinitions[0].Width = new GridLength(0);
-            WorkspaceGrid.ColumnDefinitions[1].Width = new GridLength(0);
-        }
+        NavigatorPanelMenuItem.Header = _toolPanels.IsVisible("navigator") ? "✓ Navigator" : "Navigator";
+        DictionaryPanelMenuItem.Header = _toolPanels.IsVisible("dictionary") ? "✓ Dictionary" : "Dictionary";
     }
-
 
     private void OnModernThemeClick(object? sender, RoutedEventArgs e)
     {

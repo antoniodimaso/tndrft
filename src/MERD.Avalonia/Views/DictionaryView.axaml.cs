@@ -1,0 +1,25 @@
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using MERD.Presentation.ViewModels;
+
+namespace MERD.Avalonia.Views;
+
+public sealed partial class DictionaryView : UserControl
+{
+    private readonly MainWindowViewModel _viewModel;
+
+    public DictionaryView(MainWindowViewModel viewModel)
+    {
+        _viewModel = viewModel;
+        InitializeComponent();
+        DataContext = viewModel;
+    }
+
+    private void OnEntryClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: DictionaryEntryViewModel entry })
+        {
+            _viewModel.SelectDictionaryEntryCommand.Execute(entry);
+        }
+    }
+}

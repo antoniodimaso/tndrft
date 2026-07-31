@@ -2,6 +2,9 @@ import { Editor, Extension, Mark, Node as TiptapNode, mergeAttributes, nodeInput
 import { StarterKit } from '@tiptap/starter-kit'
 import TextAlign from '@tiptap/extension-text-align'
 import { UniqueID } from '@tiptap/extension-unique-id'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
+import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import katex from 'katex'
 import 'katex/dist/katex.min.css'
 import './styles.css'
@@ -16,10 +19,17 @@ declare global {
   }
 }
 
+const protocolVersion = 2
 const assetSources = new Map<string, string>()
 let suppressUpdates = false
 let zoomFactor = 1
 let currentPageId: string | null = null
+type DictionaryEntry = { blockId: string; term: string }
+type DictionaryMatcher = { expression: RegExp }
+
+let dictionaryEntries: DictionaryEntry[] = []
+let dictionaryEntriesByKey = new Map<string, DictionaryEntry>()
+let dictionaryMatchers: DictionaryMatcher[] = []
 
 function guid(): string {
   if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID()
@@ -31,7 +41,7 @@ function guid(): string {
 }
 
 function send(type: string, payload: JsonRecord | null = null): void {
-  const envelope = JSON.stringify({ type, payload, version: 1 })
+  const envelope = JSON.stringify({ type, payload, version: protocolVersion })
   try {
     if (typeof window.invokeCSharpAction === 'function') window.invokeCSharpAction(envelope)
     else console.debug('[MERD bridge]', envelope)
@@ -122,7 +132,7 @@ const MerdBlockAttributes = Extension.create({
         attributes: {
           role: {
             default: 'normal',
-            parseHTML: element => element.getAttribute('data-role') ?? 'normal',
+            parseHTML: (element: HTMLElement) => element.getAttribute('data-role') ?? 'normal',
             renderHTML: attributes => ({ 'data-role': attributes.role ?? 'normal' }),
           },
           spaceBeforePt: {
@@ -621,6 +631,382 @@ const DrawingBlock = TiptapNode.create({
   addNodeView() { return createDrawingView },
 })
 
+
+function createDefinitionView(props: any) {
+  let currentNode = props.node
+  const wrapper = document.createElement('section')
+  wrapper.className = 'merd-definition'
+  wrapper.dataset.merdDefinition = 'true'
+
+  const header = document.createElement('header')
+  header.className = 'merd-definition-header'
+  header.contentEditable = 'false'
+
+  const title = document.createElement('strong')
+  title.className = 'merd-definition-title'
+
+  const actions = document.createElement('span')
+  actions.className = 'merd-definition-actions'
+
+  const rename = document.createElement('button')
+  rename.type = 'button'
+  rename.textContent = 'Rename'
+  rename.title = 'Rename dictionary entry'
+
+  const remove = document.createElement('button')
+  remove.type = 'button'
+  remove.textContent = 'Remove'
+  remove.className = 'danger'
+  remove.title = 'Remove dictionary entry'
+
+  const content = document.createElement('div')
+  content.className = 'merd-definition-body'
+
+  actions.append(rename, remove)
+  header.append(title, actions)
+  wrapper.append(header, content)
+
+  function renameDefinition() {
+    const value = prompt('Dictionary term:', String(currentNode.attrs.term ?? ''))
+    const term = value?.trim().replace(/\s+/gu, ' ')
+    if (!term) return
+    if (term.length > 160) {
+      window.alert('Dictionary terms can contain at most 160 characters.')
+      return
+    }
+
+    const currentId = String(currentNode.attrs.blockId ?? '')
+    const normalized = normalizeDictionaryKey(term)
+    let duplicate = dictionaryEntries.some(entry =>
+      entry.blockId !== currentId &&
+      normalizeDictionaryKey(entry.term) === normalized)
+    if (!duplicate) {
+      props.editor.state.doc.descendants((node: any) => {
+        if (node.type.name !== 'definitionBlock') return !duplicate
+        const blockId = String(node.attrs.blockId ?? '')
+        const candidate = normalizeDictionaryKey(String(node.attrs.term ?? '').trim().replace(/\s+/gu, ' '))
+        if (blockId !== currentId && candidate === normalized) duplicate = true
+        return !duplicate
+      })
+    }
+    if (duplicate) {
+      window.alert(`The dictionary already contains “${term}”.`)
+      return
+    }
+
+    updateNodeAttributes(props, { term })
+  }
+
+  function render() {
+    const term = String(currentNode.attrs.term ?? '').trim()
+    title.textContent = term || 'Definition'
+    wrapper.dataset.term = term || 'Definition'
+  }
+
+  rename.addEventListener('click', () => runNodeAction('Rename dictionary entry', renameDefinition))
+  title.addEventListener('dblclick', () => runNodeAction('Rename dictionary entry', renameDefinition))
+  remove.addEventListener('click', () => runNodeAction('Remove dictionary entry', () => deleteCurrentNode(props)))
+  render()
+
+  return {
+    dom: wrapper,
+    contentDOM: content,
+    update(node: any) {
+      if (node.type.name !== 'definitionBlock') return false
+      currentNode = node
+      render()
+      return true
+    },
+    selectNode() { wrapper.classList.add('is-selected') },
+    deselectNode() { wrapper.classList.remove('is-selected') },
+    stopEvent: (event: Event) => header.contains(event.target as Node),
+    ignoreMutation: (mutation: any) => header.contains(mutation.target),
+  }
+}
+
+const DefinitionBlock = TiptapNode.create({
+  name: 'definitionBlock',
+  group: 'block',
+  content: '(paragraph|heading|bulletList|orderedList|blockquote|codeBlock|horizontalRule|merdImage|mathBlock|drawingBlock)+',
+  defining: true,
+  isolating: true,
+  selectable: true,
+  addAttributes() {
+    return {
+      term: {
+        default: 'Definition',
+        parseHTML: (element: HTMLElement) => element.getAttribute('data-term') ?? 'Definition',
+        renderHTML: (attributes: Record<string, unknown>) => ({ 'data-term': String(attributes.term ?? 'Definition') }),
+      },
+    }
+  },
+  parseHTML: () => [{ tag: 'section[data-merd-definition]' }],
+  renderHTML({ HTMLAttributes }: any) {
+    return ['section', mergeAttributes(HTMLAttributes, { 'data-merd-definition': 'true' }), 0]
+  },
+  addNodeView() { return createDefinitionView },
+})
+
+
+const dictionaryPluginKey = new PluginKey<DecorationSet>('merdDictionaryReferences')
+
+type TextSegment = {
+  textStart: number
+  textEnd: number
+  documentStart: number
+}
+
+function containingDefinitionId(doc: ProseMirrorNode, position: number): string | null {
+  const safePosition = Math.max(0, Math.min(position + 1, doc.content.size))
+  const resolved = doc.resolve(safePosition)
+  for (let depth = resolved.depth; depth > 0; depth -= 1) {
+    const node = resolved.node(depth)
+    if (node.type.name === 'definitionBlock') return String(node.attrs.blockId ?? '') || null
+  }
+  return null
+}
+
+function mapTextOffset(segments: TextSegment[], offset: number, end: boolean): number | null {
+  for (let index = 0; index < segments.length; index += 1) {
+    const segment = segments[index]!
+    const isLast = index === segments.length - 1
+    if (offset >= segment.textStart && (offset < segment.textEnd || (isLast && offset === segment.textEnd))) {
+      return segment.documentStart + Math.max(0, Math.min(offset - segment.textStart, segment.textEnd - segment.textStart))
+    }
+    if (end && offset === segment.textStart && index > 0) {
+      const previous = segments[index - 1]!
+      return previous.documentStart + (previous.textEnd - previous.textStart)
+    }
+  }
+  return null
+}
+
+function normalizeDictionaryKey(value: string): string {
+  return value.trim().replace(/\s+/gu, ' ').normalize('NFKC').toUpperCase()
+}
+
+function escapeRegularExpression(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function dictionaryTermPattern(value: string): string {
+  return value.trim().split(/\s+/u).map(escapeRegularExpression).join('\\s+')
+}
+
+function compileDictionaryMatchers(entries: DictionaryEntry[]): void {
+  dictionaryEntries = entries
+  dictionaryEntriesByKey = new Map(entries.map(entry => [normalizeDictionaryKey(entry.term), entry]))
+  dictionaryMatchers = []
+
+  const alternatives = entries
+    .filter(entry => entry.blockId && entry.term.trim())
+    .sort((left, right) => right.term.length - left.term.length)
+    .map(entry => dictionaryTermPattern(entry.term))
+
+  // Split very large dictionaries so a single regular expression never becomes
+  // expensive to compile or exceeds a browser engine's practical pattern size.
+  const maxAlternatives = 200
+  const maxPatternLength = 12_000
+  let chunk: string[] = []
+  let chunkLength = 0
+
+  const flush = (): void => {
+    if (chunk.length === 0) return
+    dictionaryMatchers.push({ expression: new RegExp(`(?<![\\p{L}\\p{N}_])(?:${chunk.join('|')})(?![\\p{L}\\p{N}_])`, 'giu') })
+    chunk = []
+    chunkLength = 0
+  }
+
+  for (const alternative of alternatives) {
+    const addedLength = alternative.length + (chunk.length === 0 ? 0 : 1)
+    if (chunk.length >= maxAlternatives || (chunk.length > 0 && chunkLength + addedLength > maxPatternLength)) {
+      flush()
+    }
+    chunk.push(alternative)
+    chunkLength += addedLength
+  }
+  flush()
+}
+
+function buildDictionaryDecorations(doc: ProseMirrorNode): DecorationSet {
+  if (dictionaryMatchers.length === 0) return DecorationSet.empty
+
+  const decorations: Decoration[] = []
+
+  doc.descendants((node, position) => {
+    if (!node.isTextblock) return true
+
+    const containingDefinition = containingDefinitionId(doc, position)
+    let text = ''
+    const segments: TextSegment[] = []
+    node.descendants((child, relativePosition) => {
+      if (child.isText && child.text) {
+        const start = text.length
+        text += child.text
+        segments.push({
+          textStart: start,
+          textEnd: text.length,
+          documentStart: position + 1 + relativePosition,
+        })
+      } else if (child.type.name === 'hardBreak') {
+        text += '\n'
+      }
+      return true
+    })
+
+    if (!text || segments.length === 0) return false
+
+    const candidates: Array<{ start: number; end: number; entry: DictionaryEntry }> = []
+    for (const matcher of dictionaryMatchers) {
+      matcher.expression.lastIndex = 0
+      let match: RegExpExecArray | null
+      while ((match = matcher.expression.exec(text)) !== null) {
+        const start = match.index
+        const end = start + match[0].length
+        const entry = dictionaryEntriesByKey.get(normalizeDictionaryKey(match[0]))
+        if (entry && entry.blockId !== containingDefinition) candidates.push({ start, end, entry })
+      }
+    }
+
+    candidates.sort((left, right) => left.start - right.start || (right.end - right.start) - (left.end - left.start))
+    let occupiedUntil = -1
+    for (const candidate of candidates) {
+      if (candidate.start < occupiedUntil) continue
+
+      const from = mapTextOffset(segments, candidate.start, false)
+      const to = mapTextOffset(segments, candidate.end, true)
+      if (from === null || to === null || to <= from) continue
+
+      occupiedUntil = candidate.end
+      decorations.push(Decoration.inline(from, to, {
+        class: 'dictionary-reference',
+        'data-dictionary-entry-id': candidate.entry.blockId,
+        title: `Open dictionary entry: ${candidate.entry.term}`,
+      }))
+    }
+
+    return false
+  })
+
+  return DecorationSet.create(doc, decorations)
+}
+
+type DictionaryDecorationMeta = {
+  entries?: DictionaryEntry[]
+  decorations?: DecorationSet
+}
+
+const DictionaryReferences = Extension.create({
+  name: 'dictionaryReferences',
+  addProseMirrorPlugins() {
+    return [new Plugin<DecorationSet>({
+      key: dictionaryPluginKey,
+      state: {
+        init: (_, state) => buildDictionaryDecorations(state.doc),
+        apply: (transaction, current) => {
+          const meta = transaction.getMeta(dictionaryPluginKey) as DictionaryDecorationMeta | undefined
+          if (meta?.entries) {
+            compileDictionaryMatchers(meta.entries)
+            return buildDictionaryDecorations(transaction.doc)
+          }
+          if (meta?.decorations) return meta.decorations
+
+          // Keep the existing decorations aligned while the user is typing. A
+          // single full rebuild is scheduled after the burst of edits instead
+          // of rescanning the whole page on every keystroke.
+          return transaction.docChanged
+            ? current.map(transaction.mapping, transaction.doc)
+            : current
+        },
+      },
+      props: {
+        decorations: state => dictionaryPluginKey.getState(state),
+        handleClick: (_, __, event) => {
+          const target = event.target
+          if (!(target instanceof Element)) return false
+          const reference = target.closest<HTMLElement>('.dictionary-reference')
+          const blockId = reference?.dataset.dictionaryEntryId
+          if (!blockId) return false
+          send('dictionaryEntryActivated', { blockId })
+          return true
+        },
+      },
+      view: editorView => {
+        let rebuildTimer: number | undefined
+        return {
+          update(view, previousState) {
+            if (view.state.doc.eq(previousState.doc)) return
+            if (rebuildTimer !== undefined) window.clearTimeout(rebuildTimer)
+
+            rebuildTimer = window.setTimeout(() => {
+              rebuildTimer = undefined
+              const documentAtStart = view.state.doc
+              const decorations = buildDictionaryDecorations(documentAtStart)
+              if (view.state.doc !== documentAtStart) return
+              view.dispatch(view.state.tr.setMeta(dictionaryPluginKey, { decorations } satisfies DictionaryDecorationMeta))
+            }, 90)
+          },
+          destroy() {
+            if (rebuildTimer !== undefined) window.clearTimeout(rebuildTimer)
+          },
+        }
+      },
+    })]
+  },
+})
+
+function setDictionary(payload: JsonRecord): void {
+  const rawEntries = Array.isArray(payload.entries) ? payload.entries : []
+  const entries: DictionaryEntry[] = []
+  const keys = new Set<string>()
+  for (const item of rawEntries) {
+    if (!item || typeof item !== 'object') continue
+    const candidate = item as JsonRecord
+    const blockId = typeof candidate.blockId === 'string' ? candidate.blockId : ''
+    const term = typeof candidate.term === 'string' ? candidate.term.trim().replace(/\s+/gu, ' ') : ''
+    const key = normalizeDictionaryKey(term)
+    if (!blockId || !term || keys.has(key)) continue
+    keys.add(key)
+    entries.push({ blockId, term })
+  }
+
+  editor.view.dispatch(editor.state.tr.setMeta(dictionaryPluginKey, { entries } satisfies DictionaryDecorationMeta))
+}
+
+function focusDefinition(blockId: string): void {
+  if (!blockId) return
+  let position: number | null = null
+  editor.state.doc.descendants((node, currentPosition) => {
+    if (node.type.name === 'definitionBlock' && String(node.attrs.blockId ?? '') === blockId) {
+      position = currentPosition
+      return false
+    }
+    return position === null
+  })
+
+  if (position !== null) {
+    editor.chain().focus().setNodeSelection(position).scrollIntoView().run()
+  }
+}
+
+function insertDefinitionAtTopLevel(nodeJson: unknown): void {
+  if (!nodeJson || typeof nodeJson !== 'object') return
+
+  const definition = editor.schema.nodeFromJSON(nodeJson as JsonRecord)
+  if (definition.type.name !== 'definitionBlock') {
+    throw new Error('The requested dictionary entry is not a valid definition block.')
+  }
+
+  const { state, view } = editor
+  const anchor = state.selection.$from
+  const insertionPosition = anchor.depth >= 1 ? anchor.after(1) : anchor.pos
+  const transaction = state.tr.insert(insertionPosition, definition)
+  const cursorPosition = Math.min(insertionPosition + 1, transaction.doc.content.size)
+  transaction.setSelection(TextSelection.near(transaction.doc.resolve(cursorPosition), 1))
+  view.dispatch(transaction.scrollIntoView())
+  view.focus()
+}
+
 const editorElement = document.querySelector<HTMLElement>('#editor')
 if (!editorElement) throw new Error('MERD editor host element was not found.')
 
@@ -631,7 +1017,7 @@ const editor = new Editor({
     TextAlign.configure({ types: ['heading', 'paragraph'], alignments: ['left', 'center', 'right', 'justify'] }),
     UniqueID.configure({
       attributeName: 'blockId',
-      types: ['paragraph', 'heading', 'bulletList', 'orderedList', 'horizontalRule', 'merdImage', 'mathBlock', 'drawingBlock'],
+      types: ['paragraph', 'heading', 'bulletList', 'orderedList', 'horizontalRule', 'merdImage', 'mathBlock', 'drawingBlock', 'definitionBlock'],
       generateID: () => guid(),
     }),
     MerdBlockAttributes,
@@ -642,6 +1028,8 @@ const editor = new Editor({
     MerdImage,
     MathBlock,
     DrawingBlock,
+    DefinitionBlock,
+    DictionaryReferences,
   ],
   content: { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: guid(), role: 'normal' } }] },
   editorProps: {
@@ -653,13 +1041,60 @@ const editor = new Editor({
       autocapitalize: 'sentences',
     },
   },
-  onUpdate: ({ editor: current }) => {
-    if (!suppressUpdates) send('dirty', { pageId: currentPageId, status: status() })
+  onUpdate: ({ editor: current }: any) => {
+    if (!suppressUpdates) {
+      send('dirty', { pageId: currentPageId, status: status() })
+      scheduleDictionarySync()
+    }
   },
   onSelectionUpdate: () => send('statusChanged', status()),
   onFocus: () => send('statusChanged', status()),
   onBlur: () => send('statusChanged', status()),
 })
+
+
+let dictionarySyncTimer: number | undefined
+let lastDictionarySignature: string | null = null
+
+function collectDefinitions(): JsonRecord[] {
+  const definitions: JsonRecord[] = []
+  editor.state.doc.descendants((node: any) => {
+    if (node.type.name !== 'definitionBlock') return true
+
+    const term = String(node.attrs.term ?? '').trim()
+    const blockId = String(node.attrs.blockId ?? '').trim()
+    if (term && blockId) {
+      definitions.push({
+        blockId,
+        term,
+        content: node.textBetween(0, node.content.size, '\n', '\n').trim(),
+      })
+    }
+    return false
+  })
+  return definitions
+}
+
+function sendDictionarySnapshot(force = false): void {
+  if (!currentPageId) return
+  const definitions = collectDefinitions()
+  const signature = JSON.stringify(definitions)
+  if (!force && signature === lastDictionarySignature) return
+
+  lastDictionarySignature = signature
+  send('dictionaryChanged', {
+    pageId: currentPageId,
+    definitions,
+  })
+}
+
+function scheduleDictionarySync(): void {
+  if (dictionarySyncTimer !== undefined) window.clearTimeout(dictionarySyncTimer)
+  dictionarySyncTimer = window.setTimeout(() => {
+    dictionarySyncTimer = undefined
+    sendDictionarySnapshot()
+  }, 180)
+}
 
 function status(): JsonRecord {
   const text = editor.getText({ blockSeparator: '\n' })
@@ -719,6 +1154,7 @@ function setTheme(payload: JsonRecord): void {
     accentSubtle: '--accent-subtle',
     danger: '--danger',
     dangerSubtle: '--danger-subtle',
+    definitionBorder: '--definition-border',
     link: '--link',
     placeholder: '--placeholder',
     shadow: '--shadow',
@@ -731,6 +1167,11 @@ function setTheme(payload: JsonRecord): void {
 }
 
 function setDocument(payload: JsonRecord): void {
+  if (dictionarySyncTimer !== undefined) {
+    window.clearTimeout(dictionarySyncTimer)
+    dictionarySyncTimer = undefined
+  }
+  lastDictionarySignature = null
   currentPageId = typeof payload.pageId === 'string' ? payload.pageId : null
   assetSources.clear()
   const assets = (payload.assets ?? {}) as Record<string, unknown>
@@ -743,6 +1184,7 @@ function setDocument(payload: JsonRecord): void {
     suppressUpdates = false
   }
   send('statusChanged', status())
+  sendDictionarySnapshot(true)
 }
 
 function execute(command: string, argument: unknown): void {
@@ -795,13 +1237,18 @@ function setParagraphRole(displayRole: string): void {
 
 function receive(message: Envelope): void {
   try {
-    if (message.version !== undefined && message.version !== 1) {
+    if (message.version !== undefined && message.version !== protocolVersion) {
       throw new Error(`Unsupported MERD editor protocol version: ${message.version}`)
     }
     const payload = message.payload ?? {}
     switch (message.type) {
       case 'loadDocument': setDocument(payload); break
       case 'clear':
+        lastDictionarySignature = null
+        if (dictionarySyncTimer !== undefined) {
+          window.clearTimeout(dictionarySyncTimer)
+          dictionarySyncTimer = undefined
+        }
         currentPageId = null
         suppressUpdates = true
         try {
@@ -828,7 +1275,13 @@ function receive(message: Envelope): void {
       }
       case 'insertMath': editor.chain().focus().insertContent(payload.node as any).run(); break
       case 'insertDrawing': editor.chain().focus().insertContent(payload.node as any).run(); break
-      case 'requestSnapshot': send('contentChanged', { pageId: currentPageId, document: editor.getJSON() as unknown as JsonRecord, status: status(), requestId: payload.requestId ?? null }); break
+      case 'insertDefinition': insertDefinitionAtTopLevel(payload.node); break
+      case 'setDictionary': setDictionary(payload); break
+      case 'focusDefinition': focusDefinition(String(payload.blockId ?? '')); break
+      case 'requestSnapshot':
+        sendDictionarySnapshot(true)
+        send('contentChanged', { pageId: currentPageId, document: editor.getJSON() as unknown as JsonRecord, status: status(), requestId: payload.requestId ?? null })
+        break
     }
   } catch (error) {
     send('error', { message: error instanceof Error ? error.message : String(error), stack: error instanceof Error ? error.stack ?? '' : '' })
@@ -846,5 +1299,5 @@ window.addEventListener('error', event => {
   })
 })
 window.addEventListener('unhandledrejection', event => reportEditorError('Unhandled promise rejection', event.reason))
-send('ready', { version: '0.2.8' })
+send('ready', { version: '0.2.8', protocolVersion })
 send('statusChanged', status())

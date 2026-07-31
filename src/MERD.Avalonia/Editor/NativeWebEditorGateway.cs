@@ -25,6 +25,7 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors) : IPageEditorGa
 
     private readonly Queue<EditorEnvelope> _pending = new();
     private readonly ConcurrentDictionary<string, TaskCompletionSource<bool>> _snapshotRequests = new();
+    private readonly SemaphoreSlim _sendLock = new(1, 1);
     private NativeWebView? _webView;
     private PageContent? _currentPage;
     private MerdProject? _currentProject;
@@ -34,6 +35,8 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors) : IPageEditorGa
     public bool IsAttached => _webView is not null;
     public event EventHandler? ContentChanged;
     public event EventHandler<EditorStatusChangedEventArgs>? StatusChanged;
+    public event EventHandler<EditorDefinitionsChangedEventArgs>? DefinitionsChanged;
+    public event EventHandler<EditorDictionaryEntryActivatedEventArgs>? DictionaryEntryActivated;
 
     public void Attach(NativeWebView webView, Uri editorUri)
     {
@@ -103,6 +106,29 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors) : IPageEditorGa
 
     public void InsertDrawing(DrawingBlock drawing)
         => Send(new EditorEnvelope(EditorMessageTypes.InsertDrawing, new JsonObject { ["node"] = TiptapDocumentMapper.ToNode(drawing) }));
+
+    public void InsertDefinition(DefinitionBlock definition)
+        => Send(new EditorEnvelope(EditorMessageTypes.InsertDefinition, new JsonObject { ["node"] = TiptapDocumentMapper.ToNode(definition) }));
+
+    public void SetDictionaryEntries(IReadOnlyList<EditorDictionaryEntry> entries)
+    {
+        var items = new JsonArray();
+        foreach (var entry in entries)
+        {
+            items.Add(new JsonObject
+            {
+                ["blockId"] = entry.BlockId.ToString("D"),
+                ["term"] = entry.Term
+            });
+        }
+
+        Send(new EditorEnvelope(EditorMessageTypes.SetDictionary, new JsonObject { ["entries"] = items }));
+    }
+
+    public void FocusDefinition(Guid blockId)
+        => Send(new EditorEnvelope(
+            EditorMessageTypes.FocusDefinition,
+            new JsonObject { ["blockId"] = blockId.ToString("D") }));
 
     public void ExecuteCommand(string command, object? argument = null)
     {
@@ -216,6 +242,14 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors) : IPageEditorGa
                     ApplyStatus(envelope.Payload);
                     break;
 
+                case EditorMessageTypes.DictionaryChanged:
+                    ApplyDefinitions(envelope.Payload);
+                    break;
+
+                case EditorMessageTypes.DictionaryEntryActivated:
+                    ApplyDictionaryEntryActivation(envelope.Payload);
+                    break;
+
                 case EditorMessageTypes.Error:
                     var message = (envelope.Payload as JsonObject)?["message"]?.GetValue<string>() ?? "Unknown Tiptap error.";
                     var stack = (envelope.Payload as JsonObject)?["stack"]?.GetValue<string>();
@@ -247,6 +281,7 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors) : IPageEditorGa
         }
 
         TiptapDocumentMapper.ApplyTiptapDocument(objectPayload["document"], _currentPage);
+        PublishCurrentPageDefinitions();
         return true;
     }
 
@@ -259,6 +294,74 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors) : IPageEditorGa
 
         return Guid.TryParse(objectPayload["pageId"]?.GetValue<string>(), out var pageId)
             && pageId == _currentPage.Id;
+    }
+
+    private void PublishCurrentPageDefinitions()
+    {
+        if (_currentPage is null)
+        {
+            return;
+        }
+
+        var definitions = DocumentDictionaryIndex.EnumerateDefinitions(_currentPage.Blocks)
+            .Select(definition => new EditorDefinitionSnapshot(
+                definition.Id,
+                DocumentDictionaryIndex.NormalizeDisplayTerm(definition.Term),
+                definition.PlainText))
+            .Where(definition => definition.Term.Length != 0)
+            .ToArray();
+
+        DefinitionsChanged?.Invoke(
+            this,
+            new EditorDefinitionsChangedEventArgs(_currentPage.Id, definitions));
+    }
+
+    private void ApplyDefinitions(JsonNode? payload)
+    {
+        if (_currentPage is null || payload is not JsonObject objectPayload)
+        {
+            return;
+        }
+
+        if (!Guid.TryParse(objectPayload["pageId"]?.GetValue<string>(), out var pageId) ||
+            pageId != _currentPage.Id)
+        {
+            return;
+        }
+
+        var definitions = new List<EditorDefinitionSnapshot>();
+        if (objectPayload["definitions"] is JsonArray items)
+        {
+            foreach (var item in items.OfType<JsonObject>())
+            {
+                if (!Guid.TryParse(item["blockId"]?.GetValue<string>(), out var blockId))
+                {
+                    continue;
+                }
+
+                var term = item["term"]?.GetValue<string>()?.Trim();
+                if (string.IsNullOrWhiteSpace(term))
+                {
+                    continue;
+                }
+
+                definitions.Add(new EditorDefinitionSnapshot(
+                    blockId,
+                    term,
+                    item["content"]?.GetValue<string>()?.Trim() ?? string.Empty));
+            }
+        }
+
+        DefinitionsChanged?.Invoke(this, new EditorDefinitionsChangedEventArgs(pageId, definitions));
+    }
+
+    private void ApplyDictionaryEntryActivation(JsonNode? payload)
+    {
+        var blockIdText = (payload as JsonObject)?["blockId"]?.GetValue<string>();
+        if (Guid.TryParse(blockIdText, out var blockId))
+        {
+            DictionaryEntryActivated?.Invoke(this, new EditorDictionaryEntryActivatedEventArgs(blockId));
+        }
     }
 
     private void ApplyStatus(JsonNode? payload)
@@ -331,12 +434,20 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors) : IPageEditorGa
 
     private async Task SendCoreAsync(EditorEnvelope envelope)
     {
-        var json = JsonSerializer.Serialize(envelope, JsonOptions);
-        var script = $"window.merdHost && window.merdHost.receive({json});";
-        var webView = _webView;
-        if (webView is not null)
+        await _sendLock.WaitAsync();
+        try
         {
-            await webView.InvokeScript(script);
+            var json = JsonSerializer.Serialize(envelope, JsonOptions);
+            var script = $"window.merdHost && window.merdHost.receive({json});";
+            var webView = _webView;
+            if (webView is not null)
+            {
+                await webView.InvokeScript(script);
+            }
+        }
+        finally
+        {
+            _sendLock.Release();
         }
     }
 

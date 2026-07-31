@@ -19,6 +19,7 @@
   --accent-subtle: #315f8f;
   --danger: #a4262c;
   --danger-subtle: #ffffff;
+  --definition-border: #7f1d1d;
   --workspace: #e1e1e1;
   --surface: #ffffff;
   --input: #ffffff;
@@ -94,6 +95,72 @@ body {
   height: 0;
   pointer-events: none;
 }
+
+
+.merd-definition {
+  margin: 14pt 0;
+  border: 2px solid var(--definition-border);
+  border-radius: 5px;
+  background: var(--page-background);
+  overflow: hidden;
+  transition: box-shadow 120ms ease;
+}
+.merd-definition.is-selected {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--definition-border) 22%, transparent);
+}
+.merd-definition-header {
+  min-height: 34px;
+  padding: 6px 8px 6px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid var(--definition-border);
+  background: color-mix(in srgb, var(--definition-border) 12%, var(--page-background));
+  color: var(--definition-border);
+  font: 600 13px "Segoe UI", Inter, sans-serif;
+  user-select: none;
+}
+.merd-definition-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: default;
+}
+.merd-definition-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity 100ms ease;
+}
+.merd-definition-header:hover .merd-definition-actions,
+.merd-definition-header:focus-within .merd-definition-actions {
+  opacity: 1;
+}
+.merd-definition-actions button {
+  min-height: 24px;
+  padding: 2px 7px;
+  border: 1px solid color-mix(in srgb, var(--definition-border) 44%, var(--border));
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 11px "Segoe UI", Inter, sans-serif;
+  cursor: pointer;
+}
+.merd-definition-actions button:hover {
+  background: color-mix(in srgb, var(--definition-border) 10%, var(--surface));
+}
+.merd-definition-actions button.danger {
+  color: var(--definition-border);
+}
+.merd-definition-body {
+  min-height: 52px;
+  padding: 10px 12px 5px;
+}
+.merd-definition-body > :first-child { margin-top: 0; }
+.merd-definition-body > :last-child { margin-bottom: 0; }
 
 /* Embedded document objects share one predictable interaction language. */
 .merd-node {
@@ -237,4 +304,16 @@ body {
 @media (max-width: 760px) {
   #workspace { padding: 20px 12px 72px; }
   .merd-node-toolbar button.danger { margin-left: 0; }
+}
+
+.dictionary-reference {
+  color: inherit;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-bottom: 1px dotted var(--accent);
+  border-radius: 2px;
+  cursor: pointer;
+  text-decoration: none;
+}
+.dictionary-reference:hover {
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
 }
