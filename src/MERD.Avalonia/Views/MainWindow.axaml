@@ -419,24 +419,24 @@
                     Orientation="Horizontal"
                     Spacing="6"
                     VerticalAlignment="Center">
-            <TextBlock FontSize="12"
-                       Text="Zoom"
-                       Foreground="{DynamicResource MerdChromeTextBrush}"
-                       Opacity="0.72" />
-            <Slider x:Name="ZoomSlider"
-                    Width="100"
-                    Height="18"
-                    Minimum="50"
-                    Maximum="200"
-                    TickFrequency="10"
-                    Foreground="{DynamicResource MerdSelectionBrush}"
-                    ValueChanged="OnZoomChanged"
-                    ToolTip.Tip="Document zoom" />
-            <TextBlock Width="40"
-                       FontSize="12"
-                       HorizontalAlignment="Right"
-                       Foreground="{DynamicResource MerdChromeTextBrush}"
-                       Text="{Binding ZoomPercent, StringFormat='{}{0:0}%'}" />
+          <TextBlock FontSize="12"
+                     Text="Zoom"
+                     Foreground="{DynamicResource MerdChromeTextBrush}"
+                     Opacity="0.72"
+                     VerticalAlignment="Center" />
+          <ComboBox x:Name="ZoomBox"
+                    Width="78"
+                    MinHeight="24"
+                    Padding="6,1"
+                    ItemsSource="{Binding ZoomLevels}"
+                    SelectionChanged="OnZoomSelectionChanged"
+                    ToolTip.Tip="Document zoom">
+            <ComboBox.ItemTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding StringFormat='{}{0:0}%'}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
         </StackPanel>
       </Grid>
     </Border>

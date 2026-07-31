@@ -22,26 +22,56 @@
                   HorizontalScrollBarVisibility="Disabled"
                   VerticalScrollBarVisibility="Auto">
       <Grid>
-        <ItemsControl Margin="6" ItemsSource="{Binding DictionaryGroups}" IsVisible="{Binding HasDictionaryMatches}">
+        <ItemsControl Margin="8,6" ItemsSource="{Binding DictionaryGroups}" IsVisible="{Binding HasDictionaryMatches}">
           <ItemsControl.ItemTemplate>
             <DataTemplate DataType="vm:DictionaryLetterGroupViewModel">
-              <Expander Header="{Binding Letter}" IsExpanded="True" Margin="0,0,0,3">
-                <ItemsControl ItemsSource="{Binding Entries}">
+              <Grid RowDefinitions="Auto,Auto" Margin="0,0,0,2">
+                <ToggleButton Classes="dictionary-letter"
+                              IsChecked="{Binding IsExpanded, Mode=TwoWay}"
+                              HorizontalContentAlignment="Stretch">
+                  <Grid ColumnDefinitions="16,*,Auto">
+                    <Grid Width="16" Height="20">
+                      <TextBlock Text="▾"
+                                 HorizontalAlignment="Center"
+                                 VerticalAlignment="Center"
+                                 IsVisible="{Binding IsExpanded}" />
+                      <TextBlock Text="▸"
+                                 HorizontalAlignment="Center"
+                                 VerticalAlignment="Center"
+                                 IsVisible="{Binding !IsExpanded}" />
+                    </Grid>
+                    <TextBlock Grid.Column="1"
+                               Margin="4,0,0,0"
+                               Text="{Binding Letter}"
+                               FontWeight="Bold"
+                               VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="2"
+                               Margin="8,0,2,0"
+                               Text="{Binding EntryCount}"
+                               VerticalAlignment="Center" />
+                  </Grid>
+                </ToggleButton>
+
+                <ItemsControl Grid.Row="1"
+                              Margin="20,1,0,5"
+                              ItemsSource="{Binding Entries}"
+                              IsVisible="{Binding IsExpanded}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="vm:DictionaryEntryViewModel">
                       <Button Classes="dictionary-entry"
                               Classes.selected="{Binding IsSelected}"
                               Tag="{Binding}"
                               Click="OnEntryClick"
+                              HorizontalAlignment="Stretch"
                               HorizontalContentAlignment="Stretch"
-                              Padding="10,5"
+                              Padding="8,4"
                               BorderThickness="0">
                         <TextBlock Text="{Binding Term}" TextTrimming="CharacterEllipsis" />
                       </Button>
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
-              </Expander>
+              </Grid>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>

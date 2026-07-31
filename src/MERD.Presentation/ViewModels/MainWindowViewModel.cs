@@ -24,6 +24,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private readonly Dictionary<Guid, IReadOnlyList<EditorDefinitionSnapshot>> _liveDefinitionsByPageContentId = [];
     private DictionaryEntryViewModel[] _dictionaryEntries = [];
     private string? _lastEditorDictionarySignature;
+    private readonly Dictionary<string, bool> _dictionaryGroupExpansion = new(StringComparer.CurrentCultureIgnoreCase);
     private bool _navigating;
     private Guid? _displayedPageNodeId;
 
@@ -101,6 +102,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public IReadOnlyList<string> ParagraphRoles { get; } = ["Normal", "Title", "Heading 1", "Heading 2", "Heading 3", "Quote", "Code", "Caption"];
     public IReadOnlyList<string> FontFamilies { get; } = ["Arial", "Calibri", "Cambria", "Cascadia Mono", "Georgia", "Inter", "Segoe UI", "Times New Roman"];
     public IReadOnlyList<double> FontSizes { get; } = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 64, 72];
+    public IReadOnlyList<double> ZoomLevels { get; } = [25, 50, 75, 100, 125, 150, 175, 200];
 
     public IAsyncRelayCommand NewCommand { get; }
     public IAsyncRelayCommand OpenCommand { get; }
@@ -288,7 +290,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public void SetZoom(double percent)
     {
-        ZoomPercent = Math.Clamp(percent, 50, 200);
+        ZoomPercent = ZoomLevels.OrderBy(level => Math.Abs(level - percent)).First();
         _editor.SetZoom(ZoomPercent / 100d);
     }
 
@@ -667,6 +669,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     private void RebuildDictionaryGroups()
     {
+        foreach (var existingGroup in DictionaryGroups)
+        {
+            _dictionaryGroupExpansion[existingGroup.Letter] = existingGroup.IsExpanded;
+        }
+
         var search = DictionarySearchText?.Trim() ?? string.Empty;
         var visibleEntries = string.IsNullOrEmpty(search)
             ? _dictionaryEntries
@@ -681,10 +688,16 @@ public sealed partial class MainWindowViewModel : ObservableObject
                      .OrderBy(group => group.Key == "#" ? 1 : 0)
                      .ThenBy(group => group.Key, StringComparer.CurrentCulture))
         {
-            DictionaryGroups.Add(new DictionaryLetterGroupViewModel(
+            var letterGroup = new DictionaryLetterGroupViewModel(
                 group.Key,
                 group.OrderBy(entry => entry.Term, StringComparer.CurrentCultureIgnoreCase)
-                    .ThenBy(entry => entry.DocumentOrder)));
+                    .ThenBy(entry => entry.DocumentOrder));
+            if (_dictionaryGroupExpansion.TryGetValue(group.Key, out var isExpanded))
+            {
+                letterGroup.IsExpanded = isExpanded;
+            }
+
+            DictionaryGroups.Add(letterGroup);
         }
 
         OnPropertyChanged(nameof(HasDictionaryMatches));

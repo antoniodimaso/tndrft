@@ -187,7 +187,7 @@ public sealed partial class MainWindow : Window, IDisposable
                 HighlightColorSwatch.Background = new global::Avalonia.Media.SolidColorBrush(highlightColor);
             }
 
-            ZoomSlider.Value = _viewModel.ZoomPercent;
+            ZoomBox.SelectedItem = _viewModel.ZoomPercent;
         }
         finally
         {
@@ -318,9 +318,12 @@ public sealed partial class MainWindow : Window, IDisposable
         return true;
     }
 
-    private void OnZoomChanged(object? sender, global::Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    private void OnZoomSelectionChanged(object? sender, global::Avalonia.Controls.SelectionChangedEventArgs e)
     {
-        if (!_syncingToolbar) _viewModel.SetZoom(e.NewValue);
+        if (!_syncingToolbar && ZoomBox.SelectedItem is double zoom)
+        {
+            _viewModel.SetZoom(zoom);
+        }
     }
 
     private void OnZoom100Click(object? sender, RoutedEventArgs e) => _viewModel.SetZoom(100);

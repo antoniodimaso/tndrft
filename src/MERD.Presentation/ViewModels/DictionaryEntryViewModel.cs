@@ -30,7 +30,7 @@ public sealed partial class DictionaryEntryViewModel : ObservableObject
     private bool _isSelected;
 }
 
-public sealed class DictionaryLetterGroupViewModel
+public sealed partial class DictionaryLetterGroupViewModel : ObservableObject
 {
     public DictionaryLetterGroupViewModel(string letter, IEnumerable<DictionaryEntryViewModel> entries)
     {
@@ -40,4 +40,8 @@ public sealed class DictionaryLetterGroupViewModel
 
     public string Letter { get; }
     public IReadOnlyList<DictionaryEntryViewModel> Entries { get; }
+    public int EntryCount => Entries.Count;
+
+    [ObservableProperty]
+    private bool _isExpanded = true;
 }

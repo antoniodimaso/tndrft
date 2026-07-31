@@ -1261,7 +1261,7 @@ function receive(message: Envelope): void {
       case 'executeCommand': execute(String(payload.command ?? ''), payload.argument); break
       case 'setTheme': setTheme(payload); break
       case 'setZoom':
-        zoomFactor = Math.max(.5, Math.min(2, safeNumber(payload.zoomFactor, 1)))
+        zoomFactor = Math.max(.25, Math.min(2, safeNumber(payload.zoomFactor, 1)))
         document.documentElement.style.setProperty('--zoom', String(zoomFactor))
         send('statusChanged', status())
         break

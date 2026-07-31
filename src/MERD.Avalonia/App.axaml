@@ -314,6 +314,27 @@
       <Setter Property="Background" Value="{DynamicResource MerdSelectionBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource MerdSelectionTextBrush}" />
     </Style>
+    <Style Selector="ToggleButton.dictionary-letter">
+      <Setter Property="MinHeight" Value="26" />
+      <Setter Property="Padding" Value="4,2" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdPanelTextBrush}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="2" />
+    </Style>
+    <Style Selector="ToggleButton.dictionary-letter:pointerover">
+      <Setter Property="Background" Value="{DynamicResource MerdSelectionBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdSelectionTextBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.dictionary-letter:checked">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdPanelTextBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.dictionary-letter:checked:pointerover">
+      <Setter Property="Background" Value="{DynamicResource MerdSelectionBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdSelectionTextBrush}" />
+    </Style>
+
     <Style Selector="Button.dictionary-entry">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="Foreground" Value="{DynamicResource MerdPanelTextBrush}" />
