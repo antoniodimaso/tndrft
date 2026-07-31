@@ -38,6 +38,7 @@ public sealed partial class ToolPanelHost : UserControl
         if (_activePanelId == id)
         {
             PanelContent.Content = null;
+            PanelHeaderAction.Content = null;
         }
 
         _panels.Remove(panel);
@@ -80,6 +81,9 @@ public sealed partial class ToolPanelHost : UserControl
 
         var active = _panels.FirstOrDefault(panel => panel.Id == _activePanelId);
         PanelContent.Content = active?.Content;
+        PanelHeaderAction.Content = active?.Content is IToolPanelHeaderActionProvider actionProvider
+            ? actionProvider.CreateHeaderAction()
+            : null;
         IsVisible = _panels.Count != 0;
     }
 
@@ -107,6 +111,12 @@ public sealed partial class ToolPanelHost : UserControl
     private void OnClose(object? sender, RoutedEventArgs e) => Raise(ToolPanelAction.Close);
 
     private sealed record HostedToolPanel(string Id, string Title, Control Content);
+}
+
+
+public interface IToolPanelHeaderActionProvider
+{
+    Control CreateHeaderAction();
 }
 
 public enum ToolPanelAction

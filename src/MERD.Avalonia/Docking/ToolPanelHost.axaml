@@ -10,7 +10,7 @@
               Background="{DynamicResource MerdChromeBrush}"
               BorderBrush="{DynamicResource MerdBorderBrush}"
               BorderThickness="0,0,0,1">
-        <Grid ColumnDefinitions="*,Auto">
+        <Grid ColumnDefinitions="*,Auto,Auto">
           <ScrollViewer HorizontalScrollBarVisibility="Hidden"
                         VerticalScrollBarVisibility="Disabled">
             <StackPanel x:Name="TabStrip"
@@ -18,7 +18,11 @@
                         Margin="4,2"
                         Spacing="2" />
           </ScrollViewer>
-          <Button Grid.Column="1"
+          <ContentControl x:Name="PanelHeaderAction"
+                          Grid.Column="1"
+                          Margin="0"
+                          VerticalAlignment="Center" />
+          <Button Grid.Column="2"
                   Classes="tool-panel-command"
                   Margin="2"
                   Content="⋯"

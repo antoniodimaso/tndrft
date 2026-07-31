@@ -54,16 +54,8 @@
         <MenuItem Header="_Canvas" Command="{Binding InsertDrawingCommand}" />
       </MenuItem>
 
-      <MenuItem Classes="top-menu" Header="_Document">
-        <MenuItem Header="Add _Chapter…" Command="{Binding AddChapterCommand}" />
-        <MenuItem Header="Add _Page…" Command="{Binding AddPageCommand}" />
-        <Separator />
-        <MenuItem Header="_Rename selected…" Command="{Binding RenameNodeCommand}" />
-        <MenuItem Header="_Delete selected…" Command="{Binding DeleteNodeCommand}" />
-      </MenuItem>
-
       <MenuItem Classes="top-menu" Header="_View">
-        <MenuItem x:Name="NavigatorPanelMenuItem" Header="Toggle _Navigator" Click="OnToggleNavigatorClick" HotKey="Ctrl+Shift+B" />
+        <MenuItem x:Name="NavigatorPanelMenuItem" Header="Toggle _Navigation" Click="OnToggleNavigatorClick" HotKey="Ctrl+Shift+B" />
         <MenuItem x:Name="DictionaryPanelMenuItem" Header="Toggle _Dictionary" Click="OnToggleDictionaryClick" HotKey="Ctrl+Shift+D" />
         <MenuItem Header="_Reset panel layout" Click="OnResetPanelLayoutClick" />
         <Separator />

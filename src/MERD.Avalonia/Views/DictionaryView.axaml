@@ -26,9 +26,11 @@
           <ItemsControl.ItemTemplate>
             <DataTemplate DataType="vm:DictionaryLetterGroupViewModel">
               <Grid RowDefinitions="Auto,Auto" Margin="0,0,0,2">
-                <ToggleButton Classes="dictionary-letter"
-                              IsChecked="{Binding IsExpanded, Mode=TwoWay}"
-                              HorizontalContentAlignment="Stretch">
+                <Button Classes="dictionary-letter"
+                        Tag="{Binding}"
+                        Click="OnLetterClick"
+                        Focusable="False"
+                        HorizontalContentAlignment="Stretch">
                   <Grid ColumnDefinitions="16,*,Auto">
                     <Grid Width="16" Height="20">
                       <TextBlock Text="▾"
@@ -50,7 +52,7 @@
                                Text="{Binding EntryCount}"
                                VerticalAlignment="Center" />
                   </Grid>
-                </ToggleButton>
+                </Button>
 
                 <ItemsControl Grid.Row="1"
                               Margin="20,1,0,5"

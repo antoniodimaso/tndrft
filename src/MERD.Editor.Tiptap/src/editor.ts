@@ -3,7 +3,7 @@ import { StarterKit } from '@tiptap/starter-kit'
 import TextAlign from '@tiptap/extension-text-align'
 import { UniqueID } from '@tiptap/extension-unique-id'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
+import { NodeSelection, Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import katex from 'katex'
 import 'katex/dist/katex.min.css'
@@ -79,6 +79,18 @@ function nodePosition(props: any): number {
     throw new Error('The editor could not resolve the current node position.')
   }
   return position
+}
+
+function selectCurrentNode(props: any): void {
+  const position = nodePosition(props)
+  const { state, dispatch } = props.editor.view
+  const node = state.doc.nodeAt(position)
+  if (!node) throw new Error('The node no longer exists in the current document.')
+
+  if (!(state.selection instanceof NodeSelection) || state.selection.from !== position) {
+    dispatch(state.tr.setSelection(NodeSelection.create(state.doc, position)))
+  }
+  props.editor.view.focus()
 }
 
 function updateNodeAttributes(props: any, attributes: JsonRecord): void {
@@ -279,6 +291,10 @@ function createImageView(props: any) {
   remove.title = 'Remove image'
   toolbar.append(widthInput.label, heightInput.label, alignment, editCaption, remove)
   figure.append(toolbar, image, missing, caption)
+  figure.addEventListener('pointerdown', event => {
+    if (toolbar.contains(event.target as Node)) return
+    runNodeAction('Select image', () => selectCurrentNode(props))
+  })
 
   function render() {
     const attrs = currentNode.attrs
@@ -356,15 +372,6 @@ function createMathView(props: any) {
   wrapper.className = 'merd-node merd-math'
   const toolbar = document.createElement('div')
   toolbar.className = 'merd-node-toolbar'
-  const alignment = document.createElement('select')
-  alignment.setAttribute('aria-label', 'Formula alignment')
-  alignment.title = 'Formula alignment'
-  for (const value of ['left', 'center', 'right']) {
-    const option = document.createElement('option')
-    option.value = value
-    option.textContent = value.charAt(0).toUpperCase() + value.slice(1)
-    alignment.append(option)
-  }
   const edit = document.createElement('button')
   edit.type = 'button'
   edit.textContent = 'Edit formula'
@@ -376,8 +383,12 @@ function createMathView(props: any) {
   remove.title = 'Remove formula'
   const output = document.createElement('div')
   output.className = 'merd-math-output'
-  toolbar.append(alignment, edit, remove)
+  toolbar.append(edit, remove)
   wrapper.append(toolbar, output)
+  wrapper.addEventListener('pointerdown', event => {
+    if (toolbar.contains(event.target as Node)) return
+    runNodeAction('Select formula', () => selectCurrentNode(props))
+  })
 
   function editFormula() {
     const value = prompt('LaTeX formula:', String(currentNode.attrs.latex ?? ''))
@@ -385,8 +396,6 @@ function createMathView(props: any) {
   }
 
   function render() {
-    wrapper.dataset.align = alignValue(currentNode.attrs.align)
-    alignment.value = alignValue(currentNode.attrs.align)
     output.className = 'merd-math-output'
     try {
       katex.render(String(currentNode.attrs.latex ?? ''), output, {
@@ -403,10 +412,6 @@ ${error instanceof Error ? error.message : String(error)}`
     }
   }
 
-  alignment.addEventListener('change', () => runNodeAction(
-    'Reposition formula',
-    () => updateNodeAttributes(props, { align: alignment.value }),
-  ))
   edit.addEventListener('click', () => runNodeAction('Edit formula', editFormula))
   remove.addEventListener('click', () => runNodeAction('Remove formula', () => deleteCurrentNode(props)))
   output.addEventListener('dblclick', () => runNodeAction('Edit formula', editFormula))
@@ -490,6 +495,10 @@ function createDrawingView(props: any) {
   const canvas = document.createElement('canvas')
   toolbar.append(colorLabel, thickness.label, width.label, height.label, clear, remove)
   wrapper.append(toolbar, canvas)
+  wrapper.addEventListener('pointerdown', event => {
+    if (toolbar.contains(event.target as Node)) return
+    runNodeAction('Select canvas', () => selectCurrentNode(props))
+  })
 
   function strokes(): Stroke[] {
     const value = currentNode.attrs.strokes
@@ -1166,6 +1175,22 @@ function setTheme(payload: JsonRecord): void {
   }
 }
 
+function refreshEditorAfterDocumentLoad(): void {
+  window.requestAnimationFrame(() => {
+    // Native WebView can defer painting nested editable node views after a
+    // document swap. Force a browser layout pass, then focus the existing
+    // ProseMirror view on the next frame so definition bodies are painted
+    // immediately instead of waiting for a user click.
+    const editorDom = editor.view.dom as HTMLElement
+    void editorDom.offsetHeight
+    editor.view.focus()
+
+    window.requestAnimationFrame(() => {
+      void editorDom.offsetHeight
+    })
+  })
+}
+
 function setDocument(payload: JsonRecord): void {
   if (dictionarySyncTimer !== undefined) {
     window.clearTimeout(dictionarySyncTimer)
@@ -1183,6 +1208,7 @@ function setDocument(payload: JsonRecord): void {
   } finally {
     suppressUpdates = false
   }
+  refreshEditorAfterDocumentLoad()
   send('statusChanged', status())
   sendDictionarySnapshot(true)
 }

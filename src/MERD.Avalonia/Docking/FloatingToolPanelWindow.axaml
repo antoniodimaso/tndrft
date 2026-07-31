@@ -15,7 +15,12 @@
             Background="{DynamicResource MerdChromeBrush}"
             BorderBrush="{DynamicResource MerdBorderBrush}"
             BorderThickness="0,0,0,1">
-      <Button Classes="tool-panel-command"
+      <Grid ColumnDefinitions="*,Auto,Auto">
+        <ContentControl x:Name="PanelHeaderAction"
+                        Grid.Column="1"
+                        VerticalAlignment="Center" />
+        <Button Grid.Column="2"
+              Classes="tool-panel-command"
               HorizontalAlignment="Right"
               Margin="2"
               Content="Dock…"
@@ -30,7 +35,8 @@
             <MenuItem Header="Close panel" Click="OnClosePanel" />
           </MenuFlyout>
         </Button.Flyout>
-      </Button>
+        </Button>
+      </Grid>
     </Border>
     <ContentControl x:Name="PanelContent" Grid.Row="1" />
   </Grid>

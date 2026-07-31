@@ -1,15 +1,17 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using MERD.Application.Abstractions;
 using MERD.Application.Services;
+using MERD.Avalonia.Docking;
 using MERD.Presentation.ViewModels;
 
 namespace MERD.Avalonia.Views;
 
-public sealed partial class DocumentNavigatorView : UserControl
+public sealed partial class DocumentNavigatorView : UserControl, IToolPanelHeaderActionProvider
 {
     private readonly MainWindowViewModel _viewModel;
     private readonly IErrorHandler _errors;
@@ -27,8 +29,72 @@ public sealed partial class DocumentNavigatorView : UserControl
         _errors = errors;
         InitializeComponent();
         DataContext = viewModel;
+        DocumentTree.ContextMenu = CreateContextMenu();
         RegisterPointerHandlers();
     }
+
+    public Control CreateHeaderAction()
+    {
+        var button = new Button
+        {
+            Content = "+",
+            MinWidth = 26,
+            MinHeight = 24,
+            Padding = new Thickness(5, 1),
+            Margin = new Thickness(1),
+            Flyout = CreateMenuFlyout()
+        };
+        button.Classes.Add("tool-panel-command");
+        ToolTip.SetTip(button, "Create or manage chapters and pages");
+        AutomationProperties.SetName(button, "Navigation actions");
+        return button;
+    }
+
+    private ContextMenu CreateContextMenu()
+    {
+        var menu = new ContextMenu();
+        foreach (var item in CreateNavigationMenuItems(menuFlyout: false))
+        {
+            menu.Items.Add(item);
+        }
+        return menu;
+    }
+
+    private MenuFlyout CreateMenuFlyout()
+    {
+        var menu = new MenuFlyout();
+        foreach (var item in CreateNavigationMenuItems(menuFlyout: true))
+        {
+            menu.Items.Add(item);
+        }
+        return menu;
+    }
+
+    private Control[] CreateNavigationMenuItems(bool menuFlyout)
+        =>
+        [
+            new MenuItem
+            {
+                Header = "New chapter…",
+                Command = _viewModel.AddChapterCommand
+            },
+            new MenuItem
+            {
+                Header = "New page…",
+                Command = _viewModel.AddPageCommand
+            },
+            menuFlyout ? new MenuItem { Header = "-" } : new Separator(),
+            new MenuItem
+            {
+                Header = "Rename selected…",
+                Command = _viewModel.RenameNodeCommand
+            },
+            new MenuItem
+            {
+                Header = "Delete selected…",
+                Command = _viewModel.DeleteNodeCommand
+            }
+        ];
 
     private void RegisterPointerHandlers()
     {
@@ -49,17 +115,46 @@ public sealed partial class DocumentNavigatorView : UserControl
 
     private void OnPointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (!e.GetCurrentPoint(DocumentTree).Properties.IsLeftButtonPressed) return;
-        var position = e.GetPosition(DocumentTree);
-        var item = FindTreeViewItemAt(position);
+        var point = e.GetCurrentPoint(DocumentTree);
+        var item = FindTreeViewItemAt(e.GetPosition(DocumentTree));
+
+        if (point.Properties.IsRightButtonPressed)
+        {
+            ResetDrag();
+            if (item?.DataContext is DocumentNodeViewModel contextNode)
+            {
+                DocumentTree.SelectedItem = contextNode;
+                _viewModel.SelectedNode = contextNode;
+            }
+            else
+            {
+                ClearNavigationSelection();
+            }
+            return;
+        }
+
+        if (!point.Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
         if (item?.DataContext is not DocumentNodeViewModel node)
         {
             ResetDrag();
+            ClearNavigationSelection();
+            e.Handled = true;
             return;
         }
 
         _dragCandidate = node;
-        _dragStart = position;
+        _dragStart = e.GetPosition(DocumentTree);
+    }
+
+    private void ClearNavigationSelection()
+    {
+        DocumentTree.SelectedItem = null;
+        _viewModel.SelectedNode = null;
+        _ = _errors.RunAsync("navigate to document root", () => _viewModel.NavigateAsync(null));
     }
 
     private void OnPointerMoved(object? sender, PointerEventArgs e)

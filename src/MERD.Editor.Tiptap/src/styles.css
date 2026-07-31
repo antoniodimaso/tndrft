@@ -102,7 +102,7 @@ body {
   border: 2px solid var(--definition-border);
   border-radius: 5px;
   background: var(--page-background);
-  overflow: hidden;
+  overflow: visible;
   transition: box-shadow 120ms ease;
 }
 .merd-definition.is-selected {
@@ -119,6 +119,7 @@ body {
   background: color-mix(in srgb, var(--definition-border) 12%, var(--page-background));
   color: var(--definition-border);
   font: 600 13px "Segoe UI", Inter, sans-serif;
+  border-radius: 3px 3px 0 0;
   user-select: none;
 }
 .merd-definition-title {
@@ -158,6 +159,8 @@ body {
 .merd-definition-body {
   min-height: 52px;
   padding: 10px 12px 5px;
+  display: flow-root;
+  color: var(--ink);
 }
 .merd-definition-body > :first-child { margin-top: 0; }
 .merd-definition-body > :last-child { margin-bottom: 0; }
@@ -183,7 +186,7 @@ body {
 }
 
 .merd-node-toolbar {
-  display: flex;
+  display: none;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
@@ -197,6 +200,9 @@ body {
   color: var(--ink);
   font: 12px "Segoe UI", Inter, sans-serif;
   text-align: left;
+}
+.merd-node.is-selected > .merd-node-toolbar {
+  display: flex;
 }
 .merd-node-toolbar label {
   display: inline-flex;
@@ -253,6 +259,7 @@ body {
   border-radius: 3px;
 }
 .merd-image figcaption { color: var(--muted); font-size: 9pt; margin-top: 5pt; text-align: center; }
+.merd-image .missing[hidden] { display: none; }
 .merd-image .missing {
   width: 120mm;
   min-height: 28mm;
@@ -266,8 +273,6 @@ body {
 
 .merd-math { display: flex; flex-direction: column; padding: 8px; overflow-x: auto; }
 .merd-math-output { width: 100%; padding: 8pt; text-align: center; }
-.merd-math[data-align="left"] .merd-math-output { text-align: left; }
-.merd-math[data-align="right"] .merd-math-output { text-align: right; }
 .merd-math-error {
   color: var(--danger);
   background: var(--danger-subtle);

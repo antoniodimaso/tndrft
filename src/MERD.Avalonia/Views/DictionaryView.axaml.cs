@@ -15,6 +15,15 @@ public sealed partial class DictionaryView : UserControl
         DataContext = viewModel;
     }
 
+
+    private void OnLetterClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: DictionaryLetterGroupViewModel group })
+        {
+            group.IsExpanded = !group.IsExpanded;
+        }
+    }
+
     private void OnEntryClick(object? sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: DictionaryEntryViewModel entry })

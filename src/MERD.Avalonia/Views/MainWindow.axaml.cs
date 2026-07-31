@@ -95,7 +95,7 @@ public sealed partial class MainWindow : Window, IDisposable
             WorkspaceGrid.RowDefinitions[1],
             WorkspaceGrid.RowDefinitions[3],
             WorkspaceGrid.RowDefinitions[4]);
-        _toolPanels.Register("navigator", "Navigator", new DocumentNavigatorView(_viewModel, _errors), ToolPanelPlacement.Left, 260);
+        _toolPanels.Register("navigator", "Navigation", new DocumentNavigatorView(_viewModel, _errors), ToolPanelPlacement.Left, 260);
         _toolPanels.Register("dictionary", "Dictionary", new DictionaryView(_viewModel), ToolPanelPlacement.Right, 320);
         _toolPanels.LayoutChanged += OnToolPanelLayoutChanged;
         UpdateToolPanelMenuHeaders();
@@ -349,7 +349,7 @@ public sealed partial class MainWindow : Window, IDisposable
 
     private void UpdateToolPanelMenuHeaders()
     {
-        NavigatorPanelMenuItem.Header = _toolPanels.IsVisible("navigator") ? "✓ Navigator" : "Navigator";
+        NavigatorPanelMenuItem.Header = _toolPanels.IsVisible("navigator") ? "✓ Navigation" : "Navigation";
         DictionaryPanelMenuItem.Header = _toolPanels.IsVisible("dictionary") ? "✓ Dictionary" : "Dictionary";
     }
 

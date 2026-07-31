@@ -17,6 +17,9 @@ public sealed partial class FloatingToolPanelWindow : Window
         PanelId = panelId;
         Title = title;
         PanelContent.Content = content;
+        PanelHeaderAction.Content = content is IToolPanelHeaderActionProvider actionProvider
+            ? actionProvider.CreateHeaderAction()
+            : null;
     }
 
     public string PanelId { get; } = string.Empty;
@@ -25,7 +28,11 @@ public sealed partial class FloatingToolPanelWindow : Window
     public event EventHandler<ToolPanelActionEventArgs>? ActionRequested;
     public event EventHandler? UserClosing;
 
-    public void DetachContent() => PanelContent.Content = null;
+    public void DetachContent()
+    {
+        PanelContent.Content = null;
+        PanelHeaderAction.Content = null;
+    }
 
     private void OnDockLeft(object? sender, RoutedEventArgs e)
         => ActionRequested?.Invoke(this, new ToolPanelActionEventArgs(PanelId, ToolPanelAction.DockLeft));
