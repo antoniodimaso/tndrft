@@ -43,13 +43,12 @@
         <MenuItem Header="_Copy" Command="{Binding EditorCommand}" CommandParameter="copy" HotKey="Ctrl+C" />
         <MenuItem Header="_Paste" Command="{Binding EditorCommand}" CommandParameter="paste" HotKey="Ctrl+V" />
         <MenuItem Header="Select _All" Command="{Binding EditorCommand}" CommandParameter="selectAll" HotKey="Ctrl+A" />
-        <MenuItem Header="Clear _Formatting" Command="{Binding EditorCommand}" CommandParameter="clearFormatting" />
       </MenuItem>
 
       <MenuItem Classes="top-menu" Header="_Insert">
         <MenuItem Header="_Image…" Command="{Binding InsertImageCommand}" />
-        <MenuItem Header="_Formula…" Command="{Binding InsertMathCommand}" />
-        <MenuItem Header="_Drawing box" Command="{Binding InsertDrawingCommand}" />
+        <MenuItem Header="_Math Formula…" Command="{Binding InsertMathCommand}" />
+        <MenuItem Header="_Canvas" Command="{Binding InsertDrawingCommand}" />
       </MenuItem>
 
       <MenuItem Classes="top-menu" Header="_Document">
@@ -265,6 +264,29 @@
                       ToolTip.Tip="Numbered list"
                       AutomationProperties.Name="Numbered list">
                 <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/numbering.png" />
+              </Button>
+            </StackPanel>
+          </Border>
+
+          <Border Classes="toolbar-group" BorderThickness="0">
+            <StackPanel Orientation="Horizontal" Spacing="2">
+              <Button Classes="toolbar"
+                      Command="{Binding InsertImageCommand}"
+                      ToolTip.Tip="Insert image"
+                      AutomationProperties.Name="Insert image">
+                <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/insert-image.png" />
+              </Button>
+              <Button Classes="toolbar"
+                      Command="{Binding InsertMathCommand}"
+                      ToolTip.Tip="Insert math formula"
+                      AutomationProperties.Name="Insert math formula">
+                <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/math-formula.png" />
+              </Button>
+              <Button Classes="toolbar"
+                      Command="{Binding InsertDrawingCommand}"
+                      ToolTip.Tip="Insert canvas"
+                      AutomationProperties.Name="Insert canvas">
+                <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/canvas.png" />
               </Button>
             </StackPanel>
           </Border>
