@@ -27,6 +27,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private readonly NativeWebEditorGateway _editorGateway;
     private readonly DispatcherTimer _autosaveTimer;
     private bool _allowClose;
+    private bool _closePromptActive;
     private bool _syncingToolbar = true;
     private bool _colorPickersReady;
     private double _navigationWidth = 260;
@@ -53,6 +54,7 @@ public sealed partial class MainWindow : Window, IDisposable
         _dialogs = new AvaloniaDialogService(this);
         _errors = new ApplicationErrorHandler(_dialogs, paths);
         _editorGateway = new NativeWebEditorGateway(_errors);
+        _themeService.ThemeChanged += OnThemeChanged;
 
         var session = new DocumentSession();
         var repository = new MerdPackageRepository();
@@ -124,6 +126,7 @@ public sealed partial class MainWindow : Window, IDisposable
         await _errors.RunAsync("start MERD", async () =>
         {
             _editorGateway.Attach(EditorWebView, EditorAssetLocator.GetEditorUri());
+            ApplyEditorTheme();
             await _viewModel.InitializeAsync();
             SyncToolbarFromViewModel();
             _autosaveTimer.Start();
@@ -145,6 +148,7 @@ public sealed partial class MainWindow : Window, IDisposable
         Closed -= OnClosed;
         Dispatcher.UIThread.UnhandledException -= OnUnhandledUiException;
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        _themeService.ThemeChanged -= OnThemeChanged;
         _editorGateway.Dispose();
         GC.SuppressFinalize(this);
     }
@@ -227,12 +231,36 @@ public sealed partial class MainWindow : Window, IDisposable
 
     private async void OnClosing(object? sender, WindowClosingEventArgs e)
     {
-        if (_allowClose) return;
-        e.Cancel = true;
+        if (_allowClose)
+        {
+            return;
+        }
 
+        e.Cancel = true;
+        if (_closePromptActive)
+        {
+            return;
+        }
+
+        _closePromptActive = true;
         try
         {
-            if (await _viewModel.RequestCloseAsync())
+            if (!await _viewModel.HasUnsavedChangesAsync())
+            {
+                _allowClose = true;
+                Close();
+                return;
+            }
+
+            var choice = await _dialogs.ShowSaveBeforeExitAsync();
+            var shouldClose = choice switch
+            {
+                SaveBeforeExitChoice.Save => await _viewModel.SaveBeforeCloseAsync(),
+                SaveBeforeExitChoice.Discard => true,
+                _ => false
+            };
+
+            if (shouldClose)
             {
                 _allowClose = true;
                 Close();
@@ -241,6 +269,10 @@ public sealed partial class MainWindow : Window, IDisposable
         catch (Exception exception) when (ApplicationErrorHandler.IsRecoverable(exception))
         {
             _errors.Report(exception, "close MERD");
+        }
+        finally
+        {
+            _closePromptActive = false;
         }
     }
 
@@ -550,11 +582,40 @@ public sealed partial class MainWindow : Window, IDisposable
         UpdateThemeMenuHeaders();
     }
 
+    private async void OnCustomizeColorsClick(object? sender, RoutedEventArgs e)
+    {
+        var dialog = new UiCustomizationWindow(_themeService);
+        await dialog.ShowDialog<bool>(this);
+    }
+
+    private void OnThemeChanged(object? sender, EventArgs e)
+    {
+        void Apply()
+        {
+            UpdateThemeMenuHeaders();
+            ApplyEditorTheme();
+        }
+
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            Apply();
+        }
+        else
+        {
+            Dispatcher.UIThread.Post(Apply);
+        }
+    }
+
+    private void ApplyEditorTheme()
+        => _editorGateway.SetTheme(_themeService.CreateEditorPalette());
+
     private void UpdateThemeMenuHeaders()
     {
-        var alternative = _themeService.CurrentTheme == MerdUiTheme.Alternative;
-        ModernThemeMenuItem.Header = alternative ? "Modern" : "✓ Modern";
-        AlternativeThemeMenuItem.Header = alternative ? "✓ Alternative" : "Alternative";
+        ModernThemeMenuItem.Header = _themeService.CurrentTheme == MerdUiTheme.Modern ? "✓ Modern" : "Modern";
+        AlternativeThemeMenuItem.Header = _themeService.CurrentTheme == MerdUiTheme.Alternative ? "✓ Alternative" : "Alternative";
+        CustomThemeMenuItem.Header = _themeService.CurrentTheme == MerdUiTheme.Custom
+            ? "✓ Customize colors…"
+            : "Customize colors…";
     }
 
     private void OnExitClick(object? sender, RoutedEventArgs e) => Close();

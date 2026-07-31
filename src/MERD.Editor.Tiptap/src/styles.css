@@ -14,11 +14,17 @@
   --border: #d0d0d0;
   --strong-border: #ababab;
   --selection: #316ac5;
+  --selection-text: #ffffff;
   --accent: #316ac5;
   --accent-subtle: #d6e5fa;
   --danger: #a1262f;
   --danger-subtle: #fdf0f1;
   --workspace: #c9ccd1;
+  --surface: #f2f2f2;
+  --input: #ffffff;
+  --link: #1d5e9f;
+  --placeholder: #969696;
+  --shadow: #000000;
 }
 
 * { box-sizing: border-box; }
@@ -42,9 +48,9 @@ body {
   min-height: var(--page-height);
   padding: var(--page-margin-top) var(--page-margin-right) var(--page-margin-bottom) var(--page-margin-left);
   background: var(--page-background);
-  border: 1px solid rgba(0, 0, 0, .22);
+  border: 1px solid color-mix(in srgb, var(--shadow) 22%, transparent);
   border-radius: 2px;
-  box-shadow: 0 4px 18px rgba(0, 0, 0, .38);
+  box-shadow: 0 4px 18px color-mix(in srgb, var(--shadow) 38%, transparent);
   transform: scale(var(--zoom));
   transform-origin: top center;
   margin-bottom: calc((var(--zoom) - 1) * var(--page-height));
@@ -56,7 +62,7 @@ body {
   font-size: 11pt;
   line-height: 1.25;
 }
-.tiptap ::selection { background: var(--selection); color: #ffffff; }
+.tiptap ::selection { background: var(--selection); color: var(--selection-text); }
 .tiptap p { margin: 0 0 7pt; min-height: 1.25em; }
 .tiptap h1, .tiptap h2, .tiptap h3 { margin: 14pt 0 7pt; line-height: 1.2; }
 .tiptap h1 { font-size: 24pt; }
@@ -66,23 +72,23 @@ body {
 .tiptap p[data-role="quote"] {
   border-left: 3px solid var(--strong-border);
   padding: 4pt 0 4pt 11pt;
-  color: #444444;
+  color: var(--muted);
   font-style: italic;
 }
 .tiptap p[data-role="code"] {
   font-family: "Cascadia Mono", Consolas, monospace;
-  background: #f3f3f3;
-  border: 1px solid #e3e3e3;
+  background: var(--subtle);
+  border: 1px solid var(--border);
   border-radius: 4px;
   padding: 9pt;
   white-space: pre-wrap;
 }
-.tiptap p[data-role="caption"] { text-align: center; color: #555555; font-size: 9pt; }
+.tiptap p[data-role="caption"] { text-align: center; color: var(--muted); font-size: 9pt; }
 .tiptap ul, .tiptap ol { margin: 0 0 7pt; padding-left: 23pt; }
-.tiptap hr { border: 0; border-top: 1px solid #8d8d8d; margin: 12pt 0; }
-.tiptap a { color: #1d5e9f; text-decoration: underline; text-underline-offset: 2px; }
+.tiptap hr { border: 0; border-top: 1px solid var(--strong-border); margin: 12pt 0; }
+.tiptap a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
 .tiptap .is-editor-empty:first-child::before {
-  color: #969696;
+  color: var(--placeholder);
   content: "Start writing…";
   float: left;
   height: 0;
@@ -101,12 +107,12 @@ body {
 }
 .merd-node:hover {
   border-color: var(--border);
-  background: rgba(248, 248, 248, .72);
+  background: color-mix(in srgb, var(--subtle) 72%, transparent);
 }
 .merd-node.is-selected {
   border-color: var(--accent);
-  background: rgba(232, 241, 250, .42);
-  box-shadow: 0 0 0 2px rgba(49, 95, 143, .16);
+  background: color-mix(in srgb, var(--accent-subtle) 42%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
 .merd-node-toolbar {
@@ -120,8 +126,8 @@ body {
   padding: 7px;
   border: 1px solid var(--border);
   border-radius: 5px;
-  background: #fafafa;
-  color: #3d3d3d;
+  background: var(--surface);
+  color: var(--ink);
   font: 12px "Segoe UI", Inter, sans-serif;
   text-align: left;
 }
@@ -138,7 +144,7 @@ body {
   min-height: 28px;
   border: 1px solid var(--strong-border);
   border-radius: 4px;
-  background: #ffffff;
+  background: var(--input);
   color: var(--ink);
   font: inherit;
 }
@@ -146,7 +152,7 @@ body {
   padding: 3px 9px;
   cursor: pointer;
 }
-.merd-node-toolbar button:hover { background: #eeeeee; }
+.merd-node-toolbar button:hover { background: var(--subtle); }
 .merd-node-toolbar button:focus-visible,
 .merd-node-toolbar input:focus-visible,
 .merd-node-toolbar select:focus-visible {
@@ -155,11 +161,11 @@ body {
 }
 .merd-node-toolbar button.danger {
   margin-left: auto;
-  border-color: #d2a5aa;
+  border-color: var(--danger);
   color: var(--danger);
   background: var(--danger-subtle);
 }
-.merd-node-toolbar button.danger:hover { background: #f7dfe2; }
+.merd-node-toolbar button.danger:hover { background: color-mix(in srgb, var(--danger) 18%, var(--danger-subtle)); }
 .merd-node-toolbar select { padding: 3px 24px 3px 7px; }
 .merd-node-toolbar input[type="number"] { width: 64px; padding: 3px 5px; }
 .merd-node-toolbar input[type="color"] {
@@ -176,19 +182,19 @@ body {
   display: block;
   max-width: 100%;
   object-fit: contain;
-  border: 1px solid rgba(0, 0, 0, .08);
+  border: 1px solid color-mix(in srgb, var(--shadow) 8%, transparent);
   border-radius: 3px;
 }
-.merd-image figcaption { color: #555555; font-size: 9pt; margin-top: 5pt; text-align: center; }
+.merd-image figcaption { color: var(--muted); font-size: 9pt; margin-top: 5pt; text-align: center; }
 .merd-image .missing {
   width: 120mm;
   min-height: 28mm;
-  border: 1px dashed #b44b55;
+  border: 1px dashed var(--danger);
   border-radius: 4px;
-  color: #922b33;
+  color: var(--danger);
   display: grid;
   place-items: center;
-  background: #fff6f6;
+  background: var(--danger-subtle);
 }
 
 .merd-math { display: flex; flex-direction: column; padding: 8px; overflow-x: auto; }
@@ -196,9 +202,9 @@ body {
 .merd-math[data-align="left"] .merd-math-output { text-align: left; }
 .merd-math[data-align="right"] .merd-math-output { text-align: right; }
 .merd-math-error {
-  color: #8f1f27;
-  background: #fff3f4;
-  border: 1px solid #e0b4b8;
+  color: var(--danger);
+  background: var(--danger-subtle);
+  border: 1px solid var(--danger);
   border-radius: 4px;
   padding: 8pt;
   font-family: "Cascadia Mono", Consolas, monospace;
@@ -209,7 +215,7 @@ body {
 .merd-drawing canvas {
   border: 1px solid var(--strong-border);
   border-radius: 3px;
-  background: #ffffff;
+  background: var(--page-background);
   touch-action: none;
   cursor: crosshair;
   max-width: 100%;
@@ -219,9 +225,9 @@ body {
   position: fixed;
   inset: 16px;
   z-index: 9999;
-  background: #fff2f2;
-  color: #7d1111;
-  border: 2px solid #a22;
+  background: var(--danger-subtle);
+  color: var(--danger);
+  border: 2px solid var(--danger);
   border-radius: 6px;
   padding: 18px;
   white-space: pre-wrap;

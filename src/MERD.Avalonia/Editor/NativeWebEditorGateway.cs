@@ -139,6 +139,17 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors) : IPageEditorGa
     public void SetZoom(double zoomFactor)
         => Send(new EditorEnvelope(EditorMessageTypes.SetZoom, new JsonObject { ["zoomFactor"] = zoomFactor }));
 
+    public void SetTheme(IReadOnlyDictionary<string, string> colors)
+    {
+        var payload = new JsonObject();
+        foreach (var (key, value) in colors)
+        {
+            payload[key] = value;
+        }
+
+        Send(new EditorEnvelope(EditorMessageTypes.SetTheme, payload));
+    }
+
     private void OnNavigationCompleted(object? sender, WebViewNavigationCompletedEventArgs e)
     {
         if (!e.IsSuccess)

@@ -19,6 +19,7 @@ public static class EditorMessageTypes
     public const string Clear = "clear";
     public const string ExecuteCommand = "executeCommand";
     public const string SetZoom = "setZoom";
+    public const string SetTheme = "setTheme";
     public const string Focus = "focus";
     public const string InsertImage = "insertImage";
     public const string InsertMath = "insertMath";

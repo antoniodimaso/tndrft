@@ -7,6 +7,13 @@ using MERD.Application.Abstractions;
 
 namespace MERD.Avalonia.Services;
 
+public enum SaveBeforeExitChoice
+{
+    Cancel,
+    Save,
+    Discard
+}
+
 public sealed class AvaloniaDialogService(Window owner) : IFileDialogService, IMessageService
 {
     private static IBrush DialogBackgroundBrush => UiThemeService.GetBrush("MerdDialogBackgroundBrush", "#ECE9D8");
@@ -64,6 +71,51 @@ public sealed class AvaloniaDialogService(Window owner) : IFileDialogService, IM
 
     public Task<string?> PromptMultilineAsync(string message, string initialValue = "", string title = "MERD")
         => ShowPromptAsync(title, message, initialValue, multiline: true);
+
+    public async Task<SaveBeforeExitChoice> ShowSaveBeforeExitAsync()
+    {
+        var save = CreateDialogButton("Save", isDefault: true);
+        var discard = CreateDialogButton("Don't save");
+        var cancel = CreateDialogButton("Cancel", isCancel: true);
+        var buttonPanel = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Spacing = 8,
+            Children = { save, discard, cancel }
+        };
+
+        var dialog = CreateDialogWindow("MERD", 500, canResize: false);
+        dialog.Content = new Border
+        {
+            Padding = new Thickness(20),
+            Background = DialogBackgroundBrush,
+            Child = new StackPanel
+            {
+                Spacing = 18,
+                Background = Brushes.Transparent,
+                Children =
+                {
+                    new TextBlock
+                    {
+                        Text = "Save the document before exiting?",
+                        TextWrapping = TextWrapping.Wrap,
+                        MaxWidth = 620,
+                        FontSize = 14,
+                        LineHeight = 20,
+                        Foreground = DialogTextBrush,
+                        Background = Brushes.Transparent
+                    },
+                    buttonPanel
+                }
+            }
+        };
+
+        save.Click += (_, _) => dialog.Close(SaveBeforeExitChoice.Save);
+        discard.Click += (_, _) => dialog.Close(SaveBeforeExitChoice.Discard);
+        cancel.Click += (_, _) => dialog.Close(SaveBeforeExitChoice.Cancel);
+        return await dialog.ShowDialog<SaveBeforeExitChoice>(owner);
+    }
 
     private async Task<string?> OpenAsync(IReadOnlyList<FilePickerFileType> filters, CancellationToken cancellationToken)
     {

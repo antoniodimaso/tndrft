@@ -138,13 +138,13 @@ public sealed partial class MainWindowViewModel : ObservableObject
         await NavigateAsync(FindViewModel(_session.Project.Document.FindFirstPage()?.Id));
     }
 
-    public async Task<bool> RequestCloseAsync()
+    public async Task<bool> HasUnsavedChangesAsync()
     {
         await _editor.FlushAsync();
-        if (!_session.IsDirty) return true;
-        if (await _messages.ConfirmAsync("Save the document before closing?")) return await SaveAsync();
-        return await _messages.ConfirmAsync("Discard the unsaved changes and close?");
+        return _session.IsDirty;
     }
+
+    public Task<bool> SaveBeforeCloseAsync() => SaveAsync();
 
     public async Task NavigateAsync(DocumentNodeViewModel? target)
     {

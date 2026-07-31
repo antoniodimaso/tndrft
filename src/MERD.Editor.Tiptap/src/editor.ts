@@ -699,7 +699,35 @@ function setPage(payload: JsonRecord): void {
   root.style.setProperty('--page-margin-right', mm(page.marginRightMm, 20))
   root.style.setProperty('--page-margin-bottom', mm(page.marginBottomMm, 20))
   root.style.setProperty('--page-margin-left', mm(page.marginLeftMm, 20))
-  root.style.setProperty('--page-background', String(page.background ?? '#ffffff'))
+}
+
+function setTheme(payload: JsonRecord): void {
+  const root = document.documentElement
+  const variables: Record<string, string> = {
+    workspace: '--workspace',
+    page: '--page-background',
+    ink: '--ink',
+    muted: '--muted',
+    subtle: '--subtle',
+    surface: '--surface',
+    input: '--input',
+    border: '--border',
+    strongBorder: '--strong-border',
+    selection: '--selection',
+    selectionText: '--selection-text',
+    accent: '--accent',
+    accentSubtle: '--accent-subtle',
+    danger: '--danger',
+    dangerSubtle: '--danger-subtle',
+    link: '--link',
+    placeholder: '--placeholder',
+    shadow: '--shadow',
+  }
+
+  for (const [key, variable] of Object.entries(variables)) {
+    const value = payload[key]
+    if (typeof value === 'string' && value.trim()) root.style.setProperty(variable, value.trim())
+  }
 }
 
 function setDocument(payload: JsonRecord): void {
@@ -784,6 +812,7 @@ function receive(message: Envelope): void {
         send('statusChanged', status())
         break
       case 'executeCommand': execute(String(payload.command ?? ''), payload.argument); break
+      case 'setTheme': setTheme(payload); break
       case 'setZoom':
         zoomFactor = Math.max(.5, Math.min(2, safeNumber(payload.zoomFactor, 1)))
         document.documentElement.style.setProperty('--zoom', String(zoomFactor))
