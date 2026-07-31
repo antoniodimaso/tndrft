@@ -584,13 +584,22 @@ public sealed partial class MainWindow : Window, IDisposable
         UpdateThemeMenuHeaders();
     }
 
-    private void OnAlternativeThemeClick(object? sender, RoutedEventArgs e)
+    private async void OnCustomizedThemeClick(object? sender, RoutedEventArgs e)
     {
-        _themeService.Apply(MerdUiTheme.Alternative);
-        UpdateThemeMenuHeaders();
+        if (_themeService.HasCustomizedPalette)
+        {
+            _themeService.Apply(MerdUiTheme.Customized);
+            UpdateThemeMenuHeaders();
+            return;
+        }
+
+        await ShowCustomizationDialogAsync();
     }
 
     private async void OnCustomizeColorsClick(object? sender, RoutedEventArgs e)
+        => await ShowCustomizationDialogAsync();
+
+    private async Task ShowCustomizationDialogAsync()
     {
         var dialog = new UiCustomizationWindow(_themeService);
         await dialog.ShowDialog<bool>(this);
@@ -626,11 +635,12 @@ public sealed partial class MainWindow : Window, IDisposable
 
     private void UpdateThemeMenuHeaders()
     {
-        ModernThemeMenuItem.Header = _themeService.CurrentTheme == MerdUiTheme.Modern ? "✓ Modern" : "Modern";
-        AlternativeThemeMenuItem.Header = _themeService.CurrentTheme == MerdUiTheme.Alternative ? "✓ Alternative" : "Alternative";
-        CustomThemeMenuItem.Header = _themeService.CurrentTheme == MerdUiTheme.Custom
-            ? "✓ Customize colors…"
-            : "Customize colors…";
+        ModernThemeMenuItem.Header = _themeService.CurrentTheme == MerdUiTheme.Modern
+            ? "✓ Modern"
+            : "Modern";
+        CustomizedThemeMenuItem.Header = _themeService.CurrentTheme == MerdUiTheme.Customized
+            ? "✓ Customized"
+            : "Customized";
     }
 
     private void OnExitClick(object? sender, RoutedEventArgs e) => Close();

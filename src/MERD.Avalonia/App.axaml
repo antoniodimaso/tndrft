@@ -3,48 +3,34 @@
              x:Class="MERD.Avalonia.App"
              RequestedThemeVariant="Light">
   <Application.Resources>
-    <FontFamily x:Key="MerdUiFontFamily">Tahoma, Segoe UI, Arial</FontFamily>
-    <CornerRadius x:Key="MerdControlCornerRadius">2</CornerRadius>
-    <Color x:Key="SystemAccentColor">#316AC5</Color>
-    <Color x:Key="SystemAccentColorLight1">#316AC5</Color>
-    <Color x:Key="SystemAccentColorLight2">#316AC5</Color>
-    <Color x:Key="SystemAccentColorLight3">#316AC5</Color>
-    <Color x:Key="SystemAccentColorDark1">#316AC5</Color>
-    <Color x:Key="SystemAccentColorDark2">#316AC5</Color>
-    <Color x:Key="SystemAccentColorDark3">#316AC5</Color>
-    <SolidColorBrush x:Key="SystemControlHighlightAccentBrush">#316AC5</SolidColorBrush>
-    <SolidColorBrush x:Key="SystemControlForegroundAccentBrush">#316AC5</SolidColorBrush>
-    <SolidColorBrush x:Key="SystemControlBackgroundAccentBrush">#316AC5</SolidColorBrush>
+    <FontFamily x:Key="MerdUiFontFamily">Inter, Segoe UI, Arial</FontFamily>
+    <CornerRadius x:Key="MerdControlCornerRadius">4</CornerRadius>
 
-    <SolidColorBrush x:Key="MerdWindowBackgroundBrush">#C9CCD1</SolidColorBrush>
-    <SolidColorBrush x:Key="MerdMenuBrush">#2F3338</SolidColorBrush>
-    <SolidColorBrush x:Key="MerdMenuPopupBrush">#2F3338</SolidColorBrush>
-    <SolidColorBrush x:Key="MerdToolbarBrush">#2F3338</SolidColorBrush>
-    <SolidColorBrush x:Key="MerdToolbarButtonBrush">#3A3F45</SolidColorBrush>
-    <SolidColorBrush x:Key="MerdToolbarInputBrush">#FFFFFF</SolidColorBrush>
-    <SolidColorBrush x:Key="MerdStatusBarBrush">#4B4F56</SolidColorBrush>
-    <SolidColorBrush x:Key="MerdSurfaceBrush">#F2F2F2</SolidColorBrush>
-    <SolidColorBrush x:Key="MerdSubtleSurfaceBrush">#E4E6E8</SolidColorBrush>
-    <SolidColorBrush x:Key="MerdWorkspaceBrush">#C9CCD1</SolidColorBrush>
+    <Color x:Key="SystemAccentColor">#315F8F</Color>
+    <Color x:Key="SystemAccentColorLight1">#315F8F</Color>
+    <Color x:Key="SystemAccentColorLight2">#315F8F</Color>
+    <Color x:Key="SystemAccentColorLight3">#315F8F</Color>
+    <Color x:Key="SystemAccentColorDark1">#315F8F</Color>
+    <Color x:Key="SystemAccentColorDark2">#315F8F</Color>
+    <Color x:Key="SystemAccentColorDark3">#315F8F</Color>
+
+    <SolidColorBrush x:Key="MerdWindowBackgroundBrush">#F3F3F3</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdChromeBrush">#FFFFFF</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdChromeControlBrush">#F3F3F3</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdStatusBarBrush">#FFFFFF</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdSurfaceBrush">#FFFFFF</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdInputBrush">#FFFFFF</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdWorkspaceBrush">#E1E1E1</SolidColorBrush>
     <SolidColorBrush x:Key="MerdPageBrush">#FFFFFF</SolidColorBrush>
-    <SolidColorBrush x:Key="MerdBorderBrush">#20242A</SolidColorBrush>
-    <SolidColorBrush x:Key="MerdStrongBorderBrush">#69717A</SolidColorBrush>
-    <SolidColorBrush x:Key="MerdTextBrush">#171717</SolidColorBrush>
-    <SolidColorBrush x:Key="MerdMutedTextBrush">#4A4A4A</SolidColorBrush>
-    <SolidColorBrush x:Key="MerdChromeTextBrush">#FFFFFF</SolidColorBrush>
-    <SolidColorBrush x:Key="MerdHighlightBrush">#316AC5</SolidColorBrush>
-    <SolidColorBrush x:Key="MerdHighlightTextBrush">#FFFFFF</SolidColorBrush>
-    <SolidColorBrush x:Key="MerdAccentBrush">#316AC5</SolidColorBrush>
-    <SolidColorBrush x:Key="MerdAccentSubtleBrush">#D6E5FA</SolidColorBrush>
-    <SolidColorBrush x:Key="MerdPanelBrush">#4B4F56</SolidColorBrush>
-    <SolidColorBrush x:Key="MerdPanelTextBrush">#FFFFFF</SolidColorBrush>
-    <SolidColorBrush x:Key="MerdPanelMutedTextBrush">#DDE1E6</SolidColorBrush>
-    <SolidColorBrush x:Key="MerdTreeGuideBrush">#AAB0B8</SolidColorBrush>
-    <SolidColorBrush x:Key="MerdDialogBackgroundBrush">#D9DBDE</SolidColorBrush>
-    <SolidColorBrush x:Key="MerdDialogTextBrush">#171717</SolidColorBrush>
-    <SolidColorBrush x:Key="MerdDialogInputBrush">#FFFFFF</SolidColorBrush>
-    <SolidColorBrush x:Key="MerdErrorBrush">#B42318</SolidColorBrush>
-    <SolidColorBrush x:Key="MerdErrorSubtleBrush">#FDECEC</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdPanelBrush">#FFFFFF</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdPanelTextBrush">#202020</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdBorderBrush">#D1D1D1</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdTextBrush">#202020</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdMutedTextBrush">#666666</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdChromeTextBrush">#202020</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdSelectionBrush">#315F8F</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdSelectionTextBrush">#FFFFFF</SolidColorBrush>
+    <SolidColorBrush x:Key="MerdErrorBrush">#A4262C</SolidColorBrush>
     <SolidColorBrush x:Key="MerdBusyOverlayBrush">#000000</SolidColorBrush>
     <SolidColorBrush x:Key="MerdShadowBrush">#000000</SolidColorBrush>
     <SolidColorBrush x:Key="MerdDefaultHighlightBrush">#FFF59D</SolidColorBrush>
@@ -62,80 +48,130 @@
     </Style>
 
     <Style Selector="Menu">
-      <Setter Property="Background" Value="{DynamicResource MerdMenuBrush}" />
+      <Setter Property="Background" Value="{DynamicResource MerdChromeBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource MerdChromeTextBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource MerdBorderBrush}" />
-      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Setter Property="BorderThickness" Value="0" />
     </Style>
     <Style Selector="MenuItem">
-      <Setter Property="Background" Value="{DynamicResource MerdMenuPopupBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource MerdChromeTextBrush}" />
+      <Setter Property="Background" Value="{DynamicResource MerdSurfaceBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdTextBrush}" />
     </Style>
     <Style Selector="MenuItem.top-menu">
-      <Setter Property="Background" Value="{DynamicResource MerdMenuBrush}" />
+      <Setter Property="Background" Value="{DynamicResource MerdChromeBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdChromeTextBrush}" />
     </Style>
     <Style Selector="MenuItem:pointerover">
-      <Setter Property="Background" Value="{DynamicResource MerdHighlightBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource MerdHighlightTextBrush}" />
+      <Setter Property="Background" Value="{DynamicResource MerdSelectionBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdSelectionTextBrush}" />
+    </Style>
+    <Style Selector="MenuItem:selected">
+      <Setter Property="Background" Value="{DynamicResource MerdSelectionBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdSelectionTextBrush}" />
+    </Style>
+    <Style Selector="MenuItem:pressed">
+      <Setter Property="Background" Value="{DynamicResource MerdSelectionBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdSelectionTextBrush}" />
     </Style>
     <Style Selector="MenuItem:disabled">
-      <Setter Property="Foreground" Value="{DynamicResource MerdPanelMutedTextBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdMutedTextBrush}" />
     </Style>
     <Style Selector="Separator">
-      <Setter Property="Background" Value="{DynamicResource MerdStrongBorderBrush}" />
+      <Setter Property="Background" Value="{DynamicResource MerdBorderBrush}" />
     </Style>
 
     <Style Selector="Button">
       <Setter Property="Background" Value="{DynamicResource MerdSurfaceBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource MerdTextBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource MerdStrongBorderBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource MerdBorderBrush}" />
       <Setter Property="CornerRadius" Value="{DynamicResource MerdControlCornerRadius}" />
     </Style>
     <Style Selector="Button:pointerover">
-      <Setter Property="Background" Value="{DynamicResource MerdHighlightBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource MerdHighlightTextBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource MerdHighlightBrush}" />
+      <Setter Property="Background" Value="{DynamicResource MerdSelectionBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdSelectionTextBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource MerdSelectionBrush}" />
     </Style>
+    <Style Selector="Button:pressed">
+      <Setter Property="Background" Value="{DynamicResource MerdSelectionBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdSelectionTextBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource MerdSelectionBrush}" />
+    </Style>
+
     <Style Selector="ToggleButton">
       <Setter Property="Background" Value="{DynamicResource MerdSurfaceBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource MerdTextBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource MerdStrongBorderBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource MerdBorderBrush}" />
       <Setter Property="CornerRadius" Value="{DynamicResource MerdControlCornerRadius}" />
     </Style>
+    <Style Selector="ToggleButton:pointerover">
+      <Setter Property="Background" Value="{DynamicResource MerdSelectionBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdSelectionTextBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource MerdSelectionBrush}" />
+    </Style>
+    <Style Selector="ToggleButton:checked">
+      <Setter Property="Background" Value="{DynamicResource MerdSelectionBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdSelectionTextBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource MerdSelectionBrush}" />
+    </Style>
+    <Style Selector="ToggleButton:pressed">
+      <Setter Property="Background" Value="{DynamicResource MerdSelectionBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdSelectionTextBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource MerdSelectionBrush}" />
+    </Style>
+
     <Style Selector="TextBox">
-      <Setter Property="Background" Value="{DynamicResource MerdToolbarInputBrush}" />
+      <Setter Property="Background" Value="{DynamicResource MerdInputBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource MerdTextBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource MerdStrongBorderBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource MerdBorderBrush}" />
     </Style>
     <Style Selector="ComboBox">
-      <Setter Property="Background" Value="{DynamicResource MerdToolbarInputBrush}" />
+      <Setter Property="Background" Value="{DynamicResource MerdInputBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource MerdTextBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource MerdStrongBorderBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource MerdBorderBrush}" />
     </Style>
     <Style Selector="ComboBoxItem">
       <Setter Property="Background" Value="{DynamicResource MerdSurfaceBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource MerdTextBrush}" />
     </Style>
     <Style Selector="ComboBoxItem:pointerover">
-      <Setter Property="Background" Value="{DynamicResource MerdHighlightBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource MerdHighlightTextBrush}" />
+      <Setter Property="Background" Value="{DynamicResource MerdSelectionBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdSelectionTextBrush}" />
     </Style>
     <Style Selector="ComboBoxItem:selected">
-      <Setter Property="Background" Value="{DynamicResource MerdHighlightBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource MerdHighlightTextBrush}" />
+      <Setter Property="Background" Value="{DynamicResource MerdSelectionBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdSelectionTextBrush}" />
     </Style>
+    <Style Selector="ComboBoxItem:pressed">
+      <Setter Property="Background" Value="{DynamicResource MerdSelectionBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdSelectionTextBrush}" />
+    </Style>
+
     <Style Selector="ListBox">
       <Setter Property="Background" Value="{DynamicResource MerdSurfaceBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource MerdTextBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource MerdStrongBorderBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource MerdBorderBrush}" />
     </Style>
     <Style Selector="ListBoxItem:pointerover">
-      <Setter Property="Background" Value="{DynamicResource MerdAccentSubtleBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource MerdTextBrush}" />
+      <Setter Property="Background" Value="{DynamicResource MerdSelectionBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdSelectionTextBrush}" />
     </Style>
     <Style Selector="ListBoxItem:selected">
-      <Setter Property="Background" Value="{DynamicResource MerdHighlightBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource MerdHighlightTextBrush}" />
+      <Setter Property="Background" Value="{DynamicResource MerdSelectionBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdSelectionTextBrush}" />
+    </Style>
+    <Style Selector="ListBoxItem:pressed">
+      <Setter Property="Background" Value="{DynamicResource MerdSelectionBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdSelectionTextBrush}" />
+    </Style>
+
+    <Style Selector="ToolTip">
+      <Setter Property="Background" Value="{DynamicResource MerdSurfaceBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdTextBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource MerdBorderBrush}" />
+    </Style>
+    <Style Selector="FlyoutPresenter">
+      <Setter Property="Background" Value="{DynamicResource MerdSurfaceBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdTextBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource MerdBorderBrush}" />
     </Style>
 
     <Style Selector="Button.toolbar">
@@ -143,50 +179,47 @@
       <Setter Property="MinHeight" Value="30" />
       <Setter Property="Padding" Value="6,3" />
       <Setter Property="Margin" Value="1" />
-      <Setter Property="CornerRadius" Value="{DynamicResource MerdControlCornerRadius}" />
-      <Setter Property="Background" Value="{DynamicResource MerdToolbarButtonBrush}" />
+      <Setter Property="Background" Value="{DynamicResource MerdChromeControlBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource MerdChromeTextBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource MerdStrongBorderBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource MerdBorderBrush}" />
     </Style>
     <Style Selector="ToggleButton.toolbar">
       <Setter Property="MinWidth" Value="32" />
       <Setter Property="MinHeight" Value="30" />
       <Setter Property="Padding" Value="6,3" />
       <Setter Property="Margin" Value="1" />
-      <Setter Property="CornerRadius" Value="{DynamicResource MerdControlCornerRadius}" />
-      <Setter Property="Background" Value="{DynamicResource MerdToolbarButtonBrush}" />
+      <Setter Property="Background" Value="{DynamicResource MerdChromeControlBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource MerdChromeTextBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource MerdStrongBorderBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource MerdBorderBrush}" />
     </Style>
     <Style Selector="Button.toolbar:pointerover">
-      <Setter Property="Background" Value="{DynamicResource MerdHighlightBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource MerdHighlightTextBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource MerdHighlightBrush}" />
+      <Setter Property="Background" Value="{DynamicResource MerdSelectionBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdSelectionTextBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource MerdSelectionBrush}" />
     </Style>
     <Style Selector="ToggleButton.toolbar:pointerover">
-      <Setter Property="Background" Value="{DynamicResource MerdHighlightBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource MerdHighlightTextBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource MerdHighlightBrush}" />
+      <Setter Property="Background" Value="{DynamicResource MerdSelectionBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdSelectionTextBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource MerdSelectionBrush}" />
     </Style>
     <Style Selector="ToggleButton.toolbar:checked">
-      <Setter Property="Background" Value="{DynamicResource MerdHighlightBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource MerdHighlightTextBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource MerdHighlightBrush}" />
+      <Setter Property="Background" Value="{DynamicResource MerdSelectionBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdSelectionTextBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource MerdSelectionBrush}" />
     </Style>
 
     <Style Selector="ComboBox.toolbar-combo">
       <Setter Property="MinHeight" Value="30" />
       <Setter Property="Margin" Value="1" />
-      <Setter Property="Background" Value="{DynamicResource MerdToolbarInputBrush}" />
+      <Setter Property="Background" Value="{DynamicResource MerdInputBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource MerdTextBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource MerdStrongBorderBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource MerdBorderBrush}" />
     </Style>
 
     <Style Selector="Border.toolbar-group">
-      <Setter Property="BorderBrush" Value="{DynamicResource MerdStrongBorderBrush}" />
-      <Setter Property="BorderThickness" Value="0,0,1,0" />
-      <Setter Property="Padding" Value="7,2,10,2" />
-      <Setter Property="Margin" Value="0,0,3,0" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="5,2" />
+      <Setter Property="Margin" Value="0,0,4,0" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
@@ -204,7 +237,7 @@
     <Style Selector="Border.color-swatch">
       <Setter Property="Height" Value="3" />
       <Setter Property="CornerRadius" Value="1" />
-      <Setter Property="BorderBrush" Value="{DynamicResource MerdStrongBorderBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource MerdBorderBrush}" />
       <Setter Property="BorderThickness" Value="1" />
     </Style>
 
@@ -222,7 +255,7 @@
       <Setter Property="BorderThickness" Value="0" />
     </Style>
     <Style Selector="TreeView.drag-root">
-      <Setter Property="BorderBrush" Value="{DynamicResource MerdHighlightBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource MerdSelectionBrush}" />
       <Setter Property="BorderThickness" Value="2" />
     </Style>
     <Style Selector="TreeViewItem">
@@ -232,37 +265,35 @@
       <Setter Property="Foreground" Value="{DynamicResource MerdPanelTextBrush}" />
     </Style>
     <Style Selector="TreeViewItem:pointerover">
-      <Setter Property="Background" Value="{DynamicResource MerdHighlightBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource MerdHighlightTextBrush}" />
+      <Setter Property="Background" Value="{DynamicResource MerdSelectionBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdSelectionTextBrush}" />
     </Style>
     <Style Selector="TreeViewItem:selected">
-      <Setter Property="Background" Value="{DynamicResource MerdHighlightBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource MerdHighlightTextBrush}" />
+      <Setter Property="Background" Value="{DynamicResource MerdSelectionBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdSelectionTextBrush}" />
+    </Style>
+    <Style Selector="TreeViewItem:pressed">
+      <Setter Property="Background" Value="{DynamicResource MerdSelectionBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdSelectionTextBrush}" />
     </Style>
     <Style Selector="TreeViewItem.drag-inside">
-      <Setter Property="Background" Value="{DynamicResource MerdHighlightBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource MerdHighlightTextBrush}" />
+      <Setter Property="Background" Value="{DynamicResource MerdSelectionBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdSelectionTextBrush}" />
     </Style>
     <Style Selector="TreeViewItem.drag-before Border.tree-row">
-      <Setter Property="BorderBrush" Value="{DynamicResource MerdHighlightBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource MerdSelectionBrush}" />
       <Setter Property="BorderThickness" Value="0,2,0,0" />
     </Style>
     <Style Selector="TreeViewItem.drag-after Border.tree-row">
-      <Setter Property="BorderBrush" Value="{DynamicResource MerdHighlightBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource MerdSelectionBrush}" />
       <Setter Property="BorderThickness" Value="0,0,0,2" />
     </Style>
 
-    <Style Selector="Border.status-segment">
-      <Setter Property="BorderBrush" Value="{DynamicResource MerdStrongBorderBrush}" />
-      <Setter Property="BorderThickness" Value="1,0,0,0" />
-      <Setter Property="Padding" Value="8,0" />
-    </Style>
-
     <Style Selector="Slider">
-      <Setter Property="Foreground" Value="{DynamicResource MerdAccentBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdSelectionBrush}" />
     </Style>
     <Style Selector="ProgressBar">
-      <Setter Property="Foreground" Value="{DynamicResource MerdAccentBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdSelectionBrush}" />
     </Style>
   </Application.Styles>
 </Application>

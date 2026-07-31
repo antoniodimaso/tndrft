@@ -16,10 +16,10 @@ public enum SaveBeforeExitChoice
 
 public sealed class AvaloniaDialogService(Window owner) : IFileDialogService, IMessageService
 {
-    private static IBrush DialogBackgroundBrush => UiThemeService.GetBrush("MerdDialogBackgroundBrush", "#ECE9D8");
-    private static IBrush DialogTextBrush => UiThemeService.GetBrush("MerdDialogTextBrush", "#101010");
-    private static IBrush DialogInputBrush => UiThemeService.GetBrush("MerdDialogInputBrush", "#FFFFFF");
-    private static IBrush DialogBorderBrush => UiThemeService.GetBrush("MerdStrongBorderBrush", "#7F9DB9");
+    private static IBrush DialogBackgroundBrush => UiThemeService.GetBrush("MerdSurfaceBrush", "#FFFFFF");
+    private static IBrush DialogTextBrush => UiThemeService.GetBrush("MerdTextBrush", "#202020");
+    private static IBrush DialogInputBrush => UiThemeService.GetBrush("MerdInputBrush", "#FFFFFF");
+    private static IBrush DialogBorderBrush => UiThemeService.GetBrush("MerdBorderBrush", "#D1D1D1");
     private static IBrush DialogErrorBrush => UiThemeService.GetBrush("MerdErrorBrush", "#B42318");
 
     private static readonly FilePickerFileType MerdFiles = new("MERD documents")

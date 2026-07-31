@@ -33,12 +33,16 @@ public sealed partial class UiCustomizationWindow : Window
         _previewTimer.Tick += OnPreviewTimerTick;
         InitializeComponent();
 
-        LoadColors(themeService.GetCurrentColors());
+        LoadColors(themeService.GetCustomizedColors());
         ColorList.ItemsSource = _entries;
         if (_entries.Count > 0)
         {
             ColorList.SelectedIndex = 0;
         }
+
+        // Entering the editor previews the saved Customized palette once. Further
+        // changes remain debounced and update only the selected semantic brush.
+        _themeService.PreviewCustomized(ToDictionary());
     }
 
     private UiColorEntry? SelectedEntry => ColorList.SelectedItem as UiColorEntry;
@@ -147,22 +151,16 @@ public sealed partial class UiCustomizationWindow : Window
         SchedulePreview(entry);
     }
 
-    private void OnResetAlternativeClick(object? sender, RoutedEventArgs e)
-        => ResetTo(MerdUiTheme.Alternative);
-
     private void OnResetModernClick(object? sender, RoutedEventArgs e)
-        => ResetTo(MerdUiTheme.Modern);
-
-    private void ResetTo(MerdUiTheme theme)
     {
         CancelPendingPreview();
         var selectedKey = SelectedEntry?.Key;
-        LoadColors(_themeService.GetPresetColors(theme));
+        LoadColors(_themeService.GetModernColors());
         ColorList.ItemsSource = _entries;
         ColorList.SelectedItem = selectedKey is null
             ? _entries.FirstOrDefault()
             : _entries.FirstOrDefault(entry => entry.Key == selectedKey) ?? _entries.FirstOrDefault();
-        _themeService.PreviewCustom(ToDictionary());
+        _themeService.PreviewCustomized(ToDictionary());
     }
 
     private void SchedulePreview(UiColorEntry entry)
@@ -186,7 +184,7 @@ public sealed partial class UiCustomizationWindow : Window
 
         if (key is not null && color is not null)
         {
-            _themeService.PreviewCustomColor(key, color);
+            _themeService.PreviewCustomizedColor(key, color);
         }
     }
 
@@ -212,7 +210,7 @@ public sealed partial class UiCustomizationWindow : Window
         }
 
         CancelPendingPreview();
-        _themeService.ApplyCustom(ToDictionary(), persist: true);
+        _themeService.SaveCustomized(ToDictionary(), persist: true);
         _committed = true;
         Close(true);
     }

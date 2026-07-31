@@ -64,20 +64,19 @@
         <MenuItem Header="Toggle _Navigator" Click="OnToggleNavigatorClick" HotKey="Ctrl+Shift+B" />
         <MenuItem Header="Zoom _100%" Click="OnZoom100Click" HotKey="Ctrl+0" />
         <Separator />
-        <MenuItem Header="_Customize">
+        <MenuItem Header="_Interface">
           <MenuItem x:Name="ModernThemeMenuItem" Header="Modern" Click="OnModernThemeClick" />
-          <MenuItem x:Name="AlternativeThemeMenuItem" Header="Alternative" Click="OnAlternativeThemeClick" />
-          <Separator />
-          <MenuItem x:Name="CustomThemeMenuItem" Header="Customize colors…" Click="OnCustomizeColorsClick" />
+          <MenuItem x:Name="CustomizedThemeMenuItem" Header="Customized" Click="OnCustomizedThemeClick" />
+          <MenuItem Header="Edit Customized colors…" Click="OnCustomizeColorsClick" />
         </MenuItem>
       </MenuItem>
 
     </Menu>
 
-    <!-- Compact icon command bar. Each divider marks a distinct editing concern. -->
+    <!-- Compact command bar. Related controls are grouped by spacing, without repeated divider lines. -->
     <Border Grid.Row="1"
-            Background="{DynamicResource MerdToolbarBrush}"
-            BorderBrush="{DynamicResource MerdStrongBorderBrush}"
+            Background="{DynamicResource MerdChromeBrush}"
+            BorderBrush="{DynamicResource MerdBorderBrush}"
             BorderThickness="0,0,0,1">
       <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
         <StackPanel Orientation="Horizontal" Margin="8,4" Spacing="0" IsEnabled="{Binding IsPageSelected}">
@@ -282,9 +281,7 @@
 
       <Border Grid.Column="0"
               IsVisible="{Binding IsNavigationVisible}"
-              Background="{DynamicResource MerdPanelBrush}"
-              BorderBrush="{DynamicResource MerdStrongBorderBrush}"
-              BorderThickness="0,0,1,0">
+              Background="{DynamicResource MerdPanelBrush}">
         <TreeView x:Name="DocumentTree"
                   Margin="6"
                   ItemsSource="{Binding RootNodes}"
@@ -296,9 +293,9 @@
                 <Grid ColumnDefinitions="18,22,*" Height="24">
                   <!-- Classic tree connector: upper stem, optional continuation and branch. -->
                   <Grid Grid.Column="0" RowDefinitions="*,*" Width="18" Height="24">
-                    <Border Grid.Row="0" Width="1" HorizontalAlignment="Center" Background="{DynamicResource MerdTreeGuideBrush}" />
-                    <Border Grid.Row="1" Width="1" HorizontalAlignment="Center" Background="{DynamicResource MerdTreeGuideBrush}" IsVisible="{Binding HasNextSibling}" />
-                    <Border Grid.RowSpan="2" Width="9" Height="1" Margin="9,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" Background="{DynamicResource MerdTreeGuideBrush}" />
+                    <Border Grid.Row="0" Width="1" HorizontalAlignment="Center" Background="{DynamicResource MerdBorderBrush}" />
+                    <Border Grid.Row="1" Width="1" HorizontalAlignment="Center" Background="{DynamicResource MerdBorderBrush}" IsVisible="{Binding HasNextSibling}" />
+                    <Border Grid.RowSpan="2" Width="9" Height="1" Margin="9,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" Background="{DynamicResource MerdBorderBrush}" />
                   </Grid>
 
                   <Grid Grid.Column="1" Width="20" Height="20" VerticalAlignment="Center">
@@ -318,9 +315,15 @@
         </TreeView>
       </Border>
 
+      <Border Grid.Column="1"
+              Width="1"
+              HorizontalAlignment="Center"
+              IsVisible="{Binding IsNavigationVisible}"
+              Background="{DynamicResource MerdBorderBrush}"
+              IsHitTestVisible="False" />
       <GridSplitter Grid.Column="1"
                     IsVisible="{Binding IsNavigationVisible}"
-                    Background="{DynamicResource MerdBorderBrush}"
+                    Background="Transparent"
                     ResizeDirection="Columns"
                     ResizeBehavior="PreviousAndNext"
                     DragIncrement="4"
@@ -369,7 +372,7 @@
 
     <Border Grid.Row="3"
             Background="{DynamicResource MerdStatusBarBrush}"
-            BorderBrush="{DynamicResource MerdStrongBorderBrush}"
+            BorderBrush="{DynamicResource MerdBorderBrush}"
             BorderThickness="0,1,0,0"
             Padding="6,2">
       <Grid ColumnDefinitions="Auto,Auto,*,Auto">
@@ -380,25 +383,29 @@
                    Foreground="{DynamicResource MerdChromeTextBrush}"
                    VerticalAlignment="Center" />
 
-        <Border Grid.Column="1" Classes="status-segment">
-          <TextBlock FontSize="12"
-                     Text="{Binding CharacterCount, StringFormat='Characters  {0}'}"
-                     Foreground="{DynamicResource MerdChromeTextBrush}"
-                     VerticalAlignment="Center" />
-        </Border>
+        <TextBlock Grid.Column="1"
+                   Margin="0,0,10,0"
+                   FontSize="12"
+                   Text="{Binding CharacterCount, StringFormat='Characters  {0}'}"
+                   Foreground="{DynamicResource MerdChromeTextBrush}"
+                   VerticalAlignment="Center" />
 
-        <Border Grid.Column="3" Classes="status-segment">
-          <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+        <StackPanel Grid.Column="3"
+                    Margin="8,0,0,0"
+                    Orientation="Horizontal"
+                    Spacing="6"
+                    VerticalAlignment="Center">
             <TextBlock FontSize="12"
                        Text="Zoom"
-                       Foreground="{DynamicResource MerdPanelMutedTextBrush}" />
+                       Foreground="{DynamicResource MerdChromeTextBrush}"
+                       Opacity="0.72" />
             <Slider x:Name="ZoomSlider"
                     Width="100"
                     Height="18"
                     Minimum="50"
                     Maximum="200"
                     TickFrequency="10"
-                    Foreground="{DynamicResource MerdAccentBrush}"
+                    Foreground="{DynamicResource MerdSelectionBrush}"
                     ValueChanged="OnZoomChanged"
                     ToolTip.Tip="Document zoom" />
             <TextBlock Width="40"
@@ -406,8 +413,7 @@
                        HorizontalAlignment="Right"
                        Foreground="{DynamicResource MerdChromeTextBrush}"
                        Text="{Binding ZoomPercent, StringFormat='{}{0:0}%'}" />
-          </StackPanel>
-        </Border>
+        </StackPanel>
       </Grid>
     </Border>
   </Grid>

@@ -10,20 +10,20 @@
   --zoom: 1;
   --ink: #202020;
   --muted: #666666;
-  --subtle: #f7f7f7;
-  --border: #d0d0d0;
-  --strong-border: #ababab;
-  --selection: #316ac5;
+  --subtle: #ffffff;
+  --border: #d1d1d1;
+  --strong-border: #d1d1d1;
+  --selection: #315f8f;
   --selection-text: #ffffff;
-  --accent: #316ac5;
-  --accent-subtle: #d6e5fa;
-  --danger: #a1262f;
-  --danger-subtle: #fdf0f1;
-  --workspace: #c9ccd1;
-  --surface: #f2f2f2;
+  --accent: #315f8f;
+  --accent-subtle: #315f8f;
+  --danger: #a4262c;
+  --danger-subtle: #ffffff;
+  --workspace: #e1e1e1;
+  --surface: #ffffff;
   --input: #ffffff;
-  --link: #1d5e9f;
-  --placeholder: #969696;
+  --link: #315f8f;
+  --placeholder: #666666;
   --shadow: #000000;
 }
 
