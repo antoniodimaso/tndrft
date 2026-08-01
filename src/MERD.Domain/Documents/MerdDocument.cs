@@ -12,6 +12,7 @@ public sealed class MerdDocument
     public DateTimeOffset ModifiedUtc { get; set; } = DateTimeOffset.UtcNow;
     public DocumentSettings Settings { get; set; } = new();
     public LecternState Lectern { get; set; } = new();
+    public Guid? LastActivePageNodeId { get; set; }
     public List<DocumentNode> Nodes { get; set; } = [];
 
     public static MerdDocument CreateNew(string title = "Untitled document")

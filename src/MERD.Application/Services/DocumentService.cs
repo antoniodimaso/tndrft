@@ -47,6 +47,8 @@ public sealed class DocumentService(
             return OperationResult.Failure("No save path has been selected.");
         }
 
+        session.CaptureCurrentPageForSave();
+
         var validationErrors = DomainRules.Validate(session.Project);
         if (validationErrors.Count != 0)
         {

@@ -20,9 +20,32 @@ public sealed class DocumentSession
         _project = project;
         CurrentPath = path;
         IsDirty = isDirty;
-        CurrentPageNodeId = project.Document.FindFirstPage()?.Id;
+        CurrentPageNodeId = ResolveSavedPage(project);
         LastChangedUtc = DateTimeOffset.UtcNow;
         StateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+
+    public void CaptureCurrentPageForSave()
+    {
+        var currentPage = CurrentPageNodeId is { } pageId
+            ? _project.Document.FindNode(pageId)
+            : null;
+
+        _project.Document.LastActivePageNodeId = currentPage?.IsPage == true
+            ? currentPage.Id
+            : _project.Document.FindFirstPage()?.Id;
+    }
+
+    private static Guid? ResolveSavedPage(MerdProject project)
+    {
+        if (project.Document.LastActivePageNodeId is { } savedId &&
+            project.Document.FindNode(savedId)?.IsPage == true)
+        {
+            return savedId;
+        }
+
+        return project.Document.FindFirstPage()?.Id;
     }
 
     public void MarkDirty()

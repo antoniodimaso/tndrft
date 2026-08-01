@@ -157,8 +157,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public async Task InitializeAsync()
     {
         ResetDictionaryCache();
-        RebuildTree(_session.Project.Document.FindFirstPage()?.Id);
-        await NavigateAsync(FindViewModel(_session.Project.Document.FindFirstPage()?.Id));
+        var pageId = _session.CurrentPageNodeId ?? _session.Project.Document.FindFirstPage()?.Id;
+        RebuildTree(pageId);
+        await NavigateAsync(FindViewModel(pageId));
     }
 
     public async Task<bool> ConfirmPendingChangesAsync()
@@ -189,7 +190,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
         {
             await _editor.FlushAsync();
             SelectedNode = target;
-            _session.CurrentPageNodeId = target?.IsPage == true ? target.Id : null;
+            if (target?.IsPage == true)
+            {
+                _session.CurrentPageNodeId = target.Id;
+            }
             if (target?.Model.Page is { } page)
             {
                 _editor.ShowPage(page, _session.Project);
@@ -295,8 +299,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
         if (!await ConfirmPendingChangesAsync()) return;
         _documents.New();
         ResetDictionaryCache();
-        RebuildTree();
-        await NavigateAsync(FindViewModel(_session.Project.Document.FindFirstPage()?.Id));
+        _displayedPageNodeId = null;
+        var pageId = _session.CurrentPageNodeId ?? _session.Project.Document.FindFirstPage()?.Id;
+        RebuildTree(pageId);
+        await NavigateAsync(FindViewModel(pageId));
         StatusText = "New document";
     }
 
@@ -320,8 +326,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
             }
 
             ResetDictionaryCache();
-            RebuildTree();
-            await NavigateAsync(FindViewModel(_session.Project.Document.FindFirstPage()?.Id));
+            _displayedPageNodeId = null;
+            var pageId = _session.CurrentPageNodeId ?? _session.Project.Document.FindFirstPage()?.Id;
+            RebuildTree(pageId);
+            await NavigateAsync(FindViewModel(pageId));
             StatusText = "Document opened";
         }
         finally
