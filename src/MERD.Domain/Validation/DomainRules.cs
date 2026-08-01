@@ -67,6 +67,8 @@ public static partial class DomainRules
             errors.Add("The document must contain at least one page.");
         }
 
+        ValidateLectern(project.Document.Lectern, errors);
+
         foreach (var asset in project.Assets.Values)
         {
             if (asset.Data.LongLength > MaxAssetBytes)
@@ -163,6 +165,39 @@ public static partial class DomainRules
                     ValidateBlocks(definition.Blocks, project, errors, ids, dictionaryTerms, insideDefinition: true);
                     break;
             }
+        }
+    }
+
+    private static void ValidateLectern(LecternState? state, List<string> errors)
+    {
+        if (state is null)
+        {
+            return;
+        }
+
+        if (state.PdfPath is { Length: > 4096 })
+        {
+            errors.Add("The Lectern PDF path is too long.");
+        }
+
+        if (state.PdfFileName is { Length: > 260 })
+        {
+            errors.Add("The Lectern PDF file name is too long.");
+        }
+
+        if (state.PageNumber < 1)
+        {
+            errors.Add("The Lectern page number must be positive.");
+        }
+
+        if (!double.IsFinite(state.PageOffsetRatio) || state.PageOffsetRatio is < 0 or > 1)
+        {
+            errors.Add("The Lectern page offset must be between 0 and 1.");
+        }
+
+        if (!double.IsFinite(state.ZoomPercent) || state.ZoomPercent is < 25 or > 200)
+        {
+            errors.Add("The Lectern zoom must be between 25% and 200%.");
         }
     }
 

@@ -19,6 +19,8 @@ declare global {
   }
 }
 
+declare const __MERD_VERSION__: string
+
 const protocolVersion = 2
 const assetSources = new Map<string, string>()
 let suppressUpdates = false
@@ -1325,5 +1327,5 @@ window.addEventListener('error', event => {
   })
 })
 window.addEventListener('unhandledrejection', event => reportEditorError('Unhandled promise rejection', event.reason))
-send('ready', { version: '0.2.8', protocolVersion })
+send('ready', { version: __MERD_VERSION__, protocolVersion })
 send('statusChanged', status())

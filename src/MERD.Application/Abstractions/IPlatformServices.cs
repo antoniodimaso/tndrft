@@ -8,6 +8,7 @@ public interface IFileDialogService
     Task<string?> SavePdfAsync(string suggestedFileName, CancellationToken cancellationToken = default);
     Task<string?> SaveMarkdownAsync(string suggestedFileName, CancellationToken cancellationToken = default);
     Task<string?> OpenImageAsync(CancellationToken cancellationToken = default);
+    Task<string?> OpenPdfAsync(CancellationToken cancellationToken = default);
 }
 
 public interface IMessageService

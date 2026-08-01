@@ -1,0 +1,83 @@
+:root {
+  color-scheme: light;
+  --lectern-workspace: #d7d7d7;
+  --lectern-page: #ffffff;
+  --lectern-ink: #202020;
+  --lectern-muted: #666666;
+  --lectern-surface: #f4f4f4;
+  --lectern-border: #c7c7c7;
+  --lectern-selection: #316ac5;
+  --lectern-selection-text: #ffffff;
+  --lectern-shadow: rgba(0, 0, 0, 0.24);
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--lectern-workspace);
+  color: var(--lectern-ink);
+  font-family: Inter, "Segoe UI", sans-serif;
+}
+
+#viewerContainer {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  background: var(--lectern-workspace);
+  outline: none;
+}
+
+.pdfViewer {
+  padding: 16px 0 32px;
+}
+
+.pdfViewer .page {
+  border: 1px solid var(--lectern-border) !important;
+  box-shadow: 0 2px 10px var(--lectern-shadow) !important;
+  background: var(--lectern-page) !important;
+  margin: 0 auto 16px !important;
+}
+
+.pdfViewer .page .canvasWrapper,
+.pdfViewer .page canvas {
+  background: var(--lectern-page);
+}
+
+.textLayer ::selection {
+  background: color-mix(in srgb, var(--lectern-selection) 45%, transparent);
+  color: var(--lectern-selection-text);
+}
+
+.annotationLayer .linkAnnotation > a:hover,
+.annotationLayer .buttonWidgetAnnotation:hover {
+  outline: 2px solid var(--lectern-selection);
+  outline-offset: -2px;
+}
+
+.state-panel {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 24px;
+  box-sizing: border-box;
+  text-align: center;
+  background: var(--lectern-workspace);
+  color: var(--lectern-muted);
+}
+
+.state-panel strong {
+  color: var(--lectern-ink);
+  font-size: 15px;
+}
+
+.hidden {
+  display: none !important;
+}

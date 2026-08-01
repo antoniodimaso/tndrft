@@ -27,6 +27,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private readonly DispatcherTimer _autosaveTimer;
     private readonly DispatcherTimer _editorThemeTimer;
     private readonly ToolPanelManager _toolPanels;
+    private readonly LecternView _lecternView;
     private bool _allowClose;
     private bool _closePromptActive;
     private bool _syncingToolbar = true;
@@ -80,6 +81,7 @@ public sealed partial class MainWindow : Window, IDisposable
         DataContext = _viewModel;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         _viewModel.ToolPanelRequested += OnToolPanelRequested;
+        _lecternView = new LecternView(session, _dialogs, _errors);
 
         _toolPanels = new ToolPanelManager(
             this,
@@ -87,6 +89,7 @@ public sealed partial class MainWindow : Window, IDisposable
             TopToolHost,
             RightToolHost,
             BottomToolHost,
+            HiddenToolPanelParking,
             WorkspaceGrid.ColumnDefinitions[0],
             WorkspaceGrid.ColumnDefinitions[1],
             WorkspaceGrid.ColumnDefinitions[3],
@@ -97,6 +100,7 @@ public sealed partial class MainWindow : Window, IDisposable
             WorkspaceGrid.RowDefinitions[4]);
         _toolPanels.Register("navigator", "Navigation", new DocumentNavigatorView(_viewModel, _errors), ToolPanelPlacement.Left, 260);
         _toolPanels.Register("dictionary", "Dictionary", new DictionaryView(_viewModel), ToolPanelPlacement.Right, 320);
+        _toolPanels.Register("lectern", "Lectern", _lecternView, ToolPanelPlacement.Right, 620);
         _toolPanels.LayoutChanged += OnToolPanelLayoutChanged;
         UpdateToolPanelMenuHeaders();
 
@@ -148,6 +152,7 @@ public sealed partial class MainWindow : Window, IDisposable
         _themeService.ThemeChanged -= OnThemeChanged;
         _toolPanels.LayoutChanged -= OnToolPanelLayoutChanged;
         _toolPanels.Dispose();
+        _lecternView.Dispose();
         _editorGateway.Dispose();
         GC.SuppressFinalize(this);
     }
@@ -220,6 +225,7 @@ public sealed partial class MainWindow : Window, IDisposable
         _closePromptActive = true;
         try
         {
+            await _lecternView.FlushStateAsync();
             if (!await _viewModel.HasUnsavedChangesAsync())
             {
                 _toolPanels.PrepareOwnerClose();
@@ -334,6 +340,9 @@ public sealed partial class MainWindow : Window, IDisposable
     private void OnToggleDictionaryClick(object? sender, RoutedEventArgs e)
         => _toolPanels.Toggle("dictionary");
 
+    private void OnToggleLecternClick(object? sender, RoutedEventArgs e)
+        => _toolPanels.Toggle("lectern");
+
     private void OnResetPanelLayoutClick(object? sender, RoutedEventArgs e)
         => _toolPanels.ResetLayout();
 
@@ -351,6 +360,7 @@ public sealed partial class MainWindow : Window, IDisposable
     {
         NavigatorPanelMenuItem.Header = _toolPanels.IsVisible("navigator") ? "✓ Navigation" : "Navigation";
         DictionaryPanelMenuItem.Header = _toolPanels.IsVisible("dictionary") ? "✓ Dictionary" : "Dictionary";
+        LecternPanelMenuItem.Header = _toolPanels.IsVisible("lectern") ? "✓ Lectern" : "Lectern";
     }
 
     private void OnModernThemeClick(object? sender, RoutedEventArgs e)
@@ -406,7 +416,11 @@ public sealed partial class MainWindow : Window, IDisposable
     }
 
     private void ApplyEditorTheme()
-        => _editorGateway.SetTheme(_themeService.CreateEditorPalette());
+    {
+        var palette = _themeService.CreateEditorPalette();
+        _editorGateway.SetTheme(palette);
+        _lecternView.SetTheme(palette);
+    }
 
     private void UpdateThemeMenuHeaders()
     {

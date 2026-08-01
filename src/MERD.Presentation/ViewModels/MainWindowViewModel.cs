@@ -731,6 +731,12 @@ public sealed partial class MainWindowViewModel : ObservableObject
             {
                 letterGroup.IsExpanded = isExpanded;
             }
+            if (SelectedDictionaryEntry is not null &&
+                string.Equals(SelectedDictionaryEntry.GroupKey, group.Key, StringComparison.CurrentCulture))
+            {
+                letterGroup.IsExpanded = true;
+                _dictionaryGroupExpansion[group.Key] = true;
+            }
 
             DictionaryGroups.Add(letterGroup);
         }
@@ -826,6 +832,17 @@ public sealed partial class MainWindowViewModel : ObservableObject
         foreach (var entry in _dictionaryEntries)
         {
             entry.IsSelected = ReferenceEquals(entry, value);
+        }
+
+        if (value is not null)
+        {
+            var selectedGroup = DictionaryGroups.FirstOrDefault(group =>
+                string.Equals(group.Letter, value.GroupKey, StringComparison.CurrentCulture));
+            if (selectedGroup is not null)
+            {
+                selectedGroup.IsExpanded = true;
+                _dictionaryGroupExpansion[selectedGroup.Letter] = true;
+            }
         }
 
         OnPropertyChanged(nameof(HasSelectedDictionaryEntry));

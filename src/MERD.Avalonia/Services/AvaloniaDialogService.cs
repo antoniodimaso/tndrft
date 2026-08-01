@@ -39,6 +39,13 @@ public sealed class AvaloniaDialogService(Window owner) : IFileDialogService, IM
         Patterns = ["*.png", "*.jpg", "*.jpeg", "*.gif", "*.bmp", "*.webp"]
     };
 
+    private static readonly FilePickerFileType PdfFiles = new("PDF documents")
+    {
+        Patterns = ["*.pdf"],
+        AppleUniformTypeIdentifiers = ["com.adobe.pdf"],
+        MimeTypes = ["application/pdf"]
+    };
+
     public Task<string?> OpenProjectAsync(CancellationToken cancellationToken = default)
         => OpenAsync([MerdFiles], cancellationToken);
 
@@ -56,6 +63,9 @@ public sealed class AvaloniaDialogService(Window owner) : IFileDialogService, IM
 
     public Task<string?> OpenImageAsync(CancellationToken cancellationToken = default)
         => OpenAsync([ImageFiles], cancellationToken);
+
+    public Task<string?> OpenPdfAsync(CancellationToken cancellationToken = default)
+        => OpenAsync([PdfFiles], cancellationToken);
 
     public Task ShowInfoAsync(string message, string title = "MERD")
         => ShowMessageAsync(title, message, MessageButtons.Ok);

@@ -3,7 +3,7 @@ namespace MERD.Domain.Documents;
 public sealed class MerdDocument
 {
     public const string FormatIdentifier = "merd-document";
-    public const int CurrentFormatVersion = 2;
+    public const int CurrentFormatVersion = 3;
 
     public Guid Id { get; set; } = Guid.NewGuid();
     public int FormatVersion { get; set; } = CurrentFormatVersion;
@@ -11,6 +11,7 @@ public sealed class MerdDocument
     public DateTimeOffset CreatedUtc { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset ModifiedUtc { get; set; } = DateTimeOffset.UtcNow;
     public DocumentSettings Settings { get; set; } = new();
+    public LecternState Lectern { get; set; } = new();
     public List<DocumentNode> Nodes { get; set; } = [];
 
     public static MerdDocument CreateNew(string title = "Untitled document")

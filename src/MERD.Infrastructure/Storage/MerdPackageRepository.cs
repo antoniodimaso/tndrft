@@ -58,6 +58,7 @@ public sealed class MerdPackageRepository : IProjectRepository
         }
         var document = await DeserializeEntryAsync<MerdDocument>(documentEntry, cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidDataException("Invalid MERD document.");
+        document.Lectern ??= new LecternState();
         var project = new MerdProject { Document = document };
 
         foreach (var assetEntry in manifest.Assets)

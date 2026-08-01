@@ -23,5 +23,5 @@ artifacts\publish\win-x64\
 Logs are written to:
 
 ```text
-%LOCALAPPDATA%\MERD\Logs\0.2.8\
+%LOCALAPPDATA%\MERD\Logs\0.3.2\
 ```

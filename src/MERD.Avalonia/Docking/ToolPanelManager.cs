@@ -22,6 +22,7 @@ public sealed class ToolPanelManager : IDisposable
     private readonly ToolPanelHost _topHost;
     private readonly ToolPanelHost _rightHost;
     private readonly ToolPanelHost _bottomHost;
+    private readonly Panel _parkingHost;
     private readonly ColumnDefinition _leftColumn;
     private readonly ColumnDefinition _leftSplitterColumn;
     private readonly ColumnDefinition _rightSplitterColumn;
@@ -41,6 +42,7 @@ public sealed class ToolPanelManager : IDisposable
         ToolPanelHost topHost,
         ToolPanelHost rightHost,
         ToolPanelHost bottomHost,
+        Panel parkingHost,
         ColumnDefinition leftColumn,
         ColumnDefinition leftSplitterColumn,
         ColumnDefinition rightSplitterColumn,
@@ -55,6 +57,7 @@ public sealed class ToolPanelManager : IDisposable
         _topHost = topHost;
         _rightHost = rightHost;
         _bottomHost = bottomHost;
+        _parkingHost = parkingHost;
         _leftColumn = leftColumn;
         _leftSplitterColumn = leftSplitterColumn;
         _rightSplitterColumn = rightSplitterColumn;
@@ -232,20 +235,49 @@ public sealed class ToolPanelManager : IDisposable
         }
 
         CaptureCurrentSize(panel);
-        Detach(panel);
-
-        if (placement is ToolPanelPlacement.Left or ToolPanelPlacement.Top or ToolPanelPlacement.Right or ToolPanelPlacement.Bottom)
+        var wasHidden = panel.Placement == ToolPanelPlacement.Hidden;
+        if (placement == ToolPanelPlacement.Hidden && panel.Content is IToolPanelVisibilityAware hidingAware)
         {
-            panel.LastDockedPlacement = placement;
-            HostFor(placement)!.AddPanel(panel.Id, panel.Title, panel.Content);
+            hidingAware.OnPanelHiding();
         }
-        else if (placement == ToolPanelPlacement.Floating)
+
+        IDisposable? reparenting = null;
+        if ((panel.Placement != ToolPanelPlacement.Hidden || panel.IsParked)
+            && panel.Content is IToolPanelReparentingAware reparentingAware)
         {
-            panel.FloatingWindow = CreateFloatingWindow(panel);
-            panel.FloatingWindow.Show(_owner);
+            reparenting = reparentingAware.BeginReparenting();
+        }
+
+        try
+        {
+            Detach(panel);
+
+            if (placement is ToolPanelPlacement.Left or ToolPanelPlacement.Top or ToolPanelPlacement.Right or ToolPanelPlacement.Bottom)
+            {
+                panel.LastDockedPlacement = placement;
+                HostFor(placement)!.AddPanel(panel.Id, panel.Title, panel.Content);
+            }
+            else if (placement == ToolPanelPlacement.Floating)
+            {
+                panel.FloatingWindow = CreateFloatingWindow(panel);
+                panel.FloatingWindow.Show(_owner);
+            }
+            else if (placement == ToolPanelPlacement.Hidden)
+            {
+                _parkingHost.Children.Add(panel.Content);
+                panel.IsParked = true;
+            }
+        }
+        finally
+        {
+            reparenting?.Dispose();
         }
 
         panel.Placement = placement;
+        if (wasHidden && placement != ToolPanelPlacement.Hidden && panel.Content is IToolPanelVisibilityAware shownAware)
+        {
+            shownAware.OnPanelShown();
+        }
         UpdateGrid();
         if (save) SaveLayout();
         LayoutChanged?.Invoke(this, EventArgs.Empty);
@@ -253,6 +285,12 @@ public sealed class ToolPanelManager : IDisposable
 
     private void Detach(ToolPanelRegistration panel)
     {
+        if (panel.IsParked)
+        {
+            _parkingHost.Children.Remove(panel.Content);
+            panel.IsParked = false;
+        }
+
         _leftHost.RemovePanel(panel.Id);
         _topHost.RemovePanel(panel.Id);
         _rightHost.RemovePanel(panel.Id);
@@ -272,10 +310,10 @@ public sealed class ToolPanelManager : IDisposable
     {
         var bounds = panel.FloatingBounds;
         var width = bounds is { } savedBounds && double.IsFinite(savedBounds.Width) && savedBounds.Width > 260
-            ? Math.Clamp(savedBounds.Width, 260, 2400)
-            : Math.Clamp(panel.Size, 340, 1200);
+            ? Math.Max(savedBounds.Width, 260)
+            : Math.Max(panel.Size, 340);
         var height = bounds is { } savedHeight && double.IsFinite(savedHeight.Height) && savedHeight.Height > 220
-            ? Math.Clamp(savedHeight.Height, 220, 1600)
+            ? Math.Max(savedHeight.Height, 220)
             : 520;
         var window = new FloatingToolPanelWindow(panel.Id, panel.Title, panel.Content)
         {
@@ -361,7 +399,7 @@ public sealed class ToolPanelManager : IDisposable
     }
 
     private static double SanitizePanelSize(double value, double fallback)
-        => double.IsFinite(value) ? Math.Clamp(value, 120, 1200) : fallback;
+        => double.IsFinite(value) ? Math.Max(value, 120) : fallback;
 
     private static bool IsValidPlacement(ToolPanelPlacement placement)
         => placement is ToolPanelPlacement.Left or ToolPanelPlacement.Top or ToolPanelPlacement.Right
@@ -431,6 +469,7 @@ public sealed class ToolPanelManager : IDisposable
         public double Size { get; set; } = defaultSize;
         public FloatingBounds? FloatingBounds { get; set; }
         public FloatingToolPanelWindow? FloatingWindow { get; set; }
+        public bool IsParked { get; set; }
     }
 }
 

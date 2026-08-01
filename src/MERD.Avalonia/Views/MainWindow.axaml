@@ -57,6 +57,7 @@
       <MenuItem Classes="top-menu" Header="_View">
         <MenuItem x:Name="NavigatorPanelMenuItem" Header="Toggle _Navigation" Click="OnToggleNavigatorClick" HotKey="Ctrl+Shift+B" />
         <MenuItem x:Name="DictionaryPanelMenuItem" Header="Toggle _Dictionary" Click="OnToggleDictionaryClick" HotKey="Ctrl+Shift+D" />
+        <MenuItem x:Name="LecternPanelMenuItem" Header="Toggle _Lectern" Click="OnToggleLecternClick" HotKey="Ctrl+Shift+L" />
         <MenuItem Header="_Reset panel layout" Click="OnResetPanelLayoutClick" />
         <Separator />
         <MenuItem Header="Zoom _100%" Click="OnZoom100Click" HotKey="Ctrl+0" />
@@ -300,18 +301,18 @@
 
     <Grid x:Name="WorkspaceGrid" Grid.Row="2">
       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="0" MinWidth="0" MaxWidth="520" />
+        <ColumnDefinition Width="0" MinWidth="0" />
         <ColumnDefinition Width="0" />
-        <ColumnDefinition Width="*" MinWidth="360" />
+        <ColumnDefinition Width="*" MinWidth="80" />
         <ColumnDefinition Width="0" />
-        <ColumnDefinition Width="0" MinWidth="0" MaxWidth="520" />
+        <ColumnDefinition Width="0" MinWidth="0" />
       </Grid.ColumnDefinitions>
       <Grid.RowDefinitions>
-        <RowDefinition Height="0" MinHeight="0" MaxHeight="360" />
+        <RowDefinition Height="0" MinHeight="0" />
         <RowDefinition Height="0" />
-        <RowDefinition Height="*" MinHeight="260" />
+        <RowDefinition Height="*" MinHeight="80" />
         <RowDefinition Height="0" />
-        <RowDefinition Height="0" MinHeight="0" MaxHeight="440" />
+        <RowDefinition Height="0" MinHeight="0" />
       </Grid.RowDefinitions>
 
       <docking:ToolPanelHost x:Name="TopToolHost" Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="5" />
@@ -385,6 +386,13 @@
                     ShowsPreview="True" />
       <docking:ToolPanelHost x:Name="BottomToolHost" Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="5" />
     </Grid>
+
+    <Grid x:Name="HiddenToolPanelParking"
+          Grid.Row="2"
+          Width="0"
+          Height="0"
+          IsVisible="False"
+          IsHitTestVisible="False" />
 
     <Border Grid.Row="3"
             Background="{DynamicResource MerdStatusBarBrush}"

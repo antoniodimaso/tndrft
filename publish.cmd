@@ -33,18 +33,30 @@ if %NODE_MAJOR% LSS 22 (
   exit /b 1
 )
 
-echo Building the local Tiptap editor...
+echo Building the local editor and Lectern...
 pushd "src\MERD.Editor.Tiptap"
 if exist package-lock.json (
   call npm ci --no-audit --no-fund
 ) else (
   call npm install --no-audit --no-fund
 )
-if errorlevel 1 goto :frontend_error
+if errorlevel 1 (
+  popd
+  echo ERROR: The Tiptap frontend dependencies could not be installed.
+  exit /b 1
+)
 call npm run typecheck
-if errorlevel 1 goto :frontend_error
+if errorlevel 1 (
+  popd
+  echo ERROR: The Tiptap frontend failed type checking.
+  exit /b 1
+)
 call npm run build
-if errorlevel 1 goto :frontend_error
+if errorlevel 1 (
+  popd
+  echo ERROR: The Tiptap frontend could not be built.
+  exit /b 1
+)
 popd
 
 echo Removing previous build artifacts...
@@ -56,19 +68,31 @@ if exist "%OUTPUT%" rmdir /s /q "%OUTPUT%"
 
 echo Restoring MERD...
 dotnet restore "MERD.sln"
-if errorlevel 1 goto :dotnet_error
+if errorlevel 1 (
+  echo ERROR: MERD could not be restored.
+  exit /b 1
+)
 
 echo Building MERD...
 dotnet build "MERD.sln" -c Release --no-restore
-if errorlevel 1 goto :dotnet_error
+if errorlevel 1 (
+  echo ERROR: MERD could not be built.
+  exit /b 1
+)
 
 echo Restoring runtime assets for %RUNTIME%...
 dotnet restore "src\MERD.Avalonia\MERD.Avalonia.csproj" -r "%RUNTIME%"
-if errorlevel 1 goto :dotnet_error
+if errorlevel 1 (
+  echo ERROR: Runtime assets for %RUNTIME% could not be restored.
+  exit /b 1
+)
 
 echo Publishing MERD for %RUNTIME%...
 dotnet publish "src\MERD.Avalonia\MERD.Avalonia.csproj" -c Release -r "%RUNTIME%" --self-contained true --no-restore -p:PublishSingleFile=false -o "%OUTPUT%"
-if errorlevel 1 goto :dotnet_error
+if errorlevel 1 (
+  echo ERROR: MERD could not be published for %RUNTIME%.
+  exit /b 1
+)
 
 if /i "%RUNTIME:~0,3%"=="win" if not exist "%OUTPUT%\MERD.exe" (
   echo ERROR: Publish completed without producing MERD.exe.
@@ -80,11 +104,3 @@ echo MERD published successfully to:
 echo %CD%\%OUTPUT%
 exit /b 0
 
-:frontend_error
-popd
-echo ERROR: The Tiptap frontend could not be built.
-exit /b 1
-
-:dotnet_error
-echo ERROR: MERD could not be built or published.
-exit /b 1

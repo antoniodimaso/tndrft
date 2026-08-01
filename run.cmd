@@ -36,18 +36,26 @@ if exist package-lock.json (
 ) else (
   call npm install --no-audit --no-fund
 )
-if errorlevel 1 goto :frontend_error
+if errorlevel 1 (
+  popd
+  echo ERROR: The Tiptap frontend dependencies could not be installed.
+  exit /b 1
+)
 call npm run typecheck
-if errorlevel 1 goto :frontend_error
+if errorlevel 1 (
+  popd
+  echo ERROR: The Tiptap frontend failed type checking.
+  exit /b 1
+)
 call npm run build
-if errorlevel 1 goto :frontend_error
+if errorlevel 1 (
+  popd
+  echo ERROR: The Tiptap frontend could not be built.
+  exit /b 1
+)
 popd
 
 echo Starting MERD...
 dotnet run --project "src\MERD.Avalonia\MERD.Avalonia.csproj" -c Debug
 exit /b %errorlevel%
 
-:frontend_error
-popd
-echo ERROR: The Tiptap frontend could not be built.
-exit /b 1

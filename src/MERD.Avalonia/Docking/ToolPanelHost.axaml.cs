@@ -119,6 +119,17 @@ public interface IToolPanelHeaderActionProvider
     Control CreateHeaderAction();
 }
 
+public interface IToolPanelReparentingAware
+{
+    IDisposable BeginReparenting();
+}
+
+public interface IToolPanelVisibilityAware
+{
+    void OnPanelHiding();
+    void OnPanelShown();
+}
+
 public enum ToolPanelAction
 {
     DockLeft,
