@@ -56,6 +56,8 @@ public sealed partial class DocumentNodeViewModel : ObservableObject
         }
     }
 
+    public void RefreshTitleFromModel() => OnPropertyChanged(nameof(Title));
+
     [ObservableProperty]
     private bool _isExpanded = true;
 

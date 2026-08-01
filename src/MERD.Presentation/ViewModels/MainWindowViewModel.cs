@@ -458,14 +458,23 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     private async Task RenameSelectedAsync()
     {
-        if (SelectedNode is null) return;
-        var title = await _messages.PromptAsync("New name:", SelectedNode.Title);
-        if (title is not null && _structure.Rename(SelectedNode.Model, title))
+        var node = SelectedNode;
+        if (node is null) return;
+
+        var title = await _messages.PromptAsync("New name:", node.Title);
+        if (title is null || !_structure.Rename(node.Model, title))
         {
-            SelectedNode.Title = SelectedNode.Model.Title;
-            RefreshDictionary();
-            UpdateWindowState();
+            return;
         }
+
+        node.RefreshTitleFromModel();
+        if (ReferenceEquals(SelectedNode, node))
+        {
+            StatusText = node.IsPage ? node.Title : $"{node.Title} — chapter";
+        }
+
+        RefreshDictionary();
+        UpdateWindowState();
     }
 
     private async Task DeleteSelectedAsync()
