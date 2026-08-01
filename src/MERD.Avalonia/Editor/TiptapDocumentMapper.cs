@@ -169,6 +169,11 @@ public static class TiptapDocumentMapper
 
     private static JsonObject ToParagraphNode(ParagraphBlock paragraph)
     {
+        if (paragraph.Role == ParagraphRole.Code)
+        {
+            return ToCodeBlockNode(paragraph);
+        }
+
         var role = RoleName(paragraph.Role);
         var isHeading = paragraph.Role is ParagraphRole.Title or ParagraphRole.Heading1 or ParagraphRole.Heading2 or ParagraphRole.Heading3;
         var node = new JsonObject
@@ -182,6 +187,33 @@ public static class TiptapDocumentMapper
         {
             node["content"] = runs;
         }
+        return node;
+    }
+
+    private static JsonObject ToCodeBlockNode(ParagraphBlock paragraph)
+    {
+        var node = new JsonObject
+        {
+            ["type"] = "codeBlock",
+            ["attrs"] = ParagraphAttributes(paragraph.Id, "code", paragraph.Style, null)
+        };
+
+        var text = string.Concat(paragraph.Runs.Select(run => run.Text ?? string.Empty))
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Replace('\r', '\n');
+
+        if (text.Length != 0)
+        {
+            node["content"] = new JsonArray
+            {
+                new JsonObject
+                {
+                    ["type"] = "text",
+                    ["text"] = text
+                }
+            };
+        }
+
         return node;
     }
 

@@ -257,6 +257,83 @@ const Subscript = Mark.create({
   renderHTML: () => ['sub', 0],
 })
 
+function createCodeBlockView(props: any) {
+  let currentNode = props.node
+
+  const wrapper = document.createElement('div')
+  wrapper.className = 'merd-code-block'
+
+  const body = document.createElement('div')
+  body.className = 'merd-code-block-body'
+
+  const gutter = document.createElement('div')
+  gutter.className = 'merd-code-block-gutter'
+  gutter.setAttribute('aria-hidden', 'true')
+
+  const pre = document.createElement('pre')
+  pre.className = 'merd-code-block-editor'
+
+  const code = document.createElement('code')
+  code.className = 'merd-code-block-content'
+
+  pre.append(code)
+  body.append(gutter, pre)
+  wrapper.append(body)
+
+  const renderLineNumbers = () => {
+    const lineCount = Math.max(1, String(currentNode.textContent ?? '').replace(/\r\n?/gu, '\n').split('\n').length)
+    gutter.replaceChildren()
+    for (let index = 1; index <= lineCount; index += 1) {
+      const line = document.createElement('div')
+      line.className = 'merd-code-block-line-number'
+      line.textContent = String(index)
+      gutter.append(line)
+    }
+  }
+
+  renderLineNumbers()
+
+  return {
+    dom: wrapper,
+    contentDOM: code,
+    update(node: any) {
+      if (node.type.name !== 'codeBlock') return false
+      currentNode = node
+      renderLineNumbers()
+      return true
+    },
+    selectNode() { wrapper.classList.add('is-selected') },
+    deselectNode() { wrapper.classList.remove('is-selected') },
+    stopEvent: (event: Event) => gutter.contains(event.target as Node),
+    ignoreMutation: (mutation: { target: Node }) => gutter.contains(mutation.target),
+  }
+}
+
+const MerdCodeBlock = TiptapNode.create({
+  name: 'codeBlock',
+  group: 'block',
+  content: 'text*',
+  marks: '',
+  code: true,
+  defining: true,
+  addAttributes() {
+    return {
+      language: {
+        default: null,
+        parseHTML: (element: HTMLElement) => element.getAttribute('data-language'),
+        renderHTML: (attributes: Record<string, unknown>) => attributes.language
+          ? { 'data-language': String(attributes.language) }
+          : {},
+      },
+    }
+  },
+  parseHTML: () => [{ tag: 'pre' }],
+  renderHTML({ HTMLAttributes }) {
+    return ['pre', mergeAttributes(HTMLAttributes, { 'data-role': 'code', 'data-merd-code-block': 'true' }), ['code', 0]]
+  },
+  addNodeView() { return createCodeBlockView },
+})
+
 function createImageView(props: any) {
   let currentNode = props.node
   const figure = document.createElement('figure')
@@ -1024,11 +1101,11 @@ if (!editorElement) throw new Error('MERD editor host element was not found.')
 const editor = new Editor({
   element: editorElement,
   extensions: [
-    StarterKit.configure({ heading: { levels: [1, 2, 3] } }),
+    StarterKit.configure({ heading: { levels: [1, 2, 3] }, codeBlock: false }),
     TextAlign.configure({ types: ['heading', 'paragraph'], alignments: ['left', 'center', 'right', 'justify'] }),
     UniqueID.configure({
       attributeName: 'blockId',
-      types: ['paragraph', 'heading', 'bulletList', 'orderedList', 'horizontalRule', 'merdImage', 'mathBlock', 'drawingBlock', 'definitionBlock'],
+      types: ['paragraph', 'heading', 'bulletList', 'orderedList', 'codeBlock', 'horizontalRule', 'merdImage', 'mathBlock', 'drawingBlock', 'definitionBlock'],
       generateID: () => guid(),
     }),
     MerdBlockAttributes,
@@ -1036,6 +1113,7 @@ const editor = new Editor({
     MerdHighlight,
     Superscript,
     Subscript,
+    MerdCodeBlock,
     MerdImage,
     MathBlock,
     DrawingBlock,
@@ -1113,9 +1191,12 @@ function status(): JsonRecord {
   const words = trimmed ? trimmed.split(/\s+/u).length : 0
   const paragraph = editor.getAttributes('paragraph')
   const heading = editor.getAttributes('heading')
+  const codeBlock = editor.getAttributes('codeBlock')
   const textStyle = editor.getAttributes('textStyle')
   const highlight = editor.getAttributes('highlight')
-  const activeNode = editor.isActive('heading') ? heading : paragraph
+  const isCodeBlock = editor.isActive('codeBlock')
+  const isHeading = editor.isActive('heading')
+  const activeNode = isCodeBlock ? codeBlock : (isHeading ? heading : paragraph)
   return {
     pageId: currentPageId,
     wordCount: words,
@@ -1126,12 +1207,12 @@ function status(): JsonRecord {
     italic: editor.isActive('italic'),
     underline: editor.isActive('underline'),
     strike: editor.isActive('strike'),
-    paragraphRole: String(activeNode.role ?? (editor.isActive('heading') ? `heading${activeNode.level ?? 1}` : 'normal')),
+    paragraphRole: String(activeNode.role ?? (isCodeBlock ? 'code' : (isHeading ? `heading${activeNode.level ?? 1}` : 'normal'))),
     fontFamily: textStyle.fontFamily ?? null,
     fontSize: textStyle.fontSize ?? null,
     foreground: textStyle.color ?? null,
     highlight: highlight.color ?? null,
-    alignment: String(activeNode.textAlign ?? 'left'),
+    alignment: String(isCodeBlock ? 'left' : (activeNode.textAlign ?? 'left')),
     zoomFactor,
   }
 }
@@ -1232,6 +1313,7 @@ function execute(command: string, argument: unknown): void {
     case 'alignJustify': chain.setTextAlign('justify').run(); break
     case 'toggleBulletList': chain.toggleBulletList().run(); break
     case 'toggleOrderedList': chain.toggleOrderedList().run(); break
+    case 'insertCodeBlock': chain.setNode('codeBlock', { role: 'code', blockId: guid() }).run(); break
     case 'setFontFamily': chain.setMark('textStyle', { fontFamily: String(argument ?? 'Segoe UI') }).run(); break
     case 'setFontSize': chain.setMark('textStyle', { fontSize: safeNumber(argument, 11) }).run(); break
     case 'setColor': chain.setMark('textStyle', { color: String(argument ?? '#000000') }).run(); break
@@ -1253,12 +1335,17 @@ function execute(command: string, argument: unknown): void {
 
 function setParagraphRole(displayRole: string): void {
   const normalized = displayRole.toLowerCase().replaceAll(' ', '')
+  if (normalized === 'code') {
+    editor.chain().focus().setNode('codeBlock', { role: 'code', blockId: guid() }).run()
+    return
+  }
+
   if (normalized === 'title' || normalized.startsWith('heading')) {
     const level = normalized === 'heading2' ? 2 : normalized === 'heading3' ? 3 : 1
     const role = normalized === 'title' ? 'title' : `heading${level}`
     editor.chain().focus().setHeading({ level: level as 1 | 2 | 3 }).updateAttributes('heading', { role }).run()
   } else {
-    const role = normalized === 'quote' || normalized === 'code' || normalized === 'caption' ? normalized : 'normal'
+    const role = normalized === 'quote' || normalized === 'caption' ? normalized : 'normal'
     editor.chain().focus().setParagraph().updateAttributes('paragraph', { role }).run()
   }
 }

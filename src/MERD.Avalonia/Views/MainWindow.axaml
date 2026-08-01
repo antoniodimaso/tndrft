@@ -51,6 +51,7 @@
         <Separator />
         <MenuItem Header="_Image…" Command="{Binding InsertImageCommand}" />
         <MenuItem Header="_Math Formula…" Command="{Binding InsertMathCommand}" />
+        <MenuItem Header="Code _Block" Command="{Binding EditorCommand}" CommandParameter="insertCodeBlock" HotKey="Ctrl+Alt+C" />
         <MenuItem Header="_Canvas" Command="{Binding InsertDrawingCommand}" />
       </MenuItem>
 
@@ -286,6 +287,13 @@
                       ToolTip.Tip="Insert math formula"
                       AutomationProperties.Name="Insert math formula">
                 <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/math-formula.png" />
+              </Button>
+              <Button Classes="toolbar"
+                      Command="{Binding EditorCommand}"
+                      CommandParameter="insertCodeBlock"
+                      ToolTip.Tip="Insert code block"
+                      AutomationProperties.Name="Insert code block">
+                <TextBlock Text="&lt;/&gt;" FontWeight="SemiBold" />
               </Button>
               <Button Classes="toolbar"
                       Command="{Binding InsertDrawingCommand}"
