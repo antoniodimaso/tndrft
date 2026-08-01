@@ -83,6 +83,15 @@ public sealed class PdfExporter : IDocumentExporter
                 {
                     foreach (var run in paragraph.Runs)
                     {
+                        if (run.IsMath)
+                        {
+                            text.Span($"${run.MathLatex}$")
+                                .FontFamily("Cascadia Mono")
+                                .FontSize((float)run.Style.FontSizePt)
+                                .FontColor(ToQuestColor(run.Style.ForegroundHex));
+                            continue;
+                        }
+
                         var span = text.Span(run.Text)
                             .FontFamily(run.Style.FontFamily)
                             .FontSize((float)run.Style.FontSizePt)
@@ -110,6 +119,15 @@ public sealed class PdfExporter : IDocumentExporter
                             {
                                 foreach (var run in list.Items[itemIndex].Runs)
                                 {
+                                    if (run.IsMath)
+                                    {
+                                        text.Span($"${run.MathLatex}$")
+                                            .FontFamily("Cascadia Mono")
+                                            .FontSize((float)run.Style.FontSizePt)
+                                            .FontColor(ToQuestColor(run.Style.ForegroundHex));
+                                        continue;
+                                    }
+
                                     var span = text.Span(run.Text)
                                         .FontFamily(run.Style.FontFamily)
                                         .FontSize((float)run.Style.FontSizePt)

@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using MERD.Domain.Styling;
 
 namespace MERD.Domain.Blocks;
@@ -9,7 +10,7 @@ public sealed class ParagraphBlock : DocumentBlock
     public ParagraphStyle Style { get; set; } = new();
     public List<InlineRun> Runs { get; set; } = [new InlineRun()];
 
-    public string PlainText => string.Concat(Runs.Select(run => run.Text));
+    public string PlainText => string.Concat(Runs.Select(run => run.IsMath ? $"${run.MathLatex}$" : run.Text));
 
     public static ParagraphBlock FromText(string text, ParagraphRole role = ParagraphRole.Normal)
         => new()
@@ -22,5 +23,9 @@ public sealed class ParagraphBlock : DocumentBlock
 public sealed class InlineRun
 {
     public string Text { get; set; } = string.Empty;
+    public string? MathLatex { get; set; }
     public TextStyle Style { get; set; } = new();
+
+    [JsonIgnore]
+    public bool IsMath => !string.IsNullOrWhiteSpace(MathLatex);
 }

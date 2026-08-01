@@ -26,7 +26,7 @@ public sealed class DefinitionBlock : DocumentBlock
             case ListBlock list:
                 foreach (var item in list.Items)
                 {
-                    yield return string.Concat(item.Runs.Select(run => run.Text));
+                    yield return string.Concat(item.Runs.Select(run => run.IsMath ? $"${run.MathLatex}$" : run.Text));
                 }
                 yield break;
 

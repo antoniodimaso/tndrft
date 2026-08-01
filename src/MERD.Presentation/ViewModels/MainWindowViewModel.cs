@@ -74,6 +74,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
         InsertImageCommand = Wrap(InsertImageAsync, "insert an image", () => IsPageSelected);
         InsertMathCommand = Wrap(InsertMathAsync, "insert a formula", () => IsPageSelected);
+        InsertInlineMathCommand = Wrap(InsertInlineMathAsync, "insert inline math", () => IsPageSelected);
         InsertDefinitionCommand = Wrap(InsertDefinitionAsync, "insert a dictionary entry", () => IsPageSelected);
         InsertDrawingCommand = new RelayCommand(() => _editor.InsertDrawing(new DrawingBlock()), () => IsPageSelected);
         SelectDictionaryEntryCommand = new RelayCommand<DictionaryEntryViewModel>(SelectDictionaryEntry);
@@ -100,7 +101,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public IReadOnlyList<string> ParagraphRoles { get; } = ["Normal", "Title", "Heading 1", "Heading 2", "Heading 3", "Quote", "Code", "Caption"];
     public IReadOnlyList<string> FontFamilies { get; } = ["Arial", "Calibri", "Cambria", "Cascadia Mono", "Georgia", "Inter", "Segoe UI", "Times New Roman"];
     public IReadOnlyList<double> FontSizes { get; } = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 64, 72];
-    public IReadOnlyList<double> ZoomLevels { get; } = [25, 50, 75, 100, 125, 150, 175, 200];
+    public IReadOnlyList<double> ZoomLevels { get; } = [25, 50, 75, 85, 100, 125, 150, 175, 200];
 
     public IAsyncRelayCommand NewCommand { get; }
     public IAsyncRelayCommand OpenCommand { get; }
@@ -115,6 +116,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public IAsyncRelayCommand DeleteNodeCommand { get; }
     public IAsyncRelayCommand InsertImageCommand { get; }
     public IAsyncRelayCommand InsertMathCommand { get; }
+    public IAsyncRelayCommand InsertInlineMathCommand { get; }
     public IAsyncRelayCommand InsertDefinitionCommand { get; }
     public IRelayCommand InsertDrawingCommand { get; }
     public IRelayCommand<DictionaryEntryViewModel> SelectDictionaryEntryCommand { get; }
@@ -488,6 +490,18 @@ public sealed partial class MainWindowViewModel : ObservableObject
         if (!string.IsNullOrWhiteSpace(latex)) _editor.InsertMath(new MathBlock { Latex = latex.Trim() });
     }
 
+    private async Task InsertInlineMathAsync()
+    {
+        var latex = await _messages.PromptAsync(
+            "Inline LaTeX:",
+            @"n \in \mathbb{N}^*",
+            "Inline Math");
+        if (!string.IsNullOrWhiteSpace(latex))
+        {
+            _editor.InsertInlineMath(latex.Trim());
+        }
+    }
+
     private async Task InsertDefinitionAsync()
     {
         var rawTerm = await _messages.PromptAsync("Dictionary term:", string.Empty, "New dictionary entry");
@@ -822,6 +836,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         DeleteNodeCommand.NotifyCanExecuteChanged();
         InsertImageCommand.NotifyCanExecuteChanged();
         InsertMathCommand.NotifyCanExecuteChanged();
+        InsertInlineMathCommand.NotifyCanExecuteChanged();
         InsertDefinitionCommand.NotifyCanExecuteChanged();
         InsertDrawingCommand.NotifyCanExecuteChanged();
     }

@@ -445,6 +445,87 @@ const MerdImage = TiptapNode.create({
   addNodeView() { return createImageView },
 })
 
+function createInlineMathView(props: any) {
+  let currentNode = props.node
+  const wrapper = document.createElement('span')
+  wrapper.className = 'merd-inline-math'
+  wrapper.setAttribute('contenteditable', 'false')
+  wrapper.title = 'Double-click to edit inline formula'
+
+  function editFormula() {
+    const value = prompt('Inline LaTeX:', String(currentNode.attrs.latex ?? ''))
+    if (value !== null && value.trim()) updateNodeAttributes(props, { latex: value.trim() })
+  }
+
+  function render() {
+    const selected = wrapper.classList.contains('is-selected')
+    wrapper.className = 'merd-inline-math'
+    if (selected) wrapper.classList.add('is-selected')
+    wrapper.title = 'Double-click to edit inline formula'
+    wrapper.replaceChildren()
+    try {
+      katex.render(String(currentNode.attrs.latex ?? ''), wrapper, {
+        displayMode: false,
+        throwOnError: true,
+        strict: 'warn',
+      })
+    } catch (error) {
+      wrapper.classList.add('merd-inline-math-error')
+      wrapper.textContent = String(currentNode.attrs.latex ?? '') || 'Invalid formula'
+      wrapper.title = error instanceof Error ? error.message : String(error)
+    }
+  }
+
+  wrapper.addEventListener('pointerdown', event => {
+    event.stopPropagation()
+    runNodeAction('Select inline formula', () => selectCurrentNode(props))
+  })
+  wrapper.addEventListener('dblclick', event => {
+    event.preventDefault()
+    event.stopPropagation()
+    runNodeAction('Edit inline formula', editFormula)
+  })
+  render()
+
+  return {
+    dom: wrapper,
+    update(node: any) {
+      if (node.type.name !== 'inlineMath') return false
+      currentNode = node
+      render()
+      return true
+    },
+    selectNode() { wrapper.classList.add('is-selected') },
+    deselectNode() { wrapper.classList.remove('is-selected') },
+    ignoreMutation: () => true,
+  }
+}
+
+const InlineMath = TiptapNode.create({
+  name: 'inlineMath',
+  group: 'inline',
+  inline: true,
+  atom: true,
+  selectable: true,
+  addAttributes() {
+    return {
+      latex: {
+        default: '',
+        parseHTML: (element: HTMLElement) => element.getAttribute('data-latex') ?? '',
+        renderHTML: (attributes: Record<string, unknown>) => ({ 'data-latex': String(attributes.latex ?? '') }),
+      },
+    }
+  },
+  parseHTML: () => [{ tag: 'span[data-merd-inline-math]' }],
+  renderHTML({ HTMLAttributes }) {
+    return ['span', mergeAttributes(HTMLAttributes, {
+      'data-merd-inline-math': 'true',
+      'contenteditable': 'false',
+    })]
+  },
+  addNodeView() { return createInlineMathView },
+})
+
 function createMathView(props: any) {
   let currentNode = props.node
   const wrapper = document.createElement('div')
@@ -1115,6 +1196,7 @@ const editor = new Editor({
     Subscript,
     MerdCodeBlock,
     MerdImage,
+    InlineMath,
     MathBlock,
     DrawingBlock,
     DefinitionBlock,
@@ -1389,6 +1471,11 @@ function receive(message: Envelope): void {
         break
       }
       case 'insertMath': editor.chain().focus().insertContent(payload.node as any).run(); break
+      case 'insertInlineMath': {
+        const latex = typeof payload.latex === 'string' ? payload.latex.trim() : ''
+        if (latex) editor.chain().focus().insertContent({ type: 'inlineMath', attrs: { latex } }).run()
+        break
+      }
       case 'insertDrawing': editor.chain().focus().insertContent(payload.node as any).run(); break
       case 'insertDefinition': insertDefinitionAtTopLevel(payload.node); break
       case 'setDictionary': setDictionary(payload); break

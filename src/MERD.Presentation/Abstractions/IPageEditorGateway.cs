@@ -18,6 +18,7 @@ public interface IPageEditorGateway
     void Focus();
     void InsertImage(ImageBlock image);
     void InsertMath(MathBlock math);
+    void InsertInlineMath(string latex);
     void InsertDrawing(DrawingBlock drawing);
     void InsertDefinition(DefinitionBlock definition);
     void SetDictionaryEntries(IReadOnlyList<EditorDictionaryEntry> entries);

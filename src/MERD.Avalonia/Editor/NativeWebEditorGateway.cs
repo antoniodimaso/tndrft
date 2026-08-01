@@ -104,6 +104,11 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors) : IPageEditorGa
     public void InsertMath(MathBlock math)
         => Send(new EditorEnvelope(EditorMessageTypes.InsertMath, new JsonObject { ["node"] = TiptapDocumentMapper.ToNode(math) }));
 
+    public void InsertInlineMath(string latex)
+        => Send(new EditorEnvelope(
+            EditorMessageTypes.InsertInlineMath,
+            new JsonObject { ["latex"] = latex }));
+
     public void InsertDrawing(DrawingBlock drawing)
         => Send(new EditorEnvelope(EditorMessageTypes.InsertDrawing, new JsonObject { ["node"] = TiptapDocumentMapper.ToNode(drawing) }));
 

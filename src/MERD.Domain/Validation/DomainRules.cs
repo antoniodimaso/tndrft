@@ -137,13 +137,13 @@ public static partial class DomainRules
                     break;
 
                 case ParagraphBlock paragraph:
-                    foreach (var run in paragraph.Runs)
+                    ValidateRuns(paragraph.Runs, errors);
+                    break;
+
+                case ListBlock list:
+                    foreach (var item in list.Items)
                     {
-                        if (!IsColor(run.Style.ForegroundHex) ||
-                            (run.Style.HighlightHex is not null && !IsColor(run.Style.HighlightHex)))
-                        {
-                            errors.Add("Invalid text color.");
-                        }
+                        ValidateRuns(item.Runs, errors);
                     }
                     break;
 
@@ -164,6 +164,22 @@ public static partial class DomainRules
 
                     ValidateBlocks(definition.Blocks, project, errors, ids, dictionaryTerms, insideDefinition: true);
                     break;
+            }
+        }
+    }
+
+    private static void ValidateRuns(IEnumerable<InlineRun> runs, List<string> errors)
+    {
+        foreach (var run in runs)
+        {
+            if (run.MathLatex is not null && string.IsNullOrWhiteSpace(run.MathLatex))
+            {
+                errors.Add("An inline math formula cannot be empty.");
+            }
+            if (!IsColor(run.Style.ForegroundHex) ||
+                (run.Style.HighlightHex is not null && !IsColor(run.Style.HighlightHex)))
+            {
+                errors.Add("Invalid text color.");
             }
         }
     }

@@ -293,6 +293,19 @@ public static class TiptapDocumentMapper
         var content = new JsonArray();
         foreach (var run in runs)
         {
+            if (run.IsMath)
+            {
+                content.Add(new JsonObject
+                {
+                    ["type"] = "inlineMath",
+                    ["attrs"] = new JsonObject
+                    {
+                        ["latex"] = run.MathLatex!.Trim()
+                    }
+                });
+                continue;
+            }
+
             if (string.IsNullOrEmpty(run.Text))
             {
                 continue;
@@ -530,6 +543,15 @@ public static class TiptapDocumentMapper
                 if (type == "hardBreak")
                 {
                     runs.Add(new InlineRun { Text = Environment.NewLine });
+                    continue;
+                }
+                if (type == "inlineMath")
+                {
+                    var latex = (child["attrs"] as JsonObject)?["latex"]?.GetValue<string>()?.Trim();
+                    if (!string.IsNullOrWhiteSpace(latex))
+                    {
+                        runs.Add(new InlineRun { MathLatex = latex });
+                    }
                     continue;
                 }
                 if (type != "text")

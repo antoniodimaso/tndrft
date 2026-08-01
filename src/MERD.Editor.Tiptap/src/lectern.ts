@@ -373,7 +373,7 @@ window.addEventListener('pagehide', () => {
 container.addEventListener('wheel', event => {
   if (!event.ctrlKey || !documentProxy) return
   event.preventDefault()
-  const levels = [25, 50, 75, 100, 125, 150, 175, 200]
+  const levels = [25, 50, 75, 85, 100, 125, 150, 175, 200]
   const current = Math.round((pdfViewer.currentScale || 1) * 100)
   const currentIndex = levels.reduce((bestIndex, value, index) =>
     Math.abs(value - current) < Math.abs(levels[bestIndex]! - current) ? index : bestIndex, 0)

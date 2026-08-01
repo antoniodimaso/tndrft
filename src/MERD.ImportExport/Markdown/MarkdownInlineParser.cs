@@ -49,6 +49,18 @@ internal static class MarkdownInlineParser
                 continue;
             }
 
+            if (text[index] == '$' && (index + 1 >= text.Length || text[index + 1] != '$'))
+            {
+                var end = FindClosingDollar(text, index + 1);
+                if (end > index + 1)
+                {
+                    Flush();
+                    result.Add(new InlineRun { MathLatex = text[(index + 1)..end].Trim() });
+                    index = end + 1;
+                    continue;
+                }
+            }
+
             if (text[index] == '`')
             {
                 Flush();
@@ -92,6 +104,14 @@ internal static class MarkdownInlineParser
         var builder = new System.Text.StringBuilder();
         foreach (var run in runs)
         {
+            if (run.IsMath)
+            {
+                builder.Append('$')
+                    .Append(run.MathLatex!.Replace("$", @"\$", StringComparison.Ordinal))
+                    .Append('$');
+                continue;
+            }
+
             var value = Escape(run.Text);
             if (run.Style.Strikethrough)
             {
@@ -108,6 +128,28 @@ internal static class MarkdownInlineParser
             builder.Append(value);
         }
         return builder.ToString();
+    }
+
+    private static int FindClosingDollar(string text, int start)
+    {
+        for (var index = start; index < text.Length; index++)
+        {
+            if (text[index] != '$')
+            {
+                continue;
+            }
+
+            var backslashes = 0;
+            for (var cursor = index - 1; cursor >= 0 && text[cursor] == '\\'; cursor--)
+            {
+                backslashes++;
+            }
+            if (backslashes % 2 == 0)
+            {
+                return index;
+            }
+        }
+        return -1;
     }
 
     private static bool Matches(string text, int index, string token)

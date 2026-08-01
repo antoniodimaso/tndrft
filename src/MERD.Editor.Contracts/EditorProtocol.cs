@@ -25,6 +25,7 @@ public static class EditorMessageTypes
     public const string Focus = "focus";
     public const string InsertImage = "insertImage";
     public const string InsertMath = "insertMath";
+    public const string InsertInlineMath = "insertInlineMath";
     public const string InsertDrawing = "insertDrawing";
     public const string InsertDefinition = "insertDefinition";
     public const string SetDictionary = "setDictionary";

@@ -13,7 +13,7 @@ namespace MERD.Avalonia.Views;
 
 public sealed partial class LecternView : UserControl, IToolPanelHeaderActionProvider, IToolPanelReparentingAware, IToolPanelVisibilityAware, IDisposable
 {
-    private static readonly int[] ZoomLevels = [25, 50, 75, 100, 125, 150, 175, 200];
+    private static readonly int[] ZoomLevels = [25, 50, 75, 85, 100, 125, 150, 175, 200];
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private const long MaximumPdfBytes = 256L * 1024L * 1024L;
     private const int TransferChunkBytes = 64 * 1024;
