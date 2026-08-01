@@ -59,6 +59,5 @@ public sealed class DocumentSettings
     public string DefaultFontFamily { get; set; } = "Segoe UI";
     public double DefaultFontSizePt { get; set; } = 11d;
     public bool SpellCheckEnabled { get; set; } = true;
-    public int AutosaveSeconds { get; set; } = 20;
     public bool CreateBackupOnSave { get; set; } = true;
 }

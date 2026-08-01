@@ -13,6 +13,5 @@ public sealed class AppPaths : IAppPaths
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "MERD");
 
-    public string AutosaveDirectory => Path.Combine(_root, "Autosave");
     public string LogsDirectory => Path.Combine(_root, "Logs");
 }

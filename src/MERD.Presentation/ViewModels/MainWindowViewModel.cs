@@ -16,7 +16,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private readonly DocumentStructureService _structure;
     private readonly AssetService _assets;
     private readonly ImportExportCoordinator _conversion;
-    private readonly AutosaveCoordinator _autosave;
     private readonly IFileDialogService _files;
     private readonly IMessageService _messages;
     private readonly IErrorHandler _errors;
@@ -35,7 +34,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
         DocumentStructureService structure,
         AssetService assets,
         ImportExportCoordinator conversion,
-        AutosaveCoordinator autosave,
         IFileDialogService files,
         IMessageService messages,
         IErrorHandler errors,
@@ -46,7 +44,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _structure = structure;
         _assets = assets;
         _conversion = conversion;
-        _autosave = autosave;
         _files = files;
         _messages = messages;
         _errors = errors;
@@ -157,32 +154,26 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public async Task InitializeAsync()
     {
-        var candidate = await _autosave.FindLatestAsync();
-        if (candidate is not null && await _messages.ConfirmAsync("MERD found a recoverable autosave. Recover it?"))
-        {
-            var result = await _documents.RecoverAsync(candidate.Path, candidate.OriginalPath);
-            if (!result.Succeeded)
-            {
-                await _messages.ShowErrorAsync(result.Error ?? "Autosave recovery failed.");
-            }
-            else
-            {
-                StatusText = "Recovered autosave";
-            }
-        }
-
         ResetDictionaryCache();
         RebuildTree(_session.Project.Document.FindFirstPage()?.Id);
         await NavigateAsync(FindViewModel(_session.Project.Document.FindFirstPage()?.Id));
     }
 
-    public async Task<bool> HasUnsavedChangesAsync()
+    public async Task<bool> ConfirmPendingChangesAsync()
     {
         await _editor.FlushAsync();
-        return _session.IsDirty;
-    }
+        if (!_session.IsDirty)
+        {
+            return true;
+        }
 
-    public Task<bool> SaveBeforeCloseAsync() => SaveAsync();
+        return (await _messages.AskSaveChangesAsync()) switch
+        {
+            UnsavedChangesChoice.Save => await SaveAsync(),
+            UnsavedChangesChoice.Discard => true,
+            _ => false
+        };
+    }
 
     public async Task NavigateAsync(DocumentNodeViewModel? target)
     {
@@ -255,11 +246,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
         var extension = Path.GetExtension(path).ToLowerInvariant();
         if (extension == ".merd")
         {
-            if (await ConfirmDiscardAsync()) await OpenPathAsync(path);
+            if (await ConfirmPendingChangesAsync()) await OpenPathAsync(path);
         }
         else if (extension is ".md" or ".markdown" or ".docx")
         {
-            if (await ConfirmDiscardAsync()) await ImportPathAsync(path);
+            if (await ConfirmPendingChangesAsync()) await ImportPathAsync(path);
         }
         else if (extension is ".png" or ".jpg" or ".jpeg" or ".gif" or ".bmp" or ".webp")
         {
@@ -269,23 +260,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
         else
         {
             await _messages.ShowInfoAsync($"Unsupported format: {extension}");
-        }
-    }
-
-    public async Task AutosaveAsync()
-    {
-        try
-        {
-            await _editor.FlushAsync();
-            if (await _autosave.SaveIfNeededAsync())
-            {
-                StatusText = "Autosaved";
-            }
-        }
-        catch (Exception ex)
-        {
-            _errors.Report(ex, "autosave", false);
-            StatusText = "Autosave failed; see logs";
         }
     }
 
@@ -316,7 +290,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     private async Task NewAsync()
     {
-        if (!await ConfirmDiscardAsync()) return;
+        if (!await ConfirmPendingChangesAsync()) return;
         _documents.New();
         ResetDictionaryCache();
         RebuildTree();
@@ -326,9 +300,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     private async Task OpenAsync()
     {
-        if (!await ConfirmDiscardAsync()) return;
         var path = await _files.OpenProjectAsync();
-        if (path is not null) await OpenPathAsync(path);
+        if (path is null || !await ConfirmPendingChangesAsync()) return;
+        await OpenPathAsync(path);
     }
 
     private async Task OpenPathAsync(string path)
@@ -368,7 +342,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
                 await _messages.ShowErrorAsync(result.Error ?? "Save failed.");
                 return false;
             }
-            await _autosave.DeleteCurrentAsync();
             StatusText = "Document saved";
             return true;
         }
@@ -390,9 +363,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     private async Task ImportAsync()
     {
-        if (!await ConfirmDiscardAsync()) return;
         var path = await _files.OpenImportFileAsync();
-        if (path is not null) await ImportPathAsync(path);
+        if (path is null || !await ConfirmPendingChangesAsync()) return;
+        await ImportPathAsync(path);
     }
 
     private async Task ImportPathAsync(string path)
@@ -578,14 +551,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
         await NavigateAsync(page);
         _editor.FocusDefinition(entry.BlockId);
-    }
-
-    private async Task<bool> ConfirmDiscardAsync()
-    {
-        await _editor.FlushAsync();
-        if (!_session.IsDirty) return true;
-        if (await _messages.ConfirmAsync("Save the current changes before continuing?")) return await SaveAsync();
-        return await _messages.ConfirmAsync("Continue without saving? Changes will be lost.");
     }
 
     private void RebuildTree(Guid? selectId = null)

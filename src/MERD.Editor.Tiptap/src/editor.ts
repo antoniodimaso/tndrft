@@ -1046,10 +1046,10 @@ const editor = new Editor({
   editorProps: {
     attributes: {
       class: 'tiptap',
-      spellcheck: 'true',
-      autocomplete: 'on',
-      autocorrect: 'on',
-      autocapitalize: 'sentences',
+      spellcheck: 'false',
+      autocomplete: 'off',
+      autocorrect: 'off',
+      autocapitalize: 'off',
     },
   },
   onUpdate: ({ editor: current }: any) => {

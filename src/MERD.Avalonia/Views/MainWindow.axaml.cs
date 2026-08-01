@@ -24,7 +24,6 @@ public sealed partial class MainWindow : Window, IDisposable
     private readonly AvaloniaDialogService _dialogs;
     private readonly ApplicationErrorHandler _errors;
     private readonly NativeWebEditorGateway _editorGateway;
-    private readonly DispatcherTimer _autosaveTimer;
     private readonly DispatcherTimer _editorThemeTimer;
     private readonly ToolPanelManager _toolPanels;
     private readonly LecternView _lecternView;
@@ -57,11 +56,9 @@ public sealed partial class MainWindow : Window, IDisposable
         var session = new DocumentSession();
         var repository = new MerdPackageRepository();
         var clock = new SystemClock();
-        var autosaveStore = new AutosaveStore(paths, repository);
         var documents = new DocumentService(session, repository, clock);
         var structure = new DocumentStructureService(session);
         var assets = new AssetService(session);
-        var autosave = new AutosaveCoordinator(session, autosaveStore, clock);
         IDocumentImporter[] importers = [new MarkdownImporter(), new DocxImporter()];
         IDocumentExporter[] exporters = [new MarkdownExporter(), new PdfExporter()];
         var conversion = new ImportExportCoordinator(importers, exporters, session);
@@ -72,7 +69,6 @@ public sealed partial class MainWindow : Window, IDisposable
             structure,
             assets,
             conversion,
-            autosave,
             _dialogs,
             _dialogs,
             _errors,
@@ -106,9 +102,6 @@ public sealed partial class MainWindow : Window, IDisposable
 
         SyncToolbarFromViewModel();
         _colorPickersReady = true;
-        _autosaveTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
-        _autosaveTimer.Tick += async (_, _) => await _errors.RunAsync("autosave", _viewModel.AutosaveAsync, notifyUser: false);
-
         Dispatcher.UIThread.UnhandledException += OnUnhandledUiException;
         Opened += OnOpened;
         Closed += OnClosed;
@@ -127,7 +120,6 @@ public sealed partial class MainWindow : Window, IDisposable
             ApplyEditorTheme();
             await _viewModel.InitializeAsync();
             SyncToolbarFromViewModel();
-            _autosaveTimer.Start();
         });
     }
 
@@ -141,7 +133,6 @@ public sealed partial class MainWindow : Window, IDisposable
         }
 
         _disposed = true;
-        _autosaveTimer.Stop();
         _editorThemeTimer.Stop();
         _editorThemeTimer.Tick -= OnEditorThemeTimerTick;
         Opened -= OnOpened;
@@ -226,28 +217,14 @@ public sealed partial class MainWindow : Window, IDisposable
         try
         {
             await _lecternView.FlushStateAsync();
-            if (!await _viewModel.HasUnsavedChangesAsync())
+            if (!await _viewModel.ConfirmPendingChangesAsync())
             {
-                _toolPanels.PrepareOwnerClose();
-                _allowClose = true;
-                Close();
                 return;
             }
 
-            var choice = await _dialogs.ShowSaveBeforeExitAsync();
-            var shouldClose = choice switch
-            {
-                SaveBeforeExitChoice.Save => await _viewModel.SaveBeforeCloseAsync(),
-                SaveBeforeExitChoice.Discard => true,
-                _ => false
-            };
-
-            if (shouldClose)
-            {
-                _toolPanels.PrepareOwnerClose();
-                _allowClose = true;
-                Close();
-            }
+            _toolPanels.PrepareOwnerClose();
+            _allowClose = true;
+            Close();
         }
         catch (Exception exception) when (ApplicationErrorHandler.IsRecoverable(exception))
         {

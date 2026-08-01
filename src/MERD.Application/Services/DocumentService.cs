@@ -39,30 +39,6 @@ public sealed class DocumentService(
         }
     }
 
-
-    public async Task<OperationResult<MerdProject>> RecoverAsync(
-        string autosavePath,
-        string? originalPath,
-        CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            var project = await repository.LoadAsync(autosavePath, cancellationToken).ConfigureAwait(true);
-            var validationErrors = DomainRules.Validate(project);
-            if (validationErrors.Count != 0)
-            {
-                return OperationResult.Failure<MerdProject>(string.Join(Environment.NewLine, validationErrors));
-            }
-
-            session.Replace(project, originalPath, true);
-            return OperationResult.Success(project);
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException and not AccessViolationException)
-        {
-            return OperationResult.Failure<MerdProject>(exception.Message);
-        }
-    }
-
     public async Task<OperationResult> SaveAsync(string? path = null, CancellationToken cancellationToken = default)
     {
         var targetPath = path ?? session.CurrentPath;
