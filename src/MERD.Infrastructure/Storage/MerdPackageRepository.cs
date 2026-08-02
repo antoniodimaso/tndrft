@@ -6,6 +6,7 @@ using MERD.Domain;
 using MERD.Domain.Assets;
 using MERD.Domain.Documents;
 using MERD.Domain.Validation;
+using MERD.Extensibility.Documents;
 
 namespace MERD.Infrastructure.Storage;
 
@@ -164,7 +165,8 @@ public sealed class MerdPackageRepository : IProjectRepository
                 PluginId = requirement.PluginId,
                 TypeId = requirement.TypeId,
                 SchemaVersion = requirement.SchemaVersion,
-                Inline = requirement.Inline
+                Inline = requirement.Scope == PluginDataScope.Inline,
+                Scope = ScopeName(requirement.Scope)
             });
         }
 
@@ -295,7 +297,10 @@ public sealed class MerdPackageRepository : IProjectRepository
             {
                 throw new InvalidDataException("The MERD manifest contains an invalid plug-in requirement.");
             }
-            var key = PluginRequirementKey(requirement.PluginId, requirement.TypeId, requirement.Inline);
+            var key = PluginRequirementKey(
+                requirement.PluginId,
+                requirement.TypeId,
+                ParseScope(requirement, manifest.Version));
             if (!declared.Add(key))
             {
                 throw new InvalidDataException($"Duplicate plug-in requirement: {key}");
@@ -308,8 +313,9 @@ public sealed class MerdPackageRepository : IProjectRepository
         }
 
         var actual = DocumentPluginReferences.Collect(document)
+            .Where(requirement => manifest.Version >= 5 || requirement.Scope != PluginDataScope.DocumentState)
             .ToDictionary(
-                requirement => PluginRequirementKey(requirement.PluginId, requirement.TypeId, requirement.Inline),
+                requirement => PluginRequirementKey(requirement.PluginId, requirement.TypeId, requirement.Scope),
                 requirement => requirement.SchemaVersion,
                 StringComparer.Ordinal);
         if (actual.Count != manifest.Plugins.Count)
@@ -318,7 +324,10 @@ public sealed class MerdPackageRepository : IProjectRepository
         }
         foreach (var requirement in manifest.Plugins)
         {
-            var key = PluginRequirementKey(requirement.PluginId, requirement.TypeId, requirement.Inline);
+            var key = PluginRequirementKey(
+                requirement.PluginId,
+                requirement.TypeId,
+                ParseScope(requirement, manifest.Version));
             if (!actual.TryGetValue(key, out var version) || version != requirement.SchemaVersion)
             {
                 throw new InvalidDataException($"The MERD plug-in requirement '{key}' does not match the document.");
@@ -326,8 +335,32 @@ public sealed class MerdPackageRepository : IProjectRepository
         }
     }
 
-    private static string PluginRequirementKey(string pluginId, string typeId, bool inline)
-        => $"{pluginId}:{typeId}:{(inline ? "inline" : "block")}";
+    private static string PluginRequirementKey(string pluginId, string typeId, PluginDataScope scope)
+        => $"{pluginId}:{typeId}:{ScopeName(scope)}";
+
+    private static string ScopeName(PluginDataScope scope)
+        => scope switch
+        {
+            PluginDataScope.Block => "block",
+            PluginDataScope.Inline => "inline",
+            PluginDataScope.DocumentState => "state",
+            _ => throw new ArgumentOutOfRangeException(nameof(scope))
+        };
+
+    private static PluginDataScope ParseScope(MerdPluginRequirementEntry requirement, int manifestVersion)
+    {
+        if (manifestVersion < 5 || string.IsNullOrWhiteSpace(requirement.Scope))
+        {
+            return requirement.Inline ? PluginDataScope.Inline : PluginDataScope.Block;
+        }
+        return requirement.Scope switch
+        {
+            "block" => PluginDataScope.Block,
+            "inline" => PluginDataScope.Inline,
+            "state" => PluginDataScope.DocumentState,
+            _ => throw new InvalidDataException($"Invalid plug-in data scope '{requirement.Scope}'.")
+        };
+    }
 
     private static bool PluginIdentifier(string value)
         => !string.IsNullOrWhiteSpace(value)

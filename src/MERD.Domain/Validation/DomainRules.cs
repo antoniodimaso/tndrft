@@ -67,7 +67,7 @@ public static partial class DomainRules
             errors.Add("The document must contain at least one page.");
         }
 
-        ValidateLectern(project.Document.Lectern, errors);
+        ValidatePluginStates(project.Document.PluginStates, errors);
 
         foreach (var asset in project.Assets.Values)
         {
@@ -235,36 +235,29 @@ public static partial class DomainRules
         }
     }
 
-    private static void ValidateLectern(LecternState? state, List<string> errors)
+    private static void ValidatePluginStates(IEnumerable<PluginDocumentState>? states, List<string> errors)
     {
-        if (state is null)
+        if (states is null)
         {
+            errors.Add("The document has no plug-in state collection.");
             return;
         }
 
-        if (state.PdfPath is { Length: > 4096 })
+        var identifiers = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var state in states)
         {
-            errors.Add("The Lectern PDF path is too long.");
-        }
-
-        if (state.PdfFileName is { Length: > 260 })
-        {
-            errors.Add("The Lectern PDF file name is too long.");
-        }
-
-        if (state.PageNumber < 1)
-        {
-            errors.Add("The Lectern page number must be positive.");
-        }
-
-        if (!double.IsFinite(state.PageOffsetRatio) || state.PageOffsetRatio is < 0 or > 1)
-        {
-            errors.Add("The Lectern page offset must be between 0 and 1.");
-        }
-
-        if (!double.IsFinite(state.ZoomPercent) || state.ZoomPercent is < 25 or > 200)
-        {
-            errors.Add("The Lectern zoom must be between 25% and 200%.");
+            if (!PluginIdentifierRegex().IsMatch(state.PluginId ?? string.Empty)
+                || !PluginIdentifierRegex().IsMatch(state.TypeId ?? string.Empty)
+                || state.SchemaVersion < 1
+                || state.Data is null)
+            {
+                errors.Add("Plug-in document state has invalid metadata or data.");
+                continue;
+            }
+            if (!identifiers.Add($"{state.PluginId}:{state.TypeId}"))
+            {
+                errors.Add($"Duplicate plug-in document state: {state.PluginId}:{state.TypeId}.");
+            }
         }
     }
 

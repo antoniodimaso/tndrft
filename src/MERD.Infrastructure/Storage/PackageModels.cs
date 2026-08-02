@@ -29,4 +29,5 @@ internal sealed class MerdPluginRequirementEntry
     public string TypeId { get; set; } = string.Empty;
     public int SchemaVersion { get; set; }
     public bool Inline { get; set; }
+    public string? Scope { get; set; }
 }

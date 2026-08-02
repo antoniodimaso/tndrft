@@ -1,0 +1,12 @@
+{
+  "manifestVersion": 1,
+  "id": "antoniodim.merd.code",
+  "name": "Code Block",
+  "author": "antoniodim",
+  "version": "0.4.0",
+  "minimumMerdVersion": "0.4.0",
+  "origin": "native",
+  "description": "Formatted source code blocks.",
+  "entryPoint": { "assembly": "MERD.Plugin.Code.dll", "type": "MERD.Plugin.Code.CodePlugin" },
+  "capabilities": ["commands", "menus", "toolbar", "document-content"]
+}

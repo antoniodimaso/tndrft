@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><AssemblyName>MERD.Plugin.Media</AssemblyName></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\MERD.Domain\MERD.Domain.csproj" />
+    <ProjectReference Include="..\..\MERD.Presentation\MERD.Presentation.csproj" />
+    <ProjectReference Include="..\..\MERD.Plugin.Contracts\MERD.Plugin.Contracts.csproj" />
+    <PackageReference Include="Avalonia" />
+  </ItemGroup>
+  <ItemGroup>
+    <AvaloniaResource Include="..\..\MERD.Avalonia\Assets\Icons\insert-image.png" Link="Assets\insert-image.png" />
+    <AvaloniaResource Include="..\..\MERD.Avalonia\Assets\Icons\canvas.png" Link="Assets\canvas.png" />
+  </ItemGroup>
+</Project>

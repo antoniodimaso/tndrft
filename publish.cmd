@@ -103,6 +103,13 @@ if errorlevel 1 (
   exit /b 1
 )
 
+echo Packaging native plug-ins...
+node "scripts\package-native-plugins.mjs" Release "%OUTPUT%"
+if errorlevel 1 (
+  echo ERROR: Native plug-ins could not be packaged.
+  exit /b 1
+)
+
 if /i "%RUNTIME:~0,3%"=="win" if not exist "%OUTPUT%\MERD.exe" (
   echo ERROR: Publish completed without producing MERD.exe.
   exit /b 1

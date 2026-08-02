@@ -1,12 +1,14 @@
 using System.Reflection;
 using System.Runtime.Loader;
 using System.Text.Json;
-using MERD.Extensibility;
 using MERD.Extensibility.Contracts;
 using MERD.Extensibility.Contributions;
 using MERD.Extensibility.Registry;
+using MERD.Extensibility.Services;
 
 namespace MERD.Extensibility.Loading;
+
+public sealed record MerdPluginSource(string Directory, MerdPluginOrigin Origin, bool CreateIfMissing = false);
 
 public sealed class MerdPluginLoader : IDisposable
 {
@@ -19,83 +21,240 @@ public sealed class MerdPluginLoader : IDisposable
     };
 
     private readonly List<PluginLoadContext> _contexts = [];
+    private readonly List<IMerdPluginLifecycle> _lifecycles = [];
     private bool _disposed;
 
-    public IReadOnlyList<Exception> LoadDirectory(
-        string directory,
+    public async Task<MerdPluginCatalog> LoadAsync(
+        IEnumerable<MerdPluginSource> sources,
         Version applicationVersion,
-        MerdPluginRegistry registry)
+        MerdPluginRegistry registry,
+        MerdServiceProvider services,
+        IMerdPluginSettingsStore settingsStore,
+        Action<Exception, string>? reportError = null,
+        CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+        ArgumentNullException.ThrowIfNull(sources);
         ArgumentNullException.ThrowIfNull(applicationVersion);
         ArgumentNullException.ThrowIfNull(registry);
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(settingsStore);
 
-        if (!Directory.Exists(directory))
+        MerdPluginSettings settings;
+        try
         {
-            return [];
+            settings = await settingsStore.LoadAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
+        {
+            reportError?.Invoke(exception, "read plug-in settings");
+            settings = new MerdPluginSettings();
         }
 
-        var errors = new List<Exception>();
-        foreach (var pluginDirectory in Directory.EnumerateDirectories(directory).OrderBy(path => path, StringComparer.OrdinalIgnoreCase))
+        var entries = new List<MerdPluginCatalogEntry>();
+        var discoveredIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var source in sources)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            IReadOnlyList<string> packages;
             try
             {
-                LoadPackage(pluginDirectory, applicationVersion, registry);
+                if (!Directory.Exists(source.Directory) && source.CreateIfMissing)
+                {
+                    Directory.CreateDirectory(source.Directory);
+                }
+                if (!Directory.Exists(source.Directory))
+                {
+                    continue;
+                }
+                packages = Directory.EnumerateDirectories(source.Directory)
+                    .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
             }
             catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
             {
-                errors.Add(new InvalidOperationException($"Could not load plug-in package '{Path.GetFileName(pluginDirectory)}'.", exception));
+                reportError?.Invoke(exception, $"scan {source.Origin.ToString().ToLowerInvariant()} plug-in directory '{source.Directory}'");
+                continue;
+            }
+
+            foreach (var packagePath in packages)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                MerdPluginManifest? manifest = null;
+                try
+                {
+                    manifest = ReadManifest(packagePath, source.Origin);
+                    if (!discoveredIds.Add(manifest.Id))
+                    {
+                        throw new InvalidDataException($"Duplicate plug-in identifier '{manifest.Id}'.");
+                    }
+
+                    var configuredEnabled = !settings.Enabled.TryGetValue(manifest.Id, out var enabled) || enabled;
+                    if (!manifest.IsCompatibleWith(applicationVersion))
+                    {
+                        var diagnostic = $"Requires MERD {manifest.MinimumMerdVersion} or newer; installed version is {applicationVersion}.";
+                        registry.RecordUnavailable(
+                            manifest.Metadata,
+                            MerdPluginState.Incompatible,
+                            source.Origin,
+                            packagePath,
+                            manifest.Capabilities,
+                            diagnostic);
+                        entries.Add(ToCatalogEntry(registry.Plugins.Single(item => item.Metadata.Id == manifest.Id), configuredEnabled));
+                        reportError?.Invoke(new InvalidDataException(diagnostic), $"load plug-in '{manifest.Id}'");
+                        continue;
+                    }
+
+                    if (!configuredEnabled)
+                    {
+                        registry.RecordDisabled(
+                            manifest.Metadata,
+                            source.Origin,
+                            packagePath,
+                            manifest.Capabilities,
+                            "Disabled in user settings; restart required after changing it.");
+                        entries.Add(ToCatalogEntry(registry.Plugins.Single(item => item.Metadata.Id == manifest.Id), configuredEnabled));
+                        continue;
+                    }
+
+                    await LoadPackageAsync(
+                        packagePath,
+                        manifest,
+                        source.Origin,
+                        registry,
+                        services,
+                        cancellationToken).ConfigureAwait(false);
+                    entries.Add(ToCatalogEntry(registry.Plugins.Single(item => item.Metadata.Id == manifest.Id), configuredEnabled));
+                }
+                catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
+                {
+                    if (manifest is not null && discoveredIds.Contains(manifest.Id)
+                        && !entries.Any(item => item.Metadata.Id == manifest.Id))
+                    {
+                        var status = registry.Plugins.FirstOrDefault(item => item.Metadata.Id == manifest.Id);
+                        if (status is null)
+                        {
+                            registry.RecordUnavailable(
+                                manifest.Metadata,
+                                MerdPluginState.Failed,
+                                source.Origin,
+                                packagePath,
+                                manifest.Capabilities,
+                                exception.Message);
+                            status = registry.Plugins.Single(item => item.Metadata.Id == manifest.Id);
+                        }
+                        var configuredEnabled = !settings.Enabled.TryGetValue(manifest.Id, out var enabled) || enabled;
+                        entries.Add(ToCatalogEntry(status, configuredEnabled));
+                    }
+                    reportError?.Invoke(
+                        new InvalidOperationException($"Could not load plug-in package '{packagePath}'.", exception),
+                        "load a plug-in");
+                }
             }
         }
-        return errors;
+
+        foreach (var missingId in settings.Enabled.Keys.Where(id => !discoveredIds.Contains(id)).OrderBy(id => id, StringComparer.Ordinal))
+        {
+            reportError?.Invoke(
+                new FileNotFoundException($"Configured plug-in '{missingId}' is no longer installed."),
+                "reconcile plug-in settings");
+        }
+
+        return new MerdPluginCatalog(entries, settings, settingsStore);
     }
 
-    private void LoadPackage(string pluginDirectory, Version applicationVersion, MerdPluginRegistry registry)
+    private static MerdPluginManifest ReadManifest(string packagePath, MerdPluginOrigin origin)
     {
-        var manifestPath = Path.Combine(pluginDirectory, "plugin.json");
+        var manifestPath = Path.Combine(packagePath, "plugin.json");
         if (!File.Exists(manifestPath))
         {
             throw new FileNotFoundException("Plug-in manifest is missing.", manifestPath);
         }
-
         var info = new FileInfo(manifestPath);
         if (info.Length > 1024L * 1024L)
         {
             throw new InvalidDataException("Plug-in manifest is too large.");
         }
-
         var manifest = JsonSerializer.Deserialize<MerdPluginManifest>(File.ReadAllText(manifestPath), ManifestJson)
             ?? throw new InvalidDataException("Plug-in manifest is invalid.");
-        manifest.Validate(pluginDirectory, applicationVersion);
-        if (!manifest.Enabled)
-        {
-            registry.RecordDisabled(manifest.Metadata, pluginDirectory, "Disabled by manifest.");
-            return;
-        }
+        manifest.Validate(packagePath, origin);
+        return manifest;
+    }
 
-        var assemblyPath = MerdPluginManifest.ResolveContainedPath(pluginDirectory, manifest.EntryAssembly);
+    private async Task LoadPackageAsync(
+        string packagePath,
+        MerdPluginManifest manifest,
+        MerdPluginOrigin origin,
+        MerdPluginRegistry registry,
+        MerdServiceProvider services,
+        CancellationToken cancellationToken)
+    {
+        var assemblyPath = MerdPluginManifest.ResolveContainedPath(packagePath, manifest.EntryPoint.Assembly);
         if (!File.Exists(assemblyPath))
         {
             throw new FileNotFoundException("Plug-in entry assembly is missing.", assemblyPath);
         }
 
         var context = new PluginLoadContext(assemblyPath);
+        using var serviceScope = services.BeginPluginScope();
         try
         {
             var assembly = context.LoadFromAssemblyPath(assemblyPath);
-            var pluginType = ResolvePluginType(assembly, manifest.EntryType);
-            var plugin = Activator.CreateInstance(pluginType) as IMerdPlugin
-                ?? throw new InvalidDataException($"Type '{pluginType.FullName}' does not implement IMerdPlugin.");
-
-            if (!string.Equals(plugin.Metadata.Id, manifest.Id, StringComparison.Ordinal)
-                || !string.Equals(plugin.Metadata.Author, manifest.Author, StringComparison.Ordinal)
-                || plugin.Metadata.Version != manifest.Metadata.Version)
+            var entryType = assembly.GetType(manifest.EntryPoint.Type, throwOnError: true, ignoreCase: false)!;
+            if (entryType.IsAbstract || entryType.GetConstructor(Type.EmptyTypes) is null)
             {
-                throw new InvalidDataException("Plug-in metadata does not match plugin.json.");
+                throw new InvalidDataException($"Plug-in entry point '{manifest.EntryPoint.Type}' must be a concrete type with a public parameterless constructor.");
+            }
+            var instance = Activator.CreateInstance(entryType)
+                ?? throw new InvalidDataException($"Plug-in entry point '{manifest.EntryPoint.Type}' could not be created.");
+            if (instance is not IMerdContributionProvider
+                && instance is not IMerdServiceContributor
+                && instance is not IMerdPluginLifecycle)
+            {
+                throw new InvalidDataException(
+                    $"Plug-in entry point '{manifest.EntryPoint.Type}' does not implement a MERD capability contract.");
             }
 
-            registry.Register(new PackagedPlugin(plugin, manifest, pluginDirectory), pluginDirectory);
+            ValidateEntrypointCapabilities(instance, manifest);
+
+            if (instance is IMerdServiceContributor serviceContributor)
+            {
+                serviceContributor.RegisterServices(serviceScope);
+            }
+            if (instance is IMerdContributionProvider contributions)
+            {
+                registry.Register(
+                    manifest.Metadata,
+                    origin,
+                    packagePath,
+                    manifest.Capabilities,
+                    new PackagedContributionProvider(contributions, manifest, packagePath));
+            }
+            else
+            {
+                registry.Register(
+                    manifest.Metadata,
+                    origin,
+                    packagePath,
+                    manifest.Capabilities,
+                    new PackagedContributionProvider(null, manifest, packagePath));
+            }
+
+            if (instance is IMerdPluginLifecycle lifecycle)
+            {
+                try
+                {
+                    await lifecycle.InitializeAsync(services, cancellationToken).ConfigureAwait(false);
+                    _lifecycles.Add(lifecycle);
+                }
+                catch
+                {
+                    registry.Fail(manifest.Id, "Plug-in initialization failed.");
+                    throw;
+                }
+            }
+
+            serviceScope.Commit();
             _contexts.Add(context);
         }
         catch
@@ -105,58 +264,62 @@ public sealed class MerdPluginLoader : IDisposable
         }
     }
 
-    private static Type ResolvePluginType(Assembly assembly, string? configuredType)
+    private static void ValidateEntrypointCapabilities(object instance, MerdPluginManifest manifest)
     {
-        if (!string.IsNullOrWhiteSpace(configuredType))
+        if (instance is IMerdServiceContributor && !manifest.Capabilities.Contains("services", StringComparer.Ordinal))
         {
-            return assembly.GetType(configuredType, throwOnError: true, ignoreCase: false)!;
+            throw new InvalidDataException(
+                $"Plug-in '{manifest.Id}' registers services without declaring capability 'services'.");
         }
-
-        var candidates = assembly.GetTypes()
-            .Where(type => !type.IsAbstract && typeof(IMerdPlugin).IsAssignableFrom(type))
-            .ToArray();
-        return candidates.Length switch
+        if (instance is IMerdPluginLifecycle && !manifest.Capabilities.Contains("lifecycle", StringComparer.Ordinal))
         {
-            1 => candidates[0],
-            0 => throw new InvalidDataException("No IMerdPlugin implementation was found."),
-            _ => throw new InvalidDataException("Multiple IMerdPlugin implementations were found; entryType is required.")
-        };
+            throw new InvalidDataException(
+                $"Plug-in '{manifest.Id}' has a lifecycle without declaring capability 'lifecycle'.");
+        }
     }
+
+    private static MerdPluginCatalogEntry ToCatalogEntry(MerdPluginStatus status, bool configuredEnabled)
+        => new(
+            status.Metadata,
+            status.Origin,
+            status.State,
+            status.State == MerdPluginState.Active,
+            configuredEnabled,
+            status.Capabilities,
+            status.PackagePath,
+            status.Diagnostic);
 
     public void Dispose()
     {
-        if (_disposed)
-        {
-            return;
-        }
-
+        if (_disposed) return;
         _disposed = true;
-        foreach (var context in _contexts)
+        foreach (var lifecycle in _lifecycles.AsEnumerable().Reverse())
         {
-            context.Unload();
+            try { lifecycle.ShutdownAsync().AsTask().GetAwaiter().GetResult(); }
+            catch (Exception) { /* Shutdown failures cannot make application exit unsafe. */ }
         }
+        _lifecycles.Clear();
+        foreach (var context in _contexts) context.Unload();
         _contexts.Clear();
         GC.SuppressFinalize(this);
     }
 
-    private sealed class PackagedPlugin(
-        IMerdPlugin inner,
+    private sealed class PackagedContributionProvider(
+        IMerdContributionProvider? inner,
         MerdPluginManifest manifest,
-        string pluginDirectory) : IMerdPlugin
+        string packagePath) : IMerdContributionProvider
     {
-        public MerdPluginMetadata Metadata => inner.Metadata;
-
-        public void Register(IMerdPluginRegistry registry)
+        public void RegisterContributions(IMerdPluginRegistry registry)
         {
-            inner.Register(registry);
+            inner?.RegisterContributions(registry);
             foreach (var extension in manifest.EditorExtensions)
             {
                 registry.AddEditorExtension(new MerdEditorExtensionContribution(
                     $"{manifest.Id}.{extension.Id}",
-                    MerdPluginManifest.ResolveContainedPath(pluginDirectory, extension.Script),
+                    MerdPluginManifest.ResolveContainedPath(packagePath, extension.Script),
                     string.IsNullOrWhiteSpace(extension.Style)
                         ? null
-                        : MerdPluginManifest.ResolveContainedPath(pluginDirectory, extension.Style),
+                        : MerdPluginManifest.ResolveContainedPath(packagePath, extension.Style),
                     extension.Order));
             }
         }
@@ -169,27 +332,17 @@ public sealed class MerdPluginLoader : IDisposable
         protected override Assembly? Load(AssemblyName assemblyName)
         {
             var name = assemblyName.Name ?? string.Empty;
-            if (name.StartsWith("MERD.", StringComparison.Ordinal)
+            if (string.Equals(name, "MERD", StringComparison.Ordinal)
+                || name.StartsWith("MERD.", StringComparison.Ordinal)
                 || name.StartsWith("Avalonia", StringComparison.Ordinal)
                 || name.StartsWith("CommunityToolkit.", StringComparison.Ordinal))
             {
                 var shared = AssemblyLoadContext.Default.Assemblies.FirstOrDefault(assembly =>
                     string.Equals(assembly.GetName().Name, name, StringComparison.Ordinal));
-                if (shared is not null)
-                {
-                    return shared;
-                }
-
-                try
-                {
-                    return AssemblyLoadContext.Default.LoadFromAssemblyName(assemblyName);
-                }
-                catch (FileNotFoundException)
-                {
-                    return null;
-                }
+                if (shared is not null) return shared;
+                try { return AssemblyLoadContext.Default.LoadFromAssemblyName(assemblyName); }
+                catch (FileNotFoundException) { /* Resolve from the package below. */ }
             }
-
             var path = _resolver.ResolveAssemblyToPath(assemblyName);
             return path is null ? null : LoadFromAssemblyPath(path);
         }

@@ -8,19 +8,15 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using MERD.Application.Abstractions;
-using MERD.Application.Services;
+using MERD.Avalonia.Composition;
 using MERD.Avalonia.Docking;
 using MERD.Avalonia.Editor;
-using MERD.Avalonia.Plugins;
 using MERD.Avalonia.Services;
+using MERD.Extensibility.Contracts;
 using MERD.Extensibility.Contributions;
-using MERD.Extensibility.Loading;
 using MERD.Extensibility.Registry;
-using MERD.Extensibility.Services;
-using MERD.Infrastructure.Platform;
-using MERD.Infrastructure.Storage;
-using MERD.Presentation.Abstractions;
 using MERD.Presentation.ViewModels;
+using MERD.UI.Contracts;
 
 namespace MERD.Avalonia.Views;
 
@@ -28,17 +24,21 @@ public sealed partial class MainWindow : Window, IDisposable
 {
     private readonly MainWindowViewModel _viewModel;
     private readonly UiThemeService _themeService;
-    private readonly AvaloniaDialogService _dialogs;
-    private readonly ApplicationErrorHandler _errors;
+    private readonly IFileDialogService _dialogs;
+    private readonly IErrorHandler _errors;
     private readonly NativeWebEditorGateway _editorGateway;
+    private readonly IEmbeddedWebAssetProvider _webAssets;
     private readonly DispatcherTimer _editorThemeTimer;
     private readonly ToolPanelManager _toolPanels;
-    private readonly LecternView _lecternView;
-    private readonly MerdPluginRegistry _plugins;
-    private readonly MerdPluginLoader _pluginLoader;
-    private readonly MerdServiceProvider _pluginServices;
-    private readonly DocumentSession _session;
+    private readonly IReadOnlyMerdPluginRegistry _plugins;
+    private readonly IServiceProvider _pluginServices;
+    private readonly IMerdPluginCatalog _pluginCatalog;
+    private readonly MERD.Application.Services.DocumentSession _session;
+    private readonly IDisposable _pluginRuntime;
     private readonly Dictionary<string, IDocumentExporter> _exporters = new(StringComparer.Ordinal);
+    private readonly List<IMerdStateFlushParticipant> _stateFlushers = [];
+    private readonly List<IMerdThemeParticipant> _themeParticipants = [];
+    private readonly List<IDisposable> _panelDisposables = [];
     private readonly Dictionary<string, MenuItem> _panelMenuItems = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<Control>> _commandControls = new(StringComparer.Ordinal);
     private readonly HashSet<string> _registeredPanelIds = new(StringComparer.Ordinal);
@@ -50,67 +50,28 @@ public sealed partial class MainWindow : Window, IDisposable
     private bool _started;
     private bool _disposed;
 
-    public MainWindow()
+    public MainWindow(MainWindowDependencies dependencies)
     {
+        ArgumentNullException.ThrowIfNull(dependencies);
         InitializeComponent();
 
-        _themeService = new UiThemeService();
-        _themeService.ApplyStoredTheme();
+        _viewModel = dependencies.ViewModel;
+        _themeService = dependencies.ThemeService;
+        _dialogs = dependencies.FileDialogs;
+        _errors = dependencies.Errors;
+        _editorGateway = dependencies.EditorGateway;
+        _webAssets = dependencies.WebAssets;
+        _session = dependencies.Session;
+        _plugins = dependencies.Plugins;
+        _pluginServices = dependencies.PluginServices;
+        _pluginCatalog = dependencies.PluginCatalog;
+        _pluginRuntime = dependencies.PluginRuntime;
+        foreach (var (id, exporter) in dependencies.Exporters) _exporters.Add(id, exporter);
+
         UpdateThemeMenuHeaders();
-
-        var paths = new AppPaths();
-        _dialogs = new AvaloniaDialogService(this);
-        _errors = new ApplicationErrorHandler(_dialogs, paths);
-        _plugins = new MerdPluginRegistry();
-        _pluginLoader = new MerdPluginLoader();
-        RegisterPlugins(paths);
-        _plugins.Seal();
-        WritePluginDiagnostics();
-
-        var mapper = new TiptapDocumentMapper(_plugins, _errors);
-        _editorGateway = new NativeWebEditorGateway(_errors, mapper);
         _editorThemeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
         _editorThemeTimer.Tick += OnEditorThemeTimerTick;
         _themeService.ThemeChanged += OnThemeChanged;
-
-        _session = new DocumentSession();
-        IProjectRepository repository = new PluginAwareProjectRepository(new MerdPackageRepository(), _plugins, _errors);
-        var clock = new SystemClock();
-        var documents = new DocumentService(_session, repository, clock);
-        var structure = new DocumentStructureService(_session);
-        var assets = new AssetService(_session);
-
-        _lecternView = new LecternView(_session, _dialogs, _errors);
-        _pluginServices = new MerdServiceProvider();
-        _pluginServices.Add<IErrorHandler>(_errors);
-        _pluginServices.Add<IMessageService>(_dialogs);
-        _pluginServices.Add<IFileDialogService>(_dialogs);
-        _pluginServices.Add<IAppPaths>(paths);
-        _pluginServices.Add<IReadOnlyMerdPluginRegistry>(_plugins);
-        _pluginServices.Add(_session);
-        _pluginServices.Add(documents);
-        _pluginServices.Add(structure);
-        _pluginServices.Add(assets);
-        _pluginServices.Add<IPageEditorGateway>(_editorGateway);
-        _pluginServices.Add(_lecternView);
-
-        var conversion = new ImportExportCoordinator(
-            CreateImporters(),
-            CreateExporters(),
-            _session);
-
-        _viewModel = new MainWindowViewModel(
-            _session,
-            documents,
-            structure,
-            assets,
-            conversion,
-            _dialogs,
-            _dialogs,
-            _errors,
-            _editorGateway);
-        _pluginServices.Add(_viewModel);
-        _pluginServices.Seal();
 
         DataContext = _viewModel;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
@@ -144,80 +105,6 @@ public sealed partial class MainWindow : Window, IDisposable
         Closed += OnClosed;
     }
 
-    private void RegisterPlugins(IAppPaths paths)
-    {
-        foreach (var plugin in NativePlugins.Create())
-        {
-            _plugins.Register(plugin, "MERD package");
-        }
-
-        var version = typeof(MainWindow).Assembly.GetName().Version ?? new Version(0, 4, 0);
-        var directories = new[]
-        {
-            Path.Combine(AppContext.BaseDirectory, "plugins"),
-            paths.PluginsDirectory
-        };
-        foreach (var directory in directories.Distinct(StringComparer.OrdinalIgnoreCase))
-        {
-            foreach (var error in _pluginLoader.LoadDirectory(directory, version, _plugins))
-            {
-                _errors.Report(error, "load a plug-in", notifyUser: false);
-            }
-        }
-
-    }
-
-    private void WritePluginDiagnostics()
-    {
-        try
-        {
-            Directory.CreateDirectory(_errors.LogsDirectory);
-            File.WriteAllText(
-                Path.Combine(_errors.LogsDirectory, "plugins.txt"),
-                _plugins.CreateDiagnosticSnapshot());
-        }
-        catch (Exception exception) when (ApplicationErrorHandler.IsRecoverable(exception))
-        {
-            _errors.Report(exception, "write plug-in diagnostics", notifyUser: false);
-        }
-    }
-
-    private IReadOnlyList<IDocumentImporter> CreateImporters()
-    {
-        var result = new List<IDocumentImporter>();
-        foreach (var registered in _plugins.Importers)
-        {
-            try
-            {
-                result.Add(registered.Contribution.CreateImporter(_pluginServices));
-            }
-            catch (Exception exception) when (ApplicationErrorHandler.IsRecoverable(exception))
-            {
-                _errors.Report(exception, $"initialize importer '{registered.Contribution.Id}'", notifyUser: false);
-            }
-        }
-        return result;
-    }
-
-    private IReadOnlyList<IDocumentExporter> CreateExporters()
-    {
-        var result = new List<IDocumentExporter>();
-        foreach (var registered in _plugins.Exporters)
-        {
-            try
-            {
-                var exporter = registered.Contribution.CreateExporter(_pluginServices);
-                result.Add(exporter);
-                _exporters.Add(registered.Contribution.Id, exporter);
-            }
-            catch (Exception exception) when (ApplicationErrorHandler.IsRecoverable(exception))
-            {
-                _errors.Report(exception, $"initialize exporter '{registered.Contribution.Id}'", notifyUser: false);
-            }
-        }
-        return result;
-    }
-
     private void RegisterPanels()
     {
         foreach (var registered in _plugins.Panels)
@@ -226,6 +113,9 @@ public sealed partial class MainWindow : Window, IDisposable
             {
                 var view = registered.Contribution.CreateView(_pluginServices) as Control
                     ?? throw new InvalidOperationException($"Panel '{registered.Contribution.Id}' did not create an Avalonia Control.");
+                if (view is IMerdStateFlushParticipant flusher) _stateFlushers.Add(flusher);
+                if (view is IMerdThemeParticipant themed) _themeParticipants.Add(themed);
+                if (view is IDisposable disposable) _panelDisposables.Add(disposable);
                 _toolPanels.Register(
                     registered.Contribution.Id,
                     registered.Contribution.Title,
@@ -234,7 +124,7 @@ public sealed partial class MainWindow : Window, IDisposable
                     registered.Contribution.DefaultSize);
                 _registeredPanelIds.Add(registered.Contribution.Id);
             }
-            catch (Exception exception) when (ApplicationErrorHandler.IsRecoverable(exception))
+            catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
             {
                 _errors.Report(exception, $"initialize panel '{registered.Contribution.Id}'", notifyUser: false);
             }
@@ -274,7 +164,8 @@ public sealed partial class MainWindow : Window, IDisposable
             [MerdMenuSlots.File] = FileMenuItem,
             [MerdMenuSlots.Edit] = EditMenuItem,
             [MerdMenuSlots.Insert] = InsertMenuItem,
-            [MerdMenuSlots.View] = ViewMenuItem
+            [MerdMenuSlots.View] = ViewMenuItem,
+            [MerdMenuSlots.Plugins] = PluginsMenuItem
         };
 
         InsertMenuItem.Items.Clear();
@@ -307,7 +198,7 @@ public sealed partial class MainWindow : Window, IDisposable
                     host.Items.Add(item);
                     TrackCommandControl(contribution.CommandId, item);
                 }
-                catch (Exception exception) when (ApplicationErrorHandler.IsRecoverable(exception))
+                catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
                 {
                     _errors.Report(
                         exception,
@@ -343,7 +234,7 @@ public sealed partial class MainWindow : Window, IDisposable
                     items.Children.Add(button);
                     TrackCommandControl(contribution.CommandId, button);
                 }
-                catch (Exception exception) when (ApplicationErrorHandler.IsRecoverable(exception))
+                catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
                 {
                     _errors.Report(
                         exception,
@@ -502,7 +393,7 @@ public sealed partial class MainWindow : Window, IDisposable
                     enabled = visible && (registered.Contribution.CanExecute?.Invoke(_pluginServices) ?? true);
                     _reportedCommandStateFailures.Remove(commandId);
                 }
-                catch (Exception exception) when (ApplicationErrorHandler.IsRecoverable(exception))
+                catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
                 {
                     if (_reportedCommandStateFailures.Add(commandId))
                     {
@@ -541,7 +432,7 @@ public sealed partial class MainWindow : Window, IDisposable
         {
             _toolPanels.Initialize();
             UpdateToolPanelMenuHeaders();
-            _editorGateway.Attach(EditorWebView, EditorAssetLocator.GetEditorUri(_plugins));
+            _editorGateway.Attach(EditorWebView, _webAssets.GetEditorUri(_plugins));
             ApplyEditorTheme();
             await _viewModel.InitializeAsync();
             SyncToolbarFromViewModel();
@@ -568,9 +459,10 @@ public sealed partial class MainWindow : Window, IDisposable
         _themeService.ThemeChanged -= OnThemeChanged;
         _toolPanels.LayoutChanged -= OnToolPanelLayoutChanged;
         _toolPanels.Dispose();
-        _lecternView.Dispose();
+        foreach (var disposable in _panelDisposables.Distinct()) disposable.Dispose();
         _editorGateway.Dispose();
-        _pluginLoader.Dispose();
+        _pluginCatalog.Dispose();
+        _pluginRuntime.Dispose();
         GC.SuppressFinalize(this);
     }
 
@@ -624,7 +516,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private void OnUnhandledUiException(object? sender, DispatcherUnhandledExceptionEventArgs e)
     {
         _errors.Report(e.Exception, "handle an unexpected UI error");
-        if (ApplicationErrorHandler.IsRecoverable(e.Exception))
+        if (ExceptionPolicy.IsRecoverable(e.Exception))
         {
             e.Handled = true;
         }
@@ -646,7 +538,10 @@ public sealed partial class MainWindow : Window, IDisposable
         _closePromptActive = true;
         try
         {
-            await _lecternView.FlushStateAsync();
+            foreach (var flusher in _stateFlushers)
+            {
+                await flusher.FlushStateAsync();
+            }
             if (!await _viewModel.ConfirmPendingChangesAsync())
             {
                 return;
@@ -656,7 +551,7 @@ public sealed partial class MainWindow : Window, IDisposable
             _allowClose = true;
             Close();
         }
-        catch (Exception exception) when (ApplicationErrorHandler.IsRecoverable(exception))
+        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
         {
             _errors.Report(exception, "close MERD");
         }
@@ -823,7 +718,7 @@ public sealed partial class MainWindow : Window, IDisposable
     {
         var palette = _themeService.CreateEditorPalette();
         _editorGateway.SetTheme(palette);
-        _lecternView.SetTheme(palette);
+        foreach (var participant in _themeParticipants) participant.SetTheme(palette);
     }
 
     private void UpdateThemeMenuHeaders()
@@ -837,5 +732,11 @@ public sealed partial class MainWindow : Window, IDisposable
     }
 
     private void OnExitClick(object? sender, RoutedEventArgs e) => Close();
+
+    private async void OnOpenPluginsListClick(object? sender, RoutedEventArgs e)
+    {
+        var window = new PluginsWindow(_pluginCatalog, _errors);
+        await window.ShowDialog(this);
+    }
 
 }

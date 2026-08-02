@@ -1,7 +1,7 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
-using MERD.Avalonia.Views;
+using MERD.Avalonia.Composition;
 
 namespace MERD.Avalonia;
 
@@ -13,7 +13,7 @@ public sealed partial class App : global::Avalonia.Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            desktop.MainWindow = new MainWindow();
+            desktop.MainWindow = new MerdApplicationComposition().CreateMainWindow();
         }
         base.OnFrameworkInitializationCompleted();
     }

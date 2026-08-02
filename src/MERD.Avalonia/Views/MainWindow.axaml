@@ -60,6 +60,10 @@
         </MenuItem>
       </MenuItem>
 
+      <MenuItem x:Name="PluginsMenuItem" Classes="top-menu" Header="_Plug-ins">
+        <MenuItem Header="Open plug-ins list" Click="OnOpenPluginsListClick" />
+      </MenuItem>
+
     </Menu>
 
     <!-- Compact command bar. Related controls are grouped by spacing, without repeated divider lines. -->

@@ -31,36 +31,48 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
     public IReadOnlyList<RegisteredContribution<MerdEditorExtensionContribution>> EditorExtensions => Ordered(_editorExtensions.Values);
     public IReadOnlyList<MerdPluginStatus> Plugins => _plugins.Values.OrderBy(status => status.Metadata.Id, StringComparer.Ordinal).ToArray();
 
-    public void Register(IMerdPlugin plugin, string origin)
+    public void Register(
+        MerdPluginMetadata metadata,
+        MerdPluginOrigin origin,
+        string packagePath,
+        IReadOnlyList<string> capabilities,
+        IMerdContributionProvider provider)
     {
-        ArgumentNullException.ThrowIfNull(plugin);
+        ArgumentNullException.ThrowIfNull(provider);
         EnsureMutable();
-
-        var metadata = plugin.Metadata;
         metadata.Validate();
         if (_plugins.ContainsKey(metadata.Id))
         {
             throw new InvalidOperationException($"Plug-in '{metadata.Id}' is already registered.");
         }
 
-        _plugins.Add(metadata.Id, new MerdPluginStatus(metadata, MerdPluginState.Discovered, origin));
+        _plugins.Add(metadata.Id, new MerdPluginStatus(
+            metadata, MerdPluginState.Discovered, origin, packagePath, capabilities));
         try
         {
-            plugin.Register(new ScopedRegistry(this, metadata));
+            provider.RegisterContributions(new ScopedRegistry(this, metadata));
             ValidateContributions(metadata.Id);
+            ValidateDeclaredCapabilities(metadata.Id, capabilities);
             ValidateReferences(metadata.Id);
             ValidateEditorNodeTypes();
-            _plugins[metadata.Id] = new MerdPluginStatus(metadata, MerdPluginState.Active, origin);
+            _plugins[metadata.Id] = new MerdPluginStatus(
+                metadata, MerdPluginState.Active, origin, packagePath, capabilities);
         }
         catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
         {
             RemoveContributions(metadata.Id);
-            _plugins[metadata.Id] = new MerdPluginStatus(metadata, MerdPluginState.Failed, origin, exception.Message);
+            _plugins[metadata.Id] = new MerdPluginStatus(
+                metadata, MerdPluginState.Failed, origin, packagePath, capabilities, exception.Message);
             throw new InvalidOperationException($"Plug-in '{metadata.Id}' could not be registered.", exception);
         }
     }
 
-    public void RecordDisabled(MerdPluginMetadata metadata, string origin, string diagnostic)
+    public void RecordDisabled(
+        MerdPluginMetadata metadata,
+        MerdPluginOrigin origin,
+        string packagePath,
+        IReadOnlyList<string> capabilities,
+        string diagnostic)
     {
         EnsureMutable();
         metadata.Validate();
@@ -68,7 +80,37 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
         {
             throw new InvalidOperationException($"Plug-in '{metadata.Id}' is already registered.");
         }
-        _plugins.Add(metadata.Id, new MerdPluginStatus(metadata, MerdPluginState.Disabled, origin, diagnostic));
+        _plugins.Add(metadata.Id, new MerdPluginStatus(
+            metadata, MerdPluginState.Disabled, origin, packagePath, capabilities, diagnostic));
+    }
+
+    public void RecordUnavailable(
+        MerdPluginMetadata metadata,
+        MerdPluginState state,
+        MerdPluginOrigin origin,
+        string packagePath,
+        IReadOnlyList<string> capabilities,
+        string diagnostic)
+    {
+        EnsureMutable();
+        if (state is not (MerdPluginState.Failed or MerdPluginState.Incompatible))
+        {
+            throw new ArgumentOutOfRangeException(nameof(state));
+        }
+        metadata.Validate();
+        if (!_plugins.TryAdd(metadata.Id, new MerdPluginStatus(
+                metadata, state, origin, packagePath, capabilities, diagnostic)))
+        {
+            throw new InvalidOperationException($"Plug-in '{metadata.Id}' is already registered.");
+        }
+    }
+
+    public void Fail(string pluginId, string diagnostic)
+    {
+        EnsureMutable();
+        if (!_plugins.TryGetValue(pluginId, out var status)) return;
+        RemoveContributions(pluginId);
+        _plugins[pluginId] = status with { State = MerdPluginState.Failed, Diagnostic = diagnostic };
     }
 
     public void Seal()
@@ -96,7 +138,7 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
             builder.Append(plugin.Metadata.Id)
                 .Append(" | ").Append(plugin.Metadata.Version)
                 .Append(" | ").Append(plugin.Metadata.Author)
-                .Append(" | ").Append(plugin.Metadata.IsNative ? "native" : "external")
+                .Append(" | ").Append(plugin.Origin.ToString().ToLowerInvariant())
                 .Append(" | ").Append(plugin.State);
             if (!string.IsNullOrWhiteSpace(plugin.Diagnostic))
             {
@@ -210,6 +252,41 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
             if (!string.IsNullOrWhiteSpace(item.Contribution.StylePath) && !File.Exists(item.Contribution.StylePath))
             {
                 throw new FileNotFoundException($"Editor extension style for '{item.Contribution.Id}' was not found.", item.Contribution.StylePath);
+            }
+        }
+    }
+
+    private void ValidateDeclaredCapabilities(string pluginId, IReadOnlyList<string> capabilities)
+    {
+        var declared = capabilities.ToHashSet(StringComparer.Ordinal);
+
+        RequireCapability(_commands.Values, "commands");
+        RequireCapability(_menuItems.Values, "menus");
+        RequireCapability(_toolbarItems.Values, "toolbar");
+        RequireCapability(_panels.Values, "panels");
+        RequireCapability(_importers.Values, "importers");
+        RequireCapability(_exporters.Values, "exporters");
+        RequireCapability(_editorExtensions.Values, "editor");
+
+        if ((_blocks.Values.Any(IsOwned) || _inline.Values.Any(IsOwned))
+            && !declared.Contains("document-content"))
+        {
+            throw new InvalidDataException(
+                $"Plug-in '{pluginId}' provides document content without declaring capability 'document-content'.");
+        }
+
+        return;
+
+        bool IsOwned<T>(RegisteredContribution<T> contribution) where T : MerdContribution
+            => string.Equals(contribution.Owner.Id, pluginId, StringComparison.Ordinal);
+
+        void RequireCapability<T>(IEnumerable<RegisteredContribution<T>> contributions, string capability)
+            where T : MerdContribution
+        {
+            if (contributions.Any(IsOwned) && !declared.Contains(capability))
+            {
+                throw new InvalidDataException(
+                    $"Plug-in '{pluginId}' provides {capability} without declaring capability '{capability}'.");
             }
         }
     }

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><AssemblyName>MERD.Plugin.Navigation</AssemblyName></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\MERD.Application\MERD.Application.csproj" />
+    <ProjectReference Include="..\..\MERD.Presentation\MERD.Presentation.csproj" />
+    <ProjectReference Include="..\..\MERD.Plugin.Contracts\MERD.Plugin.Contracts.csproj" />
+    <ProjectReference Include="..\..\MERD.UI.Contracts\MERD.UI.Contracts.csproj" />
+    <PackageReference Include="Avalonia" />
+  </ItemGroup>
+</Project>

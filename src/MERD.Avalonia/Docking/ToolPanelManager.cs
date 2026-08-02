@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
+using MERD.UI.Contracts;
 using Avalonia.Threading;
 
 namespace MERD.Avalonia.Docking;

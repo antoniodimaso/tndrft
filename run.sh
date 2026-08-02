@@ -13,4 +13,6 @@ node_major="$(node -p "parseInt(process.versions.node.split('.')[0], 10)")"
   npm run typecheck
   npm run build
 )
-dotnet run --project src/MERD.Avalonia/MERD.Avalonia.csproj -c Debug
+dotnet build MERD.sln -c Debug
+node scripts/package-native-plugins.mjs Debug src/MERD.Avalonia/bin/Debug/net10.0
+dotnet run --project src/MERD.Avalonia/MERD.Avalonia.csproj -c Debug --no-build

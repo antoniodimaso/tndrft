@@ -25,14 +25,6 @@ public sealed class PluginAwareProjectRepository(
             project,
             plugins,
             (exception, operation) => errors?.Report(exception, operation, notifyUser: false));
-        PluginContentMigration.Apply(
-            project,
-            plugins,
-            (exception, operation) => errors?.Report(exception, operation, notifyUser: false));
-        PluginContentProjection.Materialize(
-            project,
-            plugins,
-            (exception, operation) => errors?.Report(exception, operation, notifyUser: false));
         return project;
     }
 

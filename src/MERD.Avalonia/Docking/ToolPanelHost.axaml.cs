@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using MERD.UI.Contracts;
 
 namespace MERD.Avalonia.Docking;
 
@@ -113,22 +114,6 @@ public sealed partial class ToolPanelHost : UserControl
     private sealed record HostedToolPanel(string Id, string Title, Control Content);
 }
 
-
-public interface IToolPanelHeaderActionProvider
-{
-    Control CreateHeaderAction();
-}
-
-public interface IToolPanelReparentingAware
-{
-    IDisposable BeginReparenting();
-}
-
-public interface IToolPanelVisibilityAware
-{
-    void OnPanelHiding();
-    void OnPanelShown();
-}
 
 public enum ToolPanelAction
 {

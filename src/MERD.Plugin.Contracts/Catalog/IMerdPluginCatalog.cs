@@ -1,0 +1,32 @@
+namespace MERD.Extensibility.Contracts;
+
+public sealed record MerdPluginCatalogEntry(
+    MerdPluginMetadata Metadata,
+    MerdPluginOrigin Origin,
+    MerdPluginState State,
+    bool EnabledForCurrentRun,
+    bool ConfiguredEnabled,
+    IReadOnlyList<string> Capabilities,
+    string PackagePath,
+    string? Diagnostic = null)
+{
+    public bool RestartRequired => EnabledForCurrentRun != ConfiguredEnabled;
+}
+
+public interface IMerdPluginCatalog : IDisposable
+{
+    IReadOnlyList<MerdPluginCatalogEntry> Entries { get; }
+    Task SetEnabledAsync(string pluginId, bool enabled, CancellationToken cancellationToken = default);
+}
+
+public sealed class MerdPluginSettings
+{
+    public int Version { get; set; } = 1;
+    public Dictionary<string, bool> Enabled { get; set; } = new(StringComparer.Ordinal);
+}
+
+public interface IMerdPluginSettingsStore
+{
+    Task<MerdPluginSettings> LoadAsync(CancellationToken cancellationToken = default);
+    Task SaveAsync(MerdPluginSettings settings, CancellationToken cancellationToken = default);
+}

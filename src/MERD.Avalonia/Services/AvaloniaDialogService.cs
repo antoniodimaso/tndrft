@@ -7,7 +7,7 @@ using MERD.Application.Abstractions;
 
 namespace MERD.Avalonia.Services;
 
-public sealed class AvaloniaDialogService(Window owner) : IFileDialogService, IMessageService
+public sealed class AvaloniaDialogService(DesktopWindowContext windows) : IFileDialogService, IMessageService
 {
     private static IBrush DialogBackgroundBrush => UiThemeService.GetBrush("MerdSurfaceBrush", "#FFFFFF");
     private static IBrush DialogTextBrush => UiThemeService.GetBrush("MerdTextBrush", "#202020");
@@ -120,13 +120,13 @@ public sealed class AvaloniaDialogService(Window owner) : IFileDialogService, IM
         yes.Click += (_, _) => dialog.Close(UnsavedChangesChoice.Save);
         no.Click += (_, _) => dialog.Close(UnsavedChangesChoice.Discard);
         cancel.Click += (_, _) => dialog.Close(UnsavedChangesChoice.Cancel);
-        return await dialog.ShowDialog<UnsavedChangesChoice>(owner);
+        return await dialog.ShowDialog<UnsavedChangesChoice>(windows.RequireMainWindow());
     }
 
     private async Task<string?> OpenAsync(IReadOnlyList<FilePickerFileType> filters, CancellationToken cancellationToken, string title = "Open")
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        var files = await windows.RequireMainWindow().StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             AllowMultiple = false,
             FileTypeFilter = filters,
@@ -139,7 +139,7 @@ public sealed class AvaloniaDialogService(Window owner) : IFileDialogService, IM
     private async Task<string?> SaveAsync(string fileName, string extension, IReadOnlyList<FilePickerFileType> filters, CancellationToken cancellationToken, string title = "Save")
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var file = await owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        var file = await windows.RequireMainWindow().StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             SuggestedFileName = fileName,
             DefaultExtension = extension,
@@ -214,7 +214,7 @@ public sealed class AvaloniaDialogService(Window owner) : IFileDialogService, IM
         yes?.AddHandler(Button.ClickEvent, (_, _) => dialog.Close(MessageResult.Yes));
         no?.AddHandler(Button.ClickEvent, (_, _) => dialog.Close(MessageResult.No));
         ok?.AddHandler(Button.ClickEvent, (_, _) => dialog.Close(MessageResult.Ok));
-        return await dialog.ShowDialog<MessageResult>(owner);
+        return await dialog.ShowDialog<MessageResult>(windows.RequireMainWindow());
     }
 
     private async Task<string?> ShowPromptAsync(string title, string message, string initialValue, bool multiline)
@@ -277,7 +277,7 @@ public sealed class AvaloniaDialogService(Window owner) : IFileDialogService, IM
             input.Focus();
             input.SelectAll();
         };
-        return await dialog.ShowDialog<string?>(owner);
+        return await dialog.ShowDialog<string?>(windows.RequireMainWindow());
     }
 
     private static Window CreateDialogWindow(string title, double width, bool canResize) => new()

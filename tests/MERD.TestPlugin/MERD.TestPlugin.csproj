@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>MERD.TestPlugin</AssemblyName>
+    <RootNamespace>MERD.TestPlugin</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\MERD.Plugin.Contracts\MERD.Plugin.Contracts.csproj" />
+  </ItemGroup>
+</Project>

@@ -56,6 +56,10 @@ if errorlevel 1 (
 popd
 
 echo Starting MERD...
-dotnet run --project "src\MERD.Avalonia\MERD.Avalonia.csproj" -c Debug
+dotnet build "MERD.sln" -c Debug
+if errorlevel 1 exit /b 1
+node "scripts\package-native-plugins.mjs" Debug "src\MERD.Avalonia\bin\Debug\net10.0"
+if errorlevel 1 exit /b 1
+dotnet run --project "src\MERD.Avalonia\MERD.Avalonia.csproj" -c Debug --no-build
 exit /b %errorlevel%
 

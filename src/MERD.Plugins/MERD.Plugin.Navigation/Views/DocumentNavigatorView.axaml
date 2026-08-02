@@ -1,0 +1,39 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:MERD.Presentation.ViewModels"
+             x:Class="MERD.Plugin.Navigation.Views.DocumentNavigatorView">
+  <TreeView x:Name="DocumentTree"
+            Margin="6"
+            ItemsSource="{Binding RootNodes}"
+            SelectedItem="{Binding SelectedNode, Mode=TwoWay}"
+            SelectionChanged="OnDocumentTreeSelectionChanged">
+    <TreeView.Styles>
+      <Style Selector="TreeViewItem">
+        <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+      </Style>
+    </TreeView.Styles>
+    <TreeView.ItemTemplate>
+      <TreeDataTemplate DataType="vm:DocumentNodeViewModel" ItemsSource="{Binding Children}">
+        <Border Classes="tree-row" BorderThickness="0">
+          <Grid ColumnDefinitions="18,22,*" Height="24">
+            <Grid Grid.Column="0" RowDefinitions="*,*" Width="18" Height="24">
+              <Border Grid.Row="0" Width="1" HorizontalAlignment="Center" Background="{DynamicResource MerdBorderBrush}" />
+              <Border Grid.Row="1" Width="1" HorizontalAlignment="Center" Background="{DynamicResource MerdBorderBrush}" IsVisible="{Binding HasNextSibling}" />
+              <Border Grid.RowSpan="2" Width="9" Height="1" Margin="9,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" Background="{DynamicResource MerdBorderBrush}" />
+            </Grid>
+            <Grid Grid.Column="1" Width="20" Height="20" VerticalAlignment="Center">
+              <Image Source="avares://MERD/Assets/Icons/folder.png" Width="18" Height="18" IsVisible="{Binding IsContainer}" />
+              <Image Source="avares://MERD/Assets/Icons/page.png" Width="18" Height="18" IsVisible="{Binding IsPage}" />
+            </Grid>
+            <TextBlock Grid.Column="2"
+                       Margin="3,0,0,0"
+                       Text="{Binding Title}"
+                       VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" />
+          </Grid>
+        </Border>
+      </TreeDataTemplate>
+    </TreeView.ItemTemplate>
+  </TreeView>
+</UserControl>
+

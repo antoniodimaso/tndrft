@@ -22,4 +22,5 @@ dotnet build MERD.sln -c Release --no-restore
 dotnet run --project tests/MERD.ArchitectureChecks/MERD.ArchitectureChecks.csproj -c Release --no-build
 dotnet restore src/MERD.Avalonia/MERD.Avalonia.csproj -r "$runtime"
 dotnet publish src/MERD.Avalonia/MERD.Avalonia.csproj -c Release -r "$runtime" --self-contained true --no-restore -p:PublishSingleFile=false -o "$output"
+node scripts/package-native-plugins.mjs Release "$output"
 echo "MERD published successfully to $output"

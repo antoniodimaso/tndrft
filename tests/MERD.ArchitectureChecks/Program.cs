@@ -1,0 +1,658 @@
+using System.IO.Compression;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using MERD.Domain;
+using MERD.Domain.Blocks;
+using MERD.Domain.Documents;
+using MERD.Domain.Styling;
+using MERD.Extensibility.Contracts;
+using MERD.Extensibility.Contributions;
+using MERD.Extensibility.Documents;
+using MERD.Extensibility.Loading;
+using MERD.Extensibility.Registry;
+using MERD.Extensibility.Services;
+using MERD.Infrastructure.Storage;
+using MERD.TestPlugin;
+
+var checks = new (string Name, Action Run)[]
+{
+    ("manifest-backed origin", CheckExplicitOrigin),
+    ("registry collisions and rollback", CheckRegistryIsolation),
+    ("registry ordering and editor node protection", CheckRegistryValidation),
+    ("service registration collision", CheckServiceCollision),
+    ("opaque plug-in data round-trip", CheckOpaqueDataRoundTrip),
+    ("failed content migration preserves data", CheckMigrationFailure),
+    ("native content projection compatibility", CheckNativeProjection),
+    ("plug-in requirement inventory", CheckPluginRequirements),
+    ("external package discovery", CheckExternalPackageDiscovery),
+    ("invalid plug-in packages are isolated", CheckInvalidPluginPackages),
+    ("plug-in compatibility and disable settings", CheckPluginCompatibilityAndSettings),
+    ("plug-in initialization rollback", CheckPluginInitializationRollback),
+    ("missing plug-in and directory recovery", CheckPluginDirectoryRecovery),
+    ("v4 Lectern state migration", CheckLecternStateMigration),
+    ("package round-trip without plug-in", CheckPackageRoundTrip),
+    ("project dependency boundaries", CheckProjectBoundaries)
+};
+
+var exitCode = 0;
+foreach (var check in checks)
+{
+    try
+    {
+        check.Run();
+        Console.WriteLine($"PASS {check.Name}");
+    }
+    catch (Exception exception)
+    {
+        Console.Error.WriteLine($"FAIL {check.Name}: {exception}");
+        exitCode = 1;
+        break;
+    }
+}
+TestDirectories.Cleanup();
+return exitCode;
+
+static void CheckExplicitOrigin()
+{
+    var registry = new MerdPluginRegistry();
+    Register(registry, "test.origin", new EmptyProvider(), MerdPluginOrigin.Native);
+    Assert(registry.Plugins.Single().Origin == MerdPluginOrigin.Native,
+        "Origin must come from discovery, not author or folder naming.");
+}
+
+static void CheckRegistryIsolation()
+{
+    var registry = new MerdPluginRegistry();
+    Register(registry, "test.first", new CommandProvider("duplicate.command", 10));
+    AssertThrows<InvalidOperationException>(
+        () => Register(registry, "test.second", new CommandProvider("duplicate.command", 20)),
+        "Duplicate contributions must fail.");
+    Assert(registry.Commands.Count == 1, "A failed registration changed prior contributions.");
+
+    var failing = new MerdPluginRegistry();
+    AssertThrows<InvalidOperationException>(
+        () => Register(failing, "test.failing", new ThrowingContributionProvider()),
+        "A throwing contribution provider must fail.");
+    Assert(failing.Commands.Count == 0 && failing.Plugins.Single().State == MerdPluginState.Failed,
+        "Failed contributions were not rolled back.");
+}
+
+static void CheckRegistryValidation()
+{
+    var declarations = new MerdPluginRegistry();
+    AssertThrows<InvalidOperationException>(
+        () => declarations.Register(
+            new MerdPluginMetadata("test.undeclared", "test.undeclared", "architecture-checks", new Version(1, 0)),
+            MerdPluginOrigin.External,
+            "test-package",
+            ["menus"],
+            new CommandProvider("undeclared.command", 1)),
+        "A plug-in must not provide a capability omitted from its manifest.");
+
+    var ordered = new MerdPluginRegistry();
+    Register(ordered, "test.order", new OrderedProvider());
+    ordered.Seal();
+    Assert(ordered.Commands.Select(item => item.Contribution.Id).SequenceEqual(["command.a", "command.b"]),
+        "Contribution ordering is not deterministic.");
+
+    var collisions = new MerdPluginRegistry();
+    Register(collisions, "test.node.one", new EditorNodeProvider("node.one", "sameNode"));
+    AssertThrows<InvalidOperationException>(
+        () => Register(collisions, "test.node.two", new EditorNodeProvider("node.two", "sameNode")),
+        "Duplicate editor node types must fail.");
+
+    var reserved = new MerdPluginRegistry();
+    AssertThrows<InvalidOperationException>(
+        () => Register(reserved, "test.reserved", new EditorNodeProvider("reserved", "paragraph")),
+        "Plug-ins must not replace structural editor nodes.");
+}
+
+static void CheckServiceCollision()
+{
+    var services = new MerdServiceProvider();
+    services.Add<string>("host");
+    AssertThrows<InvalidOperationException>(() => services.Add<string>("collision"),
+        "Duplicate services must fail.");
+}
+
+static void CheckOpaqueDataRoundTrip()
+{
+    DocumentBlock block = new PluginBlock
+    {
+        PluginId = "com.example.flowchart",
+        TypeId = "flowchart",
+        SchemaVersion = 3,
+        Data = new JsonObject
+        {
+            ["nodes"] = new JsonArray(new JsonObject { ["id"] = "a", ["future"] = 42 }),
+            ["unknown"] = new JsonObject { ["enabled"] = true }
+        },
+        Fallback = new PluginContentFallback
+        {
+            Label = "Flowchart",
+            PlainText = "A -> B",
+            ExtensionData = new Dictionary<string, JsonElement>
+            {
+                ["futureFallback"] = JsonSerializer.SerializeToElement(new { mode = "preview" })
+            }
+        },
+        ExtensionData = new Dictionary<string, JsonElement>
+        {
+            ["futureMetadata"] = JsonSerializer.SerializeToElement(new { enabled = true })
+        }
+    };
+    var restored = RoundTrip(block) as PluginBlock;
+    Assert(restored is not null && JsonNode.DeepEquals(((PluginBlock)block).Data, restored.Data),
+        "Opaque block data changed.");
+    Assert(restored!.ExtensionData?.ContainsKey("futureMetadata") == true
+        && restored.Fallback?.ExtensionData?.ContainsKey("futureFallback") == true,
+        "Unknown block metadata changed.");
+
+    var inline = new InlineRun
+    {
+        PluginContent = new PluginInlineContent
+        {
+            PluginId = "com.example.citation",
+            TypeId = "citation",
+            SchemaVersion = 2,
+            Data = new JsonObject { ["future"] = new JsonArray(1, 2, 3) }
+        }
+    };
+    Assert(JsonNode.DeepEquals(inline.PluginContent.Data, RoundTrip(inline).PluginContent!.Data),
+        "Opaque inline data changed.");
+}
+
+static void CheckMigrationFailure()
+{
+    var plugin = new PluginBlock
+    {
+        PluginId = "test.migration",
+        TypeId = "block",
+        SchemaVersion = 1,
+        Data = new JsonObject { ["preserve"] = 42 }
+    };
+    var page = DocumentNode.PageNode("Page");
+    page.Page!.Blocks = [plugin];
+    var project = new MerdProject { Document = new MerdDocument { Nodes = [page] } };
+    var registry = new MerdPluginRegistry();
+    Register(registry, "test.migration", new MigrationProvider());
+    registry.Seal();
+    PluginContentMigration.Apply(project, registry);
+    Assert(plugin.SchemaVersion == 1 && plugin.Data["preserve"]?.GetValue<int>() == 42,
+        "Failed migration changed opaque data.");
+}
+
+static void CheckNativeProjection()
+{
+    var registry = new MerdPluginRegistry();
+    Register(registry, "test.projection", new NativeProjectionProvider());
+    registry.Seal();
+    var page = DocumentNode.PageNode("Page");
+    page.Page!.Blocks =
+    [
+        new MathBlock { Latex = "x^2", Alignment = BlockAlignment.Center },
+        new ParagraphBlock
+        {
+            Runs = [new InlineRun { MathLatex = "n", Style = new TextStyle { Bold = true } }]
+        }
+    ];
+    var project = new MerdProject { Document = new MerdDocument { Nodes = [page] } };
+    var persisted = PluginContentProjection.CreatePersistableProject(project, registry);
+    Assert(persisted.Document.FindFirstPage()!.Page!.Blocks.OfType<PluginBlock>().Single().PluginId == "test.projection",
+        "Native block was not projected.");
+    PluginContentProjection.Materialize(persisted, registry);
+    Assert(persisted.Document.FindFirstPage()!.Page!.Blocks.OfType<MathBlock>().Single().Latex == "x^2",
+        "Projected content was not materialized.");
+}
+
+static void CheckPluginRequirements()
+{
+    var page = DocumentNode.PageNode("Page");
+    page.Page!.Blocks =
+    [
+        new PluginBlock { PluginId = "com.example.block", TypeId = "diagram", SchemaVersion = 2 },
+        new ParagraphBlock
+        {
+            Runs = [new InlineRun
+            {
+                PluginContent = new PluginInlineContent
+                {
+                    PluginId = "com.example.inline", TypeId = "citation", SchemaVersion = 3
+                }
+            }]
+        }
+    ];
+    var document = new MerdDocument
+    {
+        Nodes = [page],
+        PluginStates =
+        [
+            new PluginDocumentState
+            {
+                PluginId = "com.example.state", TypeId = "workspace", SchemaVersion = 4,
+                Data = new JsonObject { ["future"] = true }
+            }
+        ]
+    };
+    var requirements = DocumentPluginReferences.Collect(document);
+    Assert(requirements.Count == 3
+        && requirements.Any(item => item.Scope == PluginDataScope.Block)
+        && requirements.Any(item => item.Scope == PluginDataScope.Inline)
+        && requirements.Any(item => item.Scope == PluginDataScope.DocumentState),
+        "Block, inline, and document-state requirements were not collected.");
+}
+
+static void CheckExternalPackageDiscovery()
+{
+    var root = CreateTemporaryDirectory("merd-external-plugin");
+    try
+    {
+        WriteTestPluginPackage(root, "valid", "test.external", typeof(ValidTestPlugin));
+        var registry = new MerdPluginRegistry();
+        var errors = new List<Exception>();
+        using var loader = new MerdPluginLoader();
+        var catalog = Load(loader, root, registry, new MemoryPluginSettingsStore(), errors);
+        Assert(errors.Count == 0 && catalog.Entries.Single().State == MerdPluginState.Active,
+            errors.FirstOrDefault()?.ToString() ?? "External package did not activate.");
+        registry.Seal();
+        Assert(registry.TryGetCommand("test.fixture.command", out _), "External contribution is missing.");
+    }
+    finally { DeletePluginTestDirectory(root); }
+}
+
+static void CheckInvalidPluginPackages()
+{
+    var root = CreateTemporaryDirectory("merd-invalid-plugins");
+    try
+    {
+        var invalid = Path.Combine(root, "a-invalid-manifest");
+        Directory.CreateDirectory(invalid);
+        File.WriteAllText(Path.Combine(invalid, "plugin.json"), "{ invalid");
+        Directory.CreateDirectory(Path.Combine(root, "b-missing-manifest"));
+        WriteTestPluginPackage(root, "c-missing-assembly", "test.missing-assembly", typeof(ValidTestPlugin), false);
+        WriteTestPluginPackage(root, "d-missing-entry", "test.missing-entry", typeof(ValidTestPlugin), entryType: "Missing.Type");
+        var registry = new MerdPluginRegistry();
+        var errors = new List<Exception>();
+        using var loader = new MerdPluginLoader();
+        var catalog = Load(loader, root, registry, new MemoryPluginSettingsStore(), errors);
+        Assert(errors.Count >= 4, "Invalid packages were not all logged.");
+        Assert(catalog.Entries.Count == 2 && catalog.Entries.All(item => item.State == MerdPluginState.Failed),
+            "Loadable manifests with invalid entry assemblies/types were not recorded as failed.");
+        registry.Seal();
+    }
+    finally { DeletePluginTestDirectory(root); }
+}
+
+static void CheckPluginCompatibilityAndSettings()
+{
+    var root = CreateTemporaryDirectory("merd-plugin-settings");
+    try
+    {
+        WriteTestPluginPackage(root, "a-active", "test.duplicate", typeof(ValidTestPlugin));
+        WriteTestPluginPackage(root, "b-duplicate", "test.duplicate", typeof(ValidTestPlugin));
+        WriteTestPluginPackage(root, "c-incompatible", "test.incompatible", typeof(ValidTestPlugin), minimumMerdVersion: "99.0.0");
+        WriteTestPluginPackage(root, "d-disabled", "test.disabled", typeof(ValidTestPlugin));
+        var store = new MemoryPluginSettingsStore(new MerdPluginSettings
+        {
+            Enabled = new Dictionary<string, bool>(StringComparer.Ordinal) { ["test.disabled"] = false }
+        });
+        var registry = new MerdPluginRegistry();
+        var errors = new List<Exception>();
+        using var loader = new MerdPluginLoader();
+        var catalog = Load(loader, root, registry, store, errors);
+        Assert(catalog.Entries.Single(item => item.Metadata.Id == "test.incompatible").State == MerdPluginState.Incompatible,
+            "Incompatible plug-in was not isolated.");
+        Assert(catalog.Entries.Single(item => item.Metadata.Id == "test.disabled").State == MerdPluginState.Disabled,
+            "Disabled plug-in was activated.");
+        Assert(catalog.Entries.Count(item => item.Metadata.Id == "test.duplicate") == 1 && errors.Count >= 2,
+            "Duplicate identifier was not rejected and logged.");
+        catalog.SetEnabledAsync("test.disabled", true).GetAwaiter().GetResult();
+        Assert(catalog.Entries.Single(item => item.Metadata.Id == "test.disabled").RestartRequired,
+            "Configuration change took effect without restart.");
+    }
+    finally { DeletePluginTestDirectory(root); }
+}
+
+static void CheckPluginInitializationRollback()
+{
+    var root = CreateTemporaryDirectory("merd-plugin-init");
+    try
+    {
+        WriteTestPluginPackage(root, "failing", "test.lifecycle", typeof(FailingLifecyclePlugin));
+        var registry = new MerdPluginRegistry();
+        var errors = new List<Exception>();
+        using var loader = new MerdPluginLoader();
+        var catalog = Load(loader, root, registry, new MemoryPluginSettingsStore(), errors);
+        Assert(catalog.Entries.Single().State == MerdPluginState.Failed && registry.Commands.Count == 0,
+            "Initialization failure did not roll back contributions.");
+        Assert(errors.Count == 1, "Initialization failure was not logged exactly once.");
+        registry.Seal();
+    }
+    finally { DeletePluginTestDirectory(root); }
+}
+
+static void CheckPluginDirectoryRecovery()
+{
+    var root = CreateTemporaryDirectory("merd-plugin-directories");
+    try
+    {
+        var missing = Path.Combine(root, "created");
+        var invalidDirectory = Path.Combine(root, "a-file");
+        File.WriteAllText(invalidDirectory, "file");
+        var errors = new List<Exception>();
+        using var loader = new MerdPluginLoader();
+        var catalog = loader.LoadAsync(
+                [
+                    new MerdPluginSource(missing, MerdPluginOrigin.External, true),
+                    new MerdPluginSource(invalidDirectory, MerdPluginOrigin.External, true)
+                ],
+                new Version(0, 4, 0),
+                new MerdPluginRegistry(),
+                new MerdServiceProvider(),
+                new MemoryPluginSettingsStore(new MerdPluginSettings
+                {
+                    Enabled = new Dictionary<string, bool>(StringComparer.Ordinal) { ["test.removed"] = true }
+                }),
+                (exception, _) => errors.Add(exception))
+            .GetAwaiter().GetResult();
+        Assert(Directory.Exists(missing) && catalog.Entries.Count == 0,
+            "Missing directory was not created safely.");
+        Assert(errors.Count >= 2, "Directory error or removed plug-in was not logged.");
+    }
+    finally { DeletePluginTestDirectory(root); }
+}
+
+static void CheckLecternStateMigration()
+{
+    var root = CreateTemporaryDirectory("merd-v4");
+    var path = Path.Combine(root, "legacy.merd");
+    try
+    {
+        var document = MerdDocument.CreateNew("Legacy");
+        var json = JsonSerializer.SerializeToNode(document, JsonOptions())!.AsObject();
+        json["formatVersion"] = 4;
+        json.Remove("pluginStates");
+        json["lectern"] = new JsonObject
+        {
+            ["pdfPath"] = "legacy.pdf", ["pdfFileName"] = "legacy.pdf", ["pageNumber"] = 3,
+            ["pageOffsetRatio"] = 0.25, ["zoomPercent"] = 125,
+            ["futureLecternProperty"] = new JsonObject { ["preserve"] = true }
+        };
+        using (var archive = ZipFile.Open(path, ZipArchiveMode.Create))
+        {
+            WriteJsonEntry(archive, "document.json", json);
+            WriteJsonEntry(archive, "manifest.json", new JsonObject
+            {
+                ["format"] = MerdDocument.FormatIdentifier, ["version"] = 4,
+                ["documentId"] = document.Id, ["title"] = document.Title,
+                ["documentEntry"] = "document.json", ["savedUtc"] = DateTimeOffset.UtcNow,
+                ["assets"] = new JsonArray(), ["plugins"] = new JsonArray()
+            });
+        }
+        var repository = new MerdPackageRepository();
+        var migrated = repository.LoadAsync(path).GetAwaiter().GetResult();
+        var state = migrated.Document.PluginStates.Single();
+        Assert(state.PluginId == "antoniodim.merd.lectern" && state.TypeId == "state"
+            && state.Data["pageNumber"]?.GetValue<int>() == 3
+            && state.Data["futureLecternProperty"]?["preserve"]?.GetValue<bool>() == true,
+            "Legacy or unknown Lectern data was not migrated.");
+        repository.SaveAsync(path, migrated).GetAwaiter().GetResult();
+        Assert(JsonNode.DeepEquals(state.Data, repository.LoadAsync(path).GetAwaiter().GetResult().Document.PluginStates.Single().Data),
+            "Migrated state changed after save.");
+    }
+    finally { Directory.Delete(root, true); }
+}
+
+static void CheckPackageRoundTrip()
+{
+    var root = CreateTemporaryDirectory("merd-package");
+    var path = Path.Combine(root, "roundtrip.merd");
+    try
+    {
+        var opaque = new JsonObject { ["future"] = new JsonObject { ["value"] = 42 } };
+        var page = DocumentNode.PageNode("Page");
+        page.Page!.Blocks =
+        [
+            new PluginBlock
+            {
+                PluginId = "com.example.unknown", TypeId = "diagram", SchemaVersion = 7,
+                Data = opaque.DeepClone().AsObject(),
+                Fallback = new PluginContentFallback { Label = "Diagram", PlainText = "A -> B" }
+            }
+        ];
+        var project = new MerdProject
+        {
+            Document = new MerdDocument
+            {
+                Nodes = [page],
+                PluginStates =
+                [
+                    new PluginDocumentState
+                    {
+                        PluginId = "com.example.unknown", TypeId = "workspace", SchemaVersion = 3,
+                        Data = opaque.DeepClone().AsObject()
+                    }
+                ]
+            }
+        };
+        var repository = new MerdPackageRepository();
+        repository.SaveAsync(path, project).GetAwaiter().GetResult();
+        var loaded = repository.LoadAsync(path).GetAwaiter().GetResult();
+        Assert(JsonNode.DeepEquals(opaque, loaded.Document.FindFirstPage()!.Page!.Blocks.OfType<PluginBlock>().Single().Data)
+            && JsonNode.DeepEquals(opaque, loaded.Document.PluginStates.Single().Data),
+            "Unknown plug-in data changed after package load.");
+        repository.SaveAsync(path, loaded).GetAwaiter().GetResult();
+        var reopened = repository.LoadAsync(path).GetAwaiter().GetResult();
+        Assert(JsonNode.DeepEquals(opaque, reopened.Document.PluginStates.Single().Data),
+            "Unknown plug-in state changed after package re-save.");
+    }
+    finally { Directory.Delete(root, true); }
+}
+
+static void CheckProjectBoundaries()
+{
+    var root = FindRepositoryRoot();
+    var pluginProjects = Directory.EnumerateFiles(Path.Combine(root, "src", "MERD.Plugins"), "*.csproj", SearchOption.AllDirectories);
+    foreach (var project in pluginProjects)
+    {
+        var text = File.ReadAllText(project);
+        Assert(!text.Contains("MERD.Avalonia.csproj", StringComparison.OrdinalIgnoreCase),
+            $"Native plug-in depends on the host UI project: {project}");
+    }
+    var domainProject = File.ReadAllText(Path.Combine(root, "src", "MERD.Domain", "MERD.Domain.csproj"));
+    Assert(!domainProject.Contains("Avalonia", StringComparison.OrdinalIgnoreCase)
+        && !domainProject.Contains("Infrastructure", StringComparison.OrdinalIgnoreCase),
+        "Domain depends on UI or infrastructure.");
+}
+
+static MerdPluginCatalog Load(
+    MerdPluginLoader loader,
+    string root,
+    MerdPluginRegistry registry,
+    IMerdPluginSettingsStore settings,
+    List<Exception> errors)
+    => loader.LoadAsync(
+            [new MerdPluginSource(root, MerdPluginOrigin.External)],
+            new Version(0, 4, 0), registry, new MerdServiceProvider(), settings,
+            (exception, _) => errors.Add(exception))
+        .GetAwaiter().GetResult();
+
+static void Register(
+    MerdPluginRegistry registry,
+    string id,
+    IMerdContributionProvider provider,
+    MerdPluginOrigin origin = MerdPluginOrigin.External)
+    => registry.Register(
+        new MerdPluginMetadata(id, id, "architecture-checks", new Version(1, 0)),
+        origin,
+        "test-package",
+        ["commands", "menus", "toolbar", "panels", "importers", "exporters", "document-content", "editor"],
+        provider);
+
+static string CreateTemporaryDirectory(string prefix)
+{
+    var path = Path.Combine(Path.GetTempPath(), $"{prefix}-{Guid.NewGuid():N}");
+    Directory.CreateDirectory(path);
+    return path;
+}
+
+static void DeletePluginTestDirectory(string path)
+    => TestDirectories.Schedule(path);
+
+static void WriteTestPluginPackage(
+    string root,
+    string folder,
+    string id,
+    Type implementationType,
+    bool copyAssembly = true,
+    string? entryType = null,
+    string minimumMerdVersion = "0.4.0")
+{
+    var package = Path.Combine(root, folder);
+    Directory.CreateDirectory(package);
+    var assemblyPath = implementationType.Assembly.Location;
+    var assemblyName = Path.GetFileName(assemblyPath);
+    if (copyAssembly) File.Copy(assemblyPath, Path.Combine(package, assemblyName));
+    File.WriteAllText(Path.Combine(package, "plugin.json"), JsonSerializer.Serialize(new
+    {
+        manifestVersion = 1, id, name = id, author = "architecture-checks", version = "1.0.0",
+        minimumMerdVersion, origin = "external",
+        entryPoint = new { assembly = assemblyName, type = entryType ?? implementationType.FullName },
+        capabilities = typeof(IMerdPluginLifecycle).IsAssignableFrom(implementationType)
+            ? new[] { "commands", "lifecycle" }
+            : new[] { "commands" }
+    }));
+}
+
+static void WriteJsonEntry(ZipArchive archive, string name, JsonNode value)
+{
+    var entry = archive.CreateEntry(name);
+    using var writer = new StreamWriter(entry.Open());
+    writer.Write(value.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+}
+
+static string FindRepositoryRoot()
+{
+    var current = new DirectoryInfo(AppContext.BaseDirectory);
+    while (current is not null && !File.Exists(Path.Combine(current.FullName, "MERD.sln"))) current = current.Parent;
+    return current?.FullName ?? throw new DirectoryNotFoundException("Repository root not found.");
+}
+
+static T RoundTrip<T>(T value)
+{
+    var json = JsonSerializer.Serialize(value, JsonOptions());
+    return JsonSerializer.Deserialize<T>(json, JsonOptions())
+        ?? throw new InvalidOperationException("Round-trip returned null.");
+}
+
+static JsonSerializerOptions JsonOptions()
+    => new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, MaxDepth = 128 };
+
+static void Assert(bool condition, string message)
+{
+    if (!condition) throw new InvalidOperationException(message);
+}
+
+static void AssertThrows<TException>(Action action, string message) where TException : Exception
+{
+    try { action(); }
+    catch (TException) { return; }
+    throw new InvalidOperationException(message);
+}
+
+sealed class EmptyProvider : IMerdContributionProvider
+{
+    public void RegisterContributions(IMerdPluginRegistry registry) { }
+}
+
+sealed class CommandProvider(string id, int order) : IMerdContributionProvider
+{
+    public void RegisterContributions(IMerdPluginRegistry registry)
+        => registry.AddCommand(new MerdCommandContribution(id, id, (_, _) => ValueTask.CompletedTask, Order: order));
+}
+
+sealed class ThrowingContributionProvider : IMerdContributionProvider
+{
+    public void RegisterContributions(IMerdPluginRegistry registry)
+    {
+        registry.AddCommand(new MerdCommandContribution("failing.command", "Fail", (_, _) => ValueTask.CompletedTask));
+        throw new InvalidOperationException("Expected registration failure.");
+    }
+}
+
+sealed class OrderedProvider : IMerdContributionProvider
+{
+    public void RegisterContributions(IMerdPluginRegistry registry)
+    {
+        registry.AddCommand(new MerdCommandContribution("command.b", "B", (_, _) => ValueTask.CompletedTask, Order: 20));
+        registry.AddCommand(new MerdCommandContribution("command.a", "A", (_, _) => ValueTask.CompletedTask, Order: 10));
+    }
+}
+
+sealed class EditorNodeProvider(string typeId, string editorNodeType) : IMerdContributionProvider
+{
+    public void RegisterContributions(IMerdPluginRegistry registry)
+        => registry.AddDocumentBlock(new MerdDocumentBlockContribution(
+            $"test.{typeId}", typeId, 1, editorNodeType,
+            block => new JsonObject { ["type"] = editorNodeType, ["attrs"] = block.Data.DeepClone() },
+            node => new PluginBlock { TypeId = typeId, Data = node.DeepClone().AsObject() }));
+}
+
+sealed class MigrationProvider : IMerdContributionProvider
+{
+    public void RegisterContributions(IMerdPluginRegistry registry)
+        => registry.AddDocumentBlock(new MerdDocumentBlockContribution(
+            "test.migration.block", "block", 2, MinimumReadableSchemaVersion: 1,
+            Migrate: (_, _) => throw new InvalidDataException("Expected migration failure.")));
+}
+
+sealed class NativeProjectionProvider : IMerdContributionProvider
+{
+    public void RegisterContributions(IMerdPluginRegistry registry)
+    {
+        registry.AddDocumentBlock(new MerdDocumentBlockContribution(
+            "test.projection.math", "math", 1,
+            ProjectNativeBlock: block => block is MathBlock math
+                ? new PluginBlock { Data = new JsonObject { ["latex"] = math.Latex } }
+                : null,
+            MaterializeNativeBlock: block => new MathBlock { Latex = block.Data["latex"]?.GetValue<string>() ?? string.Empty }));
+        registry.AddInlineContent(new MerdInlineContentContribution(
+            "test.projection.inline", "inline-math", 1,
+            ProjectNativeContent: run => run.IsMath
+                ? new PluginInlineContent { Data = new JsonObject { ["latex"] = run.MathLatex } }
+                : null,
+            MaterializeNativeContent: content => new InlineRun { MathLatex = content.Data["latex"]?.GetValue<string>() }));
+    }
+}
+
+sealed class MemoryPluginSettingsStore(MerdPluginSettings? initial = null) : IMerdPluginSettingsStore
+{
+    private MerdPluginSettings _settings = initial ?? new MerdPluginSettings();
+    public Task<MerdPluginSettings> LoadAsync(CancellationToken cancellationToken = default) => Task.FromResult(_settings);
+    public Task SaveAsync(MerdPluginSettings settings, CancellationToken cancellationToken = default)
+    {
+        _settings = settings;
+        return Task.CompletedTask;
+    }
+}
+
+static class TestDirectories
+{
+    private static readonly List<string> Pending = [];
+
+    public static void Schedule(string path) => Pending.Add(path);
+
+    public static void Cleanup()
+    {
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+        foreach (var path in Pending)
+        {
+            if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
+        }
+        Pending.Clear();
+    }
+}

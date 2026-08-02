@@ -1,12 +1,13 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Nodes;
 
 namespace MERD.Domain.Documents;
 
 public sealed class MerdDocument
 {
     public const string FormatIdentifier = "merd-document";
-    public const int CurrentFormatVersion = 4;
+    public const int CurrentFormatVersion = 5;
 
     public Guid Id { get; set; } = Guid.NewGuid();
     public int FormatVersion { get; set; } = CurrentFormatVersion;
@@ -14,7 +15,7 @@ public sealed class MerdDocument
     public DateTimeOffset CreatedUtc { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset ModifiedUtc { get; set; } = DateTimeOffset.UtcNow;
     public DocumentSettings Settings { get; set; } = new();
-    public LecternState Lectern { get; set; } = new();
+    public List<PluginDocumentState> PluginStates { get; set; } = [];
     public Guid? LastActivePageNodeId { get; set; }
     public List<DocumentNode> Nodes { get; set; } = [];
 
@@ -59,6 +60,17 @@ public sealed class MerdDocument
             }
         }
     }
+}
+
+public sealed class PluginDocumentState
+{
+    public string PluginId { get; set; } = string.Empty;
+    public string TypeId { get; set; } = string.Empty;
+    public int SchemaVersion { get; set; } = 1;
+    public JsonObject Data { get; set; } = [];
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 }
 
 public sealed class DocumentSettings

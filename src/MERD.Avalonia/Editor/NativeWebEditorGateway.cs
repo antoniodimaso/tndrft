@@ -518,7 +518,7 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
         {
             await task;
         }
-        catch (Exception exception) when (ApplicationErrorHandler.IsRecoverable(exception))
+        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
         {
             errors.Report(exception, $"send '{messageType}' to editor", notifyUser: false);
         }

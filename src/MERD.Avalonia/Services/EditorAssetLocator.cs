@@ -2,12 +2,13 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using MERD.Extensibility.Registry;
+using MERD.UI.Contracts;
 
 namespace MERD.Avalonia.Services;
 
-public static class EditorAssetLocator
+public sealed class EditorAssetLocator : IEmbeddedWebAssetProvider
 {
-    public static Uri GetEditorUri(IReadOnlyMerdPluginRegistry plugins)
+    public Uri GetEditorUri(IReadOnlyMerdPluginRegistry plugins)
     {
         ArgumentNullException.ThrowIfNull(plugins);
         var sourceDirectory = GetEditorDirectory();
@@ -22,7 +23,7 @@ public static class EditorAssetLocator
         return RequireFile(runtimeDirectory, "index.html", "The runtime Tiptap editor could not be prepared.");
     }
 
-    public static Uri GetLecternUri()
+    public Uri GetLecternUri()
         => RequireFile(GetEditorDirectory(), "lectern.html", "The bundled Lectern viewer was not found.");
 
     private static string GetEditorDirectory()

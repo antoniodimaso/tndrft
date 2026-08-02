@@ -7,5 +7,6 @@
   <ItemGroup>
     <ProjectReference Include="..\MERD.Domain\MERD.Domain.csproj" />
     <ProjectReference Include="..\MERD.Application\MERD.Application.csproj" />
+    <ProjectReference Include="..\MERD.Plugin.Contracts\MERD.Plugin.Contracts.csproj" />
   </ItemGroup>
 </Project>

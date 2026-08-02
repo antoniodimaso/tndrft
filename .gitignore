@@ -27,6 +27,10 @@
 !src/**/*.xml
 !src/**/*.manifest
 !src/**/*.png
+!tests/
+!tests/**/
+!tests/**/*.cs
+!tests/**/*.csproj
 
 # -----------------------------------------------------------------------------
 # Generated .NET / MSBuild / NuGet artifacts

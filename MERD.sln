@@ -18,7 +18,27 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MERD.Avalonia", "src\MERD.A
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MERD.Extensibility", "src\MERD.Extensibility\MERD.Extensibility.csproj", "{A4BA7139-8FC4-41EC-92C6-354512494902}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MERD.Plugin.Contracts", "src\MERD.Plugin.Contracts\MERD.Plugin.Contracts.csproj", "{B1000001-0000-4000-8000-000000000001}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MERD.UI.Contracts", "src\MERD.UI.Contracts\MERD.UI.Contracts.csproj", "{B1000009-0000-4000-8000-000000000009}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MERD.Plugin.Navigation", "src\MERD.Plugins\MERD.Plugin.Navigation\MERD.Plugin.Navigation.csproj", "{B1000002-0000-4000-8000-000000000002}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MERD.Plugin.Dictionary", "src\MERD.Plugins\MERD.Plugin.Dictionary\MERD.Plugin.Dictionary.csproj", "{B1000003-0000-4000-8000-000000000003}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MERD.Plugin.Media", "src\MERD.Plugins\MERD.Plugin.Media\MERD.Plugin.Media.csproj", "{B1000004-0000-4000-8000-000000000004}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MERD.Plugin.Math", "src\MERD.Plugins\MERD.Plugin.Math\MERD.Plugin.Math.csproj", "{B1000005-0000-4000-8000-000000000005}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MERD.Plugin.Code", "src\MERD.Plugins\MERD.Plugin.Code\MERD.Plugin.Code.csproj", "{B1000006-0000-4000-8000-000000000006}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MERD.Plugin.Lectern", "src\MERD.Plugins\MERD.Plugin.Lectern\MERD.Plugin.Lectern.csproj", "{B1000007-0000-4000-8000-000000000007}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MERD.Plugin.Formats", "src\MERD.Plugins\MERD.Plugin.Formats\MERD.Plugin.Formats.csproj", "{B1000008-0000-4000-8000-000000000008}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MERD.ArchitectureChecks", "tests\MERD.ArchitectureChecks\MERD.ArchitectureChecks.csproj", "{EF8AB5A5-0308-4EFA-B8CC-9BEBE1208215}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MERD.TestPlugin", "tests\MERD.TestPlugin\MERD.TestPlugin.csproj", "{B1000010-0000-4000-8000-000000000010}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -58,10 +78,50 @@ Global
 		{A4BA7139-8FC4-41EC-92C6-354512494902}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{A4BA7139-8FC4-41EC-92C6-354512494902}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{A4BA7139-8FC4-41EC-92C6-354512494902}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B1000001-0000-4000-8000-000000000001}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B1000001-0000-4000-8000-000000000001}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B1000001-0000-4000-8000-000000000001}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B1000001-0000-4000-8000-000000000001}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B1000009-0000-4000-8000-000000000009}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B1000009-0000-4000-8000-000000000009}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B1000009-0000-4000-8000-000000000009}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B1000009-0000-4000-8000-000000000009}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B1000002-0000-4000-8000-000000000002}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B1000002-0000-4000-8000-000000000002}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B1000002-0000-4000-8000-000000000002}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B1000002-0000-4000-8000-000000000002}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B1000003-0000-4000-8000-000000000003}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B1000003-0000-4000-8000-000000000003}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B1000003-0000-4000-8000-000000000003}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B1000003-0000-4000-8000-000000000003}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B1000004-0000-4000-8000-000000000004}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B1000004-0000-4000-8000-000000000004}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B1000004-0000-4000-8000-000000000004}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B1000004-0000-4000-8000-000000000004}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B1000005-0000-4000-8000-000000000005}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B1000005-0000-4000-8000-000000000005}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B1000005-0000-4000-8000-000000000005}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B1000005-0000-4000-8000-000000000005}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B1000006-0000-4000-8000-000000000006}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B1000006-0000-4000-8000-000000000006}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B1000006-0000-4000-8000-000000000006}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B1000006-0000-4000-8000-000000000006}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B1000007-0000-4000-8000-000000000007}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B1000007-0000-4000-8000-000000000007}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B1000007-0000-4000-8000-000000000007}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B1000007-0000-4000-8000-000000000007}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B1000008-0000-4000-8000-000000000008}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B1000008-0000-4000-8000-000000000008}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B1000008-0000-4000-8000-000000000008}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B1000008-0000-4000-8000-000000000008}.Release|Any CPU.Build.0 = Release|Any CPU
 		{EF8AB5A5-0308-4EFA-B8CC-9BEBE1208215}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{EF8AB5A5-0308-4EFA-B8CC-9BEBE1208215}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{EF8AB5A5-0308-4EFA-B8CC-9BEBE1208215}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{EF8AB5A5-0308-4EFA-B8CC-9BEBE1208215}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B1000010-0000-4000-8000-000000000010}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B1000010-0000-4000-8000-000000000010}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B1000010-0000-4000-8000-000000000010}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B1000010-0000-4000-8000-000000000010}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

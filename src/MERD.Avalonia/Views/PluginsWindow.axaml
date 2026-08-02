@@ -1,0 +1,45 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="MERD.Avalonia.Views.PluginsWindow"
+        Title="MERD plug-ins"
+        Width="780"
+        Height="500"
+        MinWidth="640"
+        MinHeight="360"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource MerdWindowBackgroundBrush}">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="16">
+    <StackPanel Grid.Row="0" Spacing="10">
+      <TextBlock Text="Installed plug-ins" FontSize="20" FontWeight="SemiBold" />
+      <TextBlock Text="Enable or disable a plug-in for the next MERD start. Installed packages are not unloaded while MERD is running."
+                 TextWrapping="Wrap"
+                 Foreground="{DynamicResource MerdMutedTextBrush}" />
+      <Border BorderBrush="{DynamicResource MerdBorderBrush}" BorderThickness="1" Padding="8,6">
+        <Grid ColumnDefinitions="70,*,120,170,100">
+          <TextBlock Grid.Column="0" Text="Enabled" FontWeight="SemiBold" />
+          <TextBlock Grid.Column="1" Text="Name" FontWeight="SemiBold" />
+          <TextBlock Grid.Column="2" Text="Origin" FontWeight="SemiBold" />
+          <TextBlock Grid.Column="3" Text="Author" FontWeight="SemiBold" />
+          <TextBlock Grid.Column="4" Text="Version" FontWeight="SemiBold" />
+        </Grid>
+      </Border>
+    </StackPanel>
+
+    <Border Grid.Row="1" Margin="0,8" BorderBrush="{DynamicResource MerdBorderBrush}" BorderThickness="1">
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel x:Name="PluginRows" />
+      </ScrollViewer>
+    </Border>
+
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
+      <TextBlock x:Name="RestartMessage"
+                 Grid.Column="0"
+                 Text="Changes will be applied after restarting MERD."
+                 IsVisible="False"
+                 VerticalAlignment="Center"
+                 FontWeight="SemiBold"
+                 Foreground="{DynamicResource MerdAccentBrush}" />
+      <Button Grid.Column="1" Content="Close" MinWidth="90" IsDefault="True" Click="OnCloseClick" />
+    </Grid>
+  </Grid>
+</Window>

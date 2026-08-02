@@ -1,0 +1,49 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="MERD.Plugin.Lectern.Views.LecternView">
+  <Grid RowDefinitions="Auto,*">
+    <Border Grid.Row="0"
+            Background="{DynamicResource MerdSurfaceBrush}"
+            BorderBrush="{DynamicResource MerdBorderBrush}"
+            BorderThickness="0,0,0,1"
+            Padding="8,4">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+        <TextBlock x:Name="PdfNameText"
+                   Grid.Column="0"
+                   Text="No PDF open"
+                   TextTrimming="CharacterEllipsis"
+                   VerticalAlignment="Center"
+                   Foreground="{DynamicResource MerdTextBrush}"
+                   ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+        <TextBlock x:Name="PageStatusText"
+                   Grid.Column="1"
+                   Text=""
+                   VerticalAlignment="Center"
+                   Foreground="{DynamicResource MerdMutedTextBrush}" />
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <TextBlock Text="Zoom"
+                     VerticalAlignment="Center"
+                     Foreground="{DynamicResource MerdMutedTextBrush}" />
+          <ComboBox x:Name="LecternZoomBox"
+                    Width="78"
+                    MinHeight="24"
+                    Padding="6,1"
+                    SelectionChanged="OnZoomSelectionChanged"
+                    ToolTip.Tip="Lectern zoom">
+            <ComboBox.ItemTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding StringFormat='{}{0}%'}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <NativeWebView x:Name="LecternWebView"
+                   Grid.Row="1"
+                   HorizontalAlignment="Stretch"
+                   VerticalAlignment="Stretch" />
+  </Grid>
+</UserControl>
+

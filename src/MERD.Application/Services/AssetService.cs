@@ -1,26 +1,17 @@
 using System.Security.Cryptography;
+using MERD.Application.Abstractions;
 using MERD.Domain.Assets;
 
 namespace MERD.Application.Services;
 
-public sealed class AssetService(DocumentSession session)
+public sealed class AssetService(DocumentSession session, IAssetFileReader files)
 {
     public async Task<ProjectAsset> AddFileAsync(string path, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
-        var info = new FileInfo(path);
-        if (!info.Exists)
-        {
-            throw new FileNotFoundException("Asset file not found.", path);
-        }
-        if (info.Length > 100L * 1024L * 1024L)
-        {
-            throw new InvalidDataException("The asset exceeds the 100 MiB limit.");
-        }
-
-        var data = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(true);
-        var hash = Convert.ToHexString(SHA256.HashData(data));
+        var content = await files.ReadAsync(path, cancellationToken).ConfigureAwait(true);
+        var hash = Convert.ToHexString(SHA256.HashData(content.Data));
         var existing = session.Project.Assets.Values.FirstOrDefault(asset => asset.Sha256 == hash);
         if (existing is not null)
         {
@@ -30,25 +21,14 @@ public sealed class AssetService(DocumentSession session)
         var asset = new ProjectAsset
         {
             Id = Guid.NewGuid(),
-            FileName = Path.GetFileName(path),
-            MediaType = GetMediaType(path),
+            FileName = content.FileName,
+            MediaType = content.MediaType,
             Sha256 = hash,
-            Data = data
+            Data = content.Data
         };
 
         session.Project.Assets.Add(asset.Id, asset);
         session.MarkDirty();
         return asset;
     }
-
-    private static string GetMediaType(string path) => Path.GetExtension(path).ToLowerInvariant() switch
-    {
-        ".png" => "image/png",
-        ".jpg" or ".jpeg" => "image/jpeg",
-        ".gif" => "image/gif",
-        ".bmp" => "image/bmp",
-        ".webp" => "image/webp",
-        ".svg" => "image/svg+xml",
-        _ => "application/octet-stream"
-    };
 }

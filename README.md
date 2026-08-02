@@ -28,5 +28,4 @@ Logs are written to:
 
 ## Plug-ins
 
-MERD loads packaged plug-ins from `plugins` beside the application and from `%LOCALAPPDATA%\MERD\Plugins`. Plug-ins authored by `antoniodim` are classified as Native; bundled Native capabilities use the same registry and public contracts as external plug-ins.
-
+Bundled plug-ins are published in `plugins` beside the application. Install an external plug-in by copying its complete package folder, including `plugin.json`, into `%LOCALAPPDATA%\MERD\Plugins`. Enabled states are stored in `%LOCALAPPDATA%\MERD\plugin-settings.json` and take effect after restarting MERD.

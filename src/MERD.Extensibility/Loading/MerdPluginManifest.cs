@@ -5,41 +5,67 @@ namespace MERD.Extensibility.Loading;
 
 public sealed class MerdPluginManifest
 {
+    public const int CurrentManifestVersion = 1;
+
+    public int ManifestVersion { get; set; } = CurrentManifestVersion;
     public string Id { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string Author { get; set; } = string.Empty;
     public string Version { get; set; } = "1.0.0";
-    public string MerdVersion { get; set; } = ">=0.4.0";
-    public string EntryAssembly { get; set; } = string.Empty;
-    public string? EntryType { get; set; }
+    public string MinimumMerdVersion { get; set; } = "0.4.0";
+    public string Origin { get; set; } = "external";
+    public MerdManifestEntryPoint EntryPoint { get; set; } = new();
     public string? Description { get; set; }
-    public bool Enabled { get; set; } = true;
+    public List<string> Capabilities { get; set; } = [];
     public List<MerdManifestEditorExtension> EditorExtensions { get; set; } = [];
 
     [JsonIgnore]
     public MerdPluginMetadata Metadata
         => new(Id, Name, Author, ParseVersion(Version, "plug-in"), Description);
 
-    public void Validate(string pluginDirectory, Version applicationVersion)
+    [JsonIgnore]
+    public MerdPluginOrigin ParsedOrigin
+        => Origin.Trim().ToLowerInvariant() switch
+        {
+            "native" => MerdPluginOrigin.Native,
+            "external" => MerdPluginOrigin.External,
+            _ => throw new InvalidDataException($"Plug-in '{Id}' has invalid origin '{Origin}'.")
+        };
+
+    public void Validate(string pluginDirectory, MerdPluginOrigin expectedOrigin)
     {
+        EntryPoint ??= new MerdManifestEntryPoint();
+        Capabilities ??= [];
         EditorExtensions ??= [];
+        if (ManifestVersion != CurrentManifestVersion)
+        {
+            throw new InvalidDataException($"Unsupported plug-in manifest version {ManifestVersion}.");
+        }
         Metadata.Validate();
-        if (!MerdVersionRange.IsCompatible(MerdVersion, applicationVersion))
+        if (ParsedOrigin != expectedOrigin)
         {
-            throw new InvalidDataException($"Plug-in '{Id}' requires MERD {MerdVersion}; installed version is {applicationVersion}.");
+            throw new InvalidDataException(
+                $"Plug-in '{Id}' declares origin '{Origin}' but is installed in the {expectedOrigin.ToString().ToLowerInvariant()} plug-in location.");
         }
-
-        if (string.IsNullOrWhiteSpace(EntryAssembly))
+        _ = ParseVersion(MinimumMerdVersion, "minimum MERD");
+        if (string.IsNullOrWhiteSpace(EntryPoint.Assembly) || string.IsNullOrWhiteSpace(EntryPoint.Type))
         {
-            throw new InvalidDataException($"Plug-in '{Id}' does not define entryAssembly.");
+            throw new InvalidDataException($"Plug-in '{Id}' must define entryPoint.assembly and entryPoint.type.");
         }
-
-        _ = ResolveContainedPath(pluginDirectory, EntryAssembly);
-        foreach (var extension in EditorExtensions)
+        _ = ResolveContainedPath(pluginDirectory, EntryPoint.Assembly);
+        if (Capabilities.Count == 0 || Capabilities.Any(capability => !MerdIdentifiers.IsValid(capability)))
         {
-            extension.Validate(pluginDirectory, Id);
+            throw new InvalidDataException($"Plug-in '{Id}' must declare valid capabilities.");
         }
+        if (Capabilities.Distinct(StringComparer.Ordinal).Count() != Capabilities.Count)
+        {
+            throw new InvalidDataException($"Plug-in '{Id}' declares duplicate capabilities.");
+        }
+        foreach (var extension in EditorExtensions) extension.Validate(pluginDirectory, Id);
     }
+
+    public bool IsCompatibleWith(System.Version applicationVersion)
+        => applicationVersion >= ParseVersion(MinimumMerdVersion, "minimum MERD");
 
     internal static string ResolveContainedPath(string root, string relativePath)
     {
@@ -47,7 +73,6 @@ public sealed class MerdPluginManifest
         {
             throw new InvalidDataException($"Invalid plug-in path '{relativePath}'.");
         }
-
         var rootPath = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         if (Directory.Exists(rootPath) && File.GetAttributes(rootPath).HasFlag(FileAttributes.ReparsePoint))
         {
@@ -60,7 +85,6 @@ public sealed class MerdPluginManifest
         {
             throw new InvalidDataException($"Plug-in path escapes its package: '{relativePath}'.");
         }
-
         var cursor = rootPath;
         foreach (var segment in Path.GetRelativePath(rootPath, fullPath)
                      .Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries))
@@ -75,10 +99,17 @@ public sealed class MerdPluginManifest
         return fullPath;
     }
 
-    private static Version ParseVersion(string? value, string label)
-        => !string.IsNullOrWhiteSpace(value) && Version.TryParse(value.Split('-', 2)[0], out var version)
+    private static System.Version ParseVersion(string? value, string label)
+        => !string.IsNullOrWhiteSpace(value)
+           && System.Version.TryParse(value.Split('-', 2)[0], out var version)
             ? version
             : throw new InvalidDataException($"Invalid {label} version '{value}'.");
+}
+
+public sealed class MerdManifestEntryPoint
+{
+    public string Assembly { get; set; } = string.Empty;
+    public string Type { get; set; } = string.Empty;
 }
 
 public sealed class MerdManifestEditorExtension
@@ -99,51 +130,5 @@ public sealed class MerdManifestEditorExtension
         {
             _ = MerdPluginManifest.ResolveContainedPath(pluginDirectory, Style);
         }
-    }
-}
-
-internal static class MerdVersionRange
-{
-    public static bool IsCompatible(string? expression, Version current)
-    {
-        if (string.IsNullOrWhiteSpace(expression) || expression == "*")
-        {
-            return true;
-        }
-
-        foreach (var clause in expression.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            if (!Evaluate(clause, current))
-            {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static bool Evaluate(string clause, Version current)
-    {
-        var operation = clause.StartsWith(">=", StringComparison.Ordinal) ? ">="
-            : clause.StartsWith("<=", StringComparison.Ordinal) ? "<="
-            : clause.StartsWith('>') ? ">"
-            : clause.StartsWith('<') ? "<"
-            : clause.StartsWith('=') ? "="
-            : "=";
-        var prefixLength = operation == "=" && clause[0] != '=' ? 0 : operation.Length;
-        var versionText = clause[prefixLength..];
-        if (!Version.TryParse(versionText.Split('-', 2)[0], out var expected))
-        {
-            throw new InvalidDataException($"Invalid MERD version range '{clause}'.");
-        }
-
-        var comparison = current.CompareTo(expected);
-        return operation switch
-        {
-            ">=" => comparison >= 0,
-            "<=" => comparison <= 0,
-            ">" => comparison > 0,
-            "<" => comparison < 0,
-            _ => comparison == 0
-        };
     }
 }

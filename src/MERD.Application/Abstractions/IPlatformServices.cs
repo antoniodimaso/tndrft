@@ -45,6 +45,18 @@ public interface IErrorHandler
     string LogsDirectory { get; }
 }
 
+public static class ExceptionPolicy
+{
+    public static bool IsRecoverable(Exception exception)
+        => exception is not OutOfMemoryException and not StackOverflowException and not AccessViolationException;
+}
+
+public interface IDiagnosticLog
+{
+    string LogsDirectory { get; }
+    void Write(Exception exception, string operation);
+}
+
 public interface IClock
 {
     DateTimeOffset UtcNow { get; }
@@ -54,4 +66,12 @@ public interface IAppPaths
 {
     string LogsDirectory { get; }
     string PluginsDirectory { get; }
+    string PluginSettingsPath { get; }
+}
+
+public sealed record AssetFileContent(string FileName, string MediaType, byte[] Data);
+
+public interface IAssetFileReader
+{
+    Task<AssetFileContent> ReadAsync(string path, CancellationToken cancellationToken = default);
 }

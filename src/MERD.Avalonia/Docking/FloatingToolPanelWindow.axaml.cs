@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using MERD.UI.Contracts;
 
 namespace MERD.Avalonia.Docking;
 

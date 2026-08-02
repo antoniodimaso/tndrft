@@ -1,5 +1,6 @@
 using MERD.Domain.Blocks;
 using MERD.Domain.Documents;
+using System.Text.Json.Nodes;
 
 namespace MERD.Infrastructure.Storage;
 
@@ -20,6 +21,7 @@ internal static class MerdDocumentMigrator
                 1 => MigrateFrom1To2(document),
                 2 => MigrateFrom2To3(document),
                 3 => MigrateFrom3To4(document),
+                4 => MigrateFrom4To5(document),
                 _ => throw new InvalidDataException($"Missing migration from MERD format version {version}.")
             };
         }
@@ -36,10 +38,7 @@ internal static class MerdDocumentMigrator
     }
 
     private static MerdDocument MigrateFrom2To3(MerdDocument document)
-    {
-        document.Lectern ??= new LecternState();
-        return document;
-    }
+        => document;
 
     private static MerdDocument MigrateFrom3To4(MerdDocument document)
     {
@@ -47,10 +46,37 @@ internal static class MerdDocumentMigrator
         return document;
     }
 
+    private static MerdDocument MigrateFrom4To5(MerdDocument document)
+    {
+        document.PluginStates ??= [];
+        if (document.ExtensionData?.Remove("lectern", out var legacyLectern) == true
+            && legacyLectern.ValueKind == System.Text.Json.JsonValueKind.Object)
+        {
+            var data = JsonNode.Parse(legacyLectern.GetRawText()) as JsonObject ?? [];
+            document.PluginStates.Add(new PluginDocumentState
+            {
+                PluginId = "antoniodim.merd.lectern",
+                TypeId = "state",
+                SchemaVersion = 1,
+                Data = data
+            });
+        }
+        return document;
+    }
+
     private static void Normalize(MerdDocument document)
     {
         document.Settings ??= new DocumentSettings();
-        document.Lectern ??= new LecternState();
+        document.PluginStates ??= [];
+        foreach (var state in document.PluginStates)
+        {
+            state.Data ??= [];
+            state.SchemaVersion = Math.Max(1, state.SchemaVersion);
+        }
+        document.PluginStates = document.PluginStates
+            .OrderBy(state => state.PluginId, StringComparer.Ordinal)
+            .ThenBy(state => state.TypeId, StringComparer.Ordinal)
+            .ToList();
         document.Nodes ??= [];
         NormalizeNodes(document.Nodes);
     }

@@ -1,6 +1,8 @@
+using MERD.Extensibility.Contracts;
+
 namespace MERD.Extensibility.Services;
 
-public sealed class MerdServiceProvider : IServiceProvider
+public sealed class MerdServiceProvider : IServiceProvider, IMerdPluginServiceRegistry
 {
     private readonly Dictionary<Type, object> _services = [];
     private bool _sealed;
@@ -36,6 +38,8 @@ public sealed class MerdServiceProvider : IServiceProvider
         }
     }
 
+    public void AddSingleton(Type serviceType, object service) => Add(serviceType, service);
+
     public object? GetService(Type serviceType)
         => _services.GetValueOrDefault(serviceType);
 
@@ -45,12 +49,29 @@ public sealed class MerdServiceProvider : IServiceProvider
             : throw new InvalidOperationException($"Required service '{typeof(T).FullName}' is unavailable.");
 
     public void Seal() => _sealed = true;
-}
 
-public static class MerdServiceProviderExtensions
-{
-    public static T GetRequiredService<T>(this IServiceProvider services) where T : notnull
-        => services.GetService(typeof(T)) is T service
-            ? service
-            : throw new InvalidOperationException($"Required service '{typeof(T).FullName}' is unavailable.");
+    internal PluginServiceRegistrationScope BeginPluginScope() => new(this);
+
+    internal sealed class PluginServiceRegistrationScope(MerdServiceProvider owner) : IMerdPluginServiceRegistry, IDisposable
+    {
+        private readonly List<Type> _added = [];
+        private bool _committed;
+
+        public void AddSingleton(Type serviceType, object service)
+        {
+            owner.Add(serviceType, service);
+            _added.Add(serviceType);
+        }
+
+        public void Commit() => _committed = true;
+
+        public void Dispose()
+        {
+            if (_committed) return;
+            foreach (var type in _added)
+            {
+                owner._services.Remove(type);
+            }
+        }
+    }
 }
