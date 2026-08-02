@@ -21,8 +21,9 @@ public interface IMerdPluginCatalog : IDisposable
 
 public sealed class MerdPluginSettings
 {
-    public int Version { get; set; } = 1;
+    public int Version { get; set; } = 2;
     public Dictionary<string, bool> Enabled { get; set; } = new(StringComparer.Ordinal);
+    public Dictionary<string, string> TrustedPackageHashes { get; set; } = new(StringComparer.Ordinal);
 }
 
 public interface IMerdPluginSettingsStore

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Avalonia;
 using Avalonia.Media;
+using MERD.Application.Abstractions;
 
 namespace MERD.Avalonia.Services;
 
@@ -18,8 +19,13 @@ public sealed record UiThemeSnapshot(
     string FontFamily,
     double CornerRadius);
 
-public sealed class UiThemeService
+public sealed class UiThemeService(IErrorHandler? errors = null)
 {
+    private static readonly JsonSerializerOptions SettingsJson = new()
+    {
+        WriteIndented = true,
+        MaxDepth = 32
+    };
     private readonly string _settingsPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "MERD",
@@ -42,7 +48,11 @@ public sealed class UiThemeService
         {
             if (File.Exists(_settingsPath))
             {
-                var settings = JsonSerializer.Deserialize<UiSettings>(File.ReadAllText(_settingsPath));
+                if (new FileInfo(_settingsPath).Length > 1024L * 1024L)
+                {
+                    throw new InvalidDataException("UI settings are too large.");
+                }
+                var settings = JsonSerializer.Deserialize<UiSettings>(File.ReadAllText(_settingsPath), SettingsJson);
                 if (settings is not null)
                 {
                     loadedSettings = settings;
@@ -62,9 +72,9 @@ public sealed class UiThemeService
                 }
             }
         }
-        catch
+        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
         {
-            // Corrupt preferences must never prevent the editor from starting.
+            errors?.Report(exception, "load UI settings", notifyUser: false);
         }
 
         Apply(MerdUiTheme.Modern, persist: false);
@@ -554,14 +564,11 @@ public sealed class UiThemeService
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_settingsPath)!);
-            File.WriteAllText(_settingsPath, JsonSerializer.Serialize(settings, new JsonSerializerOptions
-            {
-                WriteIndented = true
-            }));
+            File.WriteAllText(_settingsPath, JsonSerializer.Serialize(settings, SettingsJson));
         }
-        catch
+        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
         {
-            // Appearance persistence is a convenience; applying it must still succeed.
+            errors?.Report(exception, "save UI settings", notifyUser: false);
         }
     }
 

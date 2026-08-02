@@ -1,12 +1,12 @@
 {
   "manifestVersion": 1,
   "id": "antoniodim.merd.media",
-  "name": "Media",
+  "name": "Canvas",
   "author": "antoniodim",
-  "version": "0.4.0",
+  "version": "0.1.0",
   "minimumMerdVersion": "0.4.0",
   "origin": "native",
-  "description": "Images and drawing canvas.",
-  "entryPoint": { "assembly": "MERD.Plugin.Media.dll", "type": "MERD.Plugin.Media.MediaPlugin" },
+  "description": "Canvas drawing and image insertion tools.",
+  "entryPoint": { "assembly": "MERD.Plugin.Media.dll", "type": "MERD.Plugin.Media.CanvasPlugin" },
   "capabilities": ["commands", "menus", "toolbar", "document-content"]
 }

@@ -25,18 +25,20 @@ public sealed partial class MainWindow : Window, IDisposable
     private readonly MainWindowViewModel _viewModel;
     private readonly UiThemeService _themeService;
     private readonly IFileDialogService _dialogs;
+    private readonly IMessageService _messages;
     private readonly IErrorHandler _errors;
     private readonly NativeWebEditorGateway _editorGateway;
     private readonly IEmbeddedWebAssetProvider _webAssets;
     private readonly DispatcherTimer _editorThemeTimer;
+    private readonly DesktopDocumentRecoveryCoordinator _documentRecovery;
     private readonly ToolPanelManager _toolPanels;
     private readonly IReadOnlyMerdPluginRegistry _plugins;
     private readonly IServiceProvider _pluginServices;
     private readonly IMerdPluginCatalog _pluginCatalog;
     private readonly MERD.Application.Services.DocumentSession _session;
     private readonly IDisposable _pluginRuntime;
+    private readonly IDocumentStateCoordinator _stateCoordinator;
     private readonly Dictionary<string, IDocumentExporter> _exporters = new(StringComparer.Ordinal);
-    private readonly List<IMerdStateFlushParticipant> _stateFlushers = [];
     private readonly List<IMerdThemeParticipant> _themeParticipants = [];
     private readonly List<IDisposable> _panelDisposables = [];
     private readonly Dictionary<string, MenuItem> _panelMenuItems = new(StringComparer.Ordinal);
@@ -58,6 +60,7 @@ public sealed partial class MainWindow : Window, IDisposable
         _viewModel = dependencies.ViewModel;
         _themeService = dependencies.ThemeService;
         _dialogs = dependencies.FileDialogs;
+        _messages = dependencies.Messages;
         _errors = dependencies.Errors;
         _editorGateway = dependencies.EditorGateway;
         _webAssets = dependencies.WebAssets;
@@ -66,6 +69,14 @@ public sealed partial class MainWindow : Window, IDisposable
         _pluginServices = dependencies.PluginServices;
         _pluginCatalog = dependencies.PluginCatalog;
         _pluginRuntime = dependencies.PluginRuntime;
+        _stateCoordinator = dependencies.StateCoordinator;
+        _documentRecovery = new DesktopDocumentRecoveryCoordinator(
+            _session,
+            _stateCoordinator,
+            dependencies.Recovery,
+            _messages,
+            _errors,
+            () => _viewModel.IsBusy);
         foreach (var (id, exporter) in dependencies.Exporters) _exporters.Add(id, exporter);
 
         UpdateThemeMenuHeaders();
@@ -91,7 +102,8 @@ public sealed partial class MainWindow : Window, IDisposable
             WorkspaceGrid.RowDefinitions[0],
             WorkspaceGrid.RowDefinitions[1],
             WorkspaceGrid.RowDefinitions[3],
-            WorkspaceGrid.RowDefinitions[4]);
+            WorkspaceGrid.RowDefinitions[4],
+            _errors);
         RegisterPanels();
         _toolPanels.LayoutChanged += OnToolPanelLayoutChanged;
         BuildPluginUi();
@@ -113,7 +125,10 @@ public sealed partial class MainWindow : Window, IDisposable
             {
                 var view = registered.Contribution.CreateView(_pluginServices) as Control
                     ?? throw new InvalidOperationException($"Panel '{registered.Contribution.Id}' did not create an Avalonia Control.");
-                if (view is IMerdStateFlushParticipant flusher) _stateFlushers.Add(flusher);
+                if (view is IMerdStateFlushParticipant flusher)
+                {
+                    _stateCoordinator.Register(flusher.FlushStateAsync);
+                }
                 if (view is IMerdThemeParticipant themed) _themeParticipants.Add(themed);
                 if (view is IDisposable disposable) _panelDisposables.Add(disposable);
                 _toolPanels.Register(
@@ -271,6 +286,8 @@ public sealed partial class MainWindow : Window, IDisposable
     private void BuildPanelsMenu()
     {
         PanelsMenuItem.Items.Clear();
+        PluginPanelsMenuItem.Items.Clear();
+        PanelShortcutButtons.Children.Clear();
         foreach (var registered in _plugins.Panels)
         {
             var panelId = registered.Contribution.Id;
@@ -282,7 +299,23 @@ public sealed partial class MainWindow : Window, IDisposable
             item.Click += (_, _) => _toolPanels.Toggle(panelId);
             PanelsMenuItem.Items.Add(item);
             _panelMenuItems.Add(panelId, item);
+
+            var openItem = new MenuItem { Header = registered.Contribution.Title };
+            openItem.Click += (_, _) => _toolPanels.Show(panelId);
+            PluginPanelsMenuItem.Items.Add(openItem);
+
+            var shortcut = new Button
+            {
+                Content = registered.Contribution.Title,
+                Classes = { "toolbar" }
+            };
+            ToolTip.SetTip(shortcut, $"Open {registered.Contribution.Title} panel");
+            AutomationProperties.SetName(shortcut, $"Open {registered.Contribution.Title} panel");
+            shortcut.Click += (_, _) => _toolPanels.Show(panelId);
+            PanelShortcutButtons.Children.Add(shortcut);
         }
+        PluginPanelsMenuItem.IsVisible = PluginPanelsMenuItem.Items.Count != 0;
+        PanelShortcutGroup.IsVisible = PanelShortcutButtons.Children.Count != 0;
     }
 
     private static object CreateToolbarContent(MerdToolbarItemContribution contribution)
@@ -324,7 +357,7 @@ public sealed partial class MainWindow : Window, IDisposable
 
         await _errors.RunAsync($"export with '{contribution.Id}'", async () =>
         {
-            await _editorGateway.FlushAsync();
+            await _stateCoordinator.FlushAsync();
             var extensions = exporter.SupportedExtensions
                 .Where(extension => !string.IsNullOrWhiteSpace(extension))
                 .Select(extension => extension.StartsWith('.') ? extension : $".{extension}")
@@ -344,7 +377,10 @@ public sealed partial class MainWindow : Window, IDisposable
                 return;
             }
 
-            await exporter.ExportAsync(_session.Project, path);
+            await MERD.Application.Services.DocumentExporterSafety.ExportAtomicallyAsync(
+                exporter,
+                _session.Project,
+                path);
             _viewModel.StatusText = $"{contribution.Title} exported";
         });
     }
@@ -434,8 +470,10 @@ public sealed partial class MainWindow : Window, IDisposable
             UpdateToolPanelMenuHeaders();
             _editorGateway.Attach(EditorWebView, _webAssets.GetEditorUri(_plugins));
             ApplyEditorTheme();
+            await _documentRecovery.OfferLatestRecoveryAsync();
             await _viewModel.InitializeAsync();
             SyncToolbarFromViewModel();
+            _documentRecovery.Start();
         });
     }
 
@@ -449,6 +487,7 @@ public sealed partial class MainWindow : Window, IDisposable
         }
 
         _disposed = true;
+        _documentRecovery.Dispose();
         _editorThemeTimer.Stop();
         _editorThemeTimer.Tick -= OnEditorThemeTimerTick;
         Opened -= OnOpened;
@@ -461,6 +500,10 @@ public sealed partial class MainWindow : Window, IDisposable
         _toolPanels.Dispose();
         foreach (var disposable in _panelDisposables.Distinct()) disposable.Dispose();
         _editorGateway.Dispose();
+        if (_stateCoordinator is IDisposable stateCoordinatorDisposable)
+        {
+            stateCoordinatorDisposable.Dispose();
+        }
         _pluginCatalog.Dispose();
         _pluginRuntime.Dispose();
         GC.SuppressFinalize(this);
@@ -538,10 +581,7 @@ public sealed partial class MainWindow : Window, IDisposable
         _closePromptActive = true;
         try
         {
-            foreach (var flusher in _stateFlushers)
-            {
-                await flusher.FlushStateAsync();
-            }
+            await _stateCoordinator.FlushAsync();
             if (!await _viewModel.ConfirmPendingChangesAsync())
             {
                 return;
@@ -735,7 +775,7 @@ public sealed partial class MainWindow : Window, IDisposable
 
     private async void OnOpenPluginsListClick(object? sender, RoutedEventArgs e)
     {
-        var window = new PluginsWindow(_pluginCatalog, _errors);
+        var window = new PluginsWindow(_pluginCatalog, _errors, _messages);
         await window.ShowDialog(this);
     }
 

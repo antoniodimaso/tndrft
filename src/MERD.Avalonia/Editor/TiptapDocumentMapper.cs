@@ -26,8 +26,12 @@ public sealed class TiptapDocumentMapper
     public JsonObject CreateLoadPayload(PageContent page, MerdProject project)
     {
         var assets = new JsonObject();
-        foreach (var asset in project.Assets.Values)
+        foreach (var assetId in DocumentAssetReferences.Collect(page))
         {
+            if (!project.Assets.TryGetValue(assetId, out var asset))
+            {
+                continue;
+            }
             assets[asset.Id.ToString("D")] = $"data:{asset.MediaType};base64,{Convert.ToBase64String(asset.Data)}";
         }
 

@@ -1,6 +1,7 @@
 using MERD.Application.Abstractions;
 using MERD.Application.Results;
 using MERD.Domain;
+using MERD.Domain.Documents;
 using MERD.Domain.Validation;
 
 namespace MERD.Application.Services;
@@ -8,7 +9,9 @@ namespace MERD.Application.Services;
 public sealed class DocumentService(
     DocumentSession session,
     IProjectRepository repository,
-    IClock clock)
+    IClock clock,
+    IErrorHandler? errors = null,
+    IDocumentRecoveryService? recovery = null)
 {
     public MerdProject New(string title = "Untitled document")
     {
@@ -35,6 +38,7 @@ public sealed class DocumentService(
         }
         catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException and not AccessViolationException)
         {
+            errors?.Report(exception, "open a MERD document", notifyUser: false);
             return OperationResult.Failure<MerdProject>(exception.Message);
         }
     }
@@ -48,6 +52,7 @@ public sealed class DocumentService(
         }
 
         session.CaptureCurrentPageForSave();
+        DocumentAssetReferences.RemoveUnreferenced(session.Project);
 
         var validationErrors = DomainRules.Validate(session.Project);
         if (validationErrors.Count != 0)
@@ -60,10 +65,22 @@ public sealed class DocumentService(
             session.Project.Document.ModifiedUtc = clock.UtcNow;
             await repository.SaveAsync(targetPath, session.Project, cancellationToken).ConfigureAwait(true);
             session.MarkSaved(targetPath);
+            if (recovery is not null)
+            {
+                try
+                {
+                    await recovery.DeleteAsync(session.Project.Document.Id, cancellationToken).ConfigureAwait(true);
+                }
+                catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+                {
+                    errors?.Report(exception, "delete a completed recovery snapshot", notifyUser: false);
+                }
+            }
             return OperationResult.Success();
         }
         catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException and not AccessViolationException)
         {
+            errors?.Report(exception, "save a MERD document", notifyUser: false);
             return OperationResult.Failure(exception.Message);
         }
     }

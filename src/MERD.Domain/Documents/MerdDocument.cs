@@ -36,11 +36,13 @@ public sealed class MerdDocument
 
     public IEnumerable<DocumentNode> Traverse()
     {
-        foreach (var node in Nodes)
+        var stack = new Stack<DocumentNode>(Nodes.AsEnumerable().Reverse());
+        while (stack.TryPop(out var node))
         {
-            foreach (var descendant in Traverse(node))
+            yield return node;
+            for (var index = node.Children.Count - 1; index >= 0; index--)
             {
-                yield return descendant;
+                stack.Push(node.Children[index]);
             }
         }
     }
@@ -49,17 +51,6 @@ public sealed class MerdDocument
 
     public DocumentNode? FindFirstPage() => Traverse().FirstOrDefault(node => node.IsPage);
 
-    private static IEnumerable<DocumentNode> Traverse(DocumentNode node)
-    {
-        yield return node;
-        foreach (var child in node.Children)
-        {
-            foreach (var descendant in Traverse(child))
-            {
-                yield return descendant;
-            }
-        }
-    }
 }
 
 public sealed class PluginDocumentState

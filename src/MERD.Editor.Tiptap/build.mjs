@@ -7,6 +7,10 @@ const root = dirname(fileURLToPath(import.meta.url))
 const dist = resolve(root, 'dist')
 const packageJson = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'))
 const applicationVersion = String(packageJson.version)
+const editorProtocolSource = await readFile(resolve(root, '..', 'MERD.Editor.Contracts', 'EditorProtocol.cs'), 'utf8')
+const protocolVersionMatch = editorProtocolSource.match(/CurrentVersion\s*=\s*(\d+)\s*;/u)
+if (!protocolVersionMatch) throw new Error('Could not read the editor protocol version from MERD.Editor.Contracts.')
+const editorProtocolVersion = Number(protocolVersionMatch[1])
 const workerEntry = resolve(root, 'node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs')
 const workerPolyfills = `
 if (typeof Promise.withResolvers !== 'function') {
@@ -47,6 +51,7 @@ const common = {
   legalComments: 'none',
   define: {
     __MERD_VERSION__: JSON.stringify(applicationVersion),
+    __MERD_PROTOCOL_VERSION__: JSON.stringify(editorProtocolVersion),
   },
   loader: assetLoaders,
   assetNames: 'assets/[name]-[hash]',

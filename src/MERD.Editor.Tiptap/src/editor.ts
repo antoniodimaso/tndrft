@@ -8,6 +8,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import katex from 'katex'
 import 'katex/dist/katex.min.css'
 import './styles.css'
+import { collectEditorStatus, collectTextMetrics, type EditorTextMetrics } from './editor-status'
 
 type JsonRecord = Record<string, unknown>
 type Envelope = { type: string; payload?: JsonRecord | null; version?: number }
@@ -31,8 +32,9 @@ declare global {
 }
 
 declare const __MERD_VERSION__: string
+declare const __MERD_PROTOCOL_VERSION__: number
 
-const protocolVersion = 3
+const protocolVersion = __MERD_PROTOCOL_VERSION__
 const assetSources = new Map<string, string>()
 let suppressUpdates = false
 let zoomFactor = 1
@@ -1390,6 +1392,8 @@ function insertDefinitionAtTopLevel(nodeJson: unknown): void {
 const editorElement = document.querySelector<HTMLElement>('#editor')
 if (!editorElement) throw new Error('MERD editor host element was not found.')
 
+let textMetrics: EditorTextMetrics = { wordCount: 0, characterCount: 0 }
+
 const editor = new Editor({
   element: editorElement,
   extensions: [
@@ -1427,7 +1431,8 @@ const editor = new Editor({
       autocapitalize: 'off',
     },
   },
-  onUpdate: ({ editor: current }: any) => {
+  onUpdate: () => {
+    refreshTextMetrics()
     if (!suppressUpdates) {
       send('dirty', { pageId: currentPageId, status: status() })
       scheduleDictionarySync()
@@ -1483,35 +1488,11 @@ function scheduleDictionarySync(): void {
 }
 
 function status(): JsonRecord {
-  const text = editor.getText({ blockSeparator: '\n' })
-  const trimmed = text.trim()
-  const words = trimmed ? trimmed.split(/\s+/u).length : 0
-  const paragraph = editor.getAttributes('paragraph')
-  const heading = editor.getAttributes('heading')
-  const codeBlock = editor.getAttributes('codeBlock')
-  const textStyle = editor.getAttributes('textStyle')
-  const highlight = editor.getAttributes('highlight')
-  const isCodeBlock = editor.isActive('codeBlock')
-  const isHeading = editor.isActive('heading')
-  const activeNode = isCodeBlock ? codeBlock : (isHeading ? heading : paragraph)
-  return {
-    pageId: currentPageId,
-    wordCount: words,
-    characterCount: text.length,
-    canUndo: editor.can().undo(),
-    canRedo: editor.can().redo(),
-    bold: editor.isActive('bold'),
-    italic: editor.isActive('italic'),
-    underline: editor.isActive('underline'),
-    strike: editor.isActive('strike'),
-    paragraphRole: String(activeNode.role ?? (isCodeBlock ? 'code' : (isHeading ? `heading${activeNode.level ?? 1}` : 'normal'))),
-    fontFamily: textStyle.fontFamily ?? null,
-    fontSize: textStyle.fontSize ?? null,
-    foreground: textStyle.color ?? null,
-    highlight: highlight.color ?? null,
-    alignment: String(isCodeBlock ? 'left' : (activeNode.textAlign ?? 'left')),
-    zoomFactor,
-  }
+  return collectEditorStatus(editor, currentPageId, zoomFactor, textMetrics)
+}
+
+function refreshTextMetrics(): void {
+  textMetrics = collectTextMetrics(editor)
 }
 
 function setPage(payload: JsonRecord): void {
@@ -1594,6 +1575,7 @@ function setDocument(payload: JsonRecord): void {
   } finally {
     suppressUpdates = false
   }
+  refreshTextMetrics()
   refreshEditorAfterDocumentLoad()
   send('statusChanged', status())
   sendDictionarySnapshot(true)
@@ -1674,6 +1656,7 @@ function receive(message: Envelope): void {
         } finally {
           suppressUpdates = false
         }
+        refreshTextMetrics()
         send('statusChanged', status())
         break
       case 'executeCommand': execute(String(payload.command ?? ''), payload.argument); break

@@ -3,7 +3,7 @@
   "id": "antoniodim.merd.math",
   "name": "Math",
   "author": "antoniodim",
-  "version": "0.4.0",
+  "version": "0.1.0",
   "minimumMerdVersion": "0.4.0",
   "origin": "native",
   "description": "Block and inline mathematical notation.",

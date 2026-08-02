@@ -16,6 +16,7 @@ public sealed class AppPaths : IAppPaths
     public string LogsDirectory => Path.Combine(_root, "Logs");
     public string PluginsDirectory => Path.Combine(_root, "Plugins");
     public string PluginSettingsPath => Path.Combine(_root, "plugin-settings.json");
+    public string RecoveryDirectory => Path.Combine(_root, "Recovery");
 }
 
 public sealed class LocalAssetFileReader : IAssetFileReader

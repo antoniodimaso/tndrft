@@ -39,7 +39,8 @@ public static class DocumentPluginReferences
 
     private static void CollectBlocks(IEnumerable<DocumentBlock> blocks, Dictionary<string, PluginContentRequirement> result)
     {
-        foreach (var block in blocks)
+        var pending = new Stack<DocumentBlock>(blocks.Reverse());
+        while (pending.TryPop(out var block))
         {
             switch (block)
             {
@@ -53,7 +54,10 @@ public static class DocumentPluginReferences
                     foreach (var item in list.Items) CollectRuns(item.Runs, result);
                     break;
                 case DefinitionBlock definition:
-                    CollectBlocks(definition.Blocks, result);
+                    for (var index = definition.Blocks.Count - 1; index >= 0; index--)
+                    {
+                        pending.Push(definition.Blocks[index]);
+                    }
                     break;
             }
         }

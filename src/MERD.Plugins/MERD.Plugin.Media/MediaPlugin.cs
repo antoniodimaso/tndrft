@@ -1,11 +1,12 @@
 using MERD.Extensibility.Contracts;
 using MERD.Extensibility.Contributions;
 using MERD.Extensibility.Registry;
-using MERD.Presentation.ViewModels;
 
 namespace MERD.Plugin.Media;
 
-public sealed class MediaPlugin : IMerdContributionProvider
+// The legacy assembly namespace and contribution identifiers remain stable so existing
+// .merd documents continue to materialize their image and canvas blocks.
+public sealed class CanvasPlugin : IMerdContributionProvider
 {
     private const string ImageCommandId = "antoniodim.merd.media.image.insert";
     private const string CanvasCommandId = "antoniodim.merd.media.canvas.insert";
@@ -14,14 +15,14 @@ public sealed class MediaPlugin : IMerdContributionProvider
     {
         registry.AddCommand(new MerdCommandContribution(
             ImageCommandId, "Image",
-            (services, _) => new ValueTask(services.GetRequiredService<MainWindowViewModel>().InsertImageCommand.ExecuteAsync(null)),
-            services => services.GetRequiredService<MainWindowViewModel>().IsPageSelected, 200));
+            (services, cancellationToken) => services.GetRequiredService<IMerdEditorHost>().InsertImageAsync(cancellationToken),
+            services => services.GetRequiredService<IMerdEditorHost>().IsPageSelected, 200));
         registry.AddCommand(new MerdCommandContribution(
             CanvasCommandId, "Canvas", (services, _) =>
             {
-                services.GetRequiredService<MainWindowViewModel>().InsertDrawingCommand.Execute(null);
+                services.GetRequiredService<IMerdEditorHost>().InsertCanvas();
                 return ValueTask.CompletedTask;
-            }, services => services.GetRequiredService<MainWindowViewModel>().IsPageSelected, 300));
+            }, services => services.GetRequiredService<IMerdEditorHost>().IsPageSelected, 300));
         registry.AddMenuItem(new MerdMenuItemContribution(
             "antoniodim.merd.media.menu.image", MerdMenuSlots.Insert, "_Image…", ImageCommandId, 200));
         registry.AddMenuItem(new MerdMenuItemContribution(

@@ -190,10 +190,34 @@ public sealed class DocumentStructureService(DocumentSession session)
     }
 
     private static bool Contains(DocumentNode ancestor, DocumentNode candidate)
-        => ancestor.Children.Any(child => ReferenceEquals(child, candidate) || Contains(child, candidate));
+    {
+        var stack = new Stack<DocumentNode>(ancestor.Children);
+        while (stack.TryPop(out var child))
+        {
+            if (ReferenceEquals(child, candidate))
+            {
+                return true;
+            }
+            foreach (var descendant in child.Children)
+            {
+                stack.Push(descendant);
+            }
+        }
+        return false;
+    }
 
     private static int CountPages(DocumentNode node)
-        => (node.IsPage ? 1 : 0) + node.Children.Sum(CountPages);
+    {
+        var count = 0;
+        var stack = new Stack<DocumentNode>();
+        stack.Push(node);
+        while (stack.TryPop(out var current))
+        {
+            if (current.IsPage) count++;
+            foreach (var child in current.Children) stack.Push(child);
+        }
+        return count;
+    }
 
     private DocumentNode ResolveContainer(DocumentNode? node)
     {

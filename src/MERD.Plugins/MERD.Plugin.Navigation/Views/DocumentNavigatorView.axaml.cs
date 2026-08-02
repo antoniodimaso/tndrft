@@ -8,12 +8,13 @@ using MERD.Application.Abstractions;
 using MERD.Application.Services;
 using MERD.UI.Contracts;
 using MERD.Presentation.ViewModels;
+using MERD.Presentation.Abstractions;
 
 namespace MERD.Plugin.Navigation.Views;
 
 public sealed partial class DocumentNavigatorView : UserControl, IToolPanelHeaderActionProvider
 {
-    private readonly MainWindowViewModel _viewModel;
+    private readonly INavigationPanelContext _viewModel;
     private readonly IErrorHandler _errors;
     private DocumentNodeViewModel? _dragCandidate;
     private DocumentNodeViewModel? _dragSource;
@@ -23,7 +24,7 @@ public sealed partial class DocumentNavigatorView : UserControl, IToolPanelHeade
     private Point _dragStart;
     private bool _canDrop;
 
-    public DocumentNavigatorView(MainWindowViewModel viewModel, IErrorHandler errors)
+    public DocumentNavigatorView(INavigationPanelContext viewModel, IErrorHandler errors)
     {
         _viewModel = viewModel;
         _errors = errors;
@@ -75,23 +76,23 @@ public sealed partial class DocumentNavigatorView : UserControl, IToolPanelHeade
         [
             new MenuItem
             {
-                Header = "New chapterâ€¦",
+                Header = "New chapter...",
                 Command = _viewModel.AddChapterCommand
             },
             new MenuItem
             {
-                Header = "New pageâ€¦",
+                Header = "New page...",
                 Command = _viewModel.AddPageCommand
             },
             menuFlyout ? new MenuItem { Header = "-" } : new Separator(),
             new MenuItem
             {
-                Header = "Rename selectedâ€¦",
+                Header = "Rename selected...",
                 Command = _viewModel.RenameNodeCommand
             },
             new MenuItem
             {
-                Header = "Delete selectedâ€¦",
+                Header = "Delete selected...",
                 Command = _viewModel.DeleteNodeCommand
             }
         ];
@@ -273,4 +274,3 @@ public sealed partial class DocumentNavigatorView : UserControl, IToolPanelHeade
         DocumentTree.Classes.Remove("drag-root");
     }
 }
-

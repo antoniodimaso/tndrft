@@ -8,6 +8,7 @@ using MERD.Domain.Assets;
 using MERD.Domain.Blocks;
 using MERD.Domain.Documents;
 using MERD.Domain.Styling;
+using MERD.Domain.Validation;
 
 namespace MERD.ImportExport.Docx;
 
@@ -18,6 +19,7 @@ public sealed class DocxImporter : IDocumentImporter
     public Task<MerdProject> ImportAsync(string path, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        ImportSafety.ValidateZipContainer(path);
         using var document = WordprocessingDocument.Open(path, false);
         var mainPart = document.MainDocumentPart ?? throw new InvalidDataException("The Word document has no main document part.");
         var wordDocument = mainPart.Document ?? throw new InvalidDataException("The Word document has no document root.");
@@ -27,7 +29,7 @@ public sealed class DocxImporter : IDocumentImporter
         {
             Document = new MerdDocument
             {
-                Title = Path.GetFileNameWithoutExtension(path),
+                Title = ImportSafety.DocumentTitleFromPath(path),
                 Nodes = []
             }
         };
@@ -66,7 +68,7 @@ public sealed class DocxImporter : IDocumentImporter
                     {
                         var block = ConvertParagraph(paragraph, styleId);
                         currentPage.Page!.Blocks.Add(block);
-                        ImportImages(paragraph, mainPart, project, currentPage.Page);
+                        ImportImages(paragraph, mainPart, project, currentPage.Page, cancellationToken);
                     }
                     break;
                 case W.Table table:
@@ -191,7 +193,12 @@ public sealed class DocxImporter : IDocumentImporter
         return value is not null && value != W.UnderlineValues.None;
     }
 
-    private static void ImportImages(W.Paragraph paragraph, MainDocumentPart mainPart, MerdProject project, PageContent page)
+    private static void ImportImages(
+        W.Paragraph paragraph,
+        MainDocumentPart mainPart,
+        MerdProject project,
+        PageContent page,
+        CancellationToken cancellationToken)
     {
         foreach (var blip in paragraph.Descendants<A.Blip>())
         {
@@ -207,9 +214,7 @@ public sealed class DocxImporter : IDocumentImporter
             }
 
             using var stream = imagePart.GetStream(FileMode.Open, FileAccess.Read);
-            using var memory = new MemoryStream();
-            stream.CopyTo(memory);
-            var data = memory.ToArray();
+            var data = ImportSafety.ReadStreamLimited(stream, DomainRules.MaxAssetBytes, cancellationToken);
             var extension = imagePart.ContentType switch
             {
                 "image/png" => ".png",

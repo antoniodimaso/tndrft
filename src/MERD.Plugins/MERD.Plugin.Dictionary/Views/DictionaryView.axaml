@@ -33,11 +33,11 @@
                         HorizontalContentAlignment="Stretch">
                   <Grid ColumnDefinitions="16,*,Auto">
                     <Grid Width="16" Height="20">
-                      <TextBlock Text="â–¾"
+                      <TextBlock Text="▼"
                                  HorizontalAlignment="Center"
                                  VerticalAlignment="Center"
                                  IsVisible="{Binding IsExpanded}" />
-                      <TextBlock Text="â–¸"
+                      <TextBlock Text="▶"
                                  HorizontalAlignment="Center"
                                  VerticalAlignment="Center"
                                  IsVisible="{Binding !IsExpanded}" />
@@ -121,4 +121,3 @@
     </Grid>
   </Grid>
 </UserControl>
-

@@ -33,8 +33,36 @@ public sealed class MerdPluginCatalog : IMerdPluginCatalog
         await _writeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            var entry = _entries.Single(item => string.Equals(item.Metadata.Id, pluginId, StringComparison.Ordinal));
+            var trustedHash = entry.Origin == MerdPluginOrigin.External && enabled
+                ? ExternalPluginTrust.ComputeHash(entry.PackagePath)
+                : null;
+            var hadEnabled = _settings.Enabled.TryGetValue(pluginId, out var previousEnabled);
+            var hadHash = _settings.TrustedPackageHashes.TryGetValue(pluginId, out var previousHash);
             _settings.Enabled[pluginId] = enabled;
-            await _store.SaveAsync(_settings, cancellationToken).ConfigureAwait(false);
+            if (entry.Origin == MerdPluginOrigin.External)
+            {
+                if (enabled)
+                {
+                    _settings.TrustedPackageHashes[pluginId] = trustedHash!;
+                }
+                else
+                {
+                    _settings.TrustedPackageHashes.Remove(pluginId);
+                }
+            }
+            try
+            {
+                await _store.SaveAsync(_settings, cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+                if (hadEnabled) _settings.Enabled[pluginId] = previousEnabled;
+                else _settings.Enabled.Remove(pluginId);
+                if (hadHash) _settings.TrustedPackageHashes[pluginId] = previousHash!;
+                else _settings.TrustedPackageHashes.Remove(pluginId);
+                throw;
+            }
             _entries = _entries.Select(entry => string.Equals(entry.Metadata.Id, pluginId, StringComparison.Ordinal)
                     ? entry with { ConfiguredEnabled = enabled }
                     : entry)

@@ -1,12 +1,12 @@
 {
   "manifestVersion": 1,
   "id": "antoniodim.merd.formats",
-  "name": "Document Formats",
+  "name": "Import & Export",
   "author": "antoniodim",
-  "version": "0.4.0",
+  "version": "0.1.0",
   "minimumMerdVersion": "0.4.0",
   "origin": "native",
-  "description": "Native import and export formats.",
+  "description": "Import and export support for DOCX, Markdown and PDF documents.",
   "entryPoint": { "assembly": "MERD.Plugin.Formats.dll", "type": "MERD.Plugin.Formats.FormatsPlugin" },
   "capabilities": ["importers", "exporters"]
 }

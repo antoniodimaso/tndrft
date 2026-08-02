@@ -79,7 +79,6 @@ project.nuget.cache
 # -----------------------------------------------------------------------------
 src/MERD.Editor.Tiptap/node_modules/
 src/MERD.Editor.Tiptap/dist/
-src/MERD.Editor.Tiptap/package-lock.json
 src/MERD.Editor.Tiptap/npm-shrinkwrap.json
 **/.npm/
 **/.cache/

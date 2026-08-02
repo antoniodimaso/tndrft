@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using MERD.UI.Contracts;
 using Avalonia.Threading;
+using MERD.Application.Abstractions;
 
 namespace MERD.Avalonia.Docking;
 
@@ -33,7 +34,7 @@ public sealed class ToolPanelManager : IDisposable
     private readonly RowDefinition _bottomSplitterRow;
     private readonly RowDefinition _bottomRow;
     private readonly Dictionary<string, ToolPanelRegistration> _panels = new(StringComparer.Ordinal);
-    private readonly ToolPanelLayoutStore _store = new();
+    private readonly ToolPanelLayoutStore _store;
     private bool _initialized;
     private bool _disposed;
 
@@ -51,7 +52,8 @@ public sealed class ToolPanelManager : IDisposable
         RowDefinition topRow,
         RowDefinition topSplitterRow,
         RowDefinition bottomSplitterRow,
-        RowDefinition bottomRow)
+        RowDefinition bottomRow,
+        IErrorHandler errors)
     {
         _owner = owner;
         _leftHost = leftHost;
@@ -67,6 +69,7 @@ public sealed class ToolPanelManager : IDisposable
         _topSplitterRow = topSplitterRow;
         _bottomSplitterRow = bottomSplitterRow;
         _bottomRow = bottomRow;
+        _store = new ToolPanelLayoutStore(errors);
 
         _leftHost.ActionRequested += OnHostActionRequested;
         _topHost.ActionRequested += OnHostActionRequested;
@@ -484,7 +487,7 @@ public sealed class ToolPanelState
     public FloatingBounds? FloatingBounds { get; set; }
 }
 
-internal sealed class ToolPanelLayoutStore
+internal sealed class ToolPanelLayoutStore(IErrorHandler errors)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -501,12 +504,18 @@ internal sealed class ToolPanelLayoutStore
         try
         {
             if (!File.Exists(_path)) return new(StringComparer.Ordinal);
+            var info = new FileInfo(_path);
+            if (info.Length > 1024L * 1024L)
+            {
+                throw new InvalidDataException("The workspace layout file is too large.");
+            }
             var json = File.ReadAllText(_path);
             return JsonSerializer.Deserialize<Dictionary<string, ToolPanelState>>(json, JsonOptions)
                 ?? new Dictionary<string, ToolPanelState>(StringComparer.Ordinal);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
         {
+            errors.Report(exception, "load workspace panel layout", notifyUser: false);
             return new Dictionary<string, ToolPanelState>(StringComparer.Ordinal);
         }
     }
@@ -523,7 +532,7 @@ internal sealed class ToolPanelLayoutStore
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            // Workspace placement is a convenience setting; failure must never block editing.
+            errors.Report(exception, "save workspace panel layout", notifyUser: false);
         }
     }
 }

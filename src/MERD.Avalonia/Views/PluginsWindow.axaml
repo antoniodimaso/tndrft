@@ -11,7 +11,7 @@
   <Grid RowDefinitions="Auto,*,Auto" Margin="16">
     <StackPanel Grid.Row="0" Spacing="10">
       <TextBlock Text="Installed plug-ins" FontSize="20" FontWeight="SemiBold" />
-      <TextBlock Text="Enable or disable a plug-in for the next MERD start. Installed packages are not unloaded while MERD is running."
+      <TextBlock Text="Enable or disable a plug-in for the next MERD start. External packages are disabled until you explicitly trust them; installed code is not unloaded while MERD is running."
                  TextWrapping="Wrap"
                  Foreground="{DynamicResource MerdMutedTextBrush}" />
       <Border BorderBrush="{DynamicResource MerdBorderBrush}" BorderThickness="1" Padding="8,6">

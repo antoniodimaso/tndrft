@@ -1,7 +1,6 @@
 using MERD.Extensibility.Contracts;
 using MERD.Extensibility.Contributions;
 using MERD.Extensibility.Registry;
-using MERD.Presentation.ViewModels;
 
 namespace MERD.Plugin.Code;
 
@@ -14,9 +13,9 @@ public sealed class CodePlugin : IMerdContributionProvider
         registry.AddCommand(new MerdCommandContribution(
             CommandId, "Code Block", (services, _) =>
             {
-                services.GetRequiredService<MainWindowViewModel>().EditorCommand.Execute("insertCodeBlock");
+                services.GetRequiredService<IMerdEditorHost>().ExecuteEditorCommand("insertCodeBlock");
                 return ValueTask.CompletedTask;
-            }, services => services.GetRequiredService<MainWindowViewModel>().IsPageSelected, 600));
+            }, services => services.GetRequiredService<IMerdEditorHost>().IsPageSelected, 600));
         registry.AddMenuItem(new MerdMenuItemContribution(
             "antoniodim.merd.code.menu.insert", MerdMenuSlots.Insert, "Code _Block", CommandId, 600, "Ctrl+Alt+C"));
         registry.AddToolbarItem(new MerdToolbarItemContribution(

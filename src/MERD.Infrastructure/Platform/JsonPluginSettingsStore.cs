@@ -15,16 +15,32 @@ public sealed class JsonPluginSettingsStore(IAppPaths paths) : IMerdPluginSettin
     public async Task<MerdPluginSettings> LoadAsync(CancellationToken cancellationToken = default)
     {
         if (!File.Exists(paths.PluginSettingsPath)) return new MerdPluginSettings();
+        if (new FileInfo(paths.PluginSettingsPath).Length > 1024L * 1024L)
+        {
+            throw new InvalidDataException("Plug-in settings are too large.");
+        }
         await using var stream = new FileStream(
             paths.PluginSettingsPath, FileMode.Open, FileAccess.Read, FileShare.Read, 16 * 1024,
             FileOptions.Asynchronous | FileOptions.SequentialScan);
         var settings = await JsonSerializer.DeserializeAsync<MerdPluginSettings>(stream, Json, cancellationToken)
             .ConfigureAwait(false) ?? throw new InvalidDataException("Plug-in settings are invalid.");
-        if (settings.Version != 1) throw new InvalidDataException($"Unsupported plug-in settings version {settings.Version}.");
+        if (settings.Version is < 1 or > 2) throw new InvalidDataException($"Unsupported plug-in settings version {settings.Version}.");
+        settings.Version = 2;
         settings.Enabled = new Dictionary<string, bool>(settings.Enabled ?? [], StringComparer.Ordinal);
+        settings.TrustedPackageHashes = new Dictionary<string, string>(settings.TrustedPackageHashes ?? [], StringComparer.Ordinal);
         if (settings.Enabled.Keys.Any(id => !MerdIdentifiers.IsValid(id)))
         {
             throw new InvalidDataException("Plug-in settings contain an invalid identifier.");
+        }
+        if (settings.Enabled.Count > 1_000 || settings.TrustedPackageHashes.Count > 1_000)
+        {
+            throw new InvalidDataException("Plug-in settings contain too many entries.");
+        }
+        if (settings.TrustedPackageHashes.Any(item => !MerdIdentifiers.IsValid(item.Key)
+            || item.Value.Length != 64
+            || item.Value.Any(character => !Uri.IsHexDigit(character))))
+        {
+            throw new InvalidDataException("Plug-in settings contain an invalid trust fingerprint.");
         }
         return settings;
     }

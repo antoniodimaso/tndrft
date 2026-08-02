@@ -1,3 +1,5 @@
+using MERD.Domain;
+
 namespace MERD.Application.Abstractions;
 
 public sealed record FileDialogFilter(string Name, IReadOnlyList<string> Extensions);
@@ -67,6 +69,24 @@ public interface IAppPaths
     string LogsDirectory { get; }
     string PluginsDirectory { get; }
     string PluginSettingsPath { get; }
+    string RecoveryDirectory { get; }
+}
+
+public interface IDocumentStateCoordinator
+{
+    void Register(Func<CancellationToken, Task> flushParticipant);
+    Task FlushAsync(CancellationToken cancellationToken = default);
+}
+
+public sealed record DocumentRecoverySnapshot(
+    MerdProject Project,
+    DateTimeOffset SavedUtc);
+
+public interface IDocumentRecoveryService
+{
+    Task SaveAsync(MerdProject project, CancellationToken cancellationToken = default);
+    Task<DocumentRecoverySnapshot?> GetLatestAsync(CancellationToken cancellationToken = default);
+    Task DeleteAsync(Guid documentId, CancellationToken cancellationToken = default);
 }
 
 public sealed record AssetFileContent(string FileName, string MediaType, byte[] Data);
@@ -74,4 +94,10 @@ public sealed record AssetFileContent(string FileName, string MediaType, byte[] 
 public interface IAssetFileReader
 {
     Task<AssetFileContent> ReadAsync(string path, CancellationToken cancellationToken = default);
+}
+
+/// <summary>Declares sidecar directories produced together with an exported document.</summary>
+public interface IDocumentExportArtifactProvider
+{
+    IReadOnlyList<string> GetAuxiliaryDirectoryPaths(string documentPath);
 }

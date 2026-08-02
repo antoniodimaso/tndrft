@@ -6,9 +6,14 @@ using MERD.Domain.Documents;
 
 namespace MERD.ImportExport.Markdown;
 
-public sealed class MarkdownExporter : IDocumentExporter
+public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifactProvider
 {
     public IReadOnlyCollection<string> SupportedExtensions { get; } = [".md", ".markdown"];
+
+    public IReadOnlyList<string> GetAuxiliaryDirectoryPaths(string documentPath)
+        => [Path.Combine(
+            Path.GetDirectoryName(Path.GetFullPath(documentPath))!,
+            Path.GetFileNameWithoutExtension(documentPath) + "_assets")];
 
     public async Task ExportAsync(MerdProject project, string path, CancellationToken cancellationToken = default)
     {

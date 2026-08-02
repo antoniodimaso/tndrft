@@ -24,7 +24,7 @@ public sealed class MerdApplicationComposition
         var dialogs = new AvaloniaDialogService(windows);
         var diagnosticLog = new FileDiagnosticLog(paths, DiagnosticLogPaths.ApplicationVersion);
         var errors = new ApplicationErrorHandler(dialogs, diagnosticLog);
-        var theme = new UiThemeService();
+        var theme = new UiThemeService(errors);
         theme.ApplyStoredTheme();
 
         var plugins = new MerdPluginRegistry();
@@ -33,11 +33,14 @@ public sealed class MerdApplicationComposition
         var session = new DocumentSession();
         IProjectRepository repository = new PluginAwareProjectRepository(
             new MerdPackageRepository(), plugins, errors);
-        var documents = new DocumentService(session, repository, new SystemClock());
+        var recovery = new DocumentRecoveryService(repository, paths, errors);
+        var documents = new DocumentService(session, repository, new SystemClock(), errors, recovery);
         var structure = new DocumentStructureService(session);
         var assets = new AssetService(session, new LocalAssetFileReader());
         var mapper = new TiptapDocumentMapper(plugins, errors);
         var editor = new NativeWebEditorGateway(errors, mapper);
+        var stateCoordinator = new DocumentStateCoordinator();
+        stateCoordinator.Register(editor.FlushAsync);
         IEmbeddedWebAssetProvider webAssets = new EditorAssetLocator();
 
         pluginServices.Add<IErrorHandler>(errors);
@@ -50,6 +53,8 @@ public sealed class MerdApplicationComposition
         pluginServices.Add(structure);
         pluginServices.Add(assets);
         pluginServices.Add<IPageEditorGateway>(editor);
+        pluginServices.Add<IDocumentStateCoordinator>(stateCoordinator);
+        pluginServices.Add<IDocumentRecoveryService>(recovery);
         pluginServices.Add(webAssets);
 
         var applicationVersion = typeof(App).Assembly.GetName().Version ?? new Version(0, 4, 0);
@@ -69,7 +74,7 @@ public sealed class MerdApplicationComposition
 
         var importers = CreateImporters(plugins, pluginServices, errors);
         var exporters = CreateExporters(plugins, pluginServices, errors);
-        var conversion = new ImportExportCoordinator(importers, exporters.Values, session);
+        var conversion = new ImportExportCoordinator(importers, exporters.Values, session, errors);
         var viewModel = new MainWindowViewModel(
             session,
             documents,
@@ -79,8 +84,13 @@ public sealed class MerdApplicationComposition
             dialogs,
             dialogs,
             errors,
-            editor);
+            editor,
+            stateCoordinator,
+            recovery);
         pluginServices.Add(viewModel);
+        pluginServices.Add<IMerdEditorHost>(viewModel);
+        pluginServices.Add<INavigationPanelContext>(viewModel);
+        pluginServices.Add<IDictionaryPanelContext>(viewModel);
         pluginServices.Add<IMerdPluginCatalog>(catalog);
         pluginServices.Seal();
 
@@ -88,6 +98,7 @@ public sealed class MerdApplicationComposition
         var dependencies = new MainWindowDependencies(
             viewModel,
             theme,
+            dialogs,
             dialogs,
             errors,
             editor,
@@ -97,6 +108,8 @@ public sealed class MerdApplicationComposition
             pluginServices,
             catalog,
             exporters,
+            stateCoordinator,
+            recovery,
             pluginRuntime);
         var window = new MainWindow(dependencies);
         windows.Attach(window);

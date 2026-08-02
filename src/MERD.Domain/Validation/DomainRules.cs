@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using System.Text.Json;
 using MERD.Domain.Blocks;
 using MERD.Domain.Documents;
 
@@ -6,8 +7,18 @@ namespace MERD.Domain.Validation;
 
 public static partial class DomainRules
 {
+    private static readonly JsonSerializerOptions PluginDataJson = new() { MaxDepth = 128 };
     public const int MaxTitleLength = 240;
     public const long MaxAssetBytes = 100L * 1024L * 1024L;
+    public const long MaxProjectAssetBytes = 256L * 1024L * 1024L;
+    public const int MaxAssets = 5_000;
+    public const int MaxNodes = 100_000;
+    public const int MaxNodeDepth = 256;
+    public const int MaxBlocks = 200_000;
+    public const int MaxRuns = 1_000_000;
+    public const int MaxTextLength = 1_000_000;
+    public const int MaxPluginDataBytes = 16 * 1024 * 1024;
+    public const int MaxDefinitionDepth = 32;
 
     public static IReadOnlyList<string> Validate(MerdProject project)
     {
@@ -16,10 +27,21 @@ public static partial class DomainRules
         var errors = new List<string>();
         var ids = new HashSet<Guid>();
         var dictionaryTerms = new HashSet<string>(StringComparer.Ordinal);
+        var nodeCount = 0;
+        var blockCount = 0;
+        var runCount = 0;
 
-        if (string.IsNullOrWhiteSpace(project.Document.Title))
+        if (string.IsNullOrWhiteSpace(project.Document.Title)
+            || project.Document.Title.Length > MaxTitleLength)
         {
-            errors.Add("The document must have a title.");
+            errors.Add($"The document title must contain between 1 and {MaxTitleLength} characters.");
+        }
+
+        if (!IsFiniteBetween(project.Document.Settings.DefaultFontSizePt, 1, 512)
+            || string.IsNullOrWhiteSpace(project.Document.Settings.DefaultFontFamily)
+            || project.Document.Settings.DefaultFontFamily.Length > MaxTitleLength)
+        {
+            errors.Add("The default font settings are invalid.");
         }
 
         if (project.Document.FormatVersion is < 1 or > MerdDocument.CurrentFormatVersion)
@@ -27,8 +49,28 @@ public static partial class DomainRules
             errors.Add($"Unsupported format version: {project.Document.FormatVersion}.");
         }
 
+        var hierarchy = new Stack<(DocumentNode Node, int Depth)>(
+            project.Document.Nodes.AsEnumerable().Reverse().Select(node => (node, 1)));
+        while (hierarchy.TryPop(out var item))
+        {
+            if (item.Depth > MaxNodeDepth)
+            {
+                errors.Add($"The document hierarchy exceeds the maximum depth of {MaxNodeDepth}.");
+                break;
+            }
+            for (var index = item.Node.Children.Count - 1; index >= 0; index--)
+            {
+                hierarchy.Push((item.Node.Children[index], item.Depth + 1));
+            }
+        }
+
         foreach (var node in project.Document.Traverse())
         {
+            if (++nodeCount > MaxNodes)
+            {
+                errors.Add($"The document exceeds the limit of {MaxNodes} nodes.");
+                break;
+            }
             if (!ids.Add(node.Id))
             {
                 errors.Add($"Duplicate identifier in node '{node.Title}'.");
@@ -58,7 +100,7 @@ public static partial class DomainRules
 
             if (node.Page is not null)
             {
-                ValidatePage(node.Page, project, errors, ids, dictionaryTerms);
+                ValidatePage(node.Page, project, errors, ids, dictionaryTerms, ref blockCount, ref runCount);
             }
         }
 
@@ -69,12 +111,28 @@ public static partial class DomainRules
 
         ValidatePluginStates(project.Document.PluginStates, errors);
 
-        foreach (var asset in project.Assets.Values)
+        if (project.Assets.Count > MaxAssets)
         {
+            errors.Add($"The project exceeds the limit of {MaxAssets} assets.");
+        }
+        long totalAssetBytes = 0;
+        foreach (var (assetKey, asset) in project.Assets)
+        {
+            totalAssetBytes = checked(totalAssetBytes + asset.Data.LongLength);
+            if (asset.Id == Guid.Empty || asset.Id != assetKey || string.IsNullOrWhiteSpace(asset.FileName)
+                || asset.FileName.Length > 260 || Path.GetFileName(asset.FileName) != asset.FileName
+                || string.IsNullOrWhiteSpace(asset.MediaType) || asset.MediaType.Length > 255)
+            {
+                errors.Add("The project contains an asset with invalid metadata.");
+            }
             if (asset.Data.LongLength > MaxAssetBytes)
             {
                 errors.Add($"Asset '{asset.FileName}' exceeds the {MaxAssetBytes}-byte limit.");
             }
+        }
+        if (totalAssetBytes > MaxProjectAssetBytes)
+        {
+            errors.Add($"Project assets exceed the {MaxProjectAssetBytes}-byte total limit.");
         }
 
         return errors;
@@ -85,19 +143,40 @@ public static partial class DomainRules
         MerdProject project,
         List<string> errors,
         HashSet<Guid> ids,
-        HashSet<string> dictionaryTerms)
+        HashSet<string> dictionaryTerms,
+        ref int blockCount,
+        ref int runCount)
     {
         if (!ids.Add(page.Id))
         {
             errors.Add("Duplicate page identifier.");
         }
 
-        if (page.Settings.WidthMm <= 0 || page.Settings.HeightMm <= 0)
+        if (!IsFiniteBetween(page.Settings.WidthMm, 1, 10_000)
+            || !IsFiniteBetween(page.Settings.HeightMm, 1, 10_000))
         {
-            errors.Add("Page dimensions must be positive.");
+            errors.Add("Page dimensions must be finite and between 1 and 10000 mm.");
         }
 
-        ValidateBlocks(page.Blocks, project, errors, ids, dictionaryTerms, insideDefinition: false);
+        var margins = new[]
+        {
+            page.Settings.MarginTopMm,
+            page.Settings.MarginRightMm,
+            page.Settings.MarginBottomMm,
+            page.Settings.MarginLeftMm
+        };
+        if (margins.Any(value => !IsFiniteBetween(value, 0, 10_000))
+            || page.Settings.MarginLeftMm + page.Settings.MarginRightMm >= page.Settings.WidthMm
+            || page.Settings.MarginTopMm + page.Settings.MarginBottomMm >= page.Settings.HeightMm)
+        {
+            errors.Add("Page margins are invalid or leave no usable page area.");
+        }
+        if (!IsColor(page.Settings.BackgroundHex))
+        {
+            errors.Add("The page background color is invalid.");
+        }
+
+        ValidateBlocks(page.Blocks, project, errors, ids, dictionaryTerms, insideDefinition: false, depth: 0, ref blockCount, ref runCount);
     }
 
     private static void ValidateBlocks(
@@ -106,10 +185,18 @@ public static partial class DomainRules
         List<string> errors,
         HashSet<Guid> ids,
         HashSet<string> dictionaryTerms,
-        bool insideDefinition)
+        bool insideDefinition,
+        int depth,
+        ref int blockCount,
+        ref int runCount)
     {
         foreach (var block in blocks)
         {
+            if (++blockCount > MaxBlocks)
+            {
+                errors.Add($"The document exceeds the limit of {MaxBlocks} blocks.");
+                return;
+            }
             if (!ids.Add(block.Id))
             {
                 errors.Add("Duplicate block identifier.");
@@ -117,18 +204,44 @@ public static partial class DomainRules
 
             switch (block)
             {
-                case ImageBlock image when !project.Assets.ContainsKey(image.AssetId):
-                    errors.Add($"Image references a missing asset: {image.AssetId}.");
+                case ImageBlock image:
+                    if (!project.Assets.ContainsKey(image.AssetId))
+                    {
+                        errors.Add($"Image references a missing asset: {image.AssetId}.");
+                    }
+                    if (!IsFiniteBetween(image.WidthMm, 0.1, 10_000)
+                        || !IsFiniteBetween(image.HeightMm, 0.1, 10_000)
+                        || image.AltText.Length > MaxTextLength
+                        || image.Caption is { Length: > MaxTextLength })
+                    {
+                        errors.Add("An image has invalid dimensions or text metadata.");
+                    }
                     break;
 
-                case MathBlock math when string.IsNullOrWhiteSpace(math.Latex):
-                    errors.Add("A math formula cannot be empty.");
+                case MathBlock math:
+                    if (string.IsNullOrWhiteSpace(math.Latex) || math.Latex.Length > MaxTextLength)
+                    {
+                        errors.Add("A math formula must be non-empty and within the text limit.");
+                    }
                     break;
 
                 case DrawingBlock drawing:
+                    if (!IsFiniteBetween(drawing.WidthMm, 0.1, 10_000)
+                        || !IsFiniteBetween(drawing.HeightMm, 0.1, 10_000)
+                        || !IsColor(drawing.BackgroundHex))
+                    {
+                        errors.Add("A drawing has invalid dimensions or background color.");
+                    }
+                    foreach (var stroke in drawing.Strokes)
+                    {
+                        if (!IsColor(stroke.ColorHex) || !IsFiniteBetween(stroke.ThicknessMm, 0.01, 1_000))
+                        {
+                            errors.Add("A drawing stroke has invalid styling.");
+                        }
+                    }
                     foreach (var point in drawing.Strokes.SelectMany(stroke => stroke.Points))
                     {
-                        if (point.X is < 0 or > 1 || point.Y is < 0 or > 1)
+                        if (!IsFiniteBetween(point.X, 0, 1) || !IsFiniteBetween(point.Y, 0, 1))
                         {
                             errors.Add("A drawing point is outside the normalized 0..1 range.");
                             break;
@@ -141,13 +254,26 @@ public static partial class DomainRules
                     break;
 
                 case ParagraphBlock paragraph:
-                    ValidateRuns(paragraph.Runs, project, errors);
+                    ValidateParagraphStyle(paragraph.Style, errors);
+                    ValidateRuns(paragraph.Runs, project, errors, ref runCount);
                     break;
 
                 case ListBlock list:
+                    if (list.StartIndex < 1)
+                    {
+                        errors.Add("An ordered list has an invalid start index.");
+                    }
                     foreach (var item in list.Items)
                     {
-                        ValidateRuns(item.Runs, project, errors);
+                        ValidateParagraphStyle(item.Style, errors);
+                        ValidateRuns(item.Runs, project, errors, ref runCount);
+                    }
+                    break;
+
+                case HorizontalRuleBlock rule:
+                    if (!IsFiniteBetween(rule.ThicknessPt, 0.1, 1_000) || !IsColor(rule.ColorHex))
+                    {
+                        errors.Add("A horizontal rule has invalid styling.");
                     }
                     break;
 
@@ -166,16 +292,30 @@ public static partial class DomainRules
                         errors.Add($"The dictionary term '{term}' is defined more than once.");
                     }
 
-                    ValidateBlocks(definition.Blocks, project, errors, ids, dictionaryTerms, insideDefinition: true);
+                    if (depth >= MaxDefinitionDepth)
+                    {
+                        errors.Add($"Dictionary entries exceed the maximum nesting depth of {MaxDefinitionDepth}.");
+                        break;
+                    }
+                    ValidateBlocks(definition.Blocks, project, errors, ids, dictionaryTerms, insideDefinition: true, depth + 1, ref blockCount, ref runCount);
                     break;
             }
         }
     }
 
-    private static void ValidateRuns(IEnumerable<InlineRun> runs, MerdProject project, List<string> errors)
+    private static void ValidateRuns(IEnumerable<InlineRun> runs, MerdProject project, List<string> errors, ref int runCount)
     {
         foreach (var run in runs)
         {
+            if (++runCount > MaxRuns)
+            {
+                errors.Add($"The document exceeds the limit of {MaxRuns} inline runs.");
+                return;
+            }
+            if (run.Text.Length > MaxTextLength || run.MathLatex is { Length: > MaxTextLength })
+            {
+                errors.Add("An inline text or math run exceeds the text limit.");
+            }
             if (run.MathLatex is not null && string.IsNullOrWhiteSpace(run.MathLatex))
             {
                 errors.Add("An inline math formula cannot be empty.");
@@ -185,9 +325,12 @@ public static partial class DomainRules
                 ValidatePluginContent(plugin.PluginId, plugin.TypeId, plugin.SchemaVersion, plugin.Data, plugin.AssetIds, plugin.Fallback, project, errors);
             }
             if (!IsColor(run.Style.ForegroundHex) ||
-                (run.Style.HighlightHex is not null && !IsColor(run.Style.HighlightHex)))
+                (run.Style.HighlightHex is not null && !IsColor(run.Style.HighlightHex))
+                || !IsFiniteBetween(run.Style.FontSizePt, 1, 512)
+                || string.IsNullOrWhiteSpace(run.Style.FontFamily)
+                || run.Style.FontFamily.Length > MaxTitleLength)
             {
-                errors.Add("Invalid text color.");
+                errors.Add("Invalid text styling.");
             }
         }
     }
@@ -214,6 +357,14 @@ public static partial class DomainRules
         if (data is null)
         {
             errors.Add("Plug-in content has no data object.");
+        }
+        else if (!TryGetPluginDataLength(data, out var dataLength))
+        {
+            errors.Add("Plug-in content contains invalid or excessively nested JSON data.");
+        }
+        else if (dataLength > MaxPluginDataBytes)
+        {
+            errors.Add($"Plug-in content exceeds the {MaxPluginDataBytes}-byte data limit.");
         }
         if (assetIds is null)
         {
@@ -258,6 +409,44 @@ public static partial class DomainRules
             {
                 errors.Add($"Duplicate plug-in document state: {state.PluginId}:{state.TypeId}.");
             }
+            if (!TryGetPluginDataLength(state.Data, out var dataLength))
+            {
+                errors.Add($"Plug-in document state '{state.PluginId}:{state.TypeId}' contains invalid JSON data.");
+            }
+            else if (dataLength > MaxPluginDataBytes)
+            {
+                errors.Add($"Plug-in document state '{state.PluginId}:{state.TypeId}' exceeds the data limit.");
+            }
+        }
+    }
+
+    private static void ValidateParagraphStyle(MERD.Domain.Styling.ParagraphStyle style, List<string> errors)
+    {
+        if (!IsFiniteBetween(style.LineSpacing, 0.1, 100)
+            || !IsFiniteBetween(style.SpaceBeforePt, 0, 10_000)
+            || !IsFiniteBetween(style.SpaceAfterPt, 0, 10_000)
+            || !IsFiniteBetween(style.FirstLineIndentMm, -10_000, 10_000)
+            || !IsFiniteBetween(style.LeftIndentMm, 0, 10_000)
+            || !IsFiniteBetween(style.RightIndentMm, 0, 10_000))
+        {
+            errors.Add("A paragraph has invalid spacing or indentation.");
+        }
+    }
+
+    private static bool IsFiniteBetween(double value, double minimum, double maximum)
+        => double.IsFinite(value) && value >= minimum && value <= maximum;
+
+    private static bool TryGetPluginDataLength(System.Text.Json.Nodes.JsonObject data, out int length)
+    {
+        try
+        {
+            length = JsonSerializer.SerializeToUtf8Bytes(data, PluginDataJson).Length;
+            return true;
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
+        {
+            length = 0;
+            return false;
         }
     }
 

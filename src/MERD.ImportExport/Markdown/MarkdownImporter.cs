@@ -6,6 +6,7 @@ using MERD.Domain.Assets;
 using MERD.Domain.Blocks;
 using MERD.Domain.Documents;
 using MERD.Domain.Styling;
+using MERD.Domain.Validation;
 
 namespace MERD.ImportExport.Markdown;
 
@@ -15,12 +16,13 @@ public sealed partial class MarkdownImporter : IDocumentImporter
 
     public async Task<MerdProject> ImportAsync(string path, CancellationToken cancellationToken = default)
     {
+        ImportSafety.ValidateSourceFile(path, ImportSafety.MaxTextDocumentBytes);
         var markdown = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
         var project = new MerdProject
         {
             Document = new MerdDocument
             {
-                Title = Path.GetFileNameWithoutExtension(path),
+                Title = ImportSafety.DocumentTitleFromPath(path),
                 Nodes = []
             }
         };
@@ -152,9 +154,9 @@ public sealed partial class MarkdownImporter : IDocumentImporter
                 FlushParagraph();
                 FlushList();
                 var imagePath = Uri.UnescapeDataString(image.Groups[2].Value.Trim());
-                var fullImagePath = Path.GetFullPath(Path.Combine(baseDirectory, imagePath));
-                if (File.Exists(fullImagePath))
+                if (ImportSafety.TryResolveContainedFile(baseDirectory, imagePath, out var fullImagePath))
                 {
+                    ImportSafety.ValidateSourceFile(fullImagePath, DomainRules.MaxAssetBytes);
                     var data = await File.ReadAllBytesAsync(fullImagePath, cancellationToken).ConfigureAwait(false);
                     var asset = new ProjectAsset
                     {

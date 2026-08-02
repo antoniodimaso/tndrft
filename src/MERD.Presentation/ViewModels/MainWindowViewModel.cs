@@ -6,10 +6,14 @@ using MERD.Application.Services;
 using MERD.Domain.Blocks;
 using MERD.Domain.Documents;
 using MERD.Presentation.Abstractions;
+using MERD.Extensibility.Contracts;
 
 namespace MERD.Presentation.ViewModels;
 
-public sealed partial class MainWindowViewModel : ObservableObject
+public sealed partial class MainWindowViewModel : ObservableObject,
+    IMerdEditorHost,
+    INavigationPanelContext,
+    IDictionaryPanelContext
 {
     private readonly DocumentSession _session;
     private readonly DocumentService _documents;
@@ -20,6 +24,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private readonly IMessageService _messages;
     private readonly IErrorHandler _errors;
     private readonly IPageEditorGateway _editor;
+    private readonly IDocumentStateCoordinator _stateCoordinator;
+    private readonly IDocumentRecoveryService _recovery;
     private readonly Dictionary<Guid, IReadOnlyList<EditorDefinitionSnapshot>> _liveDefinitionsByPageContentId = [];
     private DictionaryEntryViewModel[] _dictionaryEntries = [];
     private string? _lastEditorDictionarySignature;
@@ -37,7 +43,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
         IFileDialogService files,
         IMessageService messages,
         IErrorHandler errors,
-        IPageEditorGateway editor)
+        IPageEditorGateway editor,
+        IDocumentStateCoordinator stateCoordinator,
+        IDocumentRecoveryService recovery)
     {
         _session = session;
         _documents = documents;
@@ -48,6 +56,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _messages = messages;
         _errors = errors;
         _editor = editor;
+        _stateCoordinator = stateCoordinator;
+        _recovery = recovery;
 
         _session.StateChanged += (_, _) => UpdateWindowState();
         _editor.ContentChanged += (_, _) =>
@@ -160,18 +170,23 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public async Task<bool> ConfirmPendingChangesAsync()
     {
-        await _editor.FlushAsync();
+        await _stateCoordinator.FlushAsync();
         if (!_session.IsDirty)
         {
             return true;
         }
 
-        return (await _messages.AskSaveChangesAsync()) switch
+        var choice = await _messages.AskSaveChangesAsync();
+        if (choice == UnsavedChangesChoice.Save)
         {
-            UnsavedChangesChoice.Save => await SaveAsync(),
-            UnsavedChangesChoice.Discard => true,
-            _ => false
-        };
+            return await SaveAsync();
+        }
+        if (choice == UnsavedChangesChoice.Discard)
+        {
+            await _recovery.DeleteAsync(_session.Project.Document.Id);
+            return true;
+        }
+        return false;
     }
 
     public async Task NavigateAsync(DocumentNodeViewModel? target)
@@ -184,7 +199,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _navigating = true;
         try
         {
-            await _editor.FlushAsync();
+            await _stateCoordinator.FlushAsync();
             SelectedNode = target;
             if (target?.IsPage == true)
             {
@@ -231,7 +246,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         DocumentNodeViewModel? target,
         DocumentNodeMovePlacement placement)
     {
-        await _editor.FlushAsync();
+        await _stateCoordinator.FlushAsync();
         var selectedId = SelectedNode?.Id;
         if (!_structure.Move(source.Model, target?.Model, placement))
         {
@@ -281,6 +296,36 @@ public sealed partial class MainWindowViewModel : ObservableObject
         SelectedHighlightColor = value;
         _editor.ExecuteCommand(value is null ? "unsetHighlight" : "setHighlight", value);
     }
+
+    ValueTask IMerdEditorHost.InsertImageAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return new ValueTask(InsertImageAsync());
+    }
+
+    ValueTask IMerdEditorHost.InsertMathAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return new ValueTask(InsertMathAsync());
+    }
+
+    ValueTask IMerdEditorHost.InsertInlineMathAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return new ValueTask(InsertInlineMathAsync());
+    }
+
+    ValueTask IMerdEditorHost.InsertDefinitionAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return new ValueTask(InsertDefinitionAsync());
+    }
+
+    void IMerdEditorHost.InsertCanvas()
+        => _editor.InsertDrawing(new DrawingBlock());
+
+    void IMerdEditorHost.ExecuteEditorCommand(string command, object? argument)
+        => _editor.ExecuteCommand(command, argument);
 
     private AsyncRelayCommand Wrap(Func<Task> action, string operation, Func<bool>? canExecute = null)
     {
@@ -336,7 +381,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     private async Task<bool> SaveAsync()
     {
-        await _editor.FlushAsync();
+        await _stateCoordinator.FlushAsync();
         var path = _session.CurrentPath ?? await _files.SaveProjectAsync(SafeFileName(_session.Project.Document.Title) + ".merd");
         if (path is null) return false;
         IsBusy = true;
@@ -361,7 +406,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         var path = await _files.SaveProjectAsync(SafeFileName(_session.Project.Document.Title) + ".merd");
         if (path is null) return;
-        await _editor.FlushAsync();
+        await _stateCoordinator.FlushAsync();
         var result = await _documents.SaveAsync(path);
         if (!result.Succeeded) await _messages.ShowErrorAsync(result.Error ?? "Save failed.");
         else StatusText = "Document saved";
@@ -704,7 +749,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
                 letterGroup.IsExpanded = isExpanded;
             }
             if (SelectedDictionaryEntry is not null &&
-                string.Equals(SelectedDictionaryEntry.GroupKey, group.Key, StringComparison.CurrentCulture))
+                string.Equals(SelectedDictionaryEntry.GroupKey, group.Key, StringComparison.Ordinal))
             {
                 letterGroup.IsExpanded = true;
                 _dictionaryGroupExpansion[group.Key] = true;

@@ -75,7 +75,7 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
     {
         var button = new Button
         {
-            Content = "Open PDFâ€¦",
+            Content = "Open PDF...",
             Margin = new global::Avalonia.Thickness(2),
             Padding = new global::Avalonia.Thickness(8, 3),
             MinHeight = 24
@@ -360,7 +360,7 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
                     break;
 
                 case "loading":
-                    PageStatusText.Text = "Loadingâ€¦";
+                    PageStatusText.Text = "Loading...";
                     break;
 
                 case "state":
@@ -511,7 +511,7 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
 
         state.PdfFileName = string.IsNullOrWhiteSpace(state.PdfFileName) ? info.Name : state.PdfFileName;
         UpdateChrome(state);
-        PageStatusText.Text = "Loadingâ€¦";
+        PageStatusText.Text = "Loading...";
 
         var loadId = Guid.NewGuid().ToString("N");
         var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);

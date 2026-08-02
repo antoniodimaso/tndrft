@@ -3,7 +3,7 @@
   "id": "antoniodim.merd.lectern",
   "name": "Lectern",
   "author": "antoniodim",
-  "version": "0.4.0",
+  "version": "0.1.0",
   "minimumMerdVersion": "0.4.0",
   "origin": "native",
   "description": "Integrated PDF reading panel.",

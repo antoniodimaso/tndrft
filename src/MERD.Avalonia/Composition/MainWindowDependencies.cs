@@ -13,6 +13,7 @@ public sealed record MainWindowDependencies(
     MainWindowViewModel ViewModel,
     UiThemeService ThemeService,
     IFileDialogService FileDialogs,
+    IMessageService Messages,
     IErrorHandler Errors,
     NativeWebEditorGateway EditorGateway,
     IEmbeddedWebAssetProvider WebAssets,
@@ -21,4 +22,6 @@ public sealed record MainWindowDependencies(
     IServiceProvider PluginServices,
     IMerdPluginCatalog PluginCatalog,
     IReadOnlyDictionary<string, IDocumentExporter> Exporters,
+    IDocumentStateCoordinator StateCoordinator,
+    IDocumentRecoveryService Recovery,
     IDisposable PluginRuntime);

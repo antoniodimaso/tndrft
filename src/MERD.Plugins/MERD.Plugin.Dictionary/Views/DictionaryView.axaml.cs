@@ -1,14 +1,15 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using MERD.Presentation.Abstractions;
 using MERD.Presentation.ViewModels;
 
 namespace MERD.Plugin.Dictionary.Views;
 
 public sealed partial class DictionaryView : UserControl
 {
-    private readonly MainWindowViewModel _viewModel;
+    private readonly IDictionaryPanelContext _viewModel;
 
-    public DictionaryView(MainWindowViewModel viewModel)
+    public DictionaryView(IDictionaryPanelContext viewModel)
     {
         _viewModel = viewModel;
         InitializeComponent();
@@ -32,4 +33,3 @@ public sealed partial class DictionaryView : UserControl
         }
     }
 }
-

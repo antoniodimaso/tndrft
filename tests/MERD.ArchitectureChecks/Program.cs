@@ -5,6 +5,10 @@ using MERD.Domain;
 using MERD.Domain.Blocks;
 using MERD.Domain.Documents;
 using MERD.Domain.Styling;
+using MERD.Domain.Assets;
+using MERD.Domain.Validation;
+using MERD.Application.Abstractions;
+using MERD.Application.Services;
 using MERD.Extensibility.Contracts;
 using MERD.Extensibility.Contributions;
 using MERD.Extensibility.Documents;
@@ -12,6 +16,7 @@ using MERD.Extensibility.Loading;
 using MERD.Extensibility.Registry;
 using MERD.Extensibility.Services;
 using MERD.Infrastructure.Storage;
+using MERD.ImportExport.Markdown;
 using MERD.TestPlugin;
 
 var checks = new (string Name, Action Run)[]
@@ -31,6 +36,12 @@ var checks = new (string Name, Action Run)[]
     ("missing plug-in and directory recovery", CheckPluginDirectoryRecovery),
     ("v4 Lectern state migration", CheckLecternStateMigration),
     ("package round-trip without plug-in", CheckPackageRoundTrip),
+    ("package writer limits", CheckPackageWriterLimits),
+    ("domain numeric validation", CheckDomainNumericValidation),
+    ("import validation before session replacement", CheckImportValidation),
+    ("page-scoped asset inventory", CheckPageScopedAssets),
+    ("document recovery lifecycle", CheckDocumentRecoveryLifecycle),
+    ("atomic export with sidecar artifacts", CheckAtomicSidecarExport),
     ("project dependency boundaries", CheckProjectBoundaries)
 };
 
@@ -248,14 +259,30 @@ static void CheckExternalPackageDiscovery()
     try
     {
         WriteTestPluginPackage(root, "valid", "test.external", typeof(ValidTestPlugin));
-        var registry = new MerdPluginRegistry();
+        var store = new MemoryPluginSettingsStore();
         var errors = new List<Exception>();
+        using (var discoveryLoader = new MerdPluginLoader())
+        using (var discovery = Load(discoveryLoader, root, new MerdPluginRegistry(), store, errors))
+        {
+            Assert(discovery.Entries.Single().State == MerdPluginState.Disabled,
+                "An untrusted external package activated by default.");
+            discovery.SetEnabledAsync("test.external", true).GetAwaiter().GetResult();
+        }
+
+        errors.Clear();
+        var registry = new MerdPluginRegistry();
         using var loader = new MerdPluginLoader();
-        var catalog = Load(loader, root, registry, new MemoryPluginSettingsStore(), errors);
+        using var catalog = Load(loader, root, registry, store, errors);
         Assert(errors.Count == 0 && catalog.Entries.Single().State == MerdPluginState.Active,
-            errors.FirstOrDefault()?.ToString() ?? "External package did not activate.");
+            errors.FirstOrDefault()?.ToString() ?? "Explicitly trusted external package did not activate.");
         registry.Seal();
         Assert(registry.TryGetCommand("test.fixture.command", out _), "External contribution is missing.");
+
+        File.AppendAllText(Path.Combine(root, "valid", "plugin.json"), Environment.NewLine);
+        using var changedLoader = new MerdPluginLoader();
+        using var changed = Load(changedLoader, root, new MerdPluginRegistry(), store, []);
+        Assert(changed.Entries.Single().State == MerdPluginState.Disabled,
+            "A changed external package retained trust without confirmation.");
     }
     finally { DeletePluginTestDirectory(root); }
 }
@@ -271,10 +298,17 @@ static void CheckInvalidPluginPackages()
         Directory.CreateDirectory(Path.Combine(root, "b-missing-manifest"));
         WriteTestPluginPackage(root, "c-missing-assembly", "test.missing-assembly", typeof(ValidTestPlugin), false);
         WriteTestPluginPackage(root, "d-missing-entry", "test.missing-entry", typeof(ValidTestPlugin), entryType: "Missing.Type");
-        var registry = new MerdPluginRegistry();
+        var store = new MemoryPluginSettingsStore();
         var errors = new List<Exception>();
+        using (var discoveryLoader = new MerdPluginLoader())
+        using (var discovery = Load(discoveryLoader, root, new MerdPluginRegistry(), store, errors))
+        {
+            discovery.SetEnabledAsync("test.missing-assembly", true).GetAwaiter().GetResult();
+            discovery.SetEnabledAsync("test.missing-entry", true).GetAwaiter().GetResult();
+        }
+        var registry = new MerdPluginRegistry();
         using var loader = new MerdPluginLoader();
-        var catalog = Load(loader, root, registry, new MemoryPluginSettingsStore(), errors);
+        using var catalog = Load(loader, root, registry, store, errors);
         Assert(errors.Count >= 4, "Invalid packages were not all logged.");
         Assert(catalog.Entries.Count == 2 && catalog.Entries.All(item => item.State == MerdPluginState.Failed),
             "Loadable manifests with invalid entry assemblies/types were not recorded as failed.");
@@ -319,10 +353,17 @@ static void CheckPluginInitializationRollback()
     try
     {
         WriteTestPluginPackage(root, "failing", "test.lifecycle", typeof(FailingLifecyclePlugin));
-        var registry = new MerdPluginRegistry();
+        var store = new MemoryPluginSettingsStore();
         var errors = new List<Exception>();
+        using (var discoveryLoader = new MerdPluginLoader())
+        using (var discovery = Load(discoveryLoader, root, new MerdPluginRegistry(), store, errors))
+        {
+            discovery.SetEnabledAsync("test.lifecycle", true).GetAwaiter().GetResult();
+        }
+        errors.Clear();
+        var registry = new MerdPluginRegistry();
         using var loader = new MerdPluginLoader();
-        var catalog = Load(loader, root, registry, new MemoryPluginSettingsStore(), errors);
+        using var catalog = Load(loader, root, registry, store, errors);
         Assert(catalog.Entries.Single().State == MerdPluginState.Failed && registry.Commands.Count == 0,
             "Initialization failure did not roll back contributions.");
         Assert(errors.Count == 1, "Initialization failure was not logged exactly once.");
@@ -449,6 +490,109 @@ static void CheckPackageRoundTrip()
     finally { Directory.Delete(root, true); }
 }
 
+static void CheckPackageWriterLimits()
+{
+    var root = CreateTemporaryDirectory("merd-package-limits");
+    try
+    {
+        var project = MerdProject.CreateNew("Limits");
+        for (var index = 0; index <= DomainRules.MaxAssets; index++)
+        {
+            var id = Guid.NewGuid();
+            project.Assets.Add(id, new ProjectAsset
+            {
+                Id = id,
+                FileName = $"asset-{index}.bin",
+                MediaType = "application/octet-stream",
+                Data = []
+            });
+        }
+        AssertThrows<InvalidDataException>(
+            () => new MerdPackageRepository().SaveAsync(Path.Combine(root, "too-many.merd"), project).GetAwaiter().GetResult(),
+            "The writer accepted a project that exceeds the reader's package-entry limits.");
+    }
+    finally { Directory.Delete(root, true); }
+}
+
+static void CheckDomainNumericValidation()
+{
+    var project = MerdProject.CreateNew("Numeric validation");
+    project.Document.FindFirstPage()!.Page!.Settings.WidthMm = double.NaN;
+    project.Document.Settings.DefaultFontSizePt = double.PositiveInfinity;
+    Assert(DomainRules.Validate(project).Count >= 2,
+        "Non-finite document measurements passed domain validation.");
+}
+
+static void CheckImportValidation()
+{
+    var session = new DocumentSession();
+    var original = session.Project;
+    var coordinator = new ImportExportCoordinator([new InvalidDocumentImporter()], [], session);
+    var result = coordinator.ImportAsync("invalid.fixture").GetAwaiter().GetResult();
+    Assert(!result.Succeeded && ReferenceEquals(session.Project, original),
+        "An invalid imported aggregate replaced the active document session.");
+}
+
+static void CheckPageScopedAssets()
+{
+    var first = DocumentNode.PageNode("First");
+    var second = DocumentNode.PageNode("Second");
+    var firstId = Guid.NewGuid();
+    var secondId = Guid.NewGuid();
+    first.Page!.Blocks = [new ImageBlock { AssetId = firstId }];
+    second.Page!.Blocks = [new ImageBlock { AssetId = secondId }];
+    var scoped = DocumentAssetReferences.Collect(first.Page);
+    Assert(scoped.SetEquals([firstId]) && !scoped.Contains(secondId),
+        "A page asset inventory included assets belonging only to another page.");
+}
+
+static void CheckDocumentRecoveryLifecycle()
+{
+    var root = CreateTemporaryDirectory("merd-recovery");
+    try
+    {
+        var paths = new TestAppPaths(root);
+        var recovery = new DocumentRecoveryService(new MerdPackageRepository(), paths);
+        var project = MerdProject.CreateNew("Recoverable");
+        recovery.SaveAsync(project).GetAwaiter().GetResult();
+        recovery.SaveAsync(project).GetAwaiter().GetResult();
+        var snapshot = recovery.GetLatestAsync().GetAwaiter().GetResult();
+        Assert(snapshot?.Project.Document.Title == "Recoverable"
+            && Directory.EnumerateFiles(paths.RecoveryDirectory, "*.bak").Any() == false,
+            "Recovery did not round-trip or created normal-save backups.");
+        recovery.DeleteAsync(project.Document.Id).GetAwaiter().GetResult();
+        Assert(!Directory.EnumerateFiles(paths.RecoveryDirectory).Any(),
+            "Recovery files were not removed after completion.");
+    }
+    finally { Directory.Delete(root, true); }
+}
+
+static void CheckAtomicSidecarExport()
+{
+    var root = CreateTemporaryDirectory("merd-export");
+    try
+    {
+        var project = MerdProject.CreateNew("Export");
+        var assetId = Guid.NewGuid();
+        project.Assets.Add(assetId, new ProjectAsset
+        {
+            Id = assetId,
+            FileName = "image.png",
+            MediaType = "image/png",
+            Data = [1, 2, 3]
+        });
+        project.Document.FindFirstPage()!.Page!.Blocks = [new ImageBlock { AssetId = assetId }];
+        var target = Path.Combine(root, "export.md");
+        DocumentExporterSafety.ExportAtomicallyAsync(new MarkdownExporter(), project, target).GetAwaiter().GetResult();
+        var markdown = File.ReadAllText(target);
+        Assert(markdown.Contains("export_assets/", StringComparison.Ordinal)
+            && Directory.EnumerateFiles(Path.Combine(root, "export_assets")).Count() == 1
+            && !markdown.Contains(".tmp_assets", StringComparison.Ordinal),
+            "Atomic Markdown export did not commit its sidecar asset directory consistently.");
+    }
+    finally { Directory.Delete(root, true); }
+}
+
 static void CheckProjectBoundaries()
 {
     var root = FindRepositoryRoot();
@@ -458,6 +602,19 @@ static void CheckProjectBoundaries()
         var text = File.ReadAllText(project);
         Assert(!text.Contains("MERD.Avalonia.csproj", StringComparison.OrdinalIgnoreCase),
             $"Native plug-in depends on the host UI project: {project}");
+    }
+    var pluginSources = Directory.EnumerateFiles(Path.Combine(root, "src", "MERD.Plugins"), "*.cs", SearchOption.AllDirectories);
+    foreach (var source in pluginSources)
+    {
+        Assert(!File.ReadAllText(source).Contains("MainWindowViewModel", StringComparison.Ordinal),
+            $"Native plug-in depends on the concrete main-window view model: {source}");
+    }
+    var manifests = Directory.EnumerateFiles(Path.Combine(root, "src", "MERD.Plugins"), "plugin.json", SearchOption.AllDirectories);
+    foreach (var manifestPath in manifests)
+    {
+        using var manifest = JsonDocument.Parse(File.ReadAllText(manifestPath));
+        Assert(manifest.RootElement.GetProperty("version").GetString() == "0.1.0",
+            $"Plug-in does not declare its independent initial version: {manifestPath}");
     }
     var domainProject = File.ReadAllText(Path.Combine(root, "src", "MERD.Domain", "MERD.Domain.csproj"));
     Assert(!domainProject.Contains("Avalonia", StringComparison.OrdinalIgnoreCase)
@@ -558,6 +715,26 @@ static void AssertThrows<TException>(Action action, string message) where TExcep
     try { action(); }
     catch (TException) { return; }
     throw new InvalidOperationException(message);
+}
+
+sealed class InvalidDocumentImporter : IDocumentImporter
+{
+    public IReadOnlyCollection<string> SupportedExtensions { get; } = [".fixture"];
+
+    public Task<MerdProject> ImportAsync(string path, CancellationToken cancellationToken = default)
+    {
+        var project = MerdProject.CreateNew("Invalid");
+        project.Document.FindFirstPage()!.Page!.Settings.WidthMm = double.NaN;
+        return Task.FromResult(project);
+    }
+}
+
+sealed class TestAppPaths(string root) : IAppPaths
+{
+    public string LogsDirectory => Path.Combine(root, "logs");
+    public string PluginsDirectory => Path.Combine(root, "plugins");
+    public string PluginSettingsPath => Path.Combine(root, "plugin-settings.json");
+    public string RecoveryDirectory => Path.Combine(root, "recovery");
 }
 
 sealed class EmptyProvider : IMerdContributionProvider

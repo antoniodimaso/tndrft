@@ -1,7 +1,6 @@
 using MERD.Extensibility.Contracts;
 using MERD.Extensibility.Contributions;
 using MERD.Extensibility.Registry;
-using MERD.Presentation.ViewModels;
 
 namespace MERD.Plugin.Math;
 
@@ -14,12 +13,12 @@ public sealed class MathPlugin : IMerdContributionProvider
     {
         registry.AddCommand(new MerdCommandContribution(
             FormulaCommandId, "Math Formula",
-            (services, _) => new ValueTask(services.GetRequiredService<MainWindowViewModel>().InsertMathCommand.ExecuteAsync(null)),
-            services => services.GetRequiredService<MainWindowViewModel>().IsPageSelected, 400));
+            (services, cancellationToken) => services.GetRequiredService<IMerdEditorHost>().InsertMathAsync(cancellationToken),
+            services => services.GetRequiredService<IMerdEditorHost>().IsPageSelected, 400));
         registry.AddCommand(new MerdCommandContribution(
             InlineCommandId, "Inline Math",
-            (services, _) => new ValueTask(services.GetRequiredService<MainWindowViewModel>().InsertInlineMathCommand.ExecuteAsync(null)),
-            services => services.GetRequiredService<MainWindowViewModel>().IsPageSelected, 500));
+            (services, cancellationToken) => services.GetRequiredService<IMerdEditorHost>().InsertInlineMathAsync(cancellationToken),
+            services => services.GetRequiredService<IMerdEditorHost>().IsPageSelected, 500));
         registry.AddMenuItem(new MerdMenuItemContribution(
             "antoniodim.merd.math.menu.formula", MerdMenuSlots.Insert, "_Math Formula…", FormulaCommandId, 400));
         registry.AddMenuItem(new MerdMenuItemContribution(

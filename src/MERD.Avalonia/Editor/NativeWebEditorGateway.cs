@@ -19,6 +19,8 @@ namespace MERD.Avalonia.Editor;
 /// </summary>
 public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentMapper mapper) : IPageEditorGateway, IDisposable
 {
+    private const int MaxEditorMessageCharacters = 16 * 1024 * 1024;
+    private const int MaxPendingMessages = 1_000;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         PropertyNameCaseInsensitive = true
@@ -225,6 +227,13 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
         if (string.IsNullOrWhiteSpace(body))
         {
             errors.Report(new InvalidDataException("The embedded editor sent an empty message."), "process editor message");
+            return;
+        }
+        if (body.Length > MaxEditorMessageCharacters)
+        {
+            errors.Report(
+                new InvalidDataException("The embedded editor message exceeds the allowed size."),
+                "process editor message");
             return;
         }
 
@@ -485,6 +494,14 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
         {
             if (envelope.Type is not EditorMessageTypes.Focus)
             {
+                if (_pending.Count >= MaxPendingMessages)
+                {
+                    _pending.Dequeue();
+                    errors.Report(
+                        new InvalidOperationException("The editor pending-message queue reached its limit."),
+                        "queue editor message",
+                        notifyUser: false);
+                }
                 _pending.Enqueue(envelope);
             }
             return;

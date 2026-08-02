@@ -14,6 +14,8 @@ public sealed class MerdPackageRepository : IProjectRepository
 {
     private const string ManifestEntryName = "manifest.json";
     private const long MaxPackageBytes = 512L * 1024L * 1024L;
+    private const long MaxManifestEntryBytes = 1024L * 1024L;
+    private const long MaxDocumentEntryBytes = 128L * 1024L * 1024L;
     private const int MaxEntries = 10_000;
     private readonly JsonSerializerOptions _json = JsonConfiguration.Create(indented: true);
 
@@ -37,7 +39,7 @@ public sealed class MerdPackageRepository : IProjectRepository
 
         var manifestEntry = archive.GetEntry(ManifestEntryName)
             ?? throw new InvalidDataException("MERD manifest is missing.");
-        if (manifestEntry.Length > 1024L * 1024L)
+        if (manifestEntry.Length > MaxManifestEntryBytes)
         {
             throw new InvalidDataException("MERD manifest is too large.");
         }
@@ -45,9 +47,21 @@ public sealed class MerdPackageRepository : IProjectRepository
             ?? throw new InvalidDataException("Invalid MERD manifest.");
 
         ValidateManifest(manifest);
+        if (manifest.Assets.Any(asset => asset.Length is < 0 or > DomainRules.MaxAssetBytes))
+        {
+            throw new InvalidDataException("The MERD package declares an invalid asset length.");
+        }
+        var declaredAssetBytes = manifest.Assets.Aggregate(
+            0L,
+            (total, asset) => checked(total + asset.Length));
+        if (manifest.Assets.Count > DomainRules.MaxAssets
+            || declaredAssetBytes > DomainRules.MaxProjectAssetBytes)
+        {
+            throw new InvalidDataException("The MERD package exceeds the project asset limits.");
+        }
 
         var documentEntry = GetSafeEntry(archive, manifest.DocumentEntry);
-        if (documentEntry.Length > 128L * 1024L * 1024L)
+        if (documentEntry.Length > MaxDocumentEntryBytes)
         {
             throw new InvalidDataException("MERD document is too large.");
         }
@@ -125,7 +139,9 @@ public sealed class MerdPackageRepository : IProjectRepository
         {
             await WritePackageAsync(temporaryPath, project, originalPath: fullPath, cancellationToken).ConfigureAwait(false);
 
-            if (File.Exists(fullPath) && project.Document.Settings.CreateBackupOnSave)
+            if (File.Exists(fullPath)
+                && project.Document.Settings.CreateBackupOnSave
+                && !fullPath.EndsWith(".autosave.merd", StringComparison.OrdinalIgnoreCase))
             {
                 File.Copy(fullPath, fullPath + ".bak", overwrite: true);
             }
@@ -170,38 +186,78 @@ public sealed class MerdPackageRepository : IProjectRepository
             });
         }
 
+        foreach (var asset in project.Assets.Values.OrderBy(asset => asset.Id))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var extension = SanitizeExtension(Path.GetExtension(asset.FileName));
+            var entryName = $"assets/{asset.Id:N}{extension}";
+            var hash = Convert.ToHexString(SHA256.HashData(asset.Data));
+            manifest.Assets.Add(new MerdAssetEntry
+            {
+                Id = asset.Id,
+                Entry = entryName,
+                FileName = Path.GetFileName(asset.FileName),
+                MediaType = asset.MediaType,
+                Sha256 = hash,
+                Length = asset.Data.LongLength
+            });
+        }
+
+        var documentBytes = SerializeLimited(
+            project.Document,
+            MaxDocumentEntryBytes,
+            "The MERD document exceeds the maximum allowed size.");
+        var manifestBytes = SerializeLimited(
+            manifest,
+            MaxManifestEntryBytes,
+            "The MERD manifest exceeds the maximum allowed size.");
+        ValidateWritablePackage(project, documentBytes.LongLength, manifestBytes.LongLength);
+
         await using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 64 * 1024, FileOptions.Asynchronous | FileOptions.WriteThrough);
         using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
         {
-            foreach (var asset in project.Assets.Values.OrderBy(asset => asset.Id))
+            foreach (var assetEntry in manifest.Assets)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var extension = SanitizeExtension(Path.GetExtension(asset.FileName));
-                var entryName = $"assets/{asset.Id:N}{extension}";
-                var entry = archive.CreateEntry(entryName, CompressionLevel.Optimal);
-                await using (var entryStream = entry.Open())
-                {
-                    await entryStream.WriteAsync(asset.Data, cancellationToken).ConfigureAwait(false);
-                }
-
-                var hash = Convert.ToHexString(SHA256.HashData(asset.Data));
-                manifest.Assets.Add(new MerdAssetEntry
-                {
-                    Id = asset.Id,
-                    Entry = entryName,
-                    FileName = Path.GetFileName(asset.FileName),
-                    MediaType = asset.MediaType,
-                    Sha256 = hash,
-                    Length = asset.Data.LongLength
-                });
+                await WriteEntryAsync(
+                    archive,
+                    assetEntry.Entry,
+                    project.Assets[assetEntry.Id].Data,
+                    cancellationToken).ConfigureAwait(false);
             }
 
-            await SerializeEntryAsync(archive, manifest.DocumentEntry, project.Document, cancellationToken).ConfigureAwait(false);
-            await SerializeEntryAsync(archive, ManifestEntryName, manifest, cancellationToken).ConfigureAwait(false);
+            await WriteEntryAsync(archive, manifest.DocumentEntry, documentBytes, cancellationToken).ConfigureAwait(false);
+            await WriteEntryAsync(archive, ManifestEntryName, manifestBytes, cancellationToken).ConfigureAwait(false);
         }
 
         await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
         stream.Flush(flushToDisk: true);
+    }
+
+    private static void ValidateWritablePackage(MerdProject project, long documentLength, long manifestLength)
+    {
+        if (project.Assets.Count > DomainRules.MaxAssets || project.Assets.Count + 2 > MaxEntries)
+        {
+            throw new InvalidDataException("The MERD project contains too many package entries.");
+        }
+        if (documentLength > MaxDocumentEntryBytes)
+        {
+            throw new InvalidDataException("The MERD document exceeds the maximum allowed size.");
+        }
+        if (manifestLength > MaxManifestEntryBytes)
+        {
+            throw new InvalidDataException("The MERD manifest exceeds the maximum allowed size.");
+        }
+
+        var expandedLength = checked(documentLength + manifestLength);
+        foreach (var asset in project.Assets.Values)
+        {
+            expandedLength = checked(expandedLength + asset.Data.LongLength);
+            if (expandedLength > MaxPackageBytes)
+            {
+                throw new InvalidDataException("The expanded MERD project exceeds the maximum allowed size.");
+            }
+        }
     }
 
 
@@ -409,11 +465,30 @@ public sealed class MerdPackageRepository : IProjectRepository
         return await JsonSerializer.DeserializeAsync<T>(stream, _json, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task SerializeEntryAsync<T>(ZipArchive archive, string name, T value, CancellationToken cancellationToken)
+    private static async Task WriteEntryAsync(
+        ZipArchive archive,
+        string name,
+        ReadOnlyMemory<byte> data,
+        CancellationToken cancellationToken)
     {
         var entry = archive.CreateEntry(name, CompressionLevel.Optimal);
         await using var stream = entry.Open();
-        await JsonSerializer.SerializeAsync(stream, value, _json, cancellationToken).ConfigureAwait(false);
+        await stream.WriteAsync(data, cancellationToken).ConfigureAwait(false);
+    }
+
+    private byte[] SerializeLimited<T>(T value, long maximumBytes, string limitMessage)
+    {
+        using var memory = new MemoryStream();
+        using var limited = new SizeLimitedWriteStream(memory, maximumBytes);
+        try
+        {
+            JsonSerializer.Serialize(limited, value, _json);
+            return memory.ToArray();
+        }
+        catch (SizeLimitExceededException)
+        {
+            throw new InvalidDataException(limitMessage);
+        }
     }
 
     private static ZipArchiveEntry GetSafeEntry(ZipArchive archive, string name)
@@ -430,5 +505,47 @@ public sealed class MerdPackageRepository : IProjectRepository
         }
 
         return extension.ToLowerInvariant();
+    }
+
+    private sealed class SizeLimitedWriteStream(Stream inner, long maximumBytes) : Stream
+    {
+        private long _written;
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => _written;
+        public override long Position { get => _written; set => throw new NotSupportedException(); }
+
+        public override void Flush() => inner.Flush();
+        public override Task FlushAsync(CancellationToken cancellationToken) => inner.FlushAsync(cancellationToken);
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            EnsureCapacity(count);
+            inner.Write(buffer, offset, count);
+            _written += count;
+        }
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            EnsureCapacity(buffer.Length);
+            inner.Write(buffer);
+            _written += buffer.Length;
+        }
+
+        private void EnsureCapacity(int count)
+        {
+            if (count < 0 || _written > maximumBytes - count)
+            {
+                throw new SizeLimitExceededException();
+            }
+        }
+    }
+
+    private sealed class SizeLimitExceededException : IOException
+    {
     }
 }

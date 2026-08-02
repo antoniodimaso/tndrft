@@ -12,6 +12,7 @@ public sealed record MerdPluginSource(string Directory, MerdPluginOrigin Origin,
 
 public sealed class MerdPluginLoader : IDisposable
 {
+    private const int MaxPackagesPerSource = 1_000;
     private static readonly JsonSerializerOptions ManifestJson = new(JsonSerializerDefaults.Web)
     {
         PropertyNameCaseInsensitive = true,
@@ -67,9 +68,15 @@ public sealed class MerdPluginLoader : IDisposable
                 {
                     continue;
                 }
-                packages = Directory.EnumerateDirectories(source.Directory)
+                var discoveredPackages = Directory.EnumerateDirectories(source.Directory)
                     .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+                    .Take(MaxPackagesPerSource + 1)
                     .ToArray();
+                if (discoveredPackages.Length > MaxPackagesPerSource)
+                {
+                    throw new InvalidDataException($"A plug-in source cannot contain more than {MaxPackagesPerSource} packages.");
+                }
+                packages = discoveredPackages;
             }
             catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
             {
@@ -89,7 +96,7 @@ public sealed class MerdPluginLoader : IDisposable
                         throw new InvalidDataException($"Duplicate plug-in identifier '{manifest.Id}'.");
                     }
 
-                    var configuredEnabled = !settings.Enabled.TryGetValue(manifest.Id, out var enabled) || enabled;
+                    var configuredEnabled = IsConfiguredEnabled(settings, manifest.Id, source.Origin, packagePath);
                     if (!manifest.IsCompatibleWith(applicationVersion))
                     {
                         var diagnostic = $"Requires MERD {manifest.MinimumMerdVersion} or newer; installed version is {applicationVersion}.";
@@ -107,12 +114,15 @@ public sealed class MerdPluginLoader : IDisposable
 
                     if (!configuredEnabled)
                     {
+                        var diagnostic = source.Origin == MerdPluginOrigin.External
+                            ? "External plug-ins are disabled until their current package fingerprint is explicitly trusted. Re-enable this package after every package change; restart is required."
+                            : "Disabled in user settings; restart required after changing it.";
                         registry.RecordDisabled(
                             manifest.Metadata,
                             source.Origin,
                             packagePath,
                             manifest.Capabilities,
-                            "Disabled in user settings; restart required after changing it.");
+                            diagnostic);
                         entries.Add(ToCatalogEntry(registry.Plugins.Single(item => item.Metadata.Id == manifest.Id), configuredEnabled));
                         continue;
                     }
@@ -143,7 +153,7 @@ public sealed class MerdPluginLoader : IDisposable
                                 exception.Message);
                             status = registry.Plugins.Single(item => item.Metadata.Id == manifest.Id);
                         }
-                        var configuredEnabled = !settings.Enabled.TryGetValue(manifest.Id, out var enabled) || enabled;
+                        var configuredEnabled = IsConfiguredEnabled(settings, manifest.Id, source.Origin, packagePath);
                         entries.Add(ToCatalogEntry(status, configuredEnabled));
                     }
                     reportError?.Invoke(
@@ -161,6 +171,21 @@ public sealed class MerdPluginLoader : IDisposable
         }
 
         return new MerdPluginCatalog(entries, settings, settingsStore);
+    }
+
+    private static bool IsConfiguredEnabled(
+        MerdPluginSettings settings,
+        string pluginId,
+        MerdPluginOrigin origin,
+        string packagePath)
+    {
+        if (origin == MerdPluginOrigin.Native)
+        {
+            return !settings.Enabled.TryGetValue(pluginId, out var enabled) || enabled;
+        }
+        return settings.Enabled.TryGetValue(pluginId, out var externalEnabled)
+            && externalEnabled
+            && ExternalPluginTrust.Matches(settings, pluginId, packagePath);
     }
 
     private static MerdPluginManifest ReadManifest(string packagePath, MerdPluginOrigin origin)

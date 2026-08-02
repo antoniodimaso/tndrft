@@ -1,4 +1,5 @@
 using MERD.Domain.Blocks;
+using System.Text.Json.Nodes;
 
 namespace MERD.Domain.Documents;
 
@@ -8,6 +9,10 @@ public static class DocumentAssetReferences
     {
         ArgumentNullException.ThrowIfNull(document);
         var result = new HashSet<Guid>();
+        foreach (var state in document.PluginStates)
+        {
+            CollectJsonAssetIds(state.Data, result);
+        }
         foreach (var page in document.Traverse().Where(node => node.Page is not null).Select(node => node.Page!))
         {
             CollectBlocks(page.Blocks, result);
@@ -15,9 +20,30 @@ public static class DocumentAssetReferences
         return result;
     }
 
+    public static IReadOnlySet<Guid> Collect(PageContent page)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+        var result = new HashSet<Guid>();
+        CollectBlocks(page.Blocks, result);
+        return result;
+    }
+
+    public static int RemoveUnreferenced(MerdProject project)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        var referenced = Collect(project.Document);
+        var unused = project.Assets.Keys.Where(id => !referenced.Contains(id)).ToArray();
+        foreach (var id in unused)
+        {
+            project.Assets.Remove(id);
+        }
+        return unused.Length;
+    }
+
     private static void CollectBlocks(IEnumerable<DocumentBlock> blocks, HashSet<Guid> result)
     {
-        foreach (var block in blocks)
+        var pending = new Stack<DocumentBlock>(blocks.Reverse());
+        while (pending.TryPop(out var block))
         {
             switch (block)
             {
@@ -26,6 +52,7 @@ public static class DocumentAssetReferences
                     break;
                 case PluginBlock plugin:
                     AddPluginAssets(plugin.AssetIds, plugin.Fallback, result);
+                    CollectJsonAssetIds(plugin.Data, result);
                     break;
                 case ParagraphBlock paragraph:
                     CollectRuns(paragraph.Runs, result);
@@ -37,7 +64,10 @@ public static class DocumentAssetReferences
                     }
                     break;
                 case DefinitionBlock definition:
-                    CollectBlocks(definition.Blocks, result);
+                    for (var index = definition.Blocks.Count - 1; index >= 0; index--)
+                    {
+                        pending.Push(definition.Blocks[index]);
+                    }
                     break;
             }
         }
@@ -50,6 +80,7 @@ public static class DocumentAssetReferences
             if (run.PluginContent is { } plugin)
             {
                 AddPluginAssets(plugin.AssetIds, plugin.Fallback, result);
+                CollectJsonAssetIds(plugin.Data, result);
             }
         }
     }
@@ -66,6 +97,30 @@ public static class DocumentAssetReferences
         if (fallback?.PreviewAssetId is Guid preview && preview != Guid.Empty)
         {
             result.Add(preview);
+        }
+    }
+
+    private static void CollectJsonAssetIds(JsonNode? root, HashSet<Guid> result)
+    {
+        if (root is null) return;
+        var pending = new Stack<JsonNode>();
+        pending.Push(root);
+        while (pending.TryPop(out var node))
+        {
+            switch (node)
+            {
+                case JsonValue value when value.TryGetValue<string>(out var text)
+                    && Guid.TryParse(text, out var id)
+                    && id != Guid.Empty:
+                    result.Add(id);
+                    break;
+                case JsonObject value:
+                    foreach (var child in value.Select(item => item.Value).OfType<JsonNode>()) pending.Push(child);
+                    break;
+                case JsonArray value:
+                    foreach (var child in value.OfType<JsonNode>()) pending.Push(child);
+                    break;
+            }
         }
     }
 }

@@ -11,12 +11,14 @@ public sealed partial class PluginsWindow : Window
 {
     private readonly IMerdPluginCatalog _catalog;
     private readonly IErrorHandler _errors;
+    private readonly IMessageService _messages;
     private bool _rebuilding;
 
-    public PluginsWindow(IMerdPluginCatalog catalog, IErrorHandler errors)
+    public PluginsWindow(IMerdPluginCatalog catalog, IErrorHandler errors, IMessageService messages)
     {
         _catalog = catalog;
         _errors = errors;
+        _messages = messages;
         InitializeComponent();
         RebuildRows();
     }
@@ -82,6 +84,18 @@ public sealed partial class PluginsWindow : Window
         if (_rebuilding || sender is not CheckBox { Tag: string pluginId, IsChecked: bool enabled }) return;
         try
         {
+            var entry = _catalog.Entries.First(item => item.Metadata.Id == pluginId);
+            if (enabled && entry.Origin == MerdPluginOrigin.External && !entry.ConfiguredEnabled)
+            {
+                var trusted = await _messages.ConfirmAsync(
+                    $"Enable external plug-in '{entry.Metadata.Name}' from:\n{entry.PackagePath}\n\nPlug-ins can execute code with your user permissions. Continue only if you trust the package and its source.",
+                    "Trust external plug-in");
+                if (!trusted)
+                {
+                    RebuildRows();
+                    return;
+                }
+            }
             await _catalog.SetEnabledAsync(pluginId, enabled);
             RebuildRows();
         }
