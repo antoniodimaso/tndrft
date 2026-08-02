@@ -5,6 +5,7 @@ using MERD.Application.Abstractions;
 using MERD.Domain;
 using MERD.Domain.Assets;
 using MERD.Domain.Documents;
+using MERD.Domain.Validation;
 
 namespace MERD.Infrastructure.Storage;
 
@@ -31,10 +32,7 @@ public sealed class MerdPackageRepository : IProjectRepository
 
         await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
         using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false);
-        if (archive.Entries.Count > MaxEntries)
-        {
-            throw new InvalidDataException("The MERD package contains too many entries.");
-        }
+        ValidateArchive(archive);
 
         var manifestEntry = archive.GetEntry(ManifestEntryName)
             ?? throw new InvalidDataException("MERD manifest is missing.");
@@ -45,11 +43,7 @@ public sealed class MerdPackageRepository : IProjectRepository
         var manifest = await DeserializeEntryAsync<MerdManifest>(manifestEntry, cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidDataException("Invalid MERD manifest.");
 
-        if (!string.Equals(manifest.Format, MerdDocument.FormatIdentifier, StringComparison.Ordinal) ||
-            manifest.Version is < 1 or > MerdDocument.CurrentFormatVersion)
-        {
-            throw new InvalidDataException("Unsupported MERD format.");
-        }
+        ValidateManifest(manifest);
 
         var documentEntry = GetSafeEntry(archive, manifest.DocumentEntry);
         if (documentEntry.Length > 128L * 1024L * 1024L)
@@ -58,16 +52,19 @@ public sealed class MerdPackageRepository : IProjectRepository
         }
         var document = await DeserializeEntryAsync<MerdDocument>(documentEntry, cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidDataException("Invalid MERD document.");
-        document.Lectern ??= new LecternState();
+        if (manifest.DocumentId != Guid.Empty && document.Id != manifest.DocumentId)
+        {
+            throw new InvalidDataException("The MERD manifest and document identifiers do not match.");
+        }
+        document = MerdDocumentMigrator.Migrate(document, manifest.Version);
         var project = new MerdProject { Document = document };
 
+        var assetIds = new HashSet<Guid>();
+        var assetEntries = new HashSet<string>(StringComparer.Ordinal);
         foreach (var assetEntry in manifest.Assets)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (assetEntry.Length is < 0 or > 100L * 1024L * 1024L)
-            {
-                throw new InvalidDataException($"Invalid asset: {assetEntry.FileName}");
-            }
+            ValidateAssetEntry(assetEntry, assetIds, assetEntries);
 
             var entry = GetSafeEntry(archive, assetEntry.Entry);
             if (entry.Length != assetEntry.Length)
@@ -99,6 +96,12 @@ public sealed class MerdPackageRepository : IProjectRepository
             });
         }
 
+        ValidatePluginRequirements(manifest, document);
+        var errors = DomainRules.Validate(project);
+        if (errors.Count != 0)
+        {
+            throw new InvalidDataException(string.Join(Environment.NewLine, errors));
+        }
         return project;
     }
 
@@ -106,6 +109,11 @@ public sealed class MerdPackageRepository : IProjectRepository
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         ArgumentNullException.ThrowIfNull(project);
+        var validationErrors = DomainRules.Validate(project);
+        if (validationErrors.Count != 0)
+        {
+            throw new InvalidDataException(string.Join(Environment.NewLine, validationErrors));
+        }
 
         var fullPath = Path.GetFullPath(path);
         var directory = Path.GetDirectoryName(fullPath) ?? throw new InvalidOperationException("Invalid save path.");
@@ -149,6 +157,16 @@ public sealed class MerdPackageRepository : IProjectRepository
             SavedUtc = DateTimeOffset.UtcNow,
             OriginalPath = originalPath
         };
+        foreach (var requirement in DocumentPluginReferences.Collect(project.Document))
+        {
+            manifest.Plugins.Add(new MerdPluginRequirementEntry
+            {
+                PluginId = requirement.PluginId,
+                TypeId = requirement.TypeId,
+                SchemaVersion = requirement.SchemaVersion,
+                Inline = requirement.Inline
+            });
+        }
 
         await using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 64 * 1024, FileOptions.Asynchronous | FileOptions.WriteThrough);
         using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
@@ -184,6 +202,147 @@ public sealed class MerdPackageRepository : IProjectRepository
         stream.Flush(flushToDisk: true);
     }
 
+
+    private static void ValidateArchive(ZipArchive archive)
+    {
+        if (archive.Entries.Count > MaxEntries)
+        {
+            throw new InvalidDataException("The MERD package contains too many entries.");
+        }
+
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        long totalLength = 0;
+        foreach (var entry in archive.Entries)
+        {
+            ValidateInternalPath(entry.FullName);
+            if (!names.Add(entry.FullName))
+            {
+                throw new InvalidDataException($"Duplicate package entry: {entry.FullName}");
+            }
+
+            totalLength = checked(totalLength + entry.Length);
+            if (totalLength > MaxPackageBytes)
+            {
+                throw new InvalidDataException("The expanded MERD package exceeds the maximum allowed size.");
+            }
+        }
+    }
+
+    private static void ValidateManifest(MerdManifest manifest)
+    {
+        manifest.Assets ??= [];
+        manifest.Plugins ??= [];
+        if (!string.Equals(manifest.Format, MerdDocument.FormatIdentifier, StringComparison.Ordinal)
+            || manifest.Version is < 1 or > MerdDocument.CurrentFormatVersion)
+        {
+            throw new InvalidDataException("Unsupported MERD format.");
+        }
+        if (manifest.DocumentId == Guid.Empty)
+        {
+            throw new InvalidDataException("The MERD manifest has no document identifier.");
+        }
+        ValidateInternalPath(manifest.DocumentEntry);
+        if (manifest.Assets.Count > MaxEntries || manifest.Plugins.Count > MaxEntries)
+        {
+            throw new InvalidDataException("The MERD manifest contains too many records.");
+        }
+    }
+
+    private static void ValidateAssetEntry(
+        MerdAssetEntry asset,
+        HashSet<Guid> assetIds,
+        HashSet<string> entries)
+    {
+        if (asset.Id == Guid.Empty || !assetIds.Add(asset.Id))
+        {
+            throw new InvalidDataException($"Duplicate or invalid asset identifier: {asset.Id}");
+        }
+        ValidateInternalPath(asset.Entry);
+        if (!asset.Entry.StartsWith("assets/", StringComparison.Ordinal))
+        {
+            throw new InvalidDataException($"Asset entry is outside the assets directory: {asset.Entry}");
+        }
+        if (!entries.Add(asset.Entry))
+        {
+            throw new InvalidDataException($"Duplicate asset package entry: {asset.Entry}");
+        }
+        if (asset.Length is < 0 or > DomainRules.MaxAssetBytes)
+        {
+            throw new InvalidDataException($"Invalid asset length: {asset.FileName}");
+        }
+        if (string.IsNullOrWhiteSpace(asset.FileName) || asset.FileName.Length > 260
+            || !string.Equals(Path.GetFileName(asset.FileName), asset.FileName, StringComparison.Ordinal))
+        {
+            throw new InvalidDataException("Invalid asset file name.");
+        }
+        if (string.IsNullOrWhiteSpace(asset.MediaType) || asset.MediaType.Length > 255)
+        {
+            throw new InvalidDataException($"Invalid media type for asset '{asset.FileName}'.");
+        }
+        if (asset.Sha256.Length != 64 || asset.Sha256.Any(character => !Uri.IsHexDigit(character)))
+        {
+            throw new InvalidDataException($"Invalid checksum declaration for asset '{asset.FileName}'.");
+        }
+    }
+
+    private static void ValidatePluginRequirements(MerdManifest manifest, MerdDocument document)
+    {
+        var declared = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var requirement in manifest.Plugins)
+        {
+            if (!PluginIdentifier(requirement.PluginId) || !PluginIdentifier(requirement.TypeId)
+                || requirement.SchemaVersion < 1)
+            {
+                throw new InvalidDataException("The MERD manifest contains an invalid plug-in requirement.");
+            }
+            var key = PluginRequirementKey(requirement.PluginId, requirement.TypeId, requirement.Inline);
+            if (!declared.Add(key))
+            {
+                throw new InvalidDataException($"Duplicate plug-in requirement: {key}");
+            }
+        }
+
+        if (manifest.Version < 4)
+        {
+            return;
+        }
+
+        var actual = DocumentPluginReferences.Collect(document)
+            .ToDictionary(
+                requirement => PluginRequirementKey(requirement.PluginId, requirement.TypeId, requirement.Inline),
+                requirement => requirement.SchemaVersion,
+                StringComparer.Ordinal);
+        if (actual.Count != manifest.Plugins.Count)
+        {
+            throw new InvalidDataException("The MERD plug-in requirement inventory does not match the document.");
+        }
+        foreach (var requirement in manifest.Plugins)
+        {
+            var key = PluginRequirementKey(requirement.PluginId, requirement.TypeId, requirement.Inline);
+            if (!actual.TryGetValue(key, out var version) || version != requirement.SchemaVersion)
+            {
+                throw new InvalidDataException($"The MERD plug-in requirement '{key}' does not match the document.");
+            }
+        }
+    }
+
+    private static string PluginRequirementKey(string pluginId, string typeId, bool inline)
+        => $"{pluginId}:{typeId}:{(inline ? "inline" : "block")}";
+
+    private static bool PluginIdentifier(string value)
+        => !string.IsNullOrWhiteSpace(value)
+            && value.Length <= 160
+            && char.IsLetterOrDigit(value[0])
+            && value.All(character => char.IsLetterOrDigit(character) || character is '.' or '-' or '_' or ':');
+
+    private static void ValidateInternalPath(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name.Length > 1024 || Path.IsPathRooted(name)
+            || name.Contains('\\') || name.Split('/').Any(segment => segment is "" or "." or ".."))
+        {
+            throw new InvalidDataException($"Invalid internal package path: {name}");
+        }
+    }
 
     private static async Task CopyToLimitedAsync(
         Stream source,
@@ -226,11 +385,7 @@ public sealed class MerdPackageRepository : IProjectRepository
 
     private static ZipArchiveEntry GetSafeEntry(ZipArchive archive, string name)
     {
-        if (string.IsNullOrWhiteSpace(name) || name.Contains("..", StringComparison.Ordinal) || Path.IsPathRooted(name))
-        {
-            throw new InvalidDataException("Invalid internal package path.");
-        }
-
+        ValidateInternalPath(name);
         return archive.GetEntry(name) ?? throw new InvalidDataException($"Missing package entry: {name}");
     }
 

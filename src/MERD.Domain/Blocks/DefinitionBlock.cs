@@ -26,7 +26,7 @@ public sealed class DefinitionBlock : DocumentBlock
             case ListBlock list:
                 foreach (var item in list.Items)
                 {
-                    yield return string.Concat(item.Runs.Select(run => run.IsMath ? $"${run.MathLatex}$" : run.Text));
+                    yield return string.Concat(item.Runs.Select(run => run.PluginContent is { } plugin ? plugin.Fallback?.PlainText ?? $"[{plugin.PluginId}:{plugin.TypeId}]" : run.IsMath ? $"${run.MathLatex}$" : run.Text));
                 }
                 yield break;
 
@@ -40,6 +40,10 @@ public sealed class DefinitionBlock : DocumentBlock
 
             case DefinitionBlock nested:
                 yield return nested.PlainText;
+                yield break;
+
+            case PluginBlock plugin:
+                yield return plugin.Fallback?.PlainText ?? $"[{plugin.PluginId}:{plugin.TypeId}]";
                 yield break;
         }
     }

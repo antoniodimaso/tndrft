@@ -1,0 +1,131 @@
+using MERD.Domain.Blocks;
+using MERD.Domain.Documents;
+
+namespace MERD.Infrastructure.Storage;
+
+internal static class MerdDocumentMigrator
+{
+    public static MerdDocument Migrate(MerdDocument document, int sourceVersion)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        if (sourceVersion is < 1 or > MerdDocument.CurrentFormatVersion)
+        {
+            throw new InvalidDataException($"Unsupported MERD format version {sourceVersion}.");
+        }
+
+        for (var version = sourceVersion; version < MerdDocument.CurrentFormatVersion; version++)
+        {
+            document = version switch
+            {
+                1 => MigrateFrom1To2(document),
+                2 => MigrateFrom2To3(document),
+                3 => MigrateFrom3To4(document),
+                _ => throw new InvalidDataException($"Missing migration from MERD format version {version}.")
+            };
+        }
+
+        Normalize(document);
+        document.FormatVersion = MerdDocument.CurrentFormatVersion;
+        return document;
+    }
+
+    private static MerdDocument MigrateFrom1To2(MerdDocument document)
+    {
+        document.Settings ??= new DocumentSettings();
+        return document;
+    }
+
+    private static MerdDocument MigrateFrom2To3(MerdDocument document)
+    {
+        document.Lectern ??= new LecternState();
+        return document;
+    }
+
+    private static MerdDocument MigrateFrom3To4(MerdDocument document)
+    {
+        Normalize(document);
+        return document;
+    }
+
+    private static void Normalize(MerdDocument document)
+    {
+        document.Settings ??= new DocumentSettings();
+        document.Lectern ??= new LecternState();
+        document.Nodes ??= [];
+        NormalizeNodes(document.Nodes);
+    }
+
+    private static void NormalizeNodes(IEnumerable<DocumentNode> nodes)
+    {
+        foreach (var node in nodes)
+        {
+            node.Children ??= [];
+            if (node.Page is { } page)
+            {
+                page.Settings ??= new PageSettings();
+                page.Blocks ??= [];
+                NormalizeBlocks(page.Blocks);
+                if (page.Blocks.Count == 0)
+                {
+                    page.Blocks.Add(ParagraphBlock.FromText(string.Empty));
+                }
+            }
+            NormalizeNodes(node.Children);
+        }
+    }
+
+    private static void NormalizeBlocks(IEnumerable<DocumentBlock> blocks)
+    {
+        foreach (var block in blocks)
+        {
+            switch (block)
+            {
+                case ParagraphBlock paragraph:
+                    paragraph.Style ??= new MERD.Domain.Styling.ParagraphStyle();
+                    paragraph.Runs ??= [];
+                    if (paragraph.Runs.Count == 0) paragraph.Runs.Add(new InlineRun());
+                    foreach (var run in paragraph.Runs)
+                    {
+                        run.Style ??= new MERD.Domain.Styling.TextStyle();
+                        NormalizeInline(run.PluginContent);
+                    }
+                    break;
+                case ListBlock list:
+                    list.Items ??= [];
+                    foreach (var item in list.Items)
+                    {
+                        item.Style ??= new MERD.Domain.Styling.ParagraphStyle();
+                        item.Runs ??= [];
+                        if (item.Runs.Count == 0) item.Runs.Add(new InlineRun());
+                        foreach (var run in item.Runs)
+                        {
+                            run.Style ??= new MERD.Domain.Styling.TextStyle();
+                            NormalizeInline(run.PluginContent);
+                        }
+                    }
+                    break;
+                case DefinitionBlock definition:
+                    definition.Blocks ??= [];
+                    NormalizeBlocks(definition.Blocks);
+                    if (definition.Blocks.Count == 0)
+                    {
+                        definition.Blocks.Add(ParagraphBlock.FromText(string.Empty));
+                    }
+                    break;
+                case PluginBlock plugin:
+                    plugin.Data ??= [];
+                    plugin.AssetIds ??= [];
+                    plugin.SchemaVersion = Math.Max(1, plugin.SchemaVersion);
+                    break;
+            }
+        }
+    }
+
+    private static void NormalizeInline(PluginInlineContent? plugin)
+    {
+        if (plugin is null) return;
+        plugin.Data ??= [];
+        plugin.AssetIds ??= [];
+        plugin.SchemaVersion = Math.Max(1, plugin.SchemaVersion);
+    }
+}

@@ -16,6 +16,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MERD.Editor.Contracts", "sr
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MERD.Avalonia", "src\MERD.Avalonia\MERD.Avalonia.csproj", "{36AD0C2F-C5E7-4BE1-9260-2483BCFE0044}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MERD.Extensibility", "src\MERD.Extensibility\MERD.Extensibility.csproj", "{A4BA7139-8FC4-41EC-92C6-354512494902}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MERD.ArchitectureChecks", "tests\MERD.ArchitectureChecks\MERD.ArchitectureChecks.csproj", "{EF8AB5A5-0308-4EFA-B8CC-9BEBE1208215}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -50,6 +54,14 @@ Global
 		{36AD0C2F-C5E7-4BE1-9260-2483BCFE0044}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{36AD0C2F-C5E7-4BE1-9260-2483BCFE0044}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{36AD0C2F-C5E7-4BE1-9260-2483BCFE0044}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A4BA7139-8FC4-41EC-92C6-354512494902}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A4BA7139-8FC4-41EC-92C6-354512494902}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A4BA7139-8FC4-41EC-92C6-354512494902}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A4BA7139-8FC4-41EC-92C6-354512494902}.Release|Any CPU.Build.0 = Release|Any CPU
+		{EF8AB5A5-0308-4EFA-B8CC-9BEBE1208215}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{EF8AB5A5-0308-4EFA-B8CC-9BEBE1208215}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{EF8AB5A5-0308-4EFA-B8CC-9BEBE1208215}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{EF8AB5A5-0308-4EFA-B8CC-9BEBE1208215}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

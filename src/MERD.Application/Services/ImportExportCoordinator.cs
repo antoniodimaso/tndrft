@@ -12,6 +12,17 @@ public sealed class ImportExportCoordinator(
     private readonly IReadOnlyList<IDocumentImporter> _importers = importers.ToArray();
     private readonly IReadOnlyList<IDocumentExporter> _exporters = exporters.ToArray();
 
+    public IReadOnlyList<string> ImportExtensions => SupportedExtensions(_importers.SelectMany(importer => importer.SupportedExtensions));
+    public IReadOnlyList<string> ExportExtensions => SupportedExtensions(_exporters.SelectMany(exporter => exporter.SupportedExtensions));
+
+    private static IReadOnlyList<string> SupportedExtensions(IEnumerable<string> extensions)
+        => extensions
+            .Where(extension => !string.IsNullOrWhiteSpace(extension))
+            .Select(extension => extension.StartsWith('.') ? extension : $".{extension}")
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(extension => extension, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
     public async Task<OperationResult<MerdProject>> ImportAsync(string path, CancellationToken cancellationToken = default)
     {
         var extension = Path.GetExtension(path);

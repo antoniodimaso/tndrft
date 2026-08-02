@@ -136,14 +136,18 @@ public static partial class DomainRules
                     }
                     break;
 
+                case PluginBlock plugin:
+                    ValidatePluginContent(plugin.PluginId, plugin.TypeId, plugin.SchemaVersion, plugin.Data, plugin.AssetIds, plugin.Fallback, project, errors);
+                    break;
+
                 case ParagraphBlock paragraph:
-                    ValidateRuns(paragraph.Runs, errors);
+                    ValidateRuns(paragraph.Runs, project, errors);
                     break;
 
                 case ListBlock list:
                     foreach (var item in list.Items)
                     {
-                        ValidateRuns(item.Runs, errors);
+                        ValidateRuns(item.Runs, project, errors);
                     }
                     break;
 
@@ -168,7 +172,7 @@ public static partial class DomainRules
         }
     }
 
-    private static void ValidateRuns(IEnumerable<InlineRun> runs, List<string> errors)
+    private static void ValidateRuns(IEnumerable<InlineRun> runs, MerdProject project, List<string> errors)
     {
         foreach (var run in runs)
         {
@@ -176,10 +180,57 @@ public static partial class DomainRules
             {
                 errors.Add("An inline math formula cannot be empty.");
             }
+            if (run.PluginContent is { } plugin)
+            {
+                ValidatePluginContent(plugin.PluginId, plugin.TypeId, plugin.SchemaVersion, plugin.Data, plugin.AssetIds, plugin.Fallback, project, errors);
+            }
             if (!IsColor(run.Style.ForegroundHex) ||
                 (run.Style.HighlightHex is not null && !IsColor(run.Style.HighlightHex)))
             {
                 errors.Add("Invalid text color.");
+            }
+        }
+    }
+
+    private static void ValidatePluginContent(
+        string pluginId,
+        string typeId,
+        int schemaVersion,
+        System.Text.Json.Nodes.JsonObject? data,
+        IEnumerable<Guid>? assetIds,
+        PluginContentFallback? fallback,
+        MerdProject project,
+        List<string> errors)
+    {
+        if (!PluginIdentifierRegex().IsMatch(pluginId ?? string.Empty)
+            || !PluginIdentifierRegex().IsMatch(typeId ?? string.Empty))
+        {
+            errors.Add("Plug-in content has an invalid identifier.");
+        }
+        if (schemaVersion < 1)
+        {
+            errors.Add("Plug-in content has an invalid schema version.");
+        }
+        if (data is null)
+        {
+            errors.Add("Plug-in content has no data object.");
+        }
+        if (assetIds is null)
+        {
+            errors.Add("Plug-in content has no asset reference collection.");
+            assetIds = [];
+        }
+        if (fallback is not null
+            && (string.IsNullOrWhiteSpace(fallback.Label) || fallback.Label.Length > MaxTitleLength
+                || fallback.PlainText is { Length: > 1_000_000 }))
+        {
+            errors.Add("Plug-in content has an invalid fallback representation.");
+        }
+        foreach (var assetId in assetIds.Append(fallback?.PreviewAssetId ?? Guid.Empty).Where(id => id != Guid.Empty))
+        {
+            if (!project.Assets.ContainsKey(assetId))
+            {
+                errors.Add($"Plug-in content references a missing asset: {assetId}.");
             }
         }
     }
@@ -221,4 +272,7 @@ public static partial class DomainRules
 
     [GeneratedRegex("^#[0-9A-Fa-f]{8}$", RegexOptions.CultureInvariant)]
     private static partial Regex ColorRegex();
+
+    [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$", RegexOptions.CultureInvariant)]
+    private static partial Regex PluginIdentifierRegex();
 }

@@ -22,11 +22,6 @@ public sealed class AvaloniaDialogService(Window owner) : IFileDialogService, IM
         MimeTypes = ["application/zip", "application/octet-stream"]
     };
 
-    private static readonly FilePickerFileType ImportFiles = new("Documents")
-    {
-        Patterns = ["*.md", "*.markdown", "*.docx"]
-    };
-
     private static readonly FilePickerFileType ImageFiles = new("Images")
     {
         Patterns = ["*.png", "*.jpg", "*.jpeg", "*.gif", "*.bmp", "*.webp"]
@@ -39,20 +34,26 @@ public sealed class AvaloniaDialogService(Window owner) : IFileDialogService, IM
         MimeTypes = ["application/pdf"]
     };
 
+
+    public Task<string?> OpenFileAsync(
+        string title,
+        IReadOnlyList<FileDialogFilter> filters,
+        CancellationToken cancellationToken = default)
+        => OpenAsync(ToPickerTypes(filters), cancellationToken, title);
+
+    public Task<string?> SaveFileAsync(
+        string title,
+        string suggestedFileName,
+        string defaultExtension,
+        IReadOnlyList<FileDialogFilter> filters,
+        CancellationToken cancellationToken = default)
+        => SaveAsync(suggestedFileName, NormalizeExtension(defaultExtension), ToPickerTypes(filters), cancellationToken, title);
+
     public Task<string?> OpenProjectAsync(CancellationToken cancellationToken = default)
         => OpenAsync([MerdFiles], cancellationToken);
 
     public Task<string?> SaveProjectAsync(string suggestedFileName, CancellationToken cancellationToken = default)
         => SaveAsync(suggestedFileName, "merd", [MerdFiles], cancellationToken);
-
-    public Task<string?> OpenImportFileAsync(CancellationToken cancellationToken = default)
-        => OpenAsync([ImportFiles], cancellationToken);
-
-    public Task<string?> SavePdfAsync(string suggestedFileName, CancellationToken cancellationToken = default)
-        => SaveAsync(suggestedFileName, "pdf", [new FilePickerFileType("PDF document") { Patterns = ["*.pdf"], MimeTypes = ["application/pdf"] }], cancellationToken);
-
-    public Task<string?> SaveMarkdownAsync(string suggestedFileName, CancellationToken cancellationToken = default)
-        => SaveAsync(suggestedFileName, "md", [new FilePickerFileType("Markdown document") { Patterns = ["*.md"], MimeTypes = ["text/markdown", "text/plain"] }], cancellationToken);
 
     public Task<string?> OpenImageAsync(CancellationToken cancellationToken = default)
         => OpenAsync([ImageFiles], cancellationToken);
@@ -122,20 +123,20 @@ public sealed class AvaloniaDialogService(Window owner) : IFileDialogService, IM
         return await dialog.ShowDialog<UnsavedChangesChoice>(owner);
     }
 
-    private async Task<string?> OpenAsync(IReadOnlyList<FilePickerFileType> filters, CancellationToken cancellationToken)
+    private async Task<string?> OpenAsync(IReadOnlyList<FilePickerFileType> filters, CancellationToken cancellationToken, string title = "Open")
     {
         cancellationToken.ThrowIfCancellationRequested();
         var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             AllowMultiple = false,
             FileTypeFilter = filters,
-            Title = "Open"
+            Title = title
         });
         cancellationToken.ThrowIfCancellationRequested();
         return files.Count == 0 ? null : files[0].TryGetLocalPath();
     }
 
-    private async Task<string?> SaveAsync(string fileName, string extension, IReadOnlyList<FilePickerFileType> filters, CancellationToken cancellationToken)
+    private async Task<string?> SaveAsync(string fileName, string extension, IReadOnlyList<FilePickerFileType> filters, CancellationToken cancellationToken, string title = "Save")
     {
         cancellationToken.ThrowIfCancellationRequested();
         var file = await owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
@@ -144,11 +145,30 @@ public sealed class AvaloniaDialogService(Window owner) : IFileDialogService, IM
             DefaultExtension = extension,
             FileTypeChoices = filters,
             ShowOverwritePrompt = true,
-            Title = "Save"
+            Title = title
         });
         cancellationToken.ThrowIfCancellationRequested();
         return file?.TryGetLocalPath();
     }
+
+
+    private static IReadOnlyList<FilePickerFileType> ToPickerTypes(IReadOnlyList<FileDialogFilter> filters)
+    {
+        ArgumentNullException.ThrowIfNull(filters);
+        return filters
+            .Where(filter => !string.IsNullOrWhiteSpace(filter.Name) && filter.Extensions.Count != 0)
+            .Select(filter => new FilePickerFileType(filter.Name)
+            {
+                Patterns = filter.Extensions
+                    .Select(extension => $"*.{NormalizeExtension(extension)}")
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray()
+            })
+            .ToArray();
+    }
+
+    private static string NormalizeExtension(string extension)
+        => extension.Trim().TrimStart('.').ToLowerInvariant();
 
     private async Task<MessageResult> ShowMessageAsync(string title, string message, MessageButtons buttons, bool isError = false)
     {

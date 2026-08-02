@@ -83,6 +83,13 @@ public sealed class PdfExporter : IDocumentExporter
                 {
                     foreach (var run in paragraph.Runs)
                     {
+                        if (run.PluginContent is { } pluginInline)
+                        {
+                            text.Span(pluginInline.Fallback?.PlainText ?? $"[{pluginInline.PluginId}:{pluginInline.TypeId}]")
+                                .FontColor(Colors.Grey.Darken1);
+                            continue;
+                        }
+
                         if (run.IsMath)
                         {
                             text.Span($"${run.MathLatex}$")
@@ -119,6 +126,13 @@ public sealed class PdfExporter : IDocumentExporter
                             {
                                 foreach (var run in list.Items[itemIndex].Runs)
                                 {
+                                    if (run.PluginContent is { } pluginInline)
+                                    {
+                                        text.Span(pluginInline.Fallback?.PlainText ?? $"[{pluginInline.PluginId}:{pluginInline.TypeId}]")
+                                            .FontColor(Colors.Grey.Darken1);
+                                        continue;
+                                    }
+
                                     if (run.IsMath)
                                     {
                                         text.Span($"${run.MathLatex}$")
@@ -218,6 +232,28 @@ public sealed class PdfExporter : IDocumentExporter
                                 }
                             });
                     });
+                break;
+
+            case PluginBlock plugin:
+                if (plugin.Fallback?.PreviewAssetId is Guid previewId
+                    && project.FindAsset(previewId) is { } previewAsset
+                    && previewAsset.MediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+                {
+                    column.Item().AlignCenter().Image(previewAsset.Data).FitWidth();
+                }
+                else
+                {
+                    column.Item()
+                        .Border(1)
+                        .BorderColor(Colors.Grey.Lighten1)
+                        .Background(Colors.Grey.Lighten4)
+                        .Padding(8)
+                        .Column(content =>
+                        {
+                            content.Item().Text(plugin.Fallback?.Label ?? $"{plugin.PluginId}:{plugin.TypeId}").Bold();
+                            content.Item().Text(plugin.Fallback?.PlainText ?? "Plug-in content unavailable.").FontColor(Colors.Grey.Darken1);
+                        });
+                }
                 break;
         }
     }

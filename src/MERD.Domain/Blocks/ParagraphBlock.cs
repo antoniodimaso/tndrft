@@ -10,7 +10,12 @@ public sealed class ParagraphBlock : DocumentBlock
     public ParagraphStyle Style { get; set; } = new();
     public List<InlineRun> Runs { get; set; } = [new InlineRun()];
 
-    public string PlainText => string.Concat(Runs.Select(run => run.IsMath ? $"${run.MathLatex}$" : run.Text));
+    public string PlainText => string.Concat(Runs.Select(run =>
+        run.PluginContent is { } plugin
+            ? plugin.Fallback?.PlainText ?? $"[{plugin.PluginId}:{plugin.TypeId}]"
+            : run.IsMath
+                ? $"${run.MathLatex}$"
+                : run.Text));
 
     public static ParagraphBlock FromText(string text, ParagraphRole role = ParagraphRole.Normal)
         => new()
@@ -24,8 +29,12 @@ public sealed class InlineRun
 {
     public string Text { get; set; } = string.Empty;
     public string? MathLatex { get; set; }
+    public PluginInlineContent? PluginContent { get; set; }
     public TextStyle Style { get; set; } = new();
 
     [JsonIgnore]
-    public bool IsMath => !string.IsNullOrWhiteSpace(MathLatex);
+    public bool IsMath => PluginContent is null && !string.IsNullOrWhiteSpace(MathLatex);
+
+    [JsonIgnore]
+    public bool IsPluginContent => PluginContent is not null;
 }

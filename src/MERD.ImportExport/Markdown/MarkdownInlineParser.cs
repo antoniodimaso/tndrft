@@ -104,6 +104,12 @@ internal static class MarkdownInlineParser
         var builder = new System.Text.StringBuilder();
         foreach (var run in runs)
         {
+            if (run.PluginContent is { } plugin)
+            {
+                builder.Append(Escape(plugin.Fallback?.PlainText ?? $"[{plugin.PluginId}:{plugin.TypeId}]"));
+                continue;
+            }
+
             if (run.IsMath)
             {
                 builder.Append('$')

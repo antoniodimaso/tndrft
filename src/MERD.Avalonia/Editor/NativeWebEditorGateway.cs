@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Avalonia.Controls;
 using Avalonia.Threading;
 using MERD.Application.Abstractions;
+using MERD.Avalonia.Services;
 using MERD.Domain;
 using MERD.Domain.Blocks;
 using MERD.Domain.Documents;
@@ -16,7 +17,7 @@ namespace MERD.Avalonia.Editor;
 /// Adapter between the platform-neutral editor gateway and Avalonia NativeWebView.
 /// Tiptap only exchanges versioned JSON messages with this class.
 /// </summary>
-public sealed class NativeWebEditorGateway(IErrorHandler errors) : IPageEditorGateway, IDisposable
+public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentMapper mapper) : IPageEditorGateway, IDisposable
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -37,6 +38,7 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors) : IPageEditorGa
     public event EventHandler<EditorStatusChangedEventArgs>? StatusChanged;
     public event EventHandler<EditorDefinitionsChangedEventArgs>? DefinitionsChanged;
     public event EventHandler<EditorDictionaryEntryActivatedEventArgs>? DictionaryEntryActivated;
+    public event EventHandler<EditorPluginMessageEventArgs>? PluginMessageReceived;
 
     public void Attach(NativeWebView webView, Uri editorUri)
     {
@@ -56,7 +58,7 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors) : IPageEditorGa
     {
         _currentPage = page;
         _currentProject = project;
-        Send(new EditorEnvelope(EditorMessageTypes.LoadDocument, TiptapDocumentMapper.CreateLoadPayload(page, project)));
+        Send(new EditorEnvelope(EditorMessageTypes.LoadDocument, mapper.CreateLoadPayload(page, project)));
     }
 
     public void Clear()
@@ -98,11 +100,11 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors) : IPageEditorGa
     public void InsertImage(ImageBlock image)
     {
         if (_currentProject is null) return;
-        Send(new EditorEnvelope(EditorMessageTypes.InsertImage, TiptapDocumentMapper.CreateImagePayload(image, _currentProject)));
+        Send(new EditorEnvelope(EditorMessageTypes.InsertImage, mapper.CreateImagePayload(image, _currentProject)));
     }
 
     public void InsertMath(MathBlock math)
-        => Send(new EditorEnvelope(EditorMessageTypes.InsertMath, new JsonObject { ["node"] = TiptapDocumentMapper.ToNode(math) }));
+        => Send(new EditorEnvelope(EditorMessageTypes.InsertMath, new JsonObject { ["node"] = mapper.ToNode(math) }));
 
     public void InsertInlineMath(string latex)
         => Send(new EditorEnvelope(
@@ -110,10 +112,26 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors) : IPageEditorGa
             new JsonObject { ["latex"] = latex }));
 
     public void InsertDrawing(DrawingBlock drawing)
-        => Send(new EditorEnvelope(EditorMessageTypes.InsertDrawing, new JsonObject { ["node"] = TiptapDocumentMapper.ToNode(drawing) }));
+        => Send(new EditorEnvelope(EditorMessageTypes.InsertDrawing, new JsonObject { ["node"] = mapper.ToNode(drawing) }));
 
     public void InsertDefinition(DefinitionBlock definition)
-        => Send(new EditorEnvelope(EditorMessageTypes.InsertDefinition, new JsonObject { ["node"] = TiptapDocumentMapper.ToNode(definition) }));
+        => Send(new EditorEnvelope(EditorMessageTypes.InsertDefinition, new JsonObject { ["node"] = mapper.ToNode(definition) }));
+
+    public void InsertPluginBlock(PluginBlock block)
+    {
+        if (_currentProject is null) return;
+        Send(new EditorEnvelope(
+            EditorMessageTypes.InsertPluginBlock,
+            mapper.CreatePluginBlockPayload(block, _currentProject)));
+    }
+
+    public void InsertPluginInline(PluginInlineContent content)
+    {
+        if (_currentProject is null) return;
+        Send(new EditorEnvelope(
+            EditorMessageTypes.InsertPluginInline,
+            mapper.CreatePluginInlinePayload(content, _currentProject)));
+    }
 
     public void SetDictionaryEntries(IReadOnlyList<EditorDictionaryEntry> entries)
     {
@@ -169,6 +187,18 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors) : IPageEditorGa
 
     public void SetZoom(double zoomFactor)
         => Send(new EditorEnvelope(EditorMessageTypes.SetZoom, new JsonObject { ["zoomFactor"] = zoomFactor }));
+
+    public void SendPluginMessage(string pluginId, string messageType, JsonNode? payload = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(pluginId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(messageType);
+        Send(new EditorEnvelope(EditorMessageTypes.PluginMessage, new JsonObject
+        {
+            ["pluginId"] = pluginId,
+            ["messageType"] = messageType,
+            ["data"] = payload?.DeepClone()
+        }));
+    }
 
     public void SetTheme(IReadOnlyDictionary<string, string> colors)
     {
@@ -255,12 +285,18 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors) : IPageEditorGa
                     ApplyDictionaryEntryActivation(envelope.Payload);
                     break;
 
+                case EditorMessageTypes.PluginMessage:
+                    ApplyPluginMessage(envelope.Payload);
+                    break;
+
                 case EditorMessageTypes.Error:
-                    var message = (envelope.Payload as JsonObject)?["message"]?.GetValue<string>() ?? "Unknown Tiptap error.";
-                    var stack = (envelope.Payload as JsonObject)?["stack"]?.GetValue<string>();
+                    var errorPayload = envelope.Payload as JsonObject;
+                    var message = errorPayload?["message"]?.GetValue<string>() ?? "Unknown Tiptap error.";
+                    var stack = errorPayload?["stack"]?.GetValue<string>();
+                    var pluginId = errorPayload?["pluginId"]?.GetValue<string>();
                     errors.Report(
                         new InvalidOperationException(string.IsNullOrWhiteSpace(stack) ? message : $"{message}{Environment.NewLine}{stack}"),
-                        "Tiptap editor");
+                        string.IsNullOrWhiteSpace(pluginId) ? "Tiptap editor" : $"Tiptap plug-in '{pluginId}'");
                     break;
             }
         }
@@ -285,7 +321,7 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors) : IPageEditorGa
             return false;
         }
 
-        TiptapDocumentMapper.ApplyTiptapDocument(objectPayload["document"], _currentPage);
+        mapper.ApplyTiptapDocument(objectPayload["document"], _currentPage);
         PublishCurrentPageDefinitions();
         return true;
     }
@@ -358,6 +394,26 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors) : IPageEditorGa
         }
 
         DefinitionsChanged?.Invoke(this, new EditorDefinitionsChangedEventArgs(pageId, definitions));
+    }
+
+    private void ApplyPluginMessage(JsonNode? payload)
+    {
+        if (payload is not JsonObject value)
+        {
+            throw new InvalidDataException("The editor sent an invalid plug-in message.");
+        }
+
+        var pluginId = value["pluginId"]?.GetValue<string>();
+        var messageType = value["messageType"]?.GetValue<string>();
+        if (string.IsNullOrWhiteSpace(pluginId) || string.IsNullOrWhiteSpace(messageType))
+        {
+            throw new InvalidDataException("The editor sent an incomplete plug-in message.");
+        }
+
+        PluginMessageReceived?.Invoke(this, new EditorPluginMessageEventArgs(
+            pluginId,
+            messageType,
+            value["data"]?.DeepClone()));
     }
 
     private void ApplyDictionaryEntryActivation(JsonNode? payload)
@@ -462,7 +518,7 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors) : IPageEditorGa
         {
             await task;
         }
-        catch (Exception exception)
+        catch (Exception exception) when (ApplicationErrorHandler.IsRecoverable(exception))
         {
             errors.Report(exception, $"send '{messageType}' to editor", notifyUser: false);
         }

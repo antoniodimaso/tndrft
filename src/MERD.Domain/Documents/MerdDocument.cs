@@ -1,9 +1,12 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
 namespace MERD.Domain.Documents;
 
 public sealed class MerdDocument
 {
     public const string FormatIdentifier = "merd-document";
-    public const int CurrentFormatVersion = 3;
+    public const int CurrentFormatVersion = 4;
 
     public Guid Id { get; set; } = Guid.NewGuid();
     public int FormatVersion { get; set; } = CurrentFormatVersion;
@@ -14,6 +17,9 @@ public sealed class MerdDocument
     public LecternState Lectern { get; set; } = new();
     public Guid? LastActivePageNodeId { get; set; }
     public List<DocumentNode> Nodes { get; set; } = [];
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 
     public static MerdDocument CreateNew(string title = "Untitled document")
     {
@@ -61,4 +67,7 @@ public sealed class DocumentSettings
     public double DefaultFontSizePt { get; set; } = 11d;
     public bool SpellCheckEnabled { get; set; } = true;
     public bool CreateBackupOnSave { get; set; } = true;
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 }

@@ -23,5 +23,10 @@ artifacts\publish\win-x64\
 Logs are written to:
 
 ```text
-%LOCALAPPDATA%\MERD\Logs\0.3.2\
+%LOCALAPPDATA%\MERD\Logs\0.4.0\
 ```
+
+## Plug-ins
+
+MERD loads packaged plug-ins from `plugins` beside the application and from `%LOCALAPPDATA%\MERD\Plugins`. Plug-ins authored by `antoniodim` are classified as Native; bundled Native capabilities use the same registry and public contracts as external plug-ins.
+

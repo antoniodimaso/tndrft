@@ -111,7 +111,60 @@ public sealed class MarkdownExporter : IDocumentExporter
                     }
                     builder.AppendLine();
                     break;
+                case PluginBlock plugin:
+                    await WritePluginBlockAsync(
+                        plugin,
+                        builder,
+                        project,
+                        assetDirectoryName,
+                        assetDirectory,
+                        cancellationToken).ConfigureAwait(false);
+                    break;
             }
         }
     }
+
+    private static async Task WritePluginBlockAsync(
+        PluginBlock plugin,
+        StringBuilder builder,
+        MerdProject project,
+        string assetDirectoryName,
+        string assetDirectory,
+        CancellationToken cancellationToken)
+    {
+        var fallback = plugin.Fallback;
+        if (fallback?.PreviewAssetId is Guid previewId && project.FindAsset(previewId) is { } preview)
+        {
+            Directory.CreateDirectory(assetDirectory);
+            var extension = Path.GetExtension(preview.FileName).ToLowerInvariant();
+            var outputName = $"{preview.Id:N}{extension}";
+            await File.WriteAllBytesAsync(
+                Path.Combine(assetDirectory, outputName),
+                preview.Data,
+                cancellationToken).ConfigureAwait(false);
+            var relative = Path.Combine(assetDirectoryName, outputName).Replace('\\', '/');
+            builder.Append("![")
+                .Append(fallback.Label)
+                .Append("](")
+                .Append(relative)
+                .AppendLine(")")
+                .AppendLine();
+            return;
+        }
+
+        var text = fallback?.PlainText;
+        if (!string.IsNullOrWhiteSpace(text))
+        {
+            builder.AppendLine(text).AppendLine();
+            return;
+        }
+
+        builder.Append("> [Plug-in content: ")
+            .Append(plugin.PluginId)
+            .Append(':')
+            .Append(plugin.TypeId)
+            .AppendLine("]")
+            .AppendLine();
+    }
+
 }

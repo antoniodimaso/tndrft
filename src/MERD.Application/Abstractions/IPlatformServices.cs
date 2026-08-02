@@ -1,12 +1,21 @@
 namespace MERD.Application.Abstractions;
 
+public sealed record FileDialogFilter(string Name, IReadOnlyList<string> Extensions);
+
 public interface IFileDialogService
 {
+    Task<string?> OpenFileAsync(
+        string title,
+        IReadOnlyList<FileDialogFilter> filters,
+        CancellationToken cancellationToken = default);
+    Task<string?> SaveFileAsync(
+        string title,
+        string suggestedFileName,
+        string defaultExtension,
+        IReadOnlyList<FileDialogFilter> filters,
+        CancellationToken cancellationToken = default);
     Task<string?> OpenProjectAsync(CancellationToken cancellationToken = default);
     Task<string?> SaveProjectAsync(string suggestedFileName, CancellationToken cancellationToken = default);
-    Task<string?> OpenImportFileAsync(CancellationToken cancellationToken = default);
-    Task<string?> SavePdfAsync(string suggestedFileName, CancellationToken cancellationToken = default);
-    Task<string?> SaveMarkdownAsync(string suggestedFileName, CancellationToken cancellationToken = default);
     Task<string?> OpenImageAsync(CancellationToken cancellationToken = default);
     Task<string?> OpenPdfAsync(CancellationToken cancellationToken = default);
 }
@@ -44,4 +53,5 @@ public interface IClock
 public interface IAppPaths
 {
     string LogsDirectory { get; }
+    string PluginsDirectory { get; }
 }

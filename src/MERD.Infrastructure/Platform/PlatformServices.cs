@@ -14,4 +14,5 @@ public sealed class AppPaths : IAppPaths
         "MERD");
 
     public string LogsDirectory => Path.Combine(_root, "Logs");
+    public string PluginsDirectory => Path.Combine(_root, "Plugins");
 }

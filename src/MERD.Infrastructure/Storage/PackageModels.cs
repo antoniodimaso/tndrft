@@ -10,6 +10,7 @@ internal sealed class MerdManifest
     public DateTimeOffset SavedUtc { get; set; }
     public string? OriginalPath { get; set; }
     public List<MerdAssetEntry> Assets { get; set; } = [];
+    public List<MerdPluginRequirementEntry> Plugins { get; set; } = [];
 }
 
 internal sealed class MerdAssetEntry
@@ -20,4 +21,12 @@ internal sealed class MerdAssetEntry
     public string MediaType { get; set; } = "application/octet-stream";
     public string Sha256 { get; set; } = string.Empty;
     public long Length { get; set; }
+}
+
+internal sealed class MerdPluginRequirementEntry
+{
+    public string PluginId { get; set; } = string.Empty;
+    public string TypeId { get; set; } = string.Empty;
+    public int SchemaVersion { get; set; }
+    public bool Inline { get; set; }
 }

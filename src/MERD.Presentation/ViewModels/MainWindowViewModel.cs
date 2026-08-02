@@ -64,8 +64,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
         SaveCommand = Wrap(async () => { await SaveAsync(); }, "save the document");
         SaveAsCommand = Wrap(SaveAsAsync, "save the document under a new name");
         ImportCommand = Wrap(ImportAsync, "import a document");
-        ExportPdfCommand = Wrap(ExportPdfAsync, "export PDF");
-        ExportMarkdownCommand = Wrap(ExportMarkdownAsync, "export Markdown");
 
         AddChapterCommand = Wrap(AddChapterAsync, "create a chapter");
         AddPageCommand = Wrap(AddPageAsync, "create a page");
@@ -108,8 +106,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public IAsyncRelayCommand SaveCommand { get; }
     public IAsyncRelayCommand SaveAsCommand { get; }
     public IAsyncRelayCommand ImportCommand { get; }
-    public IAsyncRelayCommand ExportPdfCommand { get; }
-    public IAsyncRelayCommand ExportMarkdownCommand { get; }
     public IAsyncRelayCommand AddChapterCommand { get; }
     public IAsyncRelayCommand AddPageCommand { get; }
     public IAsyncRelayCommand RenameNodeCommand { get; }
@@ -254,7 +250,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         {
             if (await ConfirmPendingChangesAsync()) await OpenPathAsync(path);
         }
-        else if (extension is ".md" or ".markdown" or ".docx")
+        else if (_conversion.ImportExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
         {
             if (await ConfirmPendingChangesAsync()) await ImportPathAsync(path);
         }
@@ -373,7 +369,16 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     private async Task ImportAsync()
     {
-        var path = await _files.OpenImportFileAsync();
+        var extensions = _conversion.ImportExtensions;
+        if (extensions.Count == 0)
+        {
+            await _messages.ShowInfoAsync("No document importer is available.");
+            return;
+        }
+
+        var path = await _files.OpenFileAsync(
+            "Import document",
+            [new FileDialogFilter("Supported documents", extensions)]);
         if (path is null || !await ConfirmPendingChangesAsync()) return;
         await ImportPathAsync(path);
     }
@@ -399,26 +404,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
         {
             IsBusy = false;
         }
-    }
-
-    private async Task ExportPdfAsync()
-    {
-        await _editor.FlushAsync();
-        var path = await _files.SavePdfAsync(SafeFileName(_session.Project.Document.Title) + ".pdf");
-        if (path is null) return;
-        var result = await _conversion.ExportAsync(path);
-        if (!result.Succeeded) await _messages.ShowErrorAsync(result.Error ?? "PDF export failed.");
-        else StatusText = "PDF exported";
-    }
-
-    private async Task ExportMarkdownAsync()
-    {
-        await _editor.FlushAsync();
-        var path = await _files.SaveMarkdownAsync(SafeFileName(_session.Project.Document.Title) + ".md");
-        if (path is null) return;
-        var result = await _conversion.ExportAsync(path);
-        if (!result.Succeeded) await _messages.ShowErrorAsync(result.Error ?? "Markdown export failed.");
-        else StatusText = "Markdown exported";
     }
 
     private async Task AddChapterAsync()

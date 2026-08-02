@@ -15,10 +15,11 @@ node_major="$(node -p "parseInt(process.versions.node.split('.')[0], 10)")"
   npm run typecheck
   npm run build
 )
-find src -type d \( -name bin -o -name obj \) -prune -exec rm -rf {} +
+find src tests -type d \( -name bin -o -name obj \) -prune -exec rm -rf {} +
 rm -rf "$output"
 dotnet restore MERD.sln
 dotnet build MERD.sln -c Release --no-restore
+dotnet run --project tests/MERD.ArchitectureChecks/MERD.ArchitectureChecks.csproj -c Release --no-build
 dotnet restore src/MERD.Avalonia/MERD.Avalonia.csproj -r "$runtime"
 dotnet publish src/MERD.Avalonia/MERD.Avalonia.csproj -c Release -r "$runtime" --self-contained true --no-restore -p:PublishSingleFile=false -o "$output"
 echo "MERD published successfully to $output"

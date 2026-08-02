@@ -60,9 +60,11 @@ if errorlevel 1 (
 popd
 
 echo Removing previous build artifacts...
-for /d %%P in ("%CD%\src\*") do (
-  if exist "%%~fP\bin" rmdir /s /q "%%~fP\bin"
-  if exist "%%~fP\obj" rmdir /s /q "%%~fP\obj"
+for %%R in (src tests) do (
+  for /d %%P in ("%CD%\%%R\*") do (
+    if exist "%%~fP\bin" rmdir /s /q "%%~fP\bin"
+    if exist "%%~fP\obj" rmdir /s /q "%%~fP\obj"
+  )
 )
 if exist "%OUTPUT%" rmdir /s /q "%OUTPUT%"
 
@@ -77,6 +79,13 @@ echo Building MERD...
 dotnet build "MERD.sln" -c Release --no-restore
 if errorlevel 1 (
   echo ERROR: MERD could not be built.
+  exit /b 1
+)
+
+echo Running architecture checks...
+dotnet run --project "tests\MERD.ArchitectureChecks\MERD.ArchitectureChecks.csproj" -c Release --no-build
+if errorlevel 1 (
+  echo ERROR: MERD architecture checks failed.
   exit /b 1
 )
 

@@ -22,7 +22,7 @@
 
   <Grid RowDefinitions="Auto,Auto,*,Auto">
     <Menu Grid.Row="0">
-      <MenuItem Classes="top-menu" Header="_File">
+      <MenuItem x:Name="FileMenuItem" Classes="top-menu" Header="_File">
         <MenuItem Header="_New" Command="{Binding NewCommand}" HotKey="Ctrl+N" />
         <MenuItem Header="_Open…" Command="{Binding OpenCommand}" HotKey="Ctrl+O" />
         <Separator />
@@ -30,13 +30,12 @@
         <MenuItem Header="Save _As…" Command="{Binding SaveAsCommand}" HotKey="Ctrl+Shift+S" />
         <Separator />
         <MenuItem Header="_Import…" Command="{Binding ImportCommand}" />
-        <MenuItem Header="Export _PDF…" Command="{Binding ExportPdfCommand}" />
-        <MenuItem Header="Export _Markdown…" Command="{Binding ExportMarkdownCommand}" />
+        <MenuItem x:Name="ExportMenuItem" Header="_Export" />
         <Separator />
         <MenuItem Header="E_xit" Click="OnExitClick" />
       </MenuItem>
 
-      <MenuItem Classes="top-menu" Header="_Edit" IsEnabled="{Binding IsPageSelected}">
+      <MenuItem x:Name="EditMenuItem" Classes="top-menu" Header="_Edit" IsEnabled="{Binding IsPageSelected}">
         <MenuItem Header="_Undo" Command="{Binding EditorCommand}" CommandParameter="undo" IsEnabled="{Binding CanUndo}" HotKey="Ctrl+Z" />
         <MenuItem Header="_Redo" Command="{Binding EditorCommand}" CommandParameter="redo" IsEnabled="{Binding CanRedo}" HotKey="Ctrl+Y" />
         <Separator />
@@ -46,19 +45,10 @@
         <MenuItem Header="Select _All" Command="{Binding EditorCommand}" CommandParameter="selectAll" HotKey="Ctrl+A" />
       </MenuItem>
 
-      <MenuItem Classes="top-menu" Header="_Insert">
-        <MenuItem Header="_Dictionary Entry…" Command="{Binding InsertDefinitionCommand}" HotKey="Ctrl+Alt+D" />
-        <MenuItem Header="_Image…" Command="{Binding InsertImageCommand}" />
-        <MenuItem Header="_Canvas" Command="{Binding InsertDrawingCommand}" />
-        <MenuItem Header="_Math Formula…" Command="{Binding InsertMathCommand}" />
-        <MenuItem Header="Math _Inline…" Command="{Binding InsertInlineMathCommand}" HotKey="Ctrl+Alt+M" />
-        <MenuItem Header="Code _Block" Command="{Binding EditorCommand}" CommandParameter="insertCodeBlock" HotKey="Ctrl+Alt+C" />
-      </MenuItem>
+      <MenuItem x:Name="InsertMenuItem" Classes="top-menu" Header="_Insert" />
 
-      <MenuItem Classes="top-menu" Header="_View">
-        <MenuItem x:Name="NavigatorPanelMenuItem" Header="Toggle _Navigation" Click="OnToggleNavigatorClick" HotKey="Ctrl+Shift+B" />
-        <MenuItem x:Name="DictionaryPanelMenuItem" Header="Toggle _Dictionary" Click="OnToggleDictionaryClick" HotKey="Ctrl+Shift+D" />
-        <MenuItem x:Name="LecternPanelMenuItem" Header="Toggle _Lectern" Click="OnToggleLecternClick" HotKey="Ctrl+Shift+L" />
+      <MenuItem x:Name="ViewMenuItem" Classes="top-menu" Header="_View">
+        <MenuItem x:Name="PanelsMenuItem" Header="_Panels" />
         <MenuItem Header="_Reset panel layout" Click="OnResetPanelLayoutClick" />
         <Separator />
         <MenuItem Header="Zoom _100%" Click="OnZoom100Click" HotKey="Ctrl+0" />
@@ -269,45 +259,7 @@
           </Border>
 
           <Border Classes="toolbar-group" BorderThickness="0">
-            <StackPanel Orientation="Horizontal" Spacing="2">
-              <Button Classes="toolbar"
-                      Command="{Binding InsertDefinitionCommand}"
-                      ToolTip.Tip="Insert dictionary entry"
-                      AutomationProperties.Name="Insert dictionary entry">
-                <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/dictionary.png" />
-              </Button>
-              <Button Classes="toolbar"
-                      Command="{Binding InsertImageCommand}"
-                      ToolTip.Tip="Insert image"
-                      AutomationProperties.Name="Insert image">
-                <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/insert-image.png" />
-              </Button>
-              <Button Classes="toolbar"
-                      Command="{Binding InsertDrawingCommand}"
-                      ToolTip.Tip="Insert canvas"
-                      AutomationProperties.Name="Insert canvas">
-                <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/canvas.png" />
-              </Button>
-              <Button Classes="toolbar"
-                      Command="{Binding InsertMathCommand}"
-                      ToolTip.Tip="Insert math formula"
-                      AutomationProperties.Name="Insert math formula">
-                <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/math-formula.png" />
-              </Button>
-              <Button Classes="toolbar"
-                      Command="{Binding InsertInlineMathCommand}"
-                      ToolTip.Tip="Insert inline math"
-                      AutomationProperties.Name="Insert inline math">
-                <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/math-function.png" />
-              </Button>
-              <Button Classes="toolbar"
-                      Command="{Binding EditorCommand}"
-                      CommandParameter="insertCodeBlock"
-                      ToolTip.Tip="Insert code block"
-                      AutomationProperties.Name="Insert code block">
-                <TextBlock Text="&lt;/&gt;" FontWeight="SemiBold" />
-              </Button>
-            </StackPanel>
+            <StackPanel x:Name="PluginToolbarGroups" Orientation="Horizontal" Spacing="0" />
           </Border>
         </StackPanel>
       </ScrollViewer>

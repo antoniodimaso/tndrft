@@ -396,3 +396,33 @@ body {
 .dictionary-reference:hover {
   background: color-mix(in srgb, var(--accent) 24%, transparent);
 }
+
+.merd-plugin-placeholder {
+  margin: 10pt 0;
+  padding: 10px 12px;
+  border: 1px dashed var(--strong-border);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--subtle) 82%, var(--page-background));
+  color: var(--muted);
+  display: grid;
+  gap: 3px;
+  user-select: none;
+}
+.merd-plugin-placeholder strong { color: var(--ink); }
+.merd-plugin-placeholder.is-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.merd-plugin-inline {
+  display: inline;
+  padding: 0 3px;
+  border: 1px dashed var(--strong-border);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--subtle) 72%, transparent);
+  color: var(--muted);
+  cursor: default;
+}
+.merd-plugin-inline.is-selected {
+  border-color: var(--accent);
+  color: var(--ink);
+}

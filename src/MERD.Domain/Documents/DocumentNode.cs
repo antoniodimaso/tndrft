@@ -1,3 +1,6 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
 namespace MERD.Domain.Documents;
 
 public sealed class DocumentNode
@@ -7,6 +10,9 @@ public sealed class DocumentNode
     public string Title { get; set; } = "Untitled";
     public List<DocumentNode> Children { get; set; } = [];
     public PageContent? Page { get; set; }
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 
     public bool IsContainer => Kind is DocumentNodeKind.Chapter or DocumentNodeKind.LegacyChapter;
     public bool IsPage => Kind == DocumentNodeKind.Page;

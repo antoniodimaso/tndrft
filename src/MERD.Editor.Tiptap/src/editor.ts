@@ -16,12 +16,23 @@ declare global {
   interface Window {
     invokeCSharpAction?: (message: string) => void
     merdHost: { receive: (message: Envelope) => void }
+    merdEditorPlugins?: Array<{
+      pluginId: string
+      extensions?: unknown[]
+      createExtensions?: (api: Record<string, unknown>) => unknown[]
+    }>
+    __merdPluginNodeTypes?: string[]
+    __merdPluginBootstrapErrors?: Array<{ message?: string; filename?: string; line?: number; column?: number }>
+    __merdQueuedPluginMessages?: Array<{ pluginId: string; messageType: string; data?: unknown }>
+    merdPluginApi: {
+      send: (pluginId: string, messageType: string, data?: unknown) => void
+    }
   }
 }
 
 declare const __MERD_VERSION__: string
 
-const protocolVersion = 2
+const protocolVersion = 3
 const assetSources = new Map<string, string>()
 let suppressUpdates = false
 let zoomFactor = 1
@@ -51,6 +62,17 @@ function send(type: string, payload: JsonRecord | null = null): void {
     console.error('MERD bridge failed', error)
   }
 }
+
+window.merdPluginApi = {
+  send(pluginId: string, messageType: string, data: unknown = null): void {
+    if (!pluginId.trim() || !messageType.trim()) throw new Error('Plug-in messages require pluginId and messageType.')
+    send('pluginMessage', { pluginId, messageType, data } as JsonRecord)
+  },
+}
+for (const queued of window.__merdQueuedPluginMessages ?? []) {
+  window.merdPluginApi.send(queued.pluginId, queued.messageType, queued.data)
+}
+window.__merdQueuedPluginMessages = []
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -333,6 +355,195 @@ const MerdCodeBlock = TiptapNode.create({
   },
   addNodeView() { return createCodeBlockView },
 })
+
+function parseJsonAttribute(value: unknown): JsonRecord {
+  if (value && typeof value === 'object' && !Array.isArray(value)) return value as JsonRecord
+  if (typeof value !== 'string' || !value.trim()) return {}
+  try {
+    const parsed = JSON.parse(value)
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as JsonRecord : {}
+  } catch {
+    return {}
+  }
+}
+
+function pluginFallback(attrs: JsonRecord): JsonRecord {
+  return parseJsonAttribute(attrs.fallback)
+}
+
+function createPluginBlockView(props: any) {
+  let currentNode = props.node
+  const wrapper = document.createElement('section')
+  wrapper.className = 'merd-plugin-placeholder merd-plugin-block'
+  const title = document.createElement('strong')
+  const detail = document.createElement('span')
+  wrapper.append(title, detail)
+
+  const render = () => {
+    const fallback = pluginFallback(currentNode.attrs as JsonRecord)
+    const pluginId = String(currentNode.attrs.pluginId ?? '')
+    const typeId = String(currentNode.attrs.typeId ?? '')
+    const available = currentNode.attrs.available === true
+    title.textContent = String(fallback.label ?? (available ? 'Plug-in content' : 'Plug-in required'))
+    detail.textContent = available
+      ? `${pluginId}:${typeId}`
+      : `This content requires ${pluginId || 'an unavailable plug-in'}. Its data is preserved.`
+    wrapper.dataset.pluginId = pluginId
+    wrapper.dataset.typeId = typeId
+  }
+
+  render()
+  return {
+    dom: wrapper,
+    update(node: any) {
+      if (node.type.name !== 'pluginBlock') return false
+      currentNode = node
+      render()
+      return true
+    },
+    selectNode() { wrapper.classList.add('is-selected') },
+    deselectNode() { wrapper.classList.remove('is-selected') },
+  }
+}
+
+const PluginBlockNode = TiptapNode.create({
+  name: 'pluginBlock',
+  group: 'block',
+  atom: true,
+  selectable: true,
+  draggable: true,
+  addAttributes() {
+    return {
+      blockId: { default: null },
+      pluginId: { default: '' },
+      typeId: { default: '' },
+      schemaVersion: { default: 1 },
+      data: { default: {}, rendered: false },
+      assetIds: { default: [], rendered: false },
+      fallback: { default: null, rendered: false },
+      extensionData: { default: null, rendered: false },
+      available: { default: false },
+    }
+  },
+  parseHTML: () => [{ tag: 'section[data-merd-plugin-block]' }],
+  renderHTML({ HTMLAttributes }) {
+    return ['section', mergeAttributes(HTMLAttributes, { 'data-merd-plugin-block': 'true' })]
+  },
+  addNodeView() { return createPluginBlockView },
+})
+
+function createPluginInlineView(props: any) {
+  let currentNode = props.node
+  const element = document.createElement('span')
+  element.className = 'merd-plugin-inline'
+
+  const render = () => {
+    const fallback = pluginFallback(currentNode.attrs as JsonRecord)
+    const pluginId = String(currentNode.attrs.pluginId ?? '')
+    const typeId = String(currentNode.attrs.typeId ?? '')
+    element.textContent = String(fallback.plainText ?? fallback.label ?? `[${pluginId}:${typeId}]`)
+    element.title = currentNode.attrs.available === true
+      ? `${pluginId}:${typeId}`
+      : `Requires plug-in ${pluginId}`
+  }
+
+  render()
+  return {
+    dom: element,
+    update(node: any) {
+      if (node.type.name !== 'pluginInline') return false
+      currentNode = node
+      render()
+      return true
+    },
+    selectNode() { element.classList.add('is-selected') },
+    deselectNode() { element.classList.remove('is-selected') },
+  }
+}
+
+const PluginInlineNode = TiptapNode.create({
+  name: 'pluginInline',
+  group: 'inline',
+  inline: true,
+  atom: true,
+  selectable: true,
+  addAttributes() {
+    return {
+      pluginId: { default: '' },
+      typeId: { default: '' },
+      schemaVersion: { default: 1 },
+      data: { default: {}, rendered: false },
+      assetIds: { default: [], rendered: false },
+      fallback: { default: null, rendered: false },
+      extensionData: { default: null, rendered: false },
+      available: { default: false },
+    }
+  },
+  parseHTML: () => [{ tag: 'span[data-merd-plugin-inline]' }],
+  renderHTML({ HTMLAttributes }) {
+    return ['span', mergeAttributes(HTMLAttributes, { 'data-merd-plugin-inline': 'true' })]
+  },
+  addNodeView() { return createPluginInlineView },
+})
+
+const pluginEnvelopeNodeTypes = Array.from(new Set(window.__merdPluginNodeTypes ?? []))
+  .filter(type => typeof type === 'string' && type.trim().length > 0)
+
+const PluginEnvelopeAttributes = Extension.create({
+  name: 'pluginEnvelopeAttributes',
+  addGlobalAttributes() {
+    if (pluginEnvelopeNodeTypes.length === 0) return []
+    return [{
+      types: pluginEnvelopeNodeTypes,
+      attributes: {
+        merdPluginState: {
+          default: null,
+          rendered: false,
+        },
+      },
+    }]
+  },
+})
+
+const editorPluginSdkBase: Record<string, unknown> = Object.freeze({
+  Extension,
+  Mark,
+  Node: TiptapNode,
+  mergeAttributes,
+  nodeInputRule,
+  Plugin,
+  PluginKey,
+  NodeSelection,
+  TextSelection,
+  Decoration,
+  DecorationSet,
+  katex,
+  getAssetSource: (assetId: string): string | null => assetSources.get(assetId) ?? null,
+})
+
+const externalEditorExtensions: any[] = []
+for (const plugin of window.merdEditorPlugins ?? []) {
+  try {
+    const direct = Array.isArray(plugin.extensions) ? plugin.extensions : []
+    const pluginSdk = Object.freeze({
+      ...editorPluginSdkBase,
+      pluginId: plugin.pluginId,
+      send: (messageType: string, data: unknown = null): void =>
+        window.merdPluginApi.send(plugin.pluginId, messageType, data),
+    })
+    const created = typeof plugin.createExtensions === 'function'
+      ? plugin.createExtensions(pluginSdk)
+      : []
+    if (!Array.isArray(created)) throw new Error('createExtensions must return an array.')
+    externalEditorExtensions.push(...direct.filter(Boolean), ...created.filter(Boolean))
+  } catch (error) {
+    send('error', {
+      message: `Editor plug-in '${plugin.pluginId}' could not register its extensions: ${errorMessage(error)}`,
+      stack: errorStack(error),
+      pluginId: plugin.pluginId,
+    })
+  }
+}
 
 function createImageView(props: any) {
   let currentNode = props.node
@@ -896,7 +1107,7 @@ function createDefinitionView(props: any) {
 const DefinitionBlock = TiptapNode.create({
   name: 'definitionBlock',
   group: 'block',
-  content: '(paragraph|heading|bulletList|orderedList|blockquote|codeBlock|horizontalRule|merdImage|mathBlock|drawingBlock)+',
+  content: 'block+',
   defining: true,
   isolating: true,
   selectable: true,
@@ -1186,7 +1397,7 @@ const editor = new Editor({
     TextAlign.configure({ types: ['heading', 'paragraph'], alignments: ['left', 'center', 'right', 'justify'] }),
     UniqueID.configure({
       attributeName: 'blockId',
-      types: ['paragraph', 'heading', 'bulletList', 'orderedList', 'codeBlock', 'horizontalRule', 'merdImage', 'mathBlock', 'drawingBlock', 'definitionBlock'],
+      types: ['paragraph', 'heading', 'bulletList', 'orderedList', 'codeBlock', 'horizontalRule', 'merdImage', 'mathBlock', 'drawingBlock', 'definitionBlock', 'pluginBlock'],
       generateID: () => guid(),
     }),
     MerdBlockAttributes,
@@ -1200,7 +1411,11 @@ const editor = new Editor({
     MathBlock,
     DrawingBlock,
     DefinitionBlock,
+    PluginBlockNode,
+    PluginInlineNode,
     DictionaryReferences,
+    PluginEnvelopeAttributes,
+    ...externalEditorExtensions,
   ],
   content: { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: guid(), role: 'normal' } }] },
   editorProps: {
@@ -1356,6 +1571,13 @@ function refreshEditorAfterDocumentLoad(): void {
   })
 }
 
+function registerPayloadAssets(payload: JsonRecord): void {
+  const assets = (payload.assets ?? {}) as Record<string, unknown>
+  for (const [key, value] of Object.entries(assets)) {
+    if (typeof value === 'string') assetSources.set(key, value)
+  }
+}
+
 function setDocument(payload: JsonRecord): void {
   if (dictionarySyncTimer !== undefined) {
     window.clearTimeout(dictionarySyncTimer)
@@ -1364,8 +1586,7 @@ function setDocument(payload: JsonRecord): void {
   lastDictionarySignature = null
   currentPageId = typeof payload.pageId === 'string' ? payload.pageId : null
   assetSources.clear()
-  const assets = (payload.assets ?? {}) as Record<string, unknown>
-  for (const [key, value] of Object.entries(assets)) if (typeof value === 'string') assetSources.set(key, value)
+  registerPayloadAssets(payload)
   setPage(payload)
   suppressUpdates = true
   try {
@@ -1478,8 +1699,19 @@ function receive(message: Envelope): void {
       }
       case 'insertDrawing': editor.chain().focus().insertContent(payload.node as any).run(); break
       case 'insertDefinition': insertDefinitionAtTopLevel(payload.node); break
+      case 'insertPluginBlock':
+        registerPayloadAssets(payload)
+        editor.chain().focus().insertContent(payload.node as any).run()
+        break
+      case 'insertPluginInline':
+        registerPayloadAssets(payload)
+        editor.chain().focus().insertContent(payload.node as any).run()
+        break
       case 'setDictionary': setDictionary(payload); break
       case 'focusDefinition': focusDefinition(String(payload.blockId ?? '')); break
+      case 'pluginMessage':
+        window.dispatchEvent(new CustomEvent('merd:plugin-message', { detail: payload }))
+        break
       case 'requestSnapshot':
         sendDictionarySnapshot(true)
         send('contentChanged', { pageId: currentPageId, document: editor.getJSON() as unknown as JsonRecord, status: status(), requestId: payload.requestId ?? null })
@@ -1491,13 +1723,27 @@ function receive(message: Envelope): void {
 }
 
 window.merdHost = { receive }
+for (const bootstrapError of window.__merdPluginBootstrapErrors ?? []) {
+  const file = bootstrapError.filename ?? ''
+  const pluginFile = file.split('/plugins/').pop() ?? file
+  send('error', {
+    message: `Editor plug-in failed to initialize: ${bootstrapError.message ?? 'Unknown error'}`,
+    stack: `${pluginFile}:${bootstrapError.line ?? 0}:${bootstrapError.column ?? 0}`,
+    pluginId: pluginFile.replace(/\.(?:js|css)$/u, ''),
+  })
+}
+window.__merdPluginBootstrapErrors = []
 window.addEventListener('error', event => {
   const location = event.filename
     ? ` (${event.filename}:${event.lineno}:${event.colno})`
     : ''
+  const pluginFile = event.filename?.includes('/plugins/')
+    ? event.filename.split('/plugins/').pop() ?? ''
+    : ''
   send('error', {
     message: `${event.message || 'JavaScript error'}${location}`,
     stack: event.error?.stack ?? '',
+    pluginId: pluginFile ? pluginFile.replace(/\.(?:js|css)$/u, '') : null,
   })
 })
 window.addEventListener('unhandledrejection', event => reportEditorError('Unhandled promise rejection', event.reason))

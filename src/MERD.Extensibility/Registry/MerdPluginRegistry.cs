@@ -1,0 +1,416 @@
+using System.Text;
+using MERD.Extensibility;
+using MERD.Extensibility.Contracts;
+using MERD.Extensibility.Contributions;
+
+namespace MERD.Extensibility.Registry;
+
+public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
+{
+    private readonly Dictionary<string, RegisteredContribution<MerdCommandContribution>> _commands = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RegisteredContribution<MerdMenuItemContribution>> _menuItems = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RegisteredContribution<MerdToolbarItemContribution>> _toolbarItems = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RegisteredContribution<MerdPanelContribution>> _panels = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RegisteredContribution<MerdImporterContribution>> _importers = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RegisteredContribution<MerdExporterContribution>> _exporters = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RegisteredContribution<MerdDocumentBlockContribution>> _blocks = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RegisteredContribution<MerdInlineContentContribution>> _inline = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RegisteredContribution<MerdEditorExtensionContribution>> _editorExtensions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, MerdPluginStatus> _plugins = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _contributionIds = new(StringComparer.Ordinal);
+    private bool _sealed;
+
+    public IReadOnlyList<RegisteredContribution<MerdCommandContribution>> Commands => Ordered(_commands.Values);
+    public IReadOnlyList<RegisteredContribution<MerdMenuItemContribution>> MenuItems => Ordered(_menuItems.Values);
+    public IReadOnlyList<RegisteredContribution<MerdToolbarItemContribution>> ToolbarItems => Ordered(_toolbarItems.Values);
+    public IReadOnlyList<RegisteredContribution<MerdPanelContribution>> Panels => Ordered(_panels.Values);
+    public IReadOnlyList<RegisteredContribution<MerdImporterContribution>> Importers => Ordered(_importers.Values);
+    public IReadOnlyList<RegisteredContribution<MerdExporterContribution>> Exporters => Ordered(_exporters.Values);
+    public IReadOnlyList<RegisteredContribution<MerdDocumentBlockContribution>> DocumentBlocks => Ordered(_blocks.Values);
+    public IReadOnlyList<RegisteredContribution<MerdInlineContentContribution>> InlineContents => Ordered(_inline.Values);
+    public IReadOnlyList<RegisteredContribution<MerdEditorExtensionContribution>> EditorExtensions => Ordered(_editorExtensions.Values);
+    public IReadOnlyList<MerdPluginStatus> Plugins => _plugins.Values.OrderBy(status => status.Metadata.Id, StringComparer.Ordinal).ToArray();
+
+    public void Register(IMerdPlugin plugin, string origin)
+    {
+        ArgumentNullException.ThrowIfNull(plugin);
+        EnsureMutable();
+
+        var metadata = plugin.Metadata;
+        metadata.Validate();
+        if (_plugins.ContainsKey(metadata.Id))
+        {
+            throw new InvalidOperationException($"Plug-in '{metadata.Id}' is already registered.");
+        }
+
+        _plugins.Add(metadata.Id, new MerdPluginStatus(metadata, MerdPluginState.Discovered, origin));
+        try
+        {
+            plugin.Register(new ScopedRegistry(this, metadata));
+            ValidateContributions(metadata.Id);
+            ValidateReferences(metadata.Id);
+            ValidateEditorNodeTypes();
+            _plugins[metadata.Id] = new MerdPluginStatus(metadata, MerdPluginState.Active, origin);
+        }
+        catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
+        {
+            RemoveContributions(metadata.Id);
+            _plugins[metadata.Id] = new MerdPluginStatus(metadata, MerdPluginState.Failed, origin, exception.Message);
+            throw new InvalidOperationException($"Plug-in '{metadata.Id}' could not be registered.", exception);
+        }
+    }
+
+    public void RecordDisabled(MerdPluginMetadata metadata, string origin, string diagnostic)
+    {
+        EnsureMutable();
+        metadata.Validate();
+        if (_plugins.ContainsKey(metadata.Id))
+        {
+            throw new InvalidOperationException($"Plug-in '{metadata.Id}' is already registered.");
+        }
+        _plugins.Add(metadata.Id, new MerdPluginStatus(metadata, MerdPluginState.Disabled, origin, diagnostic));
+    }
+
+    public void Seal()
+    {
+        ValidateContributions();
+        ValidateReferences();
+        ValidateEditorNodeTypes();
+        _sealed = true;
+    }
+
+    public bool TryGetCommand(string id, out RegisteredContribution<MerdCommandContribution>? command)
+        => _commands.TryGetValue(id, out command);
+
+    public bool TryGetDocumentBlock(string pluginId, string typeId, out RegisteredContribution<MerdDocumentBlockContribution>? contribution)
+        => _blocks.TryGetValue(ContentKey(pluginId, typeId), out contribution);
+
+    public bool TryGetInlineContent(string pluginId, string typeId, out RegisteredContribution<MerdInlineContentContribution>? contribution)
+        => _inline.TryGetValue(ContentKey(pluginId, typeId), out contribution);
+
+    public string CreateDiagnosticSnapshot()
+    {
+        var builder = new StringBuilder();
+        foreach (var plugin in Plugins)
+        {
+            builder.Append(plugin.Metadata.Id)
+                .Append(" | ").Append(plugin.Metadata.Version)
+                .Append(" | ").Append(plugin.Metadata.Author)
+                .Append(" | ").Append(plugin.Metadata.IsNative ? "native" : "external")
+                .Append(" | ").Append(plugin.State);
+            if (!string.IsNullOrWhiteSpace(plugin.Diagnostic))
+            {
+                builder.Append(" | ").Append(plugin.Diagnostic);
+            }
+            builder.AppendLine();
+        }
+
+        AppendContributions(builder, "commands", Commands);
+        AppendContributions(builder, "menu", MenuItems);
+        AppendContributions(builder, "toolbar", ToolbarItems);
+        AppendContributions(builder, "panels", Panels);
+        AppendContributions(builder, "importers", Importers);
+        AppendContributions(builder, "exporters", Exporters);
+        AppendContributions(builder, "blocks", DocumentBlocks);
+        AppendContributions(builder, "inline", InlineContents);
+        AppendContributions(builder, "editor", EditorExtensions);
+        return builder.ToString();
+    }
+
+    private static void AppendContributions<T>(StringBuilder builder, string label, IReadOnlyList<RegisteredContribution<T>> values)
+        where T : MerdContribution
+    {
+        builder.Append(label).Append(':');
+        foreach (var value in values)
+        {
+            builder.Append(' ').Append(value.Contribution.Id).Append('[').Append(value.Owner.Id).Append(']');
+        }
+        builder.AppendLine();
+    }
+
+    private void ValidateContributions(string? pluginId = null)
+    {
+        bool Included(string ownerId)
+            => pluginId is null || string.Equals(ownerId, pluginId, StringComparison.Ordinal);
+
+        foreach (var item in _commands.Values.Where(item => Included(item.Owner.Id)))
+        {
+            RequireText(item.Contribution.Title, item.Contribution.Id, "command title");
+            ArgumentNullException.ThrowIfNull(item.Contribution.ExecuteAsync);
+        }
+        foreach (var item in _menuItems.Values.Where(item => Included(item.Owner.Id)))
+        {
+            RequireIdentifier(item.Contribution.MenuId, item.Contribution.Id, "menu");
+            if (!MerdMenuSlots.IsKnown(item.Contribution.MenuId))
+            {
+                throw new InvalidDataException($"Menu item '{item.Contribution.Id}' uses unknown menu slot '{item.Contribution.MenuId}'.");
+            }
+            RequireText(item.Contribution.Label, item.Contribution.Id, "menu label");
+            RequireIdentifier(item.Contribution.CommandId, item.Contribution.Id, "command");
+        }
+        foreach (var item in _toolbarItems.Values.Where(item => Included(item.Owner.Id)))
+        {
+            RequireIdentifier(item.Contribution.GroupId, item.Contribution.Id, "toolbar group");
+            RequireIdentifier(item.Contribution.CommandId, item.Contribution.Id, "command");
+            RequireText(item.Contribution.Tooltip, item.Contribution.Id, "toolbar tooltip");
+            if (string.IsNullOrWhiteSpace(item.Contribution.Icon) && string.IsNullOrWhiteSpace(item.Contribution.Text))
+            {
+                throw new InvalidDataException($"Toolbar item '{item.Contribution.Id}' has no icon or text.");
+            }
+        }
+        foreach (var item in _panels.Values.Where(item => Included(item.Owner.Id)))
+        {
+            RequireText(item.Contribution.Title, item.Contribution.Id, "panel title");
+            if (!double.IsFinite(item.Contribution.DefaultSize) || item.Contribution.DefaultSize <= 0)
+            {
+                throw new InvalidDataException($"Panel '{item.Contribution.Id}' has an invalid default size.");
+            }
+            ArgumentNullException.ThrowIfNull(item.Contribution.CreateView);
+        }
+        foreach (var item in _importers.Values.Where(item => Included(item.Owner.Id)))
+        {
+            RequireText(item.Contribution.Title, item.Contribution.Id, "importer title");
+            ArgumentNullException.ThrowIfNull(item.Contribution.CreateImporter);
+        }
+        foreach (var item in _exporters.Values.Where(item => Included(item.Owner.Id)))
+        {
+            RequireText(item.Contribution.Title, item.Contribution.Id, "exporter title");
+            RequireText(item.Contribution.DefaultExtension, item.Contribution.Id, "default extension");
+            ArgumentNullException.ThrowIfNull(item.Contribution.CreateExporter);
+        }
+        foreach (var item in _blocks.Values.Where(item => Included(item.Owner.Id)))
+        {
+            ValidateContentContribution(
+                item.Contribution.Id,
+                item.Contribution.MinimumReadableSchemaVersion,
+                item.Contribution.CurrentSchemaVersion,
+                item.Contribution.ToEditorNode,
+                item.Contribution.FromEditorNode,
+                item.Contribution.ProjectNativeBlock,
+                item.Contribution.MaterializeNativeBlock);
+        }
+        foreach (var item in _inline.Values.Where(item => Included(item.Owner.Id)))
+        {
+            ValidateContentContribution(
+                item.Contribution.Id,
+                item.Contribution.MinimumReadableSchemaVersion,
+                item.Contribution.CurrentSchemaVersion,
+                item.Contribution.ToEditorNode,
+                item.Contribution.FromEditorNode,
+                item.Contribution.ProjectNativeContent,
+                item.Contribution.MaterializeNativeContent);
+        }
+        foreach (var item in _editorExtensions.Values.Where(item => Included(item.Owner.Id)))
+        {
+            RequireText(item.Contribution.ScriptPath, item.Contribution.Id, "editor script path");
+            if (!File.Exists(item.Contribution.ScriptPath))
+            {
+                throw new FileNotFoundException($"Editor extension script for '{item.Contribution.Id}' was not found.", item.Contribution.ScriptPath);
+            }
+            if (!string.IsNullOrWhiteSpace(item.Contribution.StylePath) && !File.Exists(item.Contribution.StylePath))
+            {
+                throw new FileNotFoundException($"Editor extension style for '{item.Contribution.Id}' was not found.", item.Contribution.StylePath);
+            }
+        }
+    }
+
+    private static void ValidateContentContribution(
+        string id,
+        int minimumSchemaVersion,
+        int currentSchemaVersion,
+        Delegate? toEditor,
+        Delegate? fromEditor,
+        Delegate? projectNative,
+        Delegate? materializeNative)
+    {
+        if (minimumSchemaVersion < 1 || currentSchemaVersion < minimumSchemaVersion)
+        {
+            throw new InvalidDataException($"Content contribution '{id}' has an invalid schema range.");
+        }
+        if ((toEditor is null) != (fromEditor is null))
+        {
+            throw new InvalidDataException($"Content contribution '{id}' must provide both editor mappers or neither.");
+        }
+        if ((projectNative is null) != (materializeNative is null))
+        {
+            throw new InvalidDataException($"Content contribution '{id}' must provide both native compatibility adapters or neither.");
+        }
+    }
+
+    private static void RequireIdentifier(string value, string ownerId, string label)
+    {
+        if (!MerdIdentifiers.IsValid(value))
+        {
+            throw new InvalidDataException($"Contribution '{ownerId}' has an invalid {label} identifier '{value}'.");
+        }
+    }
+
+    private static void RequireText(string value, string ownerId, string label)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            throw new InvalidDataException($"Contribution '{ownerId}' has no {label}.");
+        }
+    }
+
+    private void ValidateReferences(string? pluginId = null)
+    {
+        bool Included(string ownerId)
+            => pluginId is null || string.Equals(ownerId, pluginId, StringComparison.Ordinal);
+
+        foreach (var item in _menuItems.Values.Where(item => Included(item.Owner.Id)))
+        {
+            if (!_commands.ContainsKey(item.Contribution.CommandId))
+            {
+                throw new InvalidOperationException($"Menu item '{item.Contribution.Id}' references missing command '{item.Contribution.CommandId}'.");
+            }
+        }
+
+        foreach (var item in _toolbarItems.Values.Where(item => Included(item.Owner.Id)))
+        {
+            if (!_commands.ContainsKey(item.Contribution.CommandId))
+            {
+                throw new InvalidOperationException($"Toolbar item '{item.Contribution.Id}' references missing command '{item.Contribution.CommandId}'.");
+            }
+        }
+    }
+
+    private void ValidateEditorNodeTypes()
+    {
+        var nodeTypes = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["doc"] = "MERD Core",
+            ["text"] = "MERD Core",
+            ["paragraph"] = "MERD Core",
+            ["heading"] = "MERD Core",
+            ["bulletList"] = "MERD Core",
+            ["orderedList"] = "MERD Core",
+            ["listItem"] = "MERD Core",
+            ["blockquote"] = "MERD Core",
+            ["hardBreak"] = "MERD Core",
+            ["horizontalRule"] = "MERD Core",
+            ["pluginBlock"] = "MERD Core",
+            ["pluginInline"] = "MERD Core"
+        };
+        foreach (var item in DocumentBlocks.Where(item =>
+                     !string.IsNullOrWhiteSpace(item.Contribution.EditorNodeType)
+                     || item.Contribution.FromEditorNode is not null
+                     || item.Contribution.ToEditorNode is not null))
+        {
+            AddEditorNodeType(nodeTypes, item.Contribution.EditorNodeType, item.Contribution.Id);
+        }
+        foreach (var item in InlineContents.Where(item =>
+                     !string.IsNullOrWhiteSpace(item.Contribution.EditorNodeType)
+                     || item.Contribution.FromEditorNode is not null
+                     || item.Contribution.ToEditorNode is not null))
+        {
+            AddEditorNodeType(nodeTypes, item.Contribution.EditorNodeType, item.Contribution.Id);
+        }
+    }
+
+    private static void AddEditorNodeType(Dictionary<string, string> nodeTypes, string? nodeType, string contributionId)
+    {
+        if (string.IsNullOrWhiteSpace(nodeType))
+        {
+            throw new InvalidOperationException($"Content contribution '{contributionId}' has no editor node type.");
+        }
+        if (!nodeTypes.TryAdd(nodeType, contributionId))
+        {
+            throw new InvalidOperationException(
+                $"Editor node type '{nodeType}' is registered by both '{nodeTypes[nodeType]}' and '{contributionId}'.");
+        }
+    }
+
+    private void RemoveContributions(string pluginId)
+    {
+        RemoveOwned(_commands, pluginId, _contributionIds);
+        RemoveOwned(_menuItems, pluginId, _contributionIds);
+        RemoveOwned(_toolbarItems, pluginId, _contributionIds);
+        RemoveOwned(_panels, pluginId, _contributionIds);
+        RemoveOwned(_importers, pluginId, _contributionIds);
+        RemoveOwned(_exporters, pluginId, _contributionIds);
+        RemoveOwned(_blocks, pluginId, _contributionIds);
+        RemoveOwned(_inline, pluginId, _contributionIds);
+        RemoveOwned(_editorExtensions, pluginId, _contributionIds);
+    }
+
+    private static void RemoveOwned<T>(
+        Dictionary<string, RegisteredContribution<T>> dictionary,
+        string pluginId,
+        HashSet<string> contributionIds)
+        where T : MerdContribution
+    {
+        foreach (var pair in dictionary.Where(pair => pair.Value.Owner.Id == pluginId).ToArray())
+        {
+            dictionary.Remove(pair.Key);
+            contributionIds.Remove(pair.Value.Contribution.Id);
+        }
+    }
+
+    private void Add<T>(Dictionary<string, RegisteredContribution<T>> target, MerdPluginMetadata owner, T contribution, string kind, string? key = null)
+        where T : MerdContribution
+    {
+        EnsureMutable();
+        contribution.Validate(kind);
+        if (!_contributionIds.Add(contribution.Id))
+        {
+            throw new InvalidOperationException($"Duplicate contribution identifier '{contribution.Id}'.");
+        }
+
+        var resolvedKey = key ?? contribution.Id;
+        if (!target.TryAdd(resolvedKey, new RegisteredContribution<T>(owner, contribution)))
+        {
+            _contributionIds.Remove(contribution.Id);
+            throw new InvalidOperationException($"Duplicate {kind} identifier '{resolvedKey}'.");
+        }
+    }
+
+    private void EnsureMutable()
+    {
+        if (_sealed)
+        {
+            throw new InvalidOperationException("The plug-in registry is sealed.");
+        }
+    }
+
+    private static IReadOnlyList<RegisteredContribution<T>> Ordered<T>(IEnumerable<RegisteredContribution<T>> values)
+        where T : MerdContribution
+        => values.OrderBy(value => value.Contribution.Order)
+            .ThenBy(value => value.Contribution.Id, StringComparer.Ordinal)
+            .ToArray();
+
+    private static string ContentKey(string pluginId, string typeId) => $"{pluginId}:{typeId}";
+
+    private sealed class ScopedRegistry(MerdPluginRegistry owner, MerdPluginMetadata metadata) : IMerdPluginRegistry
+    {
+        public void AddCommand(MerdCommandContribution contribution) => owner.Add(owner._commands, metadata, contribution, "command");
+        public void AddMenuItem(MerdMenuItemContribution contribution) => owner.Add(owner._menuItems, metadata, contribution, "menu item");
+        public void AddToolbarItem(MerdToolbarItemContribution contribution) => owner.Add(owner._toolbarItems, metadata, contribution, "toolbar item");
+        public void AddPanel(MerdPanelContribution contribution) => owner.Add(owner._panels, metadata, contribution, "panel");
+        public void AddImporter(MerdImporterContribution contribution) => owner.Add(owner._importers, metadata, contribution, "importer");
+        public void AddExporter(MerdExporterContribution contribution) => owner.Add(owner._exporters, metadata, contribution, "exporter");
+        public void AddDocumentBlock(MerdDocumentBlockContribution contribution)
+        {
+            ValidateContentType(contribution.TypeId, contribution.CurrentSchemaVersion);
+            owner.Add(owner._blocks, metadata, contribution, "document block", ContentKey(metadata.Id, contribution.TypeId));
+        }
+        public void AddInlineContent(MerdInlineContentContribution contribution)
+        {
+            ValidateContentType(contribution.TypeId, contribution.CurrentSchemaVersion);
+            owner.Add(owner._inline, metadata, contribution, "inline content", ContentKey(metadata.Id, contribution.TypeId));
+        }
+        public void AddEditorExtension(MerdEditorExtensionContribution contribution) => owner.Add(owner._editorExtensions, metadata, contribution, "editor extension");
+
+        private static void ValidateContentType(string typeId, int schemaVersion)
+        {
+            if (!MerdIdentifiers.IsValid(typeId))
+            {
+                throw new InvalidDataException($"Invalid content type identifier '{typeId}'.");
+            }
+            if (schemaVersion < 1)
+            {
+                throw new InvalidDataException($"Invalid schema version {schemaVersion} for '{typeId}'.");
+            }
+        }
+    }
+}

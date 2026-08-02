@@ -10,6 +10,7 @@ namespace MERD.Domain.Blocks;
 [JsonDerivedType(typeof(DrawingBlock), "drawing")]
 [JsonDerivedType(typeof(HorizontalRuleBlock), "horizontal-rule")]
 [JsonDerivedType(typeof(DefinitionBlock), "definition")]
+[JsonDerivedType(typeof(PluginBlock), "plugin")]
 public abstract class DocumentBlock
 {
     public Guid Id { get; set; } = Guid.NewGuid();
@@ -24,5 +25,6 @@ public enum BlockKind
     Math,
     Drawing,
     HorizontalRule,
-    Definition
+    Definition,
+    Plugin
 }
