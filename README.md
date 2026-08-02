@@ -20,6 +20,8 @@ Published files are written to:
 artifacts\publish\win-x64\
 ```
 
+La pubblicazione è self-contained e single-file: nella cartella principale rimangono `MERD.exe` e le sole directory di runtime (`editor`, `plugins` ed eventualmente `MERD.exe.WebView2`). Le DLL del runtime .NET non vengono più esposte una per una nella directory principale.
+
 Logs are written to:
 
 ```text

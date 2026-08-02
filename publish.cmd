@@ -97,11 +97,14 @@ if errorlevel 1 (
 )
 
 echo Publishing MERD for %RUNTIME%...
-dotnet publish "src\MERD.Avalonia\MERD.Avalonia.csproj" -c Release -r "%RUNTIME%" --self-contained true --no-restore -p:PublishSingleFile=false -o "%OUTPUT%"
+dotnet publish "src\MERD.Avalonia\MERD.Avalonia.csproj" -c Release -r "%RUNTIME%" --self-contained true --no-restore -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -o "%OUTPUT%"
 if errorlevel 1 (
   echo ERROR: MERD could not be published for %RUNTIME%.
   exit /b 1
 )
+
+rem Native runtime symbols are useful only for diagnostics and are not required to run MERD.
+for %%F in ("%OUTPUT%\*.pdb") do if exist "%%~fF" del /q "%%~fF"
 
 echo Packaging native plug-ins...
 node "scripts\package-native-plugins.mjs" Release "%OUTPUT%"
