@@ -38,6 +38,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private readonly MERD.Application.Services.DocumentSession _session;
     private readonly IDisposable _pluginRuntime;
     private readonly IDocumentStateCoordinator _stateCoordinator;
+    private readonly IMerdToolPanelService _toolPanelRequests;
     private readonly Dictionary<string, IDocumentExporter> _exporters = new(StringComparer.Ordinal);
     private readonly List<IMerdThemeParticipant> _themeParticipants = [];
     private readonly List<IDisposable> _panelDisposables = [];
@@ -70,6 +71,7 @@ public sealed partial class MainWindow : Window, IDisposable
         _pluginCatalog = dependencies.PluginCatalog;
         _pluginRuntime = dependencies.PluginRuntime;
         _stateCoordinator = dependencies.StateCoordinator;
+        _toolPanelRequests = dependencies.ToolPanels;
         _documentRecovery = new DesktopDocumentRecoveryCoordinator(
             _session,
             _stateCoordinator,
@@ -86,7 +88,7 @@ public sealed partial class MainWindow : Window, IDisposable
 
         DataContext = _viewModel;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
-        _viewModel.ToolPanelRequested += OnToolPanelRequested;
+        _toolPanelRequests.PanelRequested += OnToolPanelRequested;
 
         _toolPanels = new ToolPanelManager(
             this,
@@ -476,7 +478,7 @@ public sealed partial class MainWindow : Window, IDisposable
         Closed -= OnClosed;
         Dispatcher.UIThread.UnhandledException -= OnUnhandledUiException;
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
-        _viewModel.ToolPanelRequested -= OnToolPanelRequested;
+        _toolPanelRequests.PanelRequested -= OnToolPanelRequested;
         _themeService.ThemeChanged -= OnThemeChanged;
         _toolPanels.LayoutChanged -= OnToolPanelLayoutChanged;
         _toolPanels.Dispose();
@@ -661,7 +663,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private void OnResetPanelLayoutClick(object? sender, RoutedEventArgs e)
         => _toolPanels.ResetLayout();
 
-    private void OnToolPanelRequested(object? sender, ToolPanelRequestedEventArgs e)
+    private void OnToolPanelRequested(object? sender, MerdToolPanelRequestedEventArgs e)
     {
         void Show() => _toolPanels.Show(e.PanelId);
         if (Dispatcher.UIThread.CheckAccess()) Show();

@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using MERD.Extensibility.Contracts;
 using MERD.Extensibility.Contributions;
 using MERD.Extensibility.Registry;
@@ -13,7 +14,15 @@ public sealed class CodePlugin : IMerdContributionProvider
         registry.AddCommand(new MerdCommandContribution(
             CommandId, "Code Block", (services, _) =>
             {
-                services.GetRequiredService<IMerdEditorHost>().ExecuteEditorCommand("insertCodeBlock");
+                services.GetRequiredService<IMerdEditorHost>().InsertContent(new JsonObject
+                {
+                    ["type"] = "codeBlock",
+                    ["attrs"] = new JsonObject
+                    {
+                        ["blockId"] = Guid.NewGuid().ToString("D"),
+                        ["role"] = "code"
+                    }
+                });
                 return ValueTask.CompletedTask;
             }, services => services.GetRequiredService<IMerdEditorHost>().IsPageSelected, 600));
         registry.AddMenuItem(new MerdMenuItemContribution(
@@ -23,6 +32,8 @@ public sealed class CodePlugin : IMerdContributionProvider
             "Insert code block", 600, Text: "</>"));
         registry.AddDocumentBlock(new MerdDocumentBlockContribution(
             "antoniodim.merd.code.block", "code", 1, "codeBlock",
+            ToEditorNode: CodeContentAdapter.ToEditor,
+            FromEditorNode: CodeContentAdapter.FromEditor,
             ProjectNativeBlock: CodeContentAdapter.Project,
             MaterializeNativeBlock: CodeContentAdapter.Materialize));
     }

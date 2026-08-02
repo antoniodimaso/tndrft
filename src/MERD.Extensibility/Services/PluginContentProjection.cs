@@ -53,7 +53,7 @@ public static class PluginContentProjection
     private static IEnumerable<PageContent> Pages(MerdDocument document)
         => document.Traverse().Where(node => node.Page is not null).Select(node => node.Page!);
 
-    private static void ProjectBlocks(IList<DocumentBlock> blocks, IReadOnlyMerdPluginRegistry plugins)
+    private static void ProjectBlocks(List<DocumentBlock> blocks, IReadOnlyMerdPluginRegistry plugins)
     {
         for (var index = 0; index < blocks.Count; index++)
         {
@@ -106,7 +106,7 @@ public static class PluginContentProjection
         }
     }
 
-    private static void ProjectRuns(IList<InlineRun> runs, IReadOnlyMerdPluginRegistry plugins)
+    private static void ProjectRuns(List<InlineRun> runs, IReadOnlyMerdPluginRegistry plugins)
     {
         for (var index = 0; index < runs.Count; index++)
         {
@@ -146,7 +146,7 @@ public static class PluginContentProjection
     }
 
     private static void MaterializeBlocks(
-        IList<DocumentBlock> blocks,
+        List<DocumentBlock> blocks,
         IReadOnlyMerdPluginRegistry plugins,
         Action<Exception, string>? reportError)
     {
@@ -186,7 +186,7 @@ public static class PluginContentProjection
     }
 
     private static void MaterializeRuns(
-        IList<InlineRun> runs,
+        List<InlineRun> runs,
         IReadOnlyMerdPluginRegistry plugins,
         Action<Exception, string>? reportError)
     {

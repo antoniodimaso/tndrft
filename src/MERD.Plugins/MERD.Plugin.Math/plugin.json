@@ -8,5 +8,8 @@
   "origin": "native",
   "description": "Block and inline mathematical notation.",
   "entryPoint": { "assembly": "MERD.Plugin.Math.dll", "type": "MERD.Plugin.Math.MathPlugin" },
+  "editorExtensions": [
+    { "id": "math", "script": "editor/math.js", "style": "editor/math.css" }
+  ],
   "capabilities": ["commands", "menus", "toolbar", "document-content", "editor"]
 }

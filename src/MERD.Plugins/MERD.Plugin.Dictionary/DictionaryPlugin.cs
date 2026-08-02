@@ -1,32 +1,346 @@
-using MERD.Plugin.Dictionary.Views;
+using System.Collections.ObjectModel;
+using System.Text.Json.Nodes;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using MERD.Application.Abstractions;
+using MERD.Application.Services;
+using MERD.Domain.Documents;
 using MERD.Extensibility.Contracts;
 using MERD.Extensibility.Contributions;
 using MERD.Extensibility.Registry;
-using MERD.Presentation.Abstractions;
+using MERD.Plugin.Dictionary.ViewModels;
+using MERD.Plugin.Dictionary.Views;
+using MERD.UI.Contracts;
 
 namespace MERD.Plugin.Dictionary;
 
-public sealed class DictionaryPlugin : IMerdContributionProvider
+public sealed partial class DictionaryPlugin : ObservableObject,
+    IMerdContributionProvider,
+    IMerdServiceContributor,
+    IMerdPluginLifecycle
 {
-    private const string CommandId = "antoniodim.merd.dictionary.insert";
+    private const string PluginId = "antoniodim.merd.dictionary";
+    private const string CommandId = PluginId + ".insert";
+    private readonly Dictionary<Guid, IReadOnlyList<EditorDefinitionSnapshot>> _liveDefinitions = [];
+    private readonly Dictionary<string, bool> _groupExpansion = new(StringComparer.CurrentCultureIgnoreCase);
+    private DictionaryEntryViewModel[] _entries = [];
+    private string? _lastEditorSignature;
+    private DocumentSession? _session;
+    private IMerdEditorPluginChannel? _editor;
+    private IMerdWorkspaceNavigator? _navigator;
+    private IMerdToolPanelService? _toolPanels;
+    private IMessageService? _messages;
+
+    public DictionaryPlugin()
+    {
+        SelectEntryCommand = new RelayCommand<DictionaryEntryViewModel>(SelectEntry);
+        OpenSourceCommand = new AsyncRelayCommand(OpenSourceAsync, () => SelectedEntry is not null);
+    }
+
+    public ObservableCollection<DictionaryLetterGroupViewModel> Groups { get; } = [];
+    public IRelayCommand<DictionaryEntryViewModel> SelectEntryCommand { get; }
+    public IAsyncRelayCommand OpenSourceCommand { get; }
+
+    [ObservableProperty] private DictionaryEntryViewModel? _selectedEntry;
+    [ObservableProperty] private string _searchText = string.Empty;
+
+    public bool HasEntries => _entries.Length != 0;
+    public bool HasMatches => Groups.Count != 0;
+    public bool HasSelection => SelectedEntry is not null;
+    public string EntryCountLabel => _entries.Length == 1 ? "1 entry" : $"{_entries.Length} entries";
+    public string EmptyMessage => HasEntries
+        ? "No dictionary entries match the search."
+        : "Add a Dictionary Entry from Insert or the toolbar.";
+
+    public void RegisterServices(IMerdPluginServiceRegistry services)
+        => services.AddSingleton(this);
 
     public void RegisterContributions(IMerdPluginRegistry registry)
     {
         registry.AddCommand(new MerdCommandContribution(
-            CommandId, "Dictionary Entry",
-            (services, cancellationToken) => services.GetRequiredService<IMerdEditorHost>().InsertDefinitionAsync(cancellationToken),
+            CommandId, "Dictionary Entry", InsertDefinitionAsync,
             services => services.GetRequiredService<IMerdEditorHost>().IsPageSelected, 100));
         registry.AddMenuItem(new MerdMenuItemContribution(
-            "antoniodim.merd.dictionary.menu.insert", MerdMenuSlots.Insert, "_Dictionary Entry…", CommandId, 100, "Ctrl+Alt+D"));
+            PluginId + ".menu.insert", MerdMenuSlots.Insert, "_Dictionary Entry…", CommandId, 100, "Ctrl+Alt+D"));
         registry.AddToolbarItem(new MerdToolbarItemContribution(
-            "antoniodim.merd.dictionary.toolbar.insert", MerdToolbarGroups.Insert, CommandId,
+            PluginId + ".toolbar.insert", MerdToolbarGroups.Insert, CommandId,
             "Insert dictionary entry", 100, "avares://MERD.Plugin.Dictionary/Assets/dictionary.png"));
         registry.AddPanel(new MerdPanelContribution(
             "dictionary", "Dictionary", MerdPanelPlacement.Right, 320,
-            services => new DictionaryView(services.GetRequiredService<IDictionaryPanelContext>()), 200));
+            services => new DictionaryView(services.GetRequiredService<DictionaryPlugin>()), 200));
         registry.AddDocumentBlock(new MerdDocumentBlockContribution(
-            "antoniodim.merd.dictionary.definition", "definition", 1, "definitionBlock",
+            PluginId + ".definition", "definition", 1, "definitionBlock",
             ProjectNativeBlock: DefinitionContentAdapter.Project,
-            MaterializeNativeBlock: DefinitionContentAdapter.Materialize));
+            MaterializeNativeBlock: DefinitionContentAdapter.Materialize,
+            ToEditorNodeWithContext: DefinitionContentAdapter.ToEditor,
+            FromEditorNodeWithContext: DefinitionContentAdapter.FromEditor));
     }
+
+    public ValueTask InitializeAsync(IServiceProvider services, CancellationToken cancellationToken = default)
+    {
+        _session = services.GetRequiredService<DocumentSession>();
+        _editor = services.GetRequiredService<IMerdEditorPluginChannel>();
+        _navigator = services.GetRequiredService<IMerdWorkspaceNavigator>();
+        _toolPanels = services.GetRequiredService<IMerdToolPanelService>();
+        _messages = services.GetRequiredService<IMessageService>();
+        _session.ProjectChanged += OnProjectChanged;
+        _session.StructureChanged += OnStructureChanged;
+        _editor.MessageReceived += OnEditorMessage;
+        _navigator.NavigationChanged += OnNavigationChanged;
+        Reset();
+        return ValueTask.CompletedTask;
+    }
+
+    public ValueTask ShutdownAsync(CancellationToken cancellationToken = default)
+    {
+        if (_session is not null)
+        {
+            _session.ProjectChanged -= OnProjectChanged;
+            _session.StructureChanged -= OnStructureChanged;
+        }
+        if (_editor is not null) _editor.MessageReceived -= OnEditorMessage;
+        if (_navigator is not null) _navigator.NavigationChanged -= OnNavigationChanged;
+        return ValueTask.CompletedTask;
+    }
+
+    private static async ValueTask InsertDefinitionAsync(IServiceProvider services, CancellationToken cancellationToken)
+    {
+        await services.GetRequiredService<IDocumentStateCoordinator>().FlushAsync(cancellationToken);
+        var messages = services.GetRequiredService<IMessageService>();
+        var rawTerm = await messages.PromptAsync("Dictionary term:", string.Empty, "New dictionary entry");
+        if (rawTerm is null) return;
+
+        var term = DocumentDictionaryIndex.NormalizeDisplayTerm(rawTerm);
+        if (term.Length == 0)
+        {
+            await messages.ShowInfoAsync("Enter a word or phrase for the dictionary entry.");
+            return;
+        }
+        if (term.Length > DocumentDictionaryIndex.MaxTermLength)
+        {
+            await messages.ShowInfoAsync($"Dictionary terms can contain at most {DocumentDictionaryIndex.MaxTermLength} characters.");
+            return;
+        }
+
+        var document = services.GetRequiredService<DocumentSession>().Project.Document;
+        var normalized = DocumentDictionaryIndex.NormalizeKey(term);
+        var duplicate = DocumentDictionaryIndex.Build(document)
+            .FirstOrDefault(item => DocumentDictionaryIndex.NormalizeKey(item.Term) == normalized);
+        if (duplicate is not null)
+        {
+            await messages.ShowInfoAsync($"“{duplicate.Term}” already exists in this document's dictionary.");
+            return;
+        }
+
+        services.GetRequiredService<IMerdEditorHost>().InsertContent(
+            new JsonObject
+            {
+                ["type"] = "definitionBlock",
+                ["attrs"] = new JsonObject
+                {
+                    ["blockId"] = Guid.NewGuid().ToString("D"),
+                    ["term"] = term
+                },
+                ["content"] = new JsonArray(new JsonObject { ["type"] = "paragraph" })
+            },
+            placement: MerdEditorInsertionPlacement.TopLevelAfterSelection);
+    }
+
+    private void OnProjectChanged(object? sender, EventArgs e) => Reset();
+    private void OnStructureChanged(object? sender, EventArgs e) => Refresh();
+    private void OnNavigationChanged(object? sender, MerdWorkspaceNavigationChangedEventArgs e) => PublishEditorEntries(force: true);
+
+    private void OnEditorMessage(object? sender, MerdEditorPluginMessageEventArgs e)
+    {
+        if (!string.Equals(e.PluginId, PluginId, StringComparison.Ordinal) || e.Payload is not JsonObject payload) return;
+        if (string.Equals(e.MessageType, "entryActivated", StringComparison.Ordinal))
+        {
+            if (Guid.TryParse(payload["blockId"]?.GetValue<string>(), out var blockId)) Activate(blockId);
+            return;
+        }
+        if (!string.Equals(e.MessageType, "definitionsChanged", StringComparison.Ordinal)
+            || !Guid.TryParse(payload["pageId"]?.GetValue<string>(), out var pageId)) return;
+
+        var definitions = (payload["definitions"] as JsonArray)?.OfType<JsonObject>()
+            .Select(item => ParseDefinition(item))
+            .Where(item => item is not null)
+            .Select(item => item!)
+            .ToArray() ?? [];
+        if (_liveDefinitions.TryGetValue(pageId, out var current) && current.SequenceEqual(definitions)) return;
+        _liveDefinitions[pageId] = definitions;
+        Refresh();
+    }
+
+    private static EditorDefinitionSnapshot? ParseDefinition(JsonObject item)
+    {
+        if (!Guid.TryParse(item["blockId"]?.GetValue<string>(), out var id)) return null;
+        var term = item["term"]?.GetValue<string>()?.Trim() ?? string.Empty;
+        return term.Length == 0
+            ? null
+            : new EditorDefinitionSnapshot(
+                id,
+                term,
+                item["content"]?.GetValue<string>()?.Trim() ?? string.Empty);
+    }
+
+    private void Activate(Guid blockId)
+    {
+        var entry = _entries.FirstOrDefault(candidate => candidate.BlockId == blockId);
+        if (entry is null) return;
+        SelectEntry(entry);
+        ToolPanels.Show("dictionary");
+    }
+
+    private void SelectEntry(DictionaryEntryViewModel? entry)
+    {
+        if (entry is not null) SelectedEntry = entry;
+    }
+
+    private async Task OpenSourceAsync()
+    {
+        var entry = SelectedEntry;
+        if (entry is null) return;
+        if (Session.Project.Document.FindNode(entry.PageNodeId) is null)
+        {
+            await Messages.ShowInfoAsync("The page containing this definition no longer exists.");
+            return;
+        }
+        await Navigator.NavigateAsync(entry.PageNodeId);
+        Editor.Send(PluginId, "focusDefinition",
+            new JsonObject { ["blockId"] = entry.BlockId.ToString("D") });
+    }
+
+    private void Reset()
+    {
+        _liveDefinitions.Clear();
+        _lastEditorSignature = null;
+        SelectedEntry = null;
+        Refresh();
+    }
+
+    private void Refresh()
+    {
+        var selectedId = SelectedEntry?.BlockId;
+        _entries = BuildEntries();
+        SelectedEntry = selectedId is null
+            ? null
+            : _entries.FirstOrDefault(entry => entry.BlockId == selectedId.Value);
+        RebuildGroups();
+        OnPropertyChanged(nameof(HasEntries));
+        OnPropertyChanged(nameof(HasMatches));
+        OnPropertyChanged(nameof(HasSelection));
+        OnPropertyChanged(nameof(EntryCountLabel));
+        OnPropertyChanged(nameof(EmptyMessage));
+        OpenSourceCommand.NotifyCanExecuteChanged();
+        PublishEditorEntries();
+    }
+
+    private DictionaryEntryViewModel[] BuildEntries()
+    {
+        var result = new List<DictionaryEntryViewModel>();
+        var order = 0;
+        var pages = Session.Project.Document.Traverse()
+            .Where(node => node.IsPage && node.Page is not null)
+            .ToArray();
+        var validPageContentIds = pages.Select(node => node.Page!.Id).ToHashSet();
+        foreach (var stale in _liveDefinitions.Keys.Where(id => !validPageContentIds.Contains(id)).ToArray())
+            _liveDefinitions.Remove(stale);
+
+        foreach (var pageNode in pages)
+        {
+            var definitions = _liveDefinitions.TryGetValue(pageNode.Page!.Id, out var live)
+                ? live
+                : DocumentDictionaryIndex.EnumerateDefinitions(pageNode.Page.Blocks)
+                    .Select(definition => new EditorDefinitionSnapshot(
+                        definition.Id, definition.Term, definition.PlainText))
+                    .ToArray();
+            foreach (var definition in definitions)
+            {
+                var term = DocumentDictionaryIndex.NormalizeDisplayTerm(definition.Term);
+                if (term.Length == 0) continue;
+                result.Add(new DictionaryEntryViewModel(
+                    definition.BlockId,
+                    term,
+                    definition.Content.Trim(),
+                    pageNode.Id,
+                    pageNode.Title,
+                    order++));
+            }
+        }
+        return result
+            .OrderBy(entry => entry.Term, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(entry => entry.DocumentOrder)
+            .ToArray();
+    }
+
+    private void RebuildGroups()
+    {
+        foreach (var group in Groups) _groupExpansion[group.Letter] = group.IsExpanded;
+        var search = SearchText.Trim();
+        var visible = search.Length == 0
+            ? _entries
+            : _entries.Where(entry =>
+                entry.Term.Contains(search, StringComparison.CurrentCultureIgnoreCase)
+                || entry.DefinitionText.Contains(search, StringComparison.CurrentCultureIgnoreCase)).ToArray();
+        Groups.Clear();
+        foreach (var group in visible.GroupBy(entry => entry.GroupKey)
+                     .OrderBy(group => group.Key == "#" ? 1 : 0)
+                     .ThenBy(group => group.Key, StringComparer.CurrentCulture))
+        {
+            var viewModel = new DictionaryLetterGroupViewModel(
+                group.Key,
+                group.OrderBy(entry => entry.Term, StringComparer.CurrentCultureIgnoreCase)
+                    .ThenBy(entry => entry.DocumentOrder));
+            if (_groupExpansion.TryGetValue(group.Key, out var expanded)) viewModel.IsExpanded = expanded;
+            if (SelectedEntry is not null && SelectedEntry.GroupKey == group.Key) viewModel.IsExpanded = true;
+            Groups.Add(viewModel);
+        }
+        OnPropertyChanged(nameof(HasMatches));
+        OnPropertyChanged(nameof(EmptyMessage));
+    }
+
+    private void PublishEditorEntries(bool force = false)
+    {
+        if (!Editor.IsAttached) return;
+        var entries = _entries
+            .GroupBy(entry => DocumentDictionaryIndex.NormalizeKey(entry.Term), StringComparer.Ordinal)
+            .Select(group => group.OrderBy(entry => entry.DocumentOrder).First())
+            .ToArray();
+        var signature = string.Join("\u001E", entries.Select(entry =>
+            $"{entry.BlockId:D}\u001F{DocumentDictionaryIndex.NormalizeKey(entry.Term)}"));
+        if (!force && signature == _lastEditorSignature) return;
+        _lastEditorSignature = signature;
+        Editor.Send(PluginId, "setEntries", new JsonObject
+        {
+            ["entries"] = new JsonArray(entries.Select(entry => (JsonNode)new JsonObject
+            {
+                ["blockId"] = entry.BlockId.ToString("D"),
+                ["term"] = entry.Term
+            }).ToArray())
+        });
+    }
+
+    partial void OnSelectedEntryChanged(DictionaryEntryViewModel? value)
+    {
+        foreach (var entry in _entries) entry.IsSelected = ReferenceEquals(entry, value);
+        if (value is not null)
+        {
+            var group = Groups.FirstOrDefault(candidate => candidate.Letter == value.GroupKey);
+            if (group is not null) group.IsExpanded = true;
+        }
+        OnPropertyChanged(nameof(HasSelection));
+        OpenSourceCommand.NotifyCanExecuteChanged();
+    }
+
+    partial void OnSearchTextChanged(string value) => RebuildGroups();
+
+    private DocumentSession Session => _session ?? throw NotInitialized();
+    private IMerdEditorPluginChannel Editor => _editor ?? throw NotInitialized();
+    private IMerdWorkspaceNavigator Navigator => _navigator ?? throw NotInitialized();
+    private IMerdToolPanelService ToolPanels => _toolPanels ?? throw NotInitialized();
+    private IMessageService Messages => _messages ?? throw NotInitialized();
+    private static InvalidOperationException NotInitialized()
+        => new("Dictionary plug-in has not been initialized.");
+
+    private sealed record EditorDefinitionSnapshot(Guid BlockId, string Term, string Content);
 }

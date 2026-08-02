@@ -2,12 +2,10 @@
   <PropertyGroup><TargetFramework>net10.0</TargetFramework><AssemblyName>MERD.Plugin.Dictionary</AssemblyName><Version>0.1.0</Version><AssemblyVersion>0.1.0.0</AssemblyVersion><FileVersion>0.1.0.0</FileVersion><InformationalVersion>0.1.0</InformationalVersion></PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\MERD.Domain\MERD.Domain.csproj" />
-    <ProjectReference Include="..\..\MERD.Presentation\MERD.Presentation.csproj" />
     <ProjectReference Include="..\..\MERD.Plugin.Contracts\MERD.Plugin.Contracts.csproj" />
     <ProjectReference Include="..\..\MERD.UI.Contracts\MERD.UI.Contracts.csproj" />
+    <AvaloniaResource Include="Assets\dictionary.png" />
     <PackageReference Include="Avalonia" />
-  </ItemGroup>
-  <ItemGroup>
-    <AvaloniaResource Include="..\..\MERD.Avalonia\Assets\Icons\dictionary.png" Link="Assets\dictionary.png" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
   </ItemGroup>
 </Project>

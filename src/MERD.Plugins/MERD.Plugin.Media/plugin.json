@@ -8,5 +8,8 @@
   "origin": "native",
   "description": "Canvas drawing and image insertion tools.",
   "entryPoint": { "assembly": "MERD.Plugin.Media.dll", "type": "MERD.Plugin.Media.CanvasPlugin" },
-  "capabilities": ["commands", "menus", "toolbar", "document-content"]
+  "editorExtensions": [
+    { "id": "media", "script": "editor/media.js", "style": "editor/media.css" }
+  ],
+  "capabilities": ["commands", "menus", "toolbar", "document-content", "editor", "file-drop"]
 }

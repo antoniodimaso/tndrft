@@ -19,12 +19,10 @@ export function collectEditorStatus(
 ): Record<string, unknown> {
   const paragraph = editor.getAttributes('paragraph')
   const heading = editor.getAttributes('heading')
-  const codeBlock = editor.getAttributes('codeBlock')
   const textStyle = editor.getAttributes('textStyle')
   const highlight = editor.getAttributes('highlight')
-  const isCodeBlock = editor.isActive('codeBlock')
   const isHeading = editor.isActive('heading')
-  const activeNode = isCodeBlock ? codeBlock : (isHeading ? heading : paragraph)
+  const activeNode = isHeading ? heading : paragraph
   return {
     pageId,
     wordCount: textMetrics.wordCount,
@@ -35,12 +33,12 @@ export function collectEditorStatus(
     italic: editor.isActive('italic'),
     underline: editor.isActive('underline'),
     strike: editor.isActive('strike'),
-    paragraphRole: String(activeNode.role ?? (isCodeBlock ? 'code' : (isHeading ? `heading${activeNode.level ?? 1}` : 'normal'))),
+    paragraphRole: String(activeNode.role ?? (isHeading ? `heading${activeNode.level ?? 1}` : 'normal')),
     fontFamily: textStyle.fontFamily ?? null,
     fontSize: textStyle.fontSize ?? null,
     foreground: textStyle.color ?? null,
     highlight: highlight.color ?? null,
-    alignment: String(isCodeBlock ? 'left' : (activeNode.textAlign ?? 'left')),
+    alignment: String(activeNode.textAlign ?? 'left'),
     zoomFactor,
   }
 }

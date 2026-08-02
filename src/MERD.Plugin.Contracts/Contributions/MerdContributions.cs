@@ -93,7 +93,9 @@ public sealed record MerdDocumentBlockContribution(
     int MinimumReadableSchemaVersion = 1,
     Func<int, JsonObject, JsonObject>? Migrate = null,
     Func<DocumentBlock, PluginBlock?>? ProjectNativeBlock = null,
-    Func<PluginBlock, DocumentBlock>? MaterializeNativeBlock = null) : MerdContribution(Id, Order);
+    Func<PluginBlock, DocumentBlock>? MaterializeNativeBlock = null,
+    Func<PluginBlock, IMerdEditorMappingContext, JsonObject>? ToEditorNodeWithContext = null,
+    Func<JsonObject, IMerdEditorMappingContext, PluginBlock>? FromEditorNodeWithContext = null) : MerdContribution(Id, Order);
 
 public sealed record MerdInlineContentContribution(
     string Id,
@@ -106,12 +108,26 @@ public sealed record MerdInlineContentContribution(
     int MinimumReadableSchemaVersion = 1,
     Func<int, JsonObject, JsonObject>? Migrate = null,
     Func<InlineRun, PluginInlineContent?>? ProjectNativeContent = null,
-    Func<PluginInlineContent, InlineRun>? MaterializeNativeContent = null) : MerdContribution(Id, Order);
+    Func<PluginInlineContent, InlineRun>? MaterializeNativeContent = null,
+    Func<PluginInlineContent, IMerdEditorMappingContext, JsonObject>? ToEditorNodeWithContext = null,
+    Func<JsonObject, IMerdEditorMappingContext, PluginInlineContent>? FromEditorNodeWithContext = null) : MerdContribution(Id, Order);
+
+public interface IMerdEditorMappingContext
+{
+    JsonObject ToEditorNode(DocumentBlock block);
+    DocumentBlock? FromEditorNode(JsonObject node);
+}
 
 public sealed record MerdEditorExtensionContribution(
     string Id,
     string ScriptPath,
     string? StylePath = null,
+    int Order = 0) : MerdContribution(Id, Order);
+
+public sealed record MerdFileDropContribution(
+    string Id,
+    IReadOnlyCollection<string> Extensions,
+    Func<IServiceProvider, string, CancellationToken, ValueTask> HandleAsync,
     int Order = 0) : MerdContribution(Id, Order);
 
 public sealed record RegisteredContribution<T>(MerdPluginMetadata Owner, T Contribution)

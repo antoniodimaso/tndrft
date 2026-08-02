@@ -8,5 +8,8 @@
   "origin": "native",
   "description": "Formatted source code blocks.",
   "entryPoint": { "assembly": "MERD.Plugin.Code.dll", "type": "MERD.Plugin.Code.CodePlugin" },
-  "capabilities": ["commands", "menus", "toolbar", "document-content"]
+  "editorExtensions": [
+    { "id": "code", "script": "editor/code.js", "style": "editor/code.css" }
+  ],
+  "capabilities": ["commands", "menus", "toolbar", "document-content", "editor"]
 }

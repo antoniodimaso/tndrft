@@ -24,6 +24,7 @@
 !src/**/*.css
 !src/**/*.html
 !src/**/*.mjs
+!src/MERD.Plugins/**/bundle/**/*.js
 !src/**/*.xml
 !src/**/*.manifest
 !src/**/*.png
@@ -31,6 +32,9 @@
 !tests/**/
 !tests/**/*.cs
 !tests/**/*.csproj
+!docs/
+!docs/**/
+!docs/**/*.md
 
 # -----------------------------------------------------------------------------
 # Generated .NET / MSBuild / NuGet artifacts

@@ -1,35 +1,25 @@
 using MERD.Domain;
-using MERD.Domain.Blocks;
 using System.Text.Json.Nodes;
 using MERD.Domain.Documents;
+using MERD.Extensibility.Contracts;
 
 namespace MERD.Presentation.Abstractions;
 
-public interface IPageEditorGateway
+public interface IPageEditorGateway : IMerdEditorPluginChannel
 {
-    bool IsAttached { get; }
     event EventHandler? ContentChanged;
     event EventHandler<EditorStatusChangedEventArgs>? StatusChanged;
-    event EventHandler<EditorDefinitionsChangedEventArgs>? DefinitionsChanged;
-    event EventHandler<EditorDictionaryEntryActivatedEventArgs>? DictionaryEntryActivated;
-    event EventHandler<EditorPluginMessageEventArgs>? PluginMessageReceived;
 
     void ShowPage(PageContent page, MerdProject project);
     void Clear();
     Task FlushAsync(CancellationToken cancellationToken = default);
     void Focus();
-    void InsertImage(ImageBlock image);
-    void InsertMath(MathBlock math);
-    void InsertInlineMath(string latex);
-    void InsertDrawing(DrawingBlock drawing);
-    void InsertDefinition(DefinitionBlock definition);
-    void InsertPluginBlock(PluginBlock block);
-    void InsertPluginInline(PluginInlineContent content);
-    void SetDictionaryEntries(IReadOnlyList<EditorDictionaryEntry> entries);
-    void FocusDefinition(Guid blockId);
+    void InsertContent(
+        JsonObject node,
+        JsonObject? assets = null,
+        MerdEditorInsertionPlacement placement = MerdEditorInsertionPlacement.Selection);
     void ExecuteCommand(string command, object? argument = null);
     void SetZoom(double zoomFactor);
-    void SendPluginMessage(string pluginId, string messageType, JsonNode? payload = null);
 }
 
 public sealed class EditorStatusChangedEventArgs : EventArgs
@@ -83,29 +73,4 @@ public sealed class EditorStatusChangedEventArgs : EventArgs
     public double? FontSize { get; }
     public string? Foreground { get; }
     public string? Highlight { get; }
-}
-
-
-public sealed record EditorDefinitionSnapshot(Guid BlockId, string Term, string Content);
-
-public sealed class EditorDefinitionsChangedEventArgs(
-    Guid pageId,
-    IReadOnlyList<EditorDefinitionSnapshot> definitions) : EventArgs
-{
-    public Guid PageId { get; } = pageId;
-    public IReadOnlyList<EditorDefinitionSnapshot> Definitions { get; } = definitions;
-}
-
-public sealed record EditorDictionaryEntry(Guid BlockId, string Term);
-
-public sealed class EditorDictionaryEntryActivatedEventArgs(Guid blockId) : EventArgs
-{
-    public Guid BlockId { get; } = blockId;
-}
-
-public sealed class EditorPluginMessageEventArgs(string pluginId, string messageType, JsonNode? payload) : EventArgs
-{
-    public string PluginId { get; } = pluginId;
-    public string MessageType { get; } = messageType;
-    public JsonNode? Payload { get; } = payload;
 }

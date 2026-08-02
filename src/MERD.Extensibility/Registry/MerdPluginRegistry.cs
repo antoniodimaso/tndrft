@@ -16,6 +16,7 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
     private readonly Dictionary<string, RegisteredContribution<MerdDocumentBlockContribution>> _blocks = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RegisteredContribution<MerdInlineContentContribution>> _inline = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RegisteredContribution<MerdEditorExtensionContribution>> _editorExtensions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RegisteredContribution<MerdFileDropContribution>> _fileDropHandlers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, MerdPluginStatus> _plugins = new(StringComparer.Ordinal);
     private readonly HashSet<string> _contributionIds = new(StringComparer.Ordinal);
     private bool _sealed;
@@ -29,6 +30,7 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
     public IReadOnlyList<RegisteredContribution<MerdDocumentBlockContribution>> DocumentBlocks => Ordered(_blocks.Values);
     public IReadOnlyList<RegisteredContribution<MerdInlineContentContribution>> InlineContents => Ordered(_inline.Values);
     public IReadOnlyList<RegisteredContribution<MerdEditorExtensionContribution>> EditorExtensions => Ordered(_editorExtensions.Values);
+    public IReadOnlyList<RegisteredContribution<MerdFileDropContribution>> FileDropHandlers => Ordered(_fileDropHandlers.Values);
     public IReadOnlyList<MerdPluginStatus> Plugins => _plugins.Values.OrderBy(status => status.Metadata.Id, StringComparer.Ordinal).ToArray();
 
     public void Register(
@@ -55,6 +57,7 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
             ValidateDeclaredCapabilities(metadata.Id, capabilities);
             ValidateReferences(metadata.Id);
             ValidateEditorNodeTypes();
+            ValidateFileDropExtensions();
             _plugins[metadata.Id] = new MerdPluginStatus(
                 metadata, MerdPluginState.Active, origin, packagePath, capabilities);
         }
@@ -118,6 +121,7 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
         ValidateContributions();
         ValidateReferences();
         ValidateEditorNodeTypes();
+        ValidateFileDropExtensions();
         _sealed = true;
     }
 
@@ -156,6 +160,7 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
         AppendContributions(builder, "blocks", DocumentBlocks);
         AppendContributions(builder, "inline", InlineContents);
         AppendContributions(builder, "editor", EditorExtensions);
+        AppendContributions(builder, "file-drop", FileDropHandlers);
         return builder.ToString();
     }
 
@@ -226,10 +231,14 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
                 item.Contribution.Id,
                 item.Contribution.MinimumReadableSchemaVersion,
                 item.Contribution.CurrentSchemaVersion,
-                item.Contribution.ToEditorNode,
-                item.Contribution.FromEditorNode,
+                item.Contribution.ToEditorNode ?? (Delegate?)item.Contribution.ToEditorNodeWithContext,
+                item.Contribution.FromEditorNode ?? (Delegate?)item.Contribution.FromEditorNodeWithContext,
                 item.Contribution.ProjectNativeBlock,
                 item.Contribution.MaterializeNativeBlock);
+            if (item.Contribution.ToEditorNode is not null && item.Contribution.ToEditorNodeWithContext is not null)
+                throw new InvalidDataException($"Content contribution '{item.Contribution.Id}' provides two block editor mapper strategies.");
+            if (item.Contribution.FromEditorNode is not null && item.Contribution.FromEditorNodeWithContext is not null)
+                throw new InvalidDataException($"Content contribution '{item.Contribution.Id}' provides two block editor mapper strategies.");
         }
         foreach (var item in _inline.Values.Where(item => Included(item.Owner.Id)))
         {
@@ -237,10 +246,14 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
                 item.Contribution.Id,
                 item.Contribution.MinimumReadableSchemaVersion,
                 item.Contribution.CurrentSchemaVersion,
-                item.Contribution.ToEditorNode,
-                item.Contribution.FromEditorNode,
+                item.Contribution.ToEditorNode ?? (Delegate?)item.Contribution.ToEditorNodeWithContext,
+                item.Contribution.FromEditorNode ?? (Delegate?)item.Contribution.FromEditorNodeWithContext,
                 item.Contribution.ProjectNativeContent,
                 item.Contribution.MaterializeNativeContent);
+            if (item.Contribution.ToEditorNode is not null && item.Contribution.ToEditorNodeWithContext is not null)
+                throw new InvalidDataException($"Content contribution '{item.Contribution.Id}' provides two inline editor mapper strategies.");
+            if (item.Contribution.FromEditorNode is not null && item.Contribution.FromEditorNodeWithContext is not null)
+                throw new InvalidDataException($"Content contribution '{item.Contribution.Id}' provides two inline editor mapper strategies.");
         }
         foreach (var item in _editorExtensions.Values.Where(item => Included(item.Owner.Id)))
         {
@@ -252,6 +265,23 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
             if (!string.IsNullOrWhiteSpace(item.Contribution.StylePath) && !File.Exists(item.Contribution.StylePath))
             {
                 throw new FileNotFoundException($"Editor extension style for '{item.Contribution.Id}' was not found.", item.Contribution.StylePath);
+            }
+        }
+        foreach (var item in _fileDropHandlers.Values.Where(item => Included(item.Owner.Id)))
+        {
+            ArgumentNullException.ThrowIfNull(item.Contribution.HandleAsync);
+            if (item.Contribution.Extensions.Count == 0)
+            {
+                throw new InvalidDataException($"File-drop contribution '{item.Contribution.Id}' has no extensions.");
+            }
+            foreach (var extension in item.Contribution.Extensions)
+            {
+                if (string.IsNullOrWhiteSpace(extension) || extension[0] != '.' || extension.Length < 2
+                    || extension.Any(character => !(char.IsAsciiLetterOrDigit(character) || character is '.' or '-' or '_')))
+                {
+                    throw new InvalidDataException(
+                        $"File-drop contribution '{item.Contribution.Id}' has invalid extension '{extension}'.");
+                }
             }
         }
     }
@@ -267,6 +297,7 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
         RequireCapability(_importers.Values, "importers");
         RequireCapability(_exporters.Values, "exporters");
         RequireCapability(_editorExtensions.Values, "editor");
+        RequireCapability(_fileDropHandlers.Values, "file-drop");
 
         if ((_blocks.Values.Any(IsOwned) || _inline.Values.Any(IsOwned))
             && !declared.Contains("document-content"))
@@ -372,16 +403,37 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
         foreach (var item in DocumentBlocks.Where(item =>
                      !string.IsNullOrWhiteSpace(item.Contribution.EditorNodeType)
                      || item.Contribution.FromEditorNode is not null
-                     || item.Contribution.ToEditorNode is not null))
+                     || item.Contribution.ToEditorNode is not null
+                     || item.Contribution.FromEditorNodeWithContext is not null
+                     || item.Contribution.ToEditorNodeWithContext is not null))
         {
             AddEditorNodeType(nodeTypes, item.Contribution.EditorNodeType, item.Contribution.Id);
         }
         foreach (var item in InlineContents.Where(item =>
                      !string.IsNullOrWhiteSpace(item.Contribution.EditorNodeType)
                      || item.Contribution.FromEditorNode is not null
-                     || item.Contribution.ToEditorNode is not null))
+                     || item.Contribution.ToEditorNode is not null
+                     || item.Contribution.FromEditorNodeWithContext is not null
+                     || item.Contribution.ToEditorNodeWithContext is not null))
         {
             AddEditorNodeType(nodeTypes, item.Contribution.EditorNodeType, item.Contribution.Id);
+        }
+    }
+
+    private void ValidateFileDropExtensions()
+    {
+        var owners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in FileDropHandlers)
+        {
+            foreach (var extension in item.Contribution.Extensions)
+            {
+                var normalized = extension.Trim();
+                if (!owners.TryAdd(normalized, item.Contribution.Id))
+                {
+                    throw new InvalidOperationException(
+                        $"File extension '{normalized}' is handled by both '{owners[normalized]}' and '{item.Contribution.Id}'.");
+                }
+            }
         }
     }
 
@@ -409,6 +461,7 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
         RemoveOwned(_blocks, pluginId, _contributionIds);
         RemoveOwned(_inline, pluginId, _contributionIds);
         RemoveOwned(_editorExtensions, pluginId, _contributionIds);
+        RemoveOwned(_fileDropHandlers, pluginId, _contributionIds);
     }
 
     private static void RemoveOwned<T>(
@@ -450,7 +503,7 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
         }
     }
 
-    private static IReadOnlyList<RegisteredContribution<T>> Ordered<T>(IEnumerable<RegisteredContribution<T>> values)
+    private static RegisteredContribution<T>[] Ordered<T>(IEnumerable<RegisteredContribution<T>> values)
         where T : MerdContribution
         => values.OrderBy(value => value.Contribution.Order)
             .ThenBy(value => value.Contribution.Id, StringComparer.Ordinal)
@@ -477,6 +530,7 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
             owner.Add(owner._inline, metadata, contribution, "inline content", ContentKey(metadata.Id, contribution.TypeId));
         }
         public void AddEditorExtension(MerdEditorExtensionContribution contribution) => owner.Add(owner._editorExtensions, metadata, contribution, "editor extension");
+        public void AddFileDropHandler(MerdFileDropContribution contribution) => owner.Add(owner._fileDropHandlers, metadata, contribution, "file-drop handler");
 
         private static void ValidateContentType(string typeId, int schemaVersion)
         {

@@ -1,0 +1,74 @@
+.merd-definition {
+  margin: 14pt 0;
+  border: 2px solid var(--danger);
+  border-radius: 5px;
+  background: var(--page-background);
+  overflow: visible;
+  transition: box-shadow 120ms ease;
+}
+.merd-definition.is-selected {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger) 22%, transparent);
+}
+.merd-definition-header {
+  min-height: 34px;
+  padding: 6px 8px 6px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid var(--danger);
+  background: color-mix(in srgb, var(--danger) 12%, var(--page-background));
+  color: var(--danger);
+  font: 600 13px "Segoe UI", Inter, sans-serif;
+  border-radius: 3px 3px 0 0;
+  user-select: none;
+}
+.merd-definition-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: default;
+}
+.merd-definition-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity 100ms ease;
+}
+.merd-definition-header:hover .merd-definition-actions,
+.merd-definition-header:focus-within .merd-definition-actions { opacity: 1; }
+.merd-definition-actions button {
+  min-height: 24px;
+  padding: 2px 7px;
+  border: 1px solid color-mix(in srgb, var(--danger) 44%, var(--border));
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 11px "Segoe UI", Inter, sans-serif;
+  cursor: pointer;
+}
+.merd-definition-actions button:hover {
+  background: color-mix(in srgb, var(--danger) 10%, var(--surface));
+}
+.merd-definition-actions button.danger { color: var(--danger); }
+.merd-definition-body {
+  min-height: 52px;
+  padding: 10px 12px 5px;
+  display: flow-root;
+  color: var(--ink);
+}
+.merd-definition-body > :first-child { margin-top: 0; }
+.merd-definition-body > :last-child { margin-bottom: 0; }
+.dictionary-reference {
+  color: inherit;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-bottom: 1px dotted var(--accent);
+  border-radius: 2px;
+  cursor: pointer;
+  text-decoration: none;
+}
+.dictionary-reference:hover {
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+}

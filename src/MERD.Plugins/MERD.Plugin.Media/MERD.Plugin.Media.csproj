@@ -3,10 +3,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\MERD.Domain\MERD.Domain.csproj" />
     <ProjectReference Include="..\..\MERD.Plugin.Contracts\MERD.Plugin.Contracts.csproj" />
+    <AvaloniaResource Include="Assets\insert-image.png" />
+    <AvaloniaResource Include="Assets\canvas.png" />
     <PackageReference Include="Avalonia" />
-  </ItemGroup>
-  <ItemGroup>
-    <AvaloniaResource Include="..\..\MERD.Avalonia\Assets\Icons\insert-image.png" Link="Assets\insert-image.png" />
-    <AvaloniaResource Include="..\..\MERD.Avalonia\Assets\Icons\canvas.png" Link="Assets\canvas.png" />
   </ItemGroup>
 </Project>

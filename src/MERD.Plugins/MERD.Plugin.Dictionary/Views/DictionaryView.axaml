@@ -1,6 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:MERD.Presentation.ViewModels"
+             xmlns:vm="using:MERD.Plugin.Dictionary.ViewModels"
              x:Class="MERD.Plugin.Dictionary.Views.DictionaryView">
   <Grid RowDefinitions="Auto,2*,1,*">
     <Border Grid.Row="0" Padding="8" BorderBrush="{DynamicResource MerdBorderBrush}" BorderThickness="0,0,0,1">
@@ -8,13 +8,13 @@
         <Grid ColumnDefinitions="*,Auto">
           <TextBlock Text="Document dictionary" FontWeight="SemiBold" VerticalAlignment="Center" />
           <TextBlock Grid.Column="1"
-                     Text="{Binding DictionaryEntryCountLabel}"
+                     Text="{Binding EntryCountLabel}"
                      Foreground="{DynamicResource MerdMutedTextBrush}"
                      VerticalAlignment="Center" />
         </Grid>
         <TextBox Grid.Row="1"
                  PlaceholderText="Search terms or definitions"
-                 Text="{Binding DictionarySearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                 Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
       </Grid>
     </Border>
 
@@ -22,7 +22,7 @@
                   HorizontalScrollBarVisibility="Disabled"
                   VerticalScrollBarVisibility="Auto">
       <Grid>
-        <ItemsControl Margin="8,6" ItemsSource="{Binding DictionaryGroups}" IsVisible="{Binding HasDictionaryMatches}">
+        <ItemsControl Margin="8,6" ItemsSource="{Binding Groups}" IsVisible="{Binding HasMatches}">
           <ItemsControl.ItemTemplate>
             <DataTemplate DataType="vm:DictionaryLetterGroupViewModel">
               <Grid RowDefinitions="Auto,Auto" Margin="0,0,0,2">
@@ -77,22 +77,22 @@
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
-        <TextBlock Text="{Binding DictionaryListEmptyMessage}"
+        <TextBlock Text="{Binding EmptyMessage}"
                    Margin="20"
                    TextWrapping="Wrap"
                    TextAlignment="Center"
                    HorizontalAlignment="Center"
                    VerticalAlignment="Center"
                    Foreground="{DynamicResource MerdMutedTextBrush}"
-                   IsVisible="{Binding !HasDictionaryMatches}" />
+                   IsVisible="{Binding !HasMatches}" />
       </Grid>
     </ScrollViewer>
 
     <Border Grid.Row="2" Height="1" Background="{DynamicResource MerdBorderBrush}" />
 
     <Grid Grid.Row="3" Margin="12,10">
-      <Grid RowDefinitions="Auto,Auto,*" IsVisible="{Binding HasSelectedDictionaryEntry}">
-        <TextBlock Text="{Binding SelectedDictionaryEntry.Term}"
+      <Grid RowDefinitions="Auto,Auto,*" IsVisible="{Binding HasSelection}">
+        <TextBlock Text="{Binding SelectedEntry.Term}"
                    FontSize="17"
                    FontWeight="SemiBold"
                    TextWrapping="Wrap" />
@@ -103,11 +103,11 @@
                 Background="Transparent"
                 BorderThickness="0"
                 Foreground="{DynamicResource MerdSelectionBrush}"
-                Content="{Binding SelectedDictionaryEntry.SourceLabel}"
-                Command="{Binding OpenDictionarySourceCommand}"
+                Content="{Binding SelectedEntry.SourceLabel}"
+                Command="{Binding OpenSourceCommand}"
                 ToolTip.Tip="Open the page where this entry is defined" />
         <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-          <TextBlock Text="{Binding SelectedDictionaryEntry.DisplayContent}"
+          <TextBlock Text="{Binding SelectedEntry.DisplayContent}"
                      TextWrapping="Wrap" />
         </ScrollViewer>
       </Grid>
@@ -117,7 +117,7 @@
                  HorizontalAlignment="Center"
                  VerticalAlignment="Center"
                  Foreground="{DynamicResource MerdMutedTextBrush}"
-                 IsVisible="{Binding !HasSelectedDictionaryEntry}" />
+                 IsVisible="{Binding !HasSelection}" />
     </Grid>
   </Grid>
 </UserControl>

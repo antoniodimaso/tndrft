@@ -8,5 +8,8 @@
   "origin": "native",
   "description": "Document dictionary and definition references.",
   "entryPoint": { "assembly": "MERD.Plugin.Dictionary.dll", "type": "MERD.Plugin.Dictionary.DictionaryPlugin" },
-  "capabilities": ["commands", "menus", "toolbar", "panels", "document-content"]
+  "editorExtensions": [
+    { "id": "dictionary", "script": "editor/dictionary.js", "style": "editor/dictionary.css" }
+  ],
+  "capabilities": ["commands", "menus", "toolbar", "panels", "document-content", "editor", "services", "lifecycle"]
 }

@@ -7,14 +7,13 @@ using Avalonia.VisualTree;
 using MERD.Application.Abstractions;
 using MERD.Application.Services;
 using MERD.UI.Contracts;
-using MERD.Presentation.ViewModels;
-using MERD.Presentation.Abstractions;
+using MERD.Plugin.Navigation.ViewModels;
 
 namespace MERD.Plugin.Navigation.Views;
 
 public sealed partial class DocumentNavigatorView : UserControl, IToolPanelHeaderActionProvider
 {
-    private readonly INavigationPanelContext _viewModel;
+    private readonly NavigationPlugin _viewModel;
     private readonly IErrorHandler _errors;
     private DocumentNodeViewModel? _dragCandidate;
     private DocumentNodeViewModel? _dragSource;
@@ -24,7 +23,7 @@ public sealed partial class DocumentNavigatorView : UserControl, IToolPanelHeade
     private Point _dragStart;
     private bool _canDrop;
 
-    public DocumentNavigatorView(INavigationPanelContext viewModel, IErrorHandler errors)
+    public DocumentNavigatorView(NavigationPlugin viewModel, IErrorHandler errors)
     {
         _viewModel = viewModel;
         _errors = errors;

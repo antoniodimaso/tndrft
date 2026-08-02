@@ -5,6 +5,7 @@ using MERD.Domain.Blocks;
 using MERD.Domain.Documents;
 using MERD.Domain.Styling;
 using MERD.Application.Abstractions;
+using MERD.Extensibility.Contributions;
 using MERD.Extensibility.Registry;
 
 namespace MERD.Avalonia.Editor;
@@ -13,7 +14,7 @@ namespace MERD.Avalonia.Editor;
 /// Converts the platform-neutral MERD document model to and from Tiptap JSON.
 /// No Avalonia or WebView types cross this boundary.
 /// </summary>
-public sealed class TiptapDocumentMapper
+public sealed class TiptapDocumentMapper : IMerdEditorMappingContext
 {
     private readonly IReadOnlyMerdPluginRegistry _plugins;
     private readonly IErrorHandler? _errors;
@@ -50,52 +51,6 @@ public sealed class TiptapDocumentMapper
                 ["marginLeftMm"] = page.Settings.MarginLeftMm,
                 ["background"] = ToCssColor(page.Settings.BackgroundHex)
             }
-        };
-    }
-
-    public JsonObject CreateImagePayload(ImageBlock image, MerdProject project)
-    {
-        var asset = project.FindAsset(image.AssetId)
-            ?? throw new InvalidOperationException("The image asset is missing from the project.");
-
-        return new JsonObject
-        {
-            ["node"] = ToImageNode(image),
-            ["assetId"] = image.AssetId.ToString("D"),
-            ["source"] = $"data:{asset.MediaType};base64,{Convert.ToBase64String(asset.Data)}"
-        };
-    }
-
-    public JsonObject CreatePluginBlockPayload(PluginBlock block, MerdProject project)
-        => CreatePluginContentPayload(ToNode(block), block.AssetIds, block.Fallback, project);
-
-    public JsonObject CreatePluginInlinePayload(PluginInlineContent content, MerdProject project)
-        => CreatePluginContentPayload(ToPluginInlineNode(content), content.AssetIds, content.Fallback, project);
-
-    private static JsonObject CreatePluginContentPayload(
-        JsonObject node,
-        IEnumerable<Guid> assetIds,
-        PluginContentFallback? fallback,
-        MerdProject project)
-    {
-        var identifiers = assetIds.Where(id => id != Guid.Empty).ToHashSet();
-        if (fallback?.PreviewAssetId is Guid preview && preview != Guid.Empty)
-        {
-            identifiers.Add(preview);
-        }
-
-        var assets = new JsonObject();
-        foreach (var identifier in identifiers)
-        {
-            var asset = project.FindAsset(identifier)
-                ?? throw new InvalidOperationException($"Plug-in content references missing asset '{identifier}'.");
-            assets[identifier.ToString("D")] = $"data:{asset.MediaType};base64,{Convert.ToBase64String(asset.Data)}";
-        }
-
-        return new JsonObject
-        {
-            ["node"] = node,
-            ["assets"] = assets
         };
     }
 
@@ -143,49 +98,57 @@ public sealed class TiptapDocumentMapper
         target.Blocks.AddRange(blocks.Count == 0 ? [ParagraphBlock.FromText(string.Empty)] : blocks);
     }
 
-    public JsonObject ToNode(DocumentBlock block) => block switch
+    public JsonObject ToNode(DocumentBlock block)
     {
-        ParagraphBlock paragraph => ToParagraphNode(paragraph),
-        ListBlock list => ToListNode(list),
-        ImageBlock image => ToImageNode(image),
-        MathBlock math => new JsonObject
+        ArgumentNullException.ThrowIfNull(block);
+        if (block is not PluginBlock && TryProjectNativeBlock(block, out var pluginNode)) return pluginNode;
+
+        return block switch
         {
-            ["type"] = "mathBlock",
-            ["attrs"] = new JsonObject
+            ParagraphBlock paragraph => ToParagraphNode(paragraph),
+            ListBlock list => ToListNode(list),
+            HorizontalRuleBlock rule => new JsonObject
             {
-                ["blockId"] = math.Id.ToString("D"),
-                ["latex"] = math.Latex,
-                ["displayMode"] = math.DisplayMode,
-                ["align"] = AlignmentName(math.Alignment)
-            }
-        },
-        DrawingBlock drawing => new JsonObject
+                ["type"] = "horizontalRule",
+                ["attrs"] = new JsonObject
+                {
+                    ["blockId"] = rule.Id.ToString("D"),
+                    ["thicknessPt"] = rule.ThicknessPt,
+                    ["color"] = ToCssColor(rule.ColorHex)
+                }
+            },
+            PluginBlock plugin => ToPluginBlockNode(plugin),
+            _ => throw new NotSupportedException($"No plug-in owns MERD block '{block.GetType().Name}'.")
+        };
+    }
+
+    JsonObject IMerdEditorMappingContext.ToEditorNode(DocumentBlock block) => ToNode(block);
+
+    private bool TryProjectNativeBlock(DocumentBlock block, out JsonObject node)
+    {
+        RegisteredContribution<MerdDocumentBlockContribution>? owner = null;
+        PluginBlock? projected = null;
+        foreach (var registration in _plugins.DocumentBlocks.Where(item => item.Contribution.ProjectNativeBlock is not null))
         {
-            ["type"] = "drawingBlock",
-            ["attrs"] = new JsonObject
-            {
-                ["blockId"] = drawing.Id.ToString("D"),
-                ["widthMm"] = drawing.WidthMm,
-                ["heightMm"] = drawing.HeightMm,
-                ["align"] = AlignmentName(drawing.Alignment),
-                ["background"] = ToCssColor(drawing.BackgroundHex),
-                ["strokes"] = ToStrokes(drawing.Strokes)
-            }
-        },
-        HorizontalRuleBlock rule => new JsonObject
+            var candidate = registration.Contribution.ProjectNativeBlock!(block);
+            if (candidate is null) continue;
+            if (projected is not null)
+                throw new InvalidOperationException($"Native block '{block.GetType().Name}' is owned by both '{owner!.Contribution.Id}' and '{registration.Contribution.Id}'.");
+            projected = candidate;
+            owner = registration;
+        }
+        if (projected is null || owner is null)
         {
-            ["type"] = "horizontalRule",
-            ["attrs"] = new JsonObject
-            {
-                ["blockId"] = rule.Id.ToString("D"),
-                ["thicknessPt"] = rule.ThicknessPt,
-                ["color"] = ToCssColor(rule.ColorHex)
-            }
-        },
-        DefinitionBlock definition => ToDefinitionNode(definition),
-        PluginBlock plugin => ToPluginBlockNode(plugin),
-        _ => throw new NotSupportedException($"Unsupported MERD block: {block.GetType().Name}")
-    };
+            node = null!;
+            return false;
+        }
+        projected.Id = block.Id;
+        projected.PluginId = owner.Owner.Id;
+        projected.TypeId = owner.Contribution.TypeId;
+        projected.SchemaVersion = owner.Contribution.CurrentSchemaVersion;
+        node = ToPluginBlockNode(projected);
+        return true;
+    }
 
 
     private JsonObject ToPluginBlockNode(PluginBlock block)
@@ -193,11 +156,13 @@ public sealed class TiptapDocumentMapper
         if (_plugins.TryGetDocumentBlock(block.PluginId, block.TypeId, out var registered)
             && registered is not null
             && IsSupportedSchema(block.SchemaVersion, registered.Contribution.MinimumReadableSchemaVersion, registered.Contribution.CurrentSchemaVersion)
-            && registered.Contribution.ToEditorNode is { } mapper)
+            && (registered.Contribution.ToEditorNode is not null || registered.Contribution.ToEditorNodeWithContext is not null))
         {
             try
             {
-                var node = mapper(block)
+                var node = registered.Contribution.ToEditorNodeWithContext is { } contextualMapper
+                    ? contextualMapper(block, this)
+                    : registered.Contribution.ToEditorNode!(block)
                     ?? throw new InvalidDataException("The plug-in block mapper returned no editor node.");
                 ValidateMappedNode(node, registered.Contribution.EditorNodeType, registered.Contribution.Id);
                 AttachPluginState(node, CreatePluginBlockState(block));
@@ -253,7 +218,8 @@ public sealed class TiptapDocumentMapper
 
         var registration = _plugins.DocumentBlocks.FirstOrDefault(item =>
             string.Equals(item.Contribution.EditorNodeType, nodeType, StringComparison.Ordinal));
-        if (registration?.Contribution.FromEditorNode is not { } mapper)
+        if (registration is null ||
+            (registration.Contribution.FromEditorNode is null && registration.Contribution.FromEditorNodeWithContext is null))
         {
             return null;
         }
@@ -261,7 +227,9 @@ public sealed class TiptapDocumentMapper
         try
         {
             var original = ParsePluginBlockState(node);
-            var block = mapper(node)
+            var block = registration.Contribution.FromEditorNodeWithContext is { } contextualMapper
+                ? contextualMapper(node, this)
+                : registration.Contribution.FromEditorNode!(node)
                 ?? throw new InvalidDataException("The plug-in block mapper returned no content.");
             block.Id = original?.Id ?? block.Id;
             block.PluginId = registration.Owner.Id;
@@ -273,6 +241,13 @@ public sealed class TiptapDocumentMapper
                 block.AssetIds = original.AssetIds.Concat(block.AssetIds).Where(id => id != Guid.Empty).Distinct().ToList();
                 block.Fallback ??= original.Fallback;
                 block.ExtensionData = MergeExtensionData(original.ExtensionData, block.ExtensionData);
+            }
+            if (registration.Contribution.MaterializeNativeBlock is { } materialize)
+            {
+                var native = materialize(block)
+                    ?? throw new InvalidDataException("The plug-in block materializer returned no content.");
+                native.Id = block.Id;
+                return native;
             }
             return block;
         }
@@ -289,11 +264,13 @@ public sealed class TiptapDocumentMapper
         if (_plugins.TryGetInlineContent(content.PluginId, content.TypeId, out var registered)
             && registered is not null
             && IsSupportedSchema(content.SchemaVersion, registered.Contribution.MinimumReadableSchemaVersion, registered.Contribution.CurrentSchemaVersion)
-            && registered.Contribution.ToEditorNode is { } mapper)
+            && (registered.Contribution.ToEditorNode is not null || registered.Contribution.ToEditorNodeWithContext is not null))
         {
             try
             {
-                var node = mapper(content)
+                var node = registered.Contribution.ToEditorNodeWithContext is { } contextualMapper
+                    ? contextualMapper(content, this)
+                    : registered.Contribution.ToEditorNode!(content)
                     ?? throw new InvalidDataException("The plug-in inline mapper returned no editor node.");
                 ValidateMappedNode(node, registered.Contribution.EditorNodeType, registered.Contribution.Id);
                 AttachPluginState(node, CreatePluginInlineState(content));
@@ -338,9 +315,9 @@ public sealed class TiptapDocumentMapper
         };
     }
 
-    private bool TryFromRegisteredPluginInline(string? nodeType, JsonObject node, out PluginInlineContent? content)
+    private bool TryFromRegisteredPluginInline(string? nodeType, JsonObject node, out InlineRun? run)
     {
-        content = null;
+        run = null;
         if (string.IsNullOrWhiteSpace(nodeType))
         {
             return false;
@@ -348,7 +325,8 @@ public sealed class TiptapDocumentMapper
 
         var registration = _plugins.InlineContents.FirstOrDefault(item =>
             string.Equals(item.Contribution.EditorNodeType, nodeType, StringComparison.Ordinal));
-        if (registration?.Contribution.FromEditorNode is not { } mapper)
+        if (registration is null ||
+            (registration.Contribution.FromEditorNode is null && registration.Contribution.FromEditorNodeWithContext is null))
         {
             return false;
         }
@@ -356,7 +334,9 @@ public sealed class TiptapDocumentMapper
         try
         {
             var original = ParsePluginInlineState(node);
-            content = mapper(node)
+            var content = registration.Contribution.FromEditorNodeWithContext is { } contextualMapper
+                ? contextualMapper(node, this)
+                : registration.Contribution.FromEditorNode!(node)
                 ?? throw new InvalidDataException("The plug-in inline mapper returned no content.");
             content.PluginId = registration.Owner.Id;
             content.TypeId = registration.Contribution.TypeId;
@@ -368,6 +348,9 @@ public sealed class TiptapDocumentMapper
                 content.Fallback ??= original.Fallback;
                 content.ExtensionData = MergeExtensionData(original.ExtensionData, content.ExtensionData);
             }
+            run = registration.Contribution.MaterializeNativeContent is { } materialize
+                ? materialize(content)
+                : new InlineRun { PluginContent = content };
             return true;
         }
         catch (Exception exception)
@@ -561,41 +544,8 @@ public sealed class TiptapDocumentMapper
         };
     }
 
-    private JsonObject ToDefinitionNode(DefinitionBlock definition)
-    {
-        var content = new JsonArray();
-        foreach (var block in definition.Blocks.Where(CanNestInDefinition))
-        {
-            content.Add(ToNode(block));
-        }
-
-        if (content.Count == 0)
-        {
-            content.Add(ToParagraphNode(ParagraphBlock.FromText(string.Empty)));
-        }
-
-        return new JsonObject
-        {
-            ["type"] = "definitionBlock",
-            ["attrs"] = new JsonObject
-            {
-                ["blockId"] = definition.Id.ToString("D"),
-                ["term"] = DocumentDictionaryIndex.NormalizeDisplayTerm(definition.Term)
-            },
-            ["content"] = content
-        };
-    }
-
-    private static bool CanNestInDefinition(DocumentBlock block)
-        => block is not DefinitionBlock;
-
     private JsonObject ToParagraphNode(ParagraphBlock paragraph)
     {
-        if (paragraph.Role == ParagraphRole.Code)
-        {
-            return ToCodeBlockNode(paragraph);
-        }
-
         var role = RoleName(paragraph.Role);
         var isHeading = paragraph.Role is ParagraphRole.Title or ParagraphRole.Heading1 or ParagraphRole.Heading2 or ParagraphRole.Heading3;
         var node = new JsonObject
@@ -609,33 +559,6 @@ public sealed class TiptapDocumentMapper
         {
             node["content"] = runs;
         }
-        return node;
-    }
-
-    private JsonObject ToCodeBlockNode(ParagraphBlock paragraph)
-    {
-        var node = new JsonObject
-        {
-            ["type"] = "codeBlock",
-            ["attrs"] = ParagraphAttributes(paragraph.Id, "code", paragraph.Style, null)
-        };
-
-        var text = string.Concat(paragraph.Runs.Select(run => run.Text ?? string.Empty))
-            .Replace("\r\n", "\n", StringComparison.Ordinal)
-            .Replace('\r', '\n');
-
-        if (text.Length != 0)
-        {
-            node["content"] = new JsonArray
-            {
-                new JsonObject
-                {
-                    ["type"] = "text",
-                    ["text"] = text
-                }
-            };
-        }
-
         return node;
     }
 
@@ -673,22 +596,6 @@ public sealed class TiptapDocumentMapper
         };
     }
 
-    private static JsonObject ToImageNode(ImageBlock image) => new()
-    {
-        ["type"] = "merdImage",
-        ["attrs"] = new JsonObject
-        {
-            ["blockId"] = image.Id.ToString("D"),
-            ["assetId"] = image.AssetId.ToString("D"),
-            ["widthMm"] = image.WidthMm,
-            ["heightMm"] = image.HeightMm,
-            ["align"] = AlignmentName(image.Alignment),
-            ["alt"] = image.AltText,
-            ["caption"] = image.Caption,
-            ["preserveAspectRatio"] = image.PreserveAspectRatio
-        }
-    };
-
     private static JsonObject ParagraphAttributes(Guid id, string role, ParagraphStyle style, int? level)
     {
         var attributes = new JsonObject
@@ -721,16 +628,9 @@ public sealed class TiptapDocumentMapper
                 continue;
             }
 
-            if (run.IsMath)
+            if (TryProjectNativeInline(run, out var pluginNode))
             {
-                content.Add(new JsonObject
-                {
-                    ["type"] = "inlineMath",
-                    ["attrs"] = new JsonObject
-                    {
-                        ["latex"] = run.MathLatex!.Trim()
-                    }
-                });
+                content.Add(pluginNode);
                 continue;
             }
 
@@ -769,6 +669,31 @@ public sealed class TiptapDocumentMapper
         return content;
     }
 
+    private bool TryProjectNativeInline(InlineRun run, out JsonObject node)
+    {
+        RegisteredContribution<MerdInlineContentContribution>? owner = null;
+        PluginInlineContent? projected = null;
+        foreach (var registration in _plugins.InlineContents.Where(item => item.Contribution.ProjectNativeContent is not null))
+        {
+            var candidate = registration.Contribution.ProjectNativeContent!(run);
+            if (candidate is null) continue;
+            if (projected is not null)
+                throw new InvalidOperationException($"Native inline content is owned by both '{owner!.Contribution.Id}' and '{registration.Contribution.Id}'.");
+            projected = candidate;
+            owner = registration;
+        }
+        if (projected is null || owner is null)
+        {
+            node = null!;
+            return false;
+        }
+        projected.PluginId = owner.Owner.Id;
+        projected.TypeId = owner.Contribution.TypeId;
+        projected.SchemaVersion = owner.Contribution.CurrentSchemaVersion;
+        node = ToPluginInlineNode(projected);
+        return true;
+    }
+
     private static JsonArray ToMarks(TextStyle style)
     {
         var marks = new JsonArray();
@@ -800,55 +725,25 @@ public sealed class TiptapDocumentMapper
 
     private static JsonObject Mark(string type) => new() { ["type"] = type };
 
-    private DocumentBlock? FromNode(JsonObject node)
+    public DocumentBlock? FromNode(JsonObject node)
     {
         var type = node["type"]?.GetValue<string>();
+        var pluginOwned = FromRegisteredPluginNode(type, node);
+        if (pluginOwned is not null) return pluginOwned;
+
         return type switch
         {
             "paragraph" or "heading" => FromParagraphNode(node),
             "bulletList" or "orderedList" => FromListNode(node),
-            "merdImage" => FromImageNode(node),
-            "mathBlock" => FromMathNode(node),
-            "drawingBlock" => FromDrawingNode(node),
             "horizontalRule" => FromRuleNode(node),
-            "definitionBlock" => FromDefinitionNode(node),
             "blockquote" => FromBlockquoteNode(node),
-            "codeBlock" => FromCodeBlockNode(node),
             "pluginBlock" => FromPluginBlockNode(node),
-            _ => FromRegisteredPluginNode(type, node)
+            _ => null
         };
     }
 
+    DocumentBlock? IMerdEditorMappingContext.FromEditorNode(JsonObject node) => FromNode(node);
 
-    private DefinitionBlock FromDefinitionNode(JsonObject node)
-    {
-        var attrs = node["attrs"] as JsonObject;
-        var blocks = new List<DocumentBlock>();
-        if (node["content"] is JsonArray content)
-        {
-            foreach (var child in content.OfType<JsonObject>())
-            {
-                var block = FromNode(child);
-                if (block is not null and not DefinitionBlock)
-                {
-                    blocks.Add(block);
-                }
-            }
-        }
-
-        return new DefinitionBlock
-        {
-            Id = ParseGuid(attrs?["blockId"]),
-            Term = NormalizeDefinitionTerm(attrs?["term"]?.GetValue<string>()),
-            Blocks = blocks.Count == 0 ? [ParagraphBlock.FromText(string.Empty)] : blocks
-        };
-    }
-
-    private static string NormalizeDefinitionTerm(string? value)
-    {
-        var term = DocumentDictionaryIndex.NormalizeDisplayTerm(value);
-        return term.Length == 0 ? "Definition" : term;
-    }
 
     private ParagraphBlock FromParagraphNode(JsonObject node)
     {
@@ -889,48 +784,6 @@ public sealed class TiptapDocumentMapper
         return list;
     }
 
-    private static ImageBlock FromImageNode(JsonObject node)
-    {
-        var attrs = node["attrs"] as JsonObject;
-        return new ImageBlock
-        {
-            Id = ParseGuid(attrs?["blockId"]),
-            AssetId = ParseGuid(attrs?["assetId"]),
-            WidthMm = Positive(attrs?["widthMm"]?.GetValue<double?>(), 120),
-            HeightMm = Positive(attrs?["heightMm"]?.GetValue<double?>(), 80),
-            Alignment = ParseBlockAlignment(attrs?["align"]?.GetValue<string>()),
-            AltText = attrs?["alt"]?.GetValue<string>() ?? string.Empty,
-            Caption = attrs?["caption"]?.GetValue<string>(),
-            PreserveAspectRatio = attrs?["preserveAspectRatio"]?.GetValue<bool?>() ?? true
-        };
-    }
-
-    private static MathBlock FromMathNode(JsonObject node)
-    {
-        var attrs = node["attrs"] as JsonObject;
-        return new MathBlock
-        {
-            Id = ParseGuid(attrs?["blockId"]),
-            Latex = attrs?["latex"]?.GetValue<string>() ?? string.Empty,
-            DisplayMode = attrs?["displayMode"]?.GetValue<bool?>() ?? true,
-            Alignment = ParseBlockAlignment(attrs?["align"]?.GetValue<string>())
-        };
-    }
-
-    private static DrawingBlock FromDrawingNode(JsonObject node)
-    {
-        var attrs = node["attrs"] as JsonObject;
-        return new DrawingBlock
-        {
-            Id = ParseGuid(attrs?["blockId"]),
-            WidthMm = Positive(attrs?["widthMm"]?.GetValue<double?>(), 150),
-            HeightMm = Positive(attrs?["heightMm"]?.GetValue<double?>(), 85),
-            Alignment = ParseBlockAlignment(attrs?["align"]?.GetValue<string>()),
-            BackgroundHex = ToArgbColor(attrs?["background"]?.GetValue<string>()),
-            Strokes = ParseStrokes(attrs?["strokes"] as JsonArray)
-        };
-    }
-
     private static HorizontalRuleBlock FromRuleNode(JsonObject node)
     {
         var attrs = node["attrs"] as JsonObject;
@@ -947,17 +800,6 @@ public sealed class TiptapDocumentMapper
         var nested = (node["content"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault();
         var paragraph = nested is null ? ParagraphBlock.FromText(string.Empty) : FromParagraphNode(nested);
         paragraph.Role = ParagraphRole.Quote;
-        return paragraph;
-    }
-
-    private ParagraphBlock FromCodeBlockNode(JsonObject node)
-    {
-        var paragraph = new ParagraphBlock
-        {
-            Id = ParseGuid((node["attrs"] as JsonObject)?["blockId"]),
-            Role = ParagraphRole.Code,
-            Runs = ParseRuns(node["content"] as JsonArray)
-        };
         return paragraph;
     }
 
@@ -981,16 +823,7 @@ public sealed class TiptapDocumentMapper
                 }
                 if (TryFromRegisteredPluginInline(type, child, out var registeredInline))
                 {
-                    runs.Add(new InlineRun { PluginContent = registeredInline });
-                    continue;
-                }
-                if (type == "inlineMath")
-                {
-                    var latex = (child["attrs"] as JsonObject)?["latex"]?.GetValue<string>()?.Trim();
-                    if (!string.IsNullOrWhiteSpace(latex))
-                    {
-                        runs.Add(new InlineRun { MathLatex = latex });
-                    }
+                    runs.Add(registeredInline!);
                     continue;
                 }
                 if (type != "text")
@@ -1051,51 +884,6 @@ public sealed class TiptapDocumentMapper
         RightIndentMm = NonNegative(attrs?["rightIndentMm"]?.GetValue<double?>())
     };
 
-    private static JsonArray ToStrokes(IEnumerable<DrawingStroke> strokes)
-    {
-        var result = new JsonArray();
-        foreach (var stroke in strokes)
-        {
-            var points = new JsonArray();
-            foreach (var point in stroke.Points)
-            {
-                points.Add(new JsonObject { ["x"] = point.X, ["y"] = point.Y });
-            }
-            result.Add(new JsonObject
-            {
-                ["color"] = ToCssColor(stroke.ColorHex),
-                ["thicknessMm"] = stroke.ThicknessMm,
-                ["points"] = points
-            });
-        }
-        return result;
-    }
-
-    private static List<DrawingStroke> ParseStrokes(JsonArray? strokes)
-    {
-        var result = new List<DrawingStroke>();
-        if (strokes is null) return result;
-        foreach (var strokeNode in strokes.OfType<JsonObject>())
-        {
-            var stroke = new DrawingStroke
-            {
-                ColorHex = ToArgbColor(strokeNode["color"]?.GetValue<string>()),
-                ThicknessMm = Positive(strokeNode["thicknessMm"]?.GetValue<double?>(), 0.7)
-            };
-            if (strokeNode["points"] is JsonArray points)
-            {
-                foreach (var point in points.OfType<JsonObject>())
-                {
-                    stroke.Points.Add(new NormalizedPoint(
-                        Math.Clamp(point["x"]?.GetValue<double?>() ?? 0, 0, 1),
-                        Math.Clamp(point["y"]?.GetValue<double?>() ?? 0, 0, 1)));
-                }
-            }
-            result.Add(stroke);
-        }
-        return result;
-    }
-
     private static Guid ParseGuid(JsonNode? node)
         => Guid.TryParse(node?.GetValue<string>(), out var value) ? value : Guid.NewGuid();
 
@@ -1150,22 +938,6 @@ public sealed class TiptapDocumentMapper
         "right" => ParagraphAlignment.Right,
         "justify" => ParagraphAlignment.Justify,
         _ => ParagraphAlignment.Left
-    };
-
-    private static string AlignmentName(BlockAlignment alignment) => alignment switch
-    {
-        BlockAlignment.Left => "left",
-        BlockAlignment.Right => "right",
-        BlockAlignment.Stretch => "stretch",
-        _ => "center"
-    };
-
-    private static BlockAlignment ParseBlockAlignment(string? alignment) => alignment?.ToLowerInvariant() switch
-    {
-        "left" => BlockAlignment.Left,
-        "right" => BlockAlignment.Right,
-        "stretch" => BlockAlignment.Stretch,
-        _ => BlockAlignment.Center
     };
 
     public static string ToCssColor(string? argb)

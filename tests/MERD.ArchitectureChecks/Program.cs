@@ -42,7 +42,8 @@ var checks = new (string Name, Action Run)[]
     ("page-scoped asset inventory", CheckPageScopedAssets),
     ("document recovery lifecycle", CheckDocumentRecoveryLifecycle),
     ("atomic export with sidecar artifacts", CheckAtomicSidecarExport),
-    ("project dependency boundaries", CheckProjectBoundaries)
+    ("project dependency boundaries", CheckProjectBoundaries),
+    ("editor plug-in ownership boundaries", CheckEditorPluginOwnership)
 };
 
 var exitCode = 0;
@@ -116,6 +117,12 @@ static void CheckRegistryValidation()
     AssertThrows<InvalidOperationException>(
         () => Register(reserved, "test.reserved", new EditorNodeProvider("reserved", "paragraph")),
         "Plug-ins must not replace structural editor nodes.");
+
+    var fileDrops = new MerdPluginRegistry();
+    Register(fileDrops, "test.drop.one", new FileDropProvider("drop.one", ".fixture"));
+    AssertThrows<InvalidOperationException>(
+        () => Register(fileDrops, "test.drop.two", new FileDropProvider("drop.two", ".FIXTURE")),
+        "Two plug-ins must not claim the same dropped-file extension.");
 }
 
 static void CheckServiceCollision()
@@ -600,14 +607,21 @@ static void CheckProjectBoundaries()
     foreach (var project in pluginProjects)
     {
         var text = File.ReadAllText(project);
-        Assert(!text.Contains("MERD.Avalonia.csproj", StringComparison.OrdinalIgnoreCase),
-            $"Native plug-in depends on the host UI project: {project}");
+        Assert(!text.Contains("MERD.Avalonia", StringComparison.OrdinalIgnoreCase)
+               && !text.Contains("MERD.Presentation", StringComparison.OrdinalIgnoreCase),
+            $"Native plug-in depends on a concrete host or presentation project: {project}");
     }
-    var pluginSources = Directory.EnumerateFiles(Path.Combine(root, "src", "MERD.Plugins"), "*.cs", SearchOption.AllDirectories);
+    var pluginSources = Directory.EnumerateFiles(Path.Combine(root, "src", "MERD.Plugins"), "*.*", SearchOption.AllDirectories)
+        .Where(path => path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
+                       || path.EndsWith(".axaml", StringComparison.OrdinalIgnoreCase));
     foreach (var source in pluginSources)
     {
-        Assert(!File.ReadAllText(source).Contains("MainWindowViewModel", StringComparison.Ordinal),
-            $"Native plug-in depends on the concrete main-window view model: {source}");
+        var text = File.ReadAllText(source);
+        Assert(!text.Contains("MainWindowViewModel", StringComparison.Ordinal)
+               && !text.Contains("MERD.Presentation", StringComparison.Ordinal)
+               && !text.Contains("MERD.Avalonia", StringComparison.Ordinal)
+               && !text.Contains("avares://MERD/", StringComparison.Ordinal),
+            $"Native plug-in depends on concrete host implementation details: {source}");
     }
     var manifests = Directory.EnumerateFiles(Path.Combine(root, "src", "MERD.Plugins"), "plugin.json", SearchOption.AllDirectories);
     foreach (var manifestPath in manifests)
@@ -620,6 +634,60 @@ static void CheckProjectBoundaries()
     Assert(!domainProject.Contains("Avalonia", StringComparison.OrdinalIgnoreCase)
         && !domainProject.Contains("Infrastructure", StringComparison.OrdinalIgnoreCase),
         "Domain depends on UI or infrastructure.");
+}
+
+static void CheckEditorPluginOwnership()
+{
+    var root = FindRepositoryRoot();
+    var editorRoot = Path.Combine(root, "src", "MERD.Editor.Tiptap", "src");
+    var editor = File.ReadAllText(Path.Combine(editorRoot, "editor.ts"))
+        .Replace("codeBlock: false", string.Empty, StringComparison.Ordinal);
+    var styles = File.ReadAllText(Path.Combine(editorRoot, "styles.css"));
+    var mapper = File.ReadAllText(Path.Combine(root, "src", "MERD.Avalonia", "Editor", "TiptapDocumentMapper.cs"));
+    var presentation = File.ReadAllText(Path.Combine(root, "src", "MERD.Presentation", "ViewModels", "MainWindowViewModel.cs"));
+    string[] plugInTokens =
+    [
+        "mathBlock", "inlineMath", "merdImage", "drawingBlock", "definitionBlock", "codeBlock",
+        "antoniodim.merd.math", "antoniodim.merd.media", "antoniodim.merd.dictionary", "antoniodim.merd.code"
+    ];
+    foreach (var token in plugInTokens)
+    {
+        Assert(!editor.Contains(token, StringComparison.Ordinal), $"Core editor owns plug-in token '{token}'.");
+        Assert(!mapper.Contains(token, StringComparison.Ordinal), $"Host mapper owns plug-in token '{token}'.");
+        Assert(!presentation.Contains(token, StringComparison.Ordinal), $"Presentation owns plug-in token '{token}'.");
+    }
+    string[] plugInSelectors =
+    [
+        ".merd-math", ".merd-inline-math", ".merd-image", ".merd-drawing",
+        ".merd-definition", ".merd-code-block", ".dictionary-reference"
+    ];
+    foreach (var selector in plugInSelectors)
+    {
+        Assert(!styles.Contains(selector, StringComparison.Ordinal),
+            $"Core editor stylesheet owns plug-in selector '{selector}'.");
+    }
+
+    foreach (var manifestPath in Directory.EnumerateFiles(
+                 Path.Combine(root, "src", "MERD.Plugins"), "plugin.json", SearchOption.AllDirectories))
+    {
+        using var manifest = JsonDocument.Parse(File.ReadAllText(manifestPath));
+        if (!manifest.RootElement.TryGetProperty("editorExtensions", out var extensions)) continue;
+        var capabilities = manifest.RootElement.GetProperty("capabilities")
+            .EnumerateArray().Select(item => item.GetString()).ToHashSet(StringComparer.Ordinal);
+        Assert(capabilities.Contains("editor"), $"Editor extension does not declare editor capability: {manifestPath}");
+        var packageRoot = Path.GetDirectoryName(manifestPath)!;
+        foreach (var extension in extensions.EnumerateArray())
+        {
+            var script = extension.GetProperty("script").GetString()!;
+            Assert(File.Exists(Path.Combine(packageRoot, "bundle", script)),
+                $"Editor extension script is not plug-in-owned: {manifestPath} -> {script}");
+            if (extension.TryGetProperty("style", out var style))
+            {
+                Assert(File.Exists(Path.Combine(packageRoot, "bundle", style.GetString()!)),
+                    $"Editor extension style is not plug-in-owned: {manifestPath}");
+            }
+        }
+    }
 }
 
 static MerdPluginCatalog Load(
@@ -643,7 +711,7 @@ static void Register(
         new MerdPluginMetadata(id, id, "architecture-checks", new Version(1, 0)),
         origin,
         "test-package",
-        ["commands", "menus", "toolbar", "panels", "importers", "exporters", "document-content", "editor"],
+        ["commands", "menus", "toolbar", "panels", "importers", "exporters", "document-content", "editor", "file-drop"],
         provider);
 
 static string CreateTemporaryDirectory(string prefix)
@@ -676,8 +744,8 @@ static void WriteTestPluginPackage(
         minimumMerdVersion, origin = "external",
         entryPoint = new { assembly = assemblyName, type = entryType ?? implementationType.FullName },
         capabilities = typeof(IMerdPluginLifecycle).IsAssignableFrom(implementationType)
-            ? new[] { "commands", "lifecycle" }
-            : new[] { "commands" }
+            ? TestCapabilities.Lifecycle
+            : TestCapabilities.Commands
     }));
 }
 
@@ -775,6 +843,13 @@ sealed class EditorNodeProvider(string typeId, string editorNodeType) : IMerdCon
             node => new PluginBlock { TypeId = typeId, Data = node.DeepClone().AsObject() }));
 }
 
+sealed class FileDropProvider(string id, string extension) : IMerdContributionProvider
+{
+    public void RegisterContributions(IMerdPluginRegistry registry)
+        => registry.AddFileDropHandler(new MerdFileDropContribution(
+            id, [extension], (_, _, _) => ValueTask.CompletedTask));
+}
+
 sealed class MigrationProvider : IMerdContributionProvider
 {
     public void RegisterContributions(IMerdPluginRegistry registry)
@@ -832,4 +907,10 @@ static class TestDirectories
         }
         Pending.Clear();
     }
+}
+
+static class TestCapabilities
+{
+    public static readonly string[] Commands = ["commands"];
+    public static readonly string[] Lifecycle = ["commands", "lifecycle"];
 }

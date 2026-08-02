@@ -1,3 +1,5 @@
+using System.Text.Json.Nodes;
+
 namespace MERD.Extensibility.Contracts;
 
 /// <summary>
@@ -6,10 +8,15 @@ namespace MERD.Extensibility.Contracts;
 public interface IMerdEditorHost
 {
     bool IsPageSelected { get; }
-    ValueTask InsertImageAsync(CancellationToken cancellationToken = default);
-    ValueTask InsertMathAsync(CancellationToken cancellationToken = default);
-    ValueTask InsertInlineMathAsync(CancellationToken cancellationToken = default);
-    ValueTask InsertDefinitionAsync(CancellationToken cancellationToken = default);
-    void InsertCanvas();
+    void InsertContent(
+        JsonObject node,
+        JsonObject? assets = null,
+        MerdEditorInsertionPlacement placement = MerdEditorInsertionPlacement.Selection);
     void ExecuteEditorCommand(string command, object? argument = null);
+}
+
+public enum MerdEditorInsertionPlacement
+{
+    Selection,
+    TopLevelAfterSelection
 }

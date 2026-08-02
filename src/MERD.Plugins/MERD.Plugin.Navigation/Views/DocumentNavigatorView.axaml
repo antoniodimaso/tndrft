@@ -1,6 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:MERD.Presentation.ViewModels"
+             xmlns:vm="using:MERD.Plugin.Navigation.ViewModels"
              x:Class="MERD.Plugin.Navigation.Views.DocumentNavigatorView">
   <TreeView x:Name="DocumentTree"
             Margin="6"
@@ -22,8 +22,8 @@
               <Border Grid.RowSpan="2" Width="9" Height="1" Margin="9,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" Background="{DynamicResource MerdBorderBrush}" />
             </Grid>
             <Grid Grid.Column="1" Width="20" Height="20" VerticalAlignment="Center">
-              <Image Source="avares://MERD/Assets/Icons/folder.png" Width="18" Height="18" IsVisible="{Binding IsContainer}" />
-              <Image Source="avares://MERD/Assets/Icons/page.png" Width="18" Height="18" IsVisible="{Binding IsPage}" />
+              <Image Source="avares://MERD.Plugin.Navigation/Assets/folder.png" Width="18" Height="18" IsVisible="{Binding IsContainer}" />
+              <Image Source="avares://MERD.Plugin.Navigation/Assets/page.png" Width="18" Height="18" IsVisible="{Binding IsPage}" />
             </Grid>
             <TextBlock Grid.Column="2"
                        Margin="3,0,0,0"
@@ -36,4 +36,3 @@
     </TreeView.ItemTemplate>
   </TreeView>
 </UserControl>
-

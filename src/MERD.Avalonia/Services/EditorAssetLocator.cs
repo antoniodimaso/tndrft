@@ -12,8 +12,10 @@ public sealed class EditorAssetLocator : IEmbeddedWebAssetProvider
     {
         ArgumentNullException.ThrowIfNull(plugins);
         var sourceDirectory = GetEditorDirectory();
-        var hasMappedContent = plugins.DocumentBlocks.Any(item => item.Contribution.ToEditorNode is not null)
-            || plugins.InlineContents.Any(item => item.Contribution.ToEditorNode is not null);
+        var hasMappedContent = plugins.DocumentBlocks.Any(item =>
+                item.Contribution.ToEditorNode is not null || item.Contribution.ToEditorNodeWithContext is not null)
+            || plugins.InlineContents.Any(item =>
+                item.Contribution.ToEditorNode is not null || item.Contribution.ToEditorNodeWithContext is not null);
         if (plugins.EditorExtensions.Count == 0 && !hasMappedContent)
         {
             return RequireFile(sourceDirectory, "index.html", "The bundled Tiptap editor was not found.");
@@ -38,24 +40,28 @@ public sealed class EditorAssetLocator : IEmbeddedWebAssetProvider
 
     private static string CreateRuntimeEditorDirectory(string sourceDirectory, IReadOnlyMerdPluginRegistry plugins)
     {
-        var mappedNodeTypes = plugins.DocumentBlocks
-            .Where(item => item.Contribution.ToEditorNode is not null && item.Contribution.FromEditorNode is not null)
+        var blockNodeTypes = plugins.DocumentBlocks
             .Select(item => item.Contribution.EditorNodeType)
-            .Concat(plugins.InlineContents
-                .Where(item => item.Contribution.ToEditorNode is not null && item.Contribution.FromEditorNode is not null)
-                .Select(item => item.Contribution.EditorNodeType))
             .Where(type => !string.IsNullOrWhiteSpace(type))
             .Select(type => type!)
             .Distinct(StringComparer.Ordinal)
             .OrderBy(type => type, StringComparer.Ordinal)
             .ToArray();
+        var inlineNodeTypes = plugins.InlineContents
+            .Select(item => item.Contribution.EditorNodeType)
+            .Where(type => !string.IsNullOrWhiteSpace(type))
+            .Select(type => type!)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(type => type, StringComparer.Ordinal)
+            .ToArray();
+        var pluginNodeTypes = blockNodeTypes.Concat(inlineNodeTypes).Distinct(StringComparer.Ordinal).ToArray();
 
         using var signatureHash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         AppendSignature(signatureHash, typeof(EditorAssetLocator).Assembly.GetName().Version?.ToString() ?? "0.0.0");
         AppendFile(signatureHash, Path.Combine(sourceDirectory, "index.html"));
         AppendFile(signatureHash, Path.Combine(sourceDirectory, "editor.js"));
         AppendFile(signatureHash, Path.Combine(sourceDirectory, "editor.css"));
-        foreach (var nodeType in mappedNodeTypes)
+        foreach (var nodeType in pluginNodeTypes)
         {
             AppendSignature(signatureHash, nodeType);
         }
@@ -98,7 +104,9 @@ public sealed class EditorAssetLocator : IEmbeddedWebAssetProvider
         File.WriteAllText(
             Path.Combine(extensionDirectory, "bootstrap.js"),
             "window.merdEditorPlugins = window.merdEditorPlugins || [];\n" +
-            "window.__merdPluginNodeTypes = " + JsonSerializer.Serialize(mappedNodeTypes) + ";\n" +
+            "window.__merdPluginBlockNodeTypes = " + JsonSerializer.Serialize(blockNodeTypes) + ";\n" +
+            "window.__merdPluginInlineNodeTypes = " + JsonSerializer.Serialize(inlineNodeTypes) + ";\n" +
+            "window.__merdPluginNodeTypes = " + JsonSerializer.Serialize(pluginNodeTypes) + ";\n" +
             "window.__merdPluginBootstrapErrors = window.__merdPluginBootstrapErrors || [];\n" +
             "window.__merdQueuedPluginMessages = window.__merdQueuedPluginMessages || [];\n" +
             "window.merdPluginApi = window.merdPluginApi || { send: function (pluginId, messageType, data) { window.__merdQueuedPluginMessages.push({ pluginId: pluginId, messageType: messageType, data: data }); } };\n" +

@@ -231,7 +231,6 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
             ["accentSubtle"] = colors["MerdSelectionBrush"],
             ["danger"] = colors["MerdErrorBrush"],
             ["dangerSubtle"] = colors["MerdSurfaceBrush"],
-            ["definitionBorder"] = colors["MerdErrorBrush"],
             ["link"] = colors["MerdSelectionBrush"],
             ["placeholder"] = colors["MerdMutedTextBrush"],
             ["shadow"] = colors["MerdShadowBrush"]

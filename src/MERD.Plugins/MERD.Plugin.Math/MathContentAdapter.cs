@@ -32,6 +32,35 @@ internal static class MathContentAdapter
                 : BlockAlignment.Center
         };
 
+    public static JsonObject ToEditorBlock(PluginBlock block)
+        => new()
+        {
+            ["type"] = "mathBlock",
+            ["attrs"] = new JsonObject
+            {
+                ["blockId"] = block.Id.ToString("D"),
+                ["latex"] = ReadString(block.Data, "latex", block.Fallback?.PlainText ?? string.Empty),
+                ["displayMode"] = block.Data["displayMode"]?.GetValue<bool?>() ?? true,
+                ["align"] = ReadString(block.Data, "alignment", "Center").ToLowerInvariant()
+            }
+        };
+
+    public static PluginBlock FromEditorBlock(JsonObject node)
+    {
+        var attrs = node["attrs"] as JsonObject;
+        var latex = attrs?["latex"]?.GetValue<string>() ?? string.Empty;
+        return new PluginBlock
+        {
+            Data = new JsonObject
+            {
+                ["latex"] = latex,
+                ["displayMode"] = attrs?["displayMode"]?.GetValue<bool?>() ?? true,
+                ["alignment"] = attrs?["align"]?.GetValue<string>() ?? "center"
+            },
+            Fallback = new PluginContentFallback { Label = "Math Formula", PlainText = latex }
+        };
+    }
+
     public static PluginInlineContent? ProjectInline(InlineRun run)
     {
         if (!run.IsMath) return null;
@@ -44,6 +73,26 @@ internal static class MathContentAdapter
 
     public static InlineRun MaterializeInline(PluginInlineContent content)
         => new() { MathLatex = ReadString(content.Data, "latex", TrimFallback(content.Fallback?.PlainText)) };
+
+    public static JsonObject ToEditorInline(PluginInlineContent content)
+        => new()
+        {
+            ["type"] = "inlineMath",
+            ["attrs"] = new JsonObject
+            {
+                ["latex"] = ReadString(content.Data, "latex", TrimFallback(content.Fallback?.PlainText))
+            }
+        };
+
+    public static PluginInlineContent FromEditorInline(JsonObject node)
+    {
+        var latex = (node["attrs"] as JsonObject)?["latex"]?.GetValue<string>()?.Trim() ?? string.Empty;
+        return new PluginInlineContent
+        {
+            Data = new JsonObject { ["latex"] = latex },
+            Fallback = new PluginContentFallback { Label = "Inline Math", PlainText = $"${latex}$" }
+        };
+    }
 
     private static string ReadString(JsonObject data, string property, string fallback)
         => data[property]?.GetValue<string>() ?? fallback;

@@ -24,4 +24,5 @@ public sealed record MainWindowDependencies(
     IReadOnlyDictionary<string, IDocumentExporter> Exporters,
     IDocumentStateCoordinator StateCoordinator,
     IDocumentRecoveryService Recovery,
+    IMerdToolPanelService ToolPanels,
     IDisposable PluginRuntime);

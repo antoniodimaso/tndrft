@@ -19,7 +19,6 @@
   --accent-subtle: #315f8f;
   --danger: #a4262c;
   --danger-subtle: #ffffff;
-  --definition-border: #7f1d1d;
   --workspace: #e1e1e1;
   --surface: #ffffff;
   --input: #ffffff;
@@ -85,50 +84,6 @@ body {
   padding: 9pt;
   white-space: pre-wrap;
 }
-.tiptap pre[data-merd-code-block] { margin: 0 0 7pt; }
-.merd-code-block {
-  margin: 0 0 7pt;
-  border: 1px solid #d6d0c1;
-  border-left: 2px solid #4a4334;
-  border-radius: 3px;
-  background: #f7f5ef;
-  overflow: hidden;
-}
-.merd-code-block.is-selected {
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 14%, transparent);
-}
-.merd-code-block-body {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: stretch;
-}
-.merd-code-block-gutter {
-  min-width: 40px;
-  padding: 7pt 8pt 7pt 10pt;
-  background: #f0ede4;
-  border-right: 1px solid #ddd6c7;
-  color: #b76c1a;
-  font: 400 10pt/1.4 "Cascadia Mono", Consolas, monospace;
-  text-align: right;
-  user-select: none;
-}
-.merd-code-block-line-number {
-  height: 1.4em;
-}
-.merd-code-block-editor {
-  margin: 0;
-  padding: 7pt 12pt;
-  overflow: auto hidden;
-  background: transparent;
-}
-.merd-code-block-content {
-  display: block;
-  min-height: 1.4em;
-  color: var(--ink);
-  font: 400 10.5pt/1.4 "Cascadia Mono", Consolas, monospace;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
 .tiptap p[data-role="caption"] { text-align: center; color: var(--muted); font-size: 9pt; }
 .tiptap ul, .tiptap ol { margin: 0 0 7pt; padding-left: 23pt; }
 .tiptap hr { border: 0; border-top: 1px solid var(--strong-border); margin: 12pt 0; }
@@ -141,74 +96,6 @@ body {
   pointer-events: none;
 }
 
-
-.merd-definition {
-  margin: 14pt 0;
-  border: 2px solid var(--definition-border);
-  border-radius: 5px;
-  background: var(--page-background);
-  overflow: visible;
-  transition: box-shadow 120ms ease;
-}
-.merd-definition.is-selected {
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--definition-border) 22%, transparent);
-}
-.merd-definition-header {
-  min-height: 34px;
-  padding: 6px 8px 6px 10px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  border-bottom: 1px solid var(--definition-border);
-  background: color-mix(in srgb, var(--definition-border) 12%, var(--page-background));
-  color: var(--definition-border);
-  font: 600 13px "Segoe UI", Inter, sans-serif;
-  border-radius: 3px 3px 0 0;
-  user-select: none;
-}
-.merd-definition-title {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: default;
-}
-.merd-definition-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  opacity: 0;
-  transition: opacity 100ms ease;
-}
-.merd-definition-header:hover .merd-definition-actions,
-.merd-definition-header:focus-within .merd-definition-actions {
-  opacity: 1;
-}
-.merd-definition-actions button {
-  min-height: 24px;
-  padding: 2px 7px;
-  border: 1px solid color-mix(in srgb, var(--definition-border) 44%, var(--border));
-  border-radius: 3px;
-  background: var(--surface);
-  color: var(--ink);
-  font: 11px "Segoe UI", Inter, sans-serif;
-  cursor: pointer;
-}
-.merd-definition-actions button:hover {
-  background: color-mix(in srgb, var(--definition-border) 10%, var(--surface));
-}
-.merd-definition-actions button.danger {
-  color: var(--definition-border);
-}
-.merd-definition-body {
-  min-height: 52px;
-  padding: 10px 12px 5px;
-  display: flow-root;
-  color: var(--ink);
-}
-.merd-definition-body > :first-child { margin-top: 0; }
-.merd-definition-body > :last-child { margin-bottom: 0; }
 
 /* Embedded document objects share one predictable interaction language. */
 .merd-node {
@@ -292,81 +179,6 @@ body {
   cursor: pointer;
 }
 
-.merd-image { display: flex; flex-direction: column; }
-.merd-image[data-align="left"] { align-items: flex-start; }
-.merd-image[data-align="center"] { align-items: center; }
-.merd-image[data-align="right"] { align-items: flex-end; }
-.merd-image img {
-  display: block;
-  max-width: 100%;
-  object-fit: contain;
-  border: 1px solid color-mix(in srgb, var(--shadow) 8%, transparent);
-  border-radius: 3px;
-}
-.merd-image figcaption { color: var(--muted); font-size: 9pt; margin-top: 5pt; text-align: center; }
-.merd-image .missing[hidden] { display: none; }
-.merd-image .missing {
-  width: 120mm;
-  min-height: 28mm;
-  border: 1px dashed var(--danger);
-  border-radius: 4px;
-  color: var(--danger);
-  display: grid;
-  place-items: center;
-  background: var(--danger-subtle);
-}
-
-.merd-inline-math {
-  display: inline-block;
-  max-width: 100%;
-  margin: 0 1px;
-  padding: 0 2px;
-  border-radius: 2px;
-  vertical-align: baseline;
-  line-height: 1;
-  cursor: default;
-  user-select: none;
-}
-.merd-inline-math:hover {
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
-}
-.merd-inline-math.is-selected {
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  box-shadow: 0 0 0 1px var(--accent);
-}
-.merd-inline-math .katex {
-  font-size: 1em;
-  line-height: inherit;
-}
-.merd-inline-math-error {
-  color: var(--danger);
-  border-bottom: 1px dotted var(--danger);
-  font-family: "Cascadia Mono", Consolas, monospace;
-  line-height: 1.2;
-}
-
-.merd-math { display: flex; flex-direction: column; padding: 8px; overflow-x: auto; }
-.merd-math-output { width: 100%; padding: 8pt; text-align: center; }
-.merd-math-error {
-  color: var(--danger);
-  background: var(--danger-subtle);
-  border: 1px solid var(--danger);
-  border-radius: 4px;
-  padding: 8pt;
-  font-family: "Cascadia Mono", Consolas, monospace;
-  white-space: pre-wrap;
-}
-
-.merd-drawing { display: flex; flex-direction: column; align-items: center; }
-.merd-drawing canvas {
-  border: 1px solid var(--strong-border);
-  border-radius: 3px;
-  background: var(--page-background);
-  touch-action: none;
-  cursor: crosshair;
-  max-width: 100%;
-}
-
 #fatal-error {
   position: fixed;
   inset: 16px;
@@ -383,18 +195,6 @@ body {
 @media (max-width: 760px) {
   #workspace { padding: 20px 12px 72px; }
   .merd-node-toolbar button.danger { margin-left: 0; }
-}
-
-.dictionary-reference {
-  color: inherit;
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  border-bottom: 1px dotted var(--accent);
-  border-radius: 2px;
-  cursor: pointer;
-  text-decoration: none;
-}
-.dictionary-reference:hover {
-  background: color-mix(in srgb, var(--accent) 24%, transparent);
 }
 
 .merd-plugin-placeholder {

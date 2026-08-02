@@ -1,0 +1,40 @@
+.merd-inline-math {
+  display: inline-block;
+  max-width: 100%;
+  margin: 0 1px;
+  padding: 0 2px;
+  border-radius: 2px;
+  vertical-align: baseline;
+  line-height: 1;
+  cursor: default;
+  user-select: none;
+}
+.merd-inline-math:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.merd-inline-math.is-selected {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.merd-inline-math .katex { font-size: 1em; line-height: inherit; }
+.merd-inline-math-error {
+  color: var(--danger);
+  border-bottom: 1px dotted var(--danger);
+  font-family: "Cascadia Mono", Consolas, monospace;
+  line-height: 1.2;
+}
+.merd-math {
+  display: flex;
+  flex-direction: column;
+  margin: 7pt 0;
+  padding: 3px 8px;
+  overflow-x: auto;
+}
+.merd-math-output { width: 100%; padding: 2pt 8pt; text-align: center; }
+.merd-math-error {
+  color: var(--danger);
+  background: var(--danger-subtle);
+  border: 1px solid var(--danger);
+  border-radius: 4px;
+  padding: 8pt;
+  font-family: "Cascadia Mono", Consolas, monospace;
+  white-space: pre-wrap;
+}

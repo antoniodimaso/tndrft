@@ -8,5 +8,5 @@
   "origin": "native",
   "description": "Document structure navigation.",
   "entryPoint": { "assembly": "MERD.Plugin.Navigation.dll", "type": "MERD.Plugin.Navigation.NavigationPlugin" },
-  "capabilities": ["panels"]
+  "capabilities": ["panels", "services", "lifecycle"]
 }

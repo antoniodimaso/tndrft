@@ -24,7 +24,7 @@ public sealed class DocumentStructureService(DocumentSession session)
             ResolveContainer(parent).Children.Add(node);
         }
 
-        session.MarkDirty();
+        session.MarkStructureChanged();
         return node;
     }
 
@@ -40,7 +40,7 @@ public sealed class DocumentStructureService(DocumentSession session)
             ResolveContainer(parent).Children.Add(node);
         }
 
-        session.MarkDirty();
+        session.MarkStructureChanged();
         return node;
     }
 
@@ -53,7 +53,7 @@ public sealed class DocumentStructureService(DocumentSession session)
         }
 
         node.Title = normalized;
-        session.MarkDirty();
+        session.MarkStructureChanged();
         return true;
     }
 
@@ -72,7 +72,7 @@ public sealed class DocumentStructureService(DocumentSession session)
             return false;
         }
 
-        session.MarkDirty();
+        session.MarkStructureChanged();
         return true;
     }
 
@@ -154,7 +154,7 @@ public sealed class DocumentStructureService(DocumentSession session)
         source.RemoveAt(sourceIndex);
         destinationIndex = Math.Clamp(destinationIndex, 0, destination.Count);
         destination.Insert(destinationIndex, node);
-        session.MarkDirty();
+        session.MarkStructureChanged();
         return true;
     }
 

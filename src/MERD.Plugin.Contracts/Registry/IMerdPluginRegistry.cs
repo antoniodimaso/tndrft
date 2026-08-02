@@ -14,6 +14,7 @@ public interface IMerdPluginRegistry
     void AddDocumentBlock(MerdDocumentBlockContribution contribution);
     void AddInlineContent(MerdInlineContentContribution contribution);
     void AddEditorExtension(MerdEditorExtensionContribution contribution);
+    void AddFileDropHandler(MerdFileDropContribution contribution);
 }
 
 public interface IReadOnlyMerdPluginRegistry
@@ -27,6 +28,7 @@ public interface IReadOnlyMerdPluginRegistry
     IReadOnlyList<RegisteredContribution<MerdDocumentBlockContribution>> DocumentBlocks { get; }
     IReadOnlyList<RegisteredContribution<MerdInlineContentContribution>> InlineContents { get; }
     IReadOnlyList<RegisteredContribution<MerdEditorExtensionContribution>> EditorExtensions { get; }
+    IReadOnlyList<RegisteredContribution<MerdFileDropContribution>> FileDropHandlers { get; }
     IReadOnlyList<MerdPluginStatus> Plugins { get; }
 
     bool TryGetCommand(string id, out RegisteredContribution<MerdCommandContribution>? command);

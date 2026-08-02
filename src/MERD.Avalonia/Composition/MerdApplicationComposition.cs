@@ -10,6 +10,7 @@ using MERD.Extensibility.Services;
 using MERD.Infrastructure.Platform;
 using MERD.Infrastructure.Storage;
 using MERD.Presentation.Abstractions;
+using MERD.Presentation.Services;
 using MERD.Presentation.ViewModels;
 using MERD.UI.Contracts;
 
@@ -41,6 +42,8 @@ public sealed class MerdApplicationComposition
         var editor = new NativeWebEditorGateway(errors, mapper);
         var stateCoordinator = new DocumentStateCoordinator();
         stateCoordinator.Register(editor.FlushAsync);
+        var navigator = new WorkspaceNavigator(session, editor, stateCoordinator);
+        var toolPanels = new MerdToolPanelService();
         IEmbeddedWebAssetProvider webAssets = new EditorAssetLocator();
 
         pluginServices.Add<IErrorHandler>(errors);
@@ -53,7 +56,10 @@ public sealed class MerdApplicationComposition
         pluginServices.Add(structure);
         pluginServices.Add(assets);
         pluginServices.Add<IPageEditorGateway>(editor);
+        pluginServices.Add<IMerdEditorPluginChannel>(editor);
         pluginServices.Add<IDocumentStateCoordinator>(stateCoordinator);
+        pluginServices.Add<IMerdWorkspaceNavigator>(navigator);
+        pluginServices.Add<IMerdToolPanelService>(toolPanels);
         pluginServices.Add<IDocumentRecoveryService>(recovery);
         pluginServices.Add(webAssets);
 
@@ -75,22 +81,22 @@ public sealed class MerdApplicationComposition
         var importers = CreateImporters(plugins, pluginServices, errors);
         var exporters = CreateExporters(plugins, pluginServices, errors);
         var conversion = new ImportExportCoordinator(importers, exporters.Values, session, errors);
+        var fileDrops = new MerdFileDropRouter(plugins, pluginServices, errors);
+        pluginServices.Add<IMerdFileDropRouter>(fileDrops);
         var viewModel = new MainWindowViewModel(
             session,
             documents,
-            structure,
-            assets,
             conversion,
             dialogs,
             dialogs,
             errors,
             editor,
             stateCoordinator,
-            recovery);
+            recovery,
+            navigator,
+            fileDrops);
         pluginServices.Add(viewModel);
         pluginServices.Add<IMerdEditorHost>(viewModel);
-        pluginServices.Add<INavigationPanelContext>(viewModel);
-        pluginServices.Add<IDictionaryPanelContext>(viewModel);
         pluginServices.Add<IMerdPluginCatalog>(catalog);
         pluginServices.Seal();
 
@@ -110,6 +116,7 @@ public sealed class MerdApplicationComposition
             exporters,
             stateCoordinator,
             recovery,
+            toolPanels,
             pluginRuntime);
         var window = new MainWindow(dependencies);
         windows.Attach(window);

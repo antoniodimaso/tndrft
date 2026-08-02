@@ -13,6 +13,8 @@ public sealed class DocumentSession
     public Guid? CurrentPageNodeId { get; set; }
 
     public event EventHandler? StateChanged;
+    public event EventHandler? ProjectChanged;
+    public event EventHandler? StructureChanged;
 
     public void Replace(MerdProject project, string? path, bool isDirty)
     {
@@ -22,6 +24,7 @@ public sealed class DocumentSession
         IsDirty = isDirty;
         CurrentPageNodeId = ResolveSavedPage(project);
         LastChangedUtc = DateTimeOffset.UtcNow;
+        ProjectChanged?.Invoke(this, EventArgs.Empty);
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -58,6 +61,12 @@ public sealed class DocumentSession
         }
 
         StateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void MarkStructureChanged()
+    {
+        MarkDirty();
+        StructureChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public void MarkSaved(string path)

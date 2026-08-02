@@ -1,0 +1,377 @@
+(function () {
+  'use strict'
+
+  window.merdEditorPlugins = window.merdEditorPlugins || []
+  window.merdEditorPlugins.push({
+    pluginId: 'antoniodim.merd.dictionary',
+    createExtensions: function (sdk) {
+      var Node = sdk.Node
+      var Extension = sdk.Extension
+      var Plugin = sdk.Plugin
+      var PluginKey = sdk.PluginKey
+      var Decoration = sdk.Decoration
+      var DecorationSet = sdk.DecorationSet
+      var mergeAttributes = sdk.mergeAttributes
+      var nodeView = sdk.nodeView
+      var dictionaryEntries = []
+      var entriesByKey = new Map()
+      var matchers = []
+      var editorView = null
+      var rebuildTimer
+      var syncTimer
+
+      function normalizeKey(value) {
+        return String(value || '').trim().replace(/\s+/g, ' ').normalize('NFKC').toUpperCase()
+      }
+
+      function createDefinitionView(props) {
+        var currentNode = props.node
+        var wrapper = document.createElement('section')
+        wrapper.className = 'merd-definition'
+        wrapper.dataset.merdDefinition = 'true'
+        var header = document.createElement('header')
+        header.className = 'merd-definition-header'
+        header.contentEditable = 'false'
+        var title = document.createElement('strong')
+        title.className = 'merd-definition-title'
+        var actions = document.createElement('span')
+        actions.className = 'merd-definition-actions'
+        var rename = document.createElement('button')
+        rename.type = 'button'
+        rename.textContent = 'Rename'
+        rename.title = 'Rename dictionary entry'
+        var remove = document.createElement('button')
+        remove.type = 'button'
+        remove.textContent = 'Remove'
+        remove.className = 'danger'
+        remove.title = 'Remove dictionary entry'
+        var content = document.createElement('div')
+        content.className = 'merd-definition-body'
+        actions.append(rename, remove)
+        header.append(title, actions)
+        wrapper.append(header, content)
+
+        function renameDefinition() {
+          var value = window.prompt('Dictionary term:', String(currentNode.attrs.term || ''))
+          var term = value === null ? '' : value.trim().replace(/\s+/g, ' ')
+          if (!term) return
+          if (term.length > 160) {
+            window.alert('Dictionary terms can contain at most 160 characters.')
+            return
+          }
+
+          var currentId = String(currentNode.attrs.blockId || '')
+          var normalized = normalizeKey(term)
+          var duplicate = dictionaryEntries.some(function (entry) {
+            return entry.blockId !== currentId && normalizeKey(entry.term) === normalized
+          })
+          if (!duplicate) {
+            props.editor.state.doc.descendants(function (node) {
+              if (node.type.name !== 'definitionBlock') return !duplicate
+              var blockId = String(node.attrs.blockId || '')
+              var candidate = normalizeKey(String(node.attrs.term || ''))
+              if (blockId !== currentId && candidate === normalized) duplicate = true
+              return !duplicate
+            })
+          }
+          if (duplicate) {
+            window.alert('The dictionary already contains “' + term + '”.')
+            return
+          }
+          nodeView.updateAttributes(props, { term: term })
+        }
+
+        function render() {
+          var term = String(currentNode.attrs.term || '').trim()
+          title.textContent = term || 'Definition'
+          wrapper.dataset.term = term || 'Definition'
+        }
+
+        rename.addEventListener('click', function () { nodeView.run('Rename dictionary entry', renameDefinition) })
+        title.addEventListener('dblclick', function () { nodeView.run('Rename dictionary entry', renameDefinition) })
+        remove.addEventListener('click', function () {
+          nodeView.run('Remove dictionary entry', function () { nodeView.remove(props) })
+        })
+        render()
+        return {
+          dom: wrapper,
+          contentDOM: content,
+          update: function (node) {
+            if (node.type.name !== 'definitionBlock') return false
+            currentNode = node
+            render()
+            return true
+          },
+          selectNode: function () { wrapper.classList.add('is-selected') },
+          deselectNode: function () { wrapper.classList.remove('is-selected') },
+          stopEvent: function (event) { return header.contains(event.target) },
+          ignoreMutation: function (mutation) { return header.contains(mutation.target) }
+        }
+      }
+
+      var DefinitionBlock = Node.create({
+        name: 'definitionBlock',
+        group: 'block',
+        content: 'block+',
+        defining: true,
+        isolating: true,
+        selectable: true,
+        addAttributes: function () {
+          return {
+            term: {
+              default: 'Definition',
+              parseHTML: function (element) { return element.getAttribute('data-term') || 'Definition' },
+              renderHTML: function (attributes) { return { 'data-term': String(attributes.term || 'Definition') } }
+            }
+          }
+        },
+        parseHTML: function () { return [{ tag: 'section[data-merd-definition]' }] },
+        renderHTML: function (context) {
+          return ['section', mergeAttributes(context.HTMLAttributes, { 'data-merd-definition': 'true' }), 0]
+        },
+        addNodeView: function () { return createDefinitionView }
+      })
+
+      var dictionaryPluginKey = new PluginKey('merdDictionaryReferences')
+
+      function containingDefinitionId(doc, position) {
+        var safePosition = Math.max(0, Math.min(position + 1, doc.content.size))
+        var resolved = doc.resolve(safePosition)
+        for (var depth = resolved.depth; depth > 0; depth -= 1) {
+          var node = resolved.node(depth)
+          if (node.type.name === 'definitionBlock') return String(node.attrs.blockId || '') || null
+        }
+        return null
+      }
+
+      function mapTextOffset(segments, offset, end) {
+        for (var index = 0; index < segments.length; index += 1) {
+          var segment = segments[index]
+          var isLast = index === segments.length - 1
+          if (offset >= segment.textStart && (offset < segment.textEnd || (isLast && offset === segment.textEnd))) {
+            return segment.documentStart + Math.max(0, Math.min(offset - segment.textStart, segment.textEnd - segment.textStart))
+          }
+          if (end && offset === segment.textStart && index > 0) {
+            var previous = segments[index - 1]
+            return previous.documentStart + (previous.textEnd - previous.textStart)
+          }
+        }
+        return null
+      }
+
+      function escapeExpression(value) {
+        return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      }
+
+      function compileMatchers(entries) {
+        dictionaryEntries = entries
+        entriesByKey = new Map(entries.map(function (entry) { return [normalizeKey(entry.term), entry] }))
+        matchers = []
+        var alternatives = entries
+          .filter(function (entry) { return entry.blockId && entry.term.trim() })
+          .sort(function (left, right) { return right.term.length - left.term.length })
+          .map(function (entry) { return entry.term.trim().split(/\s+/).map(escapeExpression).join('\\s+') })
+        var chunk = []
+        var chunkLength = 0
+        function flush() {
+          if (!chunk.length) return
+          matchers.push(new RegExp('(?<![\\p{L}\\p{N}_])(?:' + chunk.join('|') + ')(?![\\p{L}\\p{N}_])', 'giu'))
+          chunk = []
+          chunkLength = 0
+        }
+        alternatives.forEach(function (alternative) {
+          var addedLength = alternative.length + (chunk.length ? 1 : 0)
+          if (chunk.length >= 200 || (chunk.length && chunkLength + addedLength > 12000)) flush()
+          chunk.push(alternative)
+          chunkLength += addedLength
+        })
+        flush()
+      }
+
+      function buildDecorations(doc) {
+        if (!matchers.length) return DecorationSet.empty
+        var decorations = []
+        doc.descendants(function (node, position) {
+          if (!node.isTextblock) return true
+          var containingDefinition = containingDefinitionId(doc, position)
+          var text = ''
+          var segments = []
+          node.descendants(function (child, relativePosition) {
+            if (child.isText && child.text) {
+              var start = text.length
+              text += child.text
+              segments.push({ textStart: start, textEnd: text.length, documentStart: position + 1 + relativePosition })
+            } else if (child.type.name === 'hardBreak') {
+              text += '\n'
+            }
+            return true
+          })
+          if (!text || !segments.length) return false
+          var candidates = []
+          matchers.forEach(function (matcher) {
+            matcher.lastIndex = 0
+            var match
+            while ((match = matcher.exec(text)) !== null) {
+              var start = match.index
+              var end = start + match[0].length
+              var entry = entriesByKey.get(normalizeKey(match[0]))
+              if (entry && entry.blockId !== containingDefinition) candidates.push({ start: start, end: end, entry: entry })
+            }
+          })
+          candidates.sort(function (left, right) {
+            return left.start - right.start || (right.end - right.start) - (left.end - left.start)
+          })
+          var occupiedUntil = -1
+          candidates.forEach(function (candidate) {
+            if (candidate.start < occupiedUntil) return
+            var from = mapTextOffset(segments, candidate.start, false)
+            var to = mapTextOffset(segments, candidate.end, true)
+            if (from === null || to === null || to <= from) return
+            occupiedUntil = candidate.end
+            decorations.push(Decoration.inline(from, to, {
+              class: 'dictionary-reference',
+              'data-dictionary-entry-id': candidate.entry.blockId,
+              title: 'Open dictionary entry: ' + candidate.entry.term
+            }))
+          })
+          return false
+        })
+        return DecorationSet.create(doc, decorations)
+      }
+
+      function parseEntries(data) {
+        var rawEntries = data && Array.isArray(data.entries) ? data.entries : []
+        var entries = []
+        var keys = new Set()
+        rawEntries.forEach(function (item) {
+          if (!item || typeof item !== 'object') return
+          var blockId = typeof item.blockId === 'string' ? item.blockId : ''
+          var term = typeof item.term === 'string' ? item.term.trim().replace(/\s+/g, ' ') : ''
+          var key = normalizeKey(term)
+          if (!blockId || !term || keys.has(key)) return
+          keys.add(key)
+          entries.push({ blockId: blockId, term: term })
+        })
+        return entries
+      }
+
+      function applyEntries(data) {
+        compileMatchers(parseEntries(data))
+        if (editorView) {
+          editorView.dispatch(editorView.state.tr.setMeta(dictionaryPluginKey, { rebuild: true }))
+        }
+      }
+
+      function focusDefinition(blockId) {
+        if (!editorView || !blockId) return
+        var position = null
+        editorView.state.doc.descendants(function (node, currentPosition) {
+          if (node.type.name === 'definitionBlock' && String(node.attrs.blockId || '') === blockId) {
+            position = currentPosition
+            return false
+          }
+          return position === null
+        })
+        if (position !== null) {
+          var transaction = editorView.state.tr.setSelection(sdk.NodeSelection.create(editorView.state.doc, position))
+          editorView.dispatch(transaction.scrollIntoView())
+          editorView.focus()
+        }
+      }
+
+      function sendDefinitions() {
+        if (!editorView) return
+        var definitions = []
+        editorView.state.doc.descendants(function (node) {
+          if (node.type.name !== 'definitionBlock') return true
+          var term = String(node.attrs.term || '').trim()
+          var blockId = String(node.attrs.blockId || '').trim()
+          if (term && blockId) {
+            definitions.push({
+              blockId: blockId,
+              term: term,
+              content: node.textBetween(0, node.content.size, '\n', '\n').trim()
+            })
+          }
+          return false
+        })
+        var context = sdk.getDocumentContext()
+        sdk.send('definitionsChanged', { pageId: context.pageId, definitions: definitions })
+      }
+
+      function scheduleDefinitions() {
+        if (syncTimer !== undefined) window.clearTimeout(syncTimer)
+        syncTimer = window.setTimeout(function () {
+          syncTimer = undefined
+          sendDefinitions()
+        }, 180)
+      }
+
+      window.addEventListener('merd:plugin-message', function (event) {
+        var detail = event.detail || {}
+        if (detail.pluginId !== 'antoniodim.merd.dictionary') return
+        if (detail.messageType === 'setEntries') applyEntries(detail.data || {})
+        if (detail.messageType === 'focusDefinition') focusDefinition(String((detail.data || {}).blockId || ''))
+      })
+      window.addEventListener('merd:document-loaded', function () {
+        sendDefinitions()
+      })
+      window.addEventListener('merd:snapshot-requested', function () {
+        sendDefinitions()
+      })
+
+      var DictionaryReferences = Extension.create({
+        name: 'dictionaryReferences',
+        addProseMirrorPlugins: function () {
+          return [new Plugin({
+            key: dictionaryPluginKey,
+            state: {
+              init: function (_, state) { return buildDecorations(state.doc) },
+              apply: function (transaction, current) {
+                var meta = transaction.getMeta(dictionaryPluginKey)
+                if (meta && meta.rebuild) return buildDecorations(transaction.doc)
+                return transaction.docChanged ? current.map(transaction.mapping, transaction.doc) : current
+              }
+            },
+            props: {
+              decorations: function (state) { return dictionaryPluginKey.getState(state) },
+              handleClick: function (_, __, event) {
+                var target = event.target
+                if (!(target instanceof Element)) return false
+                var reference = target.closest('.dictionary-reference')
+                var blockId = reference && reference.dataset.dictionaryEntryId
+                if (!blockId) return false
+                sdk.send('entryActivated', { blockId: blockId })
+                return true
+              }
+            },
+            view: function (view) {
+              editorView = view
+              scheduleDefinitions()
+              return {
+                update: function (nextView, previousState) {
+                  editorView = nextView
+                  if (nextView.state.doc.eq(previousState.doc)) return
+                  if (rebuildTimer !== undefined) window.clearTimeout(rebuildTimer)
+                  rebuildTimer = window.setTimeout(function () {
+                    rebuildTimer = undefined
+                    if (!editorView) return
+                    editorView.dispatch(editorView.state.tr.setMeta(dictionaryPluginKey, { rebuild: true }))
+                  }, 90)
+                  scheduleDefinitions()
+                },
+                destroy: function () {
+                  editorView = null
+                  if (rebuildTimer !== undefined) window.clearTimeout(rebuildTimer)
+                  if (syncTimer !== undefined) window.clearTimeout(syncTimer)
+                }
+              }
+            }
+          })]
+        }
+      })
+
+      return [DefinitionBlock, DictionaryReferences]
+    }
+  })
+})()
