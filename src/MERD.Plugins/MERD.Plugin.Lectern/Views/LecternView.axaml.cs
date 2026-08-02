@@ -55,13 +55,13 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
         _files = files;
         _errors = errors;
         _webAssets = webAssets;
+        _documentId = session.Project.Document.Id;
+        _state = ReadState(session.Project.Document);
 
         InitializeComponent();
         LecternZoomBox.ItemsSource = ZoomLevels;
-        LecternZoomBox.SelectedItem = 100;
+        SetZoomSelection(_state.ZoomPercent);
 
-        _documentId = session.Project.Document.Id;
-        _state = ReadState(session.Project.Document);
         session.StateChanged += OnSessionStateChanged;
         LecternWebView.NavigationCompleted += OnNavigationCompleted;
         LecternWebView.WebMessageReceived += OnWebMessageReceived;

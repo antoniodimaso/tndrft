@@ -62,7 +62,6 @@
 
       <MenuItem x:Name="PluginsMenuItem" Classes="top-menu" Header="_Plug-ins">
         <MenuItem Header="Open plug-ins list" Click="OnOpenPluginsListClick" />
-        <MenuItem x:Name="PluginPanelsMenuItem" Header="Open plug-in _panel" />
       </MenuItem>
 
     </Menu>
@@ -268,10 +267,6 @@
             <StackPanel x:Name="PluginToolbarGroups" Orientation="Horizontal" Spacing="0" />
           </Border>
           </StackPanel>
-
-          <Border x:Name="PanelShortcutGroup" Classes="toolbar-group" IsVisible="False">
-            <StackPanel x:Name="PanelShortcutButtons" Orientation="Horizontal" Spacing="2" />
-          </Border>
         </StackPanel>
       </ScrollViewer>
     </Border>

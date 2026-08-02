@@ -286,8 +286,6 @@ public sealed partial class MainWindow : Window, IDisposable
     private void BuildPanelsMenu()
     {
         PanelsMenuItem.Items.Clear();
-        PluginPanelsMenuItem.Items.Clear();
-        PanelShortcutButtons.Children.Clear();
         foreach (var registered in _plugins.Panels)
         {
             var panelId = registered.Contribution.Id;
@@ -299,23 +297,7 @@ public sealed partial class MainWindow : Window, IDisposable
             item.Click += (_, _) => _toolPanels.Toggle(panelId);
             PanelsMenuItem.Items.Add(item);
             _panelMenuItems.Add(panelId, item);
-
-            var openItem = new MenuItem { Header = registered.Contribution.Title };
-            openItem.Click += (_, _) => _toolPanels.Show(panelId);
-            PluginPanelsMenuItem.Items.Add(openItem);
-
-            var shortcut = new Button
-            {
-                Content = registered.Contribution.Title,
-                Classes = { "toolbar" }
-            };
-            ToolTip.SetTip(shortcut, $"Open {registered.Contribution.Title} panel");
-            AutomationProperties.SetName(shortcut, $"Open {registered.Contribution.Title} panel");
-            shortcut.Click += (_, _) => _toolPanels.Show(panelId);
-            PanelShortcutButtons.Children.Add(shortcut);
         }
-        PluginPanelsMenuItem.IsVisible = PluginPanelsMenuItem.Items.Count != 0;
-        PanelShortcutGroup.IsVisible = PanelShortcutButtons.Children.Count != 0;
     }
 
     private static object CreateToolbarContent(MerdToolbarItemContribution contribution)
