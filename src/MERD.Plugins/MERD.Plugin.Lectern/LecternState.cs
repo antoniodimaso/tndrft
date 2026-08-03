@@ -5,7 +5,7 @@ namespace MERD.Plugin.Lectern;
 
 internal sealed class LecternState
 {
-    public string? PdfPath { get; set; }
+    public Guid? PdfAssetId { get; set; }
     public string? PdfFileName { get; set; }
     public int PageNumber { get; set; } = 1;
     public double PageOffsetRatio { get; set; }
@@ -16,7 +16,7 @@ internal sealed class LecternState
 
     public void Validate()
     {
-        if (PdfPath is { Length: > 4096 }
+        if (PdfAssetId == Guid.Empty
             || PdfFileName is { Length: > 260 }
             || PageNumber < 1
             || !double.IsFinite(PageOffsetRatio) || PageOffsetRatio is < 0 or > 1

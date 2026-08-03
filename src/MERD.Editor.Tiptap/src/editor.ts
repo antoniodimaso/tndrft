@@ -37,6 +37,10 @@ declare const __MERD_PROTOCOL_VERSION__: number
 
 const protocolVersion = __MERD_PROTOCOL_VERSION__
 const assetSources = new Map<string, string>()
+const pendingAssetTransfers = new Map<string, { assetId: string; prefix: string; chunks: string[]; length: number }>()
+let pendingDocumentTransfer: { transferId: string; chunks: string[]; length: number } | null = null
+const maxTransferCharacters = 192 * 1024 * 1024
+const bridgeChunkCharacters = 1024 * 1024
 let suppressUpdates = false
 let zoomFactor = 1
 let currentPageId: string | null = null
@@ -62,6 +66,19 @@ function send(type: string, payload: JsonRecord | null = null): void {
   } catch (error) {
     console.error('MERD bridge failed', error)
   }
+}
+
+function sendSnapshot(payload: JsonRecord): void {
+  const transferId = guid().replaceAll('-', '')
+  const serialized = JSON.stringify(payload)
+  send('beginSnapshotTransfer', { transferId })
+  for (let offset = 0; offset < serialized.length; offset += bridgeChunkCharacters) {
+    send('appendSnapshotChunk', {
+      transferId,
+      chunk: serialized.slice(offset, offset + bridgeChunkCharacters),
+    })
+  }
+  send('commitSnapshotTransfer', { transferId })
 }
 
 window.merdPluginApi = {
@@ -637,9 +654,74 @@ function registerPayloadAssets(payload: JsonRecord): void {
   }
 }
 
+function requiredTransferString(payload: JsonRecord, name: string): string {
+  const value = payload[name]
+  if (typeof value !== 'string' || !value.trim()) throw new Error(`Editor transfer is missing ${name}.`)
+  return value
+}
+
+function beginDocumentTransfer(payload: JsonRecord): void {
+  const transferId = requiredTransferString(payload, 'transferId')
+  pendingDocumentTransfer = { transferId, chunks: [], length: 0 }
+  pendingAssetTransfers.clear()
+  assetSources.clear()
+}
+
+function appendDocumentChunk(payload: JsonRecord): void {
+  const transferId = requiredTransferString(payload, 'transferId')
+  const chunk = typeof payload.chunk === 'string' ? payload.chunk : null
+  if (!pendingDocumentTransfer || pendingDocumentTransfer.transferId !== transferId || chunk === null) {
+    throw new Error('Editor received an invalid document transfer chunk.')
+  }
+  pendingDocumentTransfer.length += chunk.length
+  if (pendingDocumentTransfer.length > maxTransferCharacters) throw new Error('Editor document transfer is too large.')
+  pendingDocumentTransfer.chunks.push(chunk)
+}
+
+function commitDocumentTransfer(payload: JsonRecord): void {
+  const transferId = requiredTransferString(payload, 'transferId')
+  if (!pendingDocumentTransfer || pendingDocumentTransfer.transferId !== transferId) {
+    throw new Error('Editor received an invalid document transfer completion.')
+  }
+  const transfer = pendingDocumentTransfer
+  pendingDocumentTransfer = null
+  const parsed = JSON.parse(transfer.chunks.join('')) as unknown
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Editor received an invalid document payload.')
+  }
+  setDocument(parsed as JsonRecord)
+}
+
+function beginAssetTransfer(payload: JsonRecord): void {
+  const transferId = requiredTransferString(payload, 'transferId')
+  const assetId = requiredTransferString(payload, 'assetId')
+  const prefix = typeof payload.prefix === 'string' ? payload.prefix : ''
+  pendingAssetTransfers.set(transferId, { assetId, prefix, chunks: [], length: prefix.length })
+}
+
+function appendAssetChunk(payload: JsonRecord): void {
+  const transferId = requiredTransferString(payload, 'transferId')
+  const chunk = typeof payload.chunk === 'string' ? payload.chunk : null
+  const transfer = pendingAssetTransfers.get(transferId)
+  if (!transfer || chunk === null) throw new Error('Editor received an invalid asset transfer chunk.')
+  transfer.length += chunk.length
+  if (transfer.length > maxTransferCharacters) {
+    pendingAssetTransfers.delete(transferId)
+    throw new Error('Editor asset transfer is too large.')
+  }
+  transfer.chunks.push(chunk)
+}
+
+function commitAssetTransfer(payload: JsonRecord): void {
+  const transferId = requiredTransferString(payload, 'transferId')
+  const transfer = pendingAssetTransfers.get(transferId)
+  if (!transfer) throw new Error('Editor received an invalid asset transfer completion.')
+  pendingAssetTransfers.delete(transferId)
+  assetSources.set(transfer.assetId, transfer.prefix + transfer.chunks.join(''))
+}
+
 function setDocument(payload: JsonRecord): void {
   currentPageId = typeof payload.pageId === 'string' ? payload.pageId : null
-  assetSources.clear()
   registerPayloadAssets(payload)
   setPage(payload)
   suppressUpdates = true
@@ -710,8 +792,17 @@ function receive(message: Envelope): void {
     const payload = message.payload ?? {}
     switch (message.type) {
       case 'loadDocument': setDocument(payload); break
+      case 'beginDocumentTransfer': beginDocumentTransfer(payload); break
+      case 'appendDocumentChunk': appendDocumentChunk(payload); break
+      case 'commitDocumentTransfer': commitDocumentTransfer(payload); break
+      case 'beginAssetTransfer': beginAssetTransfer(payload); break
+      case 'appendAssetChunk': appendAssetChunk(payload); break
+      case 'commitAssetTransfer': commitAssetTransfer(payload); break
       case 'clear':
         currentPageId = null
+        pendingDocumentTransfer = null
+        pendingAssetTransfers.clear()
+        assetSources.clear()
         suppressUpdates = true
         try {
           editor.commands.setContent({ type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: guid(), role: 'normal' } }] }, { emitUpdate: false })
@@ -742,7 +833,7 @@ function receive(message: Envelope): void {
         break
       case 'requestSnapshot':
         window.dispatchEvent(new CustomEvent('merd:snapshot-requested', { detail: { pageId: currentPageId } }))
-        send('contentChanged', { pageId: currentPageId, document: editor.getJSON() as unknown as JsonRecord, status: status(), requestId: payload.requestId ?? null })
+        sendSnapshot({ pageId: currentPageId, document: editor.getJSON() as unknown as JsonRecord, status: status(), requestId: payload.requestId ?? null })
         break
     }
   } catch (error) {

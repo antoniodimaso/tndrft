@@ -7,7 +7,7 @@ namespace MERD.Domain.Documents;
 public sealed class MerdDocument
 {
     public const string FormatIdentifier = "merd-document";
-    public const int CurrentFormatVersion = 5;
+    public const int CurrentFormatVersion = 6;
 
     public Guid Id { get; set; } = Guid.NewGuid();
     public int FormatVersion { get; set; } = CurrentFormatVersion;

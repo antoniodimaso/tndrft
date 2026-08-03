@@ -15,6 +15,7 @@ using MERD.Avalonia.Editor;
 using MERD.Avalonia.Services;
 using MERD.Extensibility.Contracts;
 using MERD.Extensibility.Contributions;
+using MERD.Extensibility.Loading;
 using MERD.Extensibility.Registry;
 using MERD.Presentation.ViewModels;
 using MERD.UI.Contracts;
@@ -37,9 +38,11 @@ public sealed partial class MainWindow : Window, IDisposable
     private readonly IServiceProvider _pluginServices;
     private readonly IMerdPluginCatalog _pluginCatalog;
     private readonly MERD.Application.Services.DocumentSession _session;
-    private readonly IDisposable _pluginRuntime;
+    private readonly ImportExportCoordinator _conversion;
+    private readonly MerdPluginLoader _pluginRuntime;
     private readonly DocumentOperationGate _documentOperations;
     private readonly IDocumentStateCoordinator _stateCoordinator;
+    private readonly MERD.Presentation.Services.WorkspaceNavigator _navigator;
     private readonly IMerdToolPanelService _toolPanelRequests;
     private readonly Dictionary<string, IDocumentExporter> _exporters = new(StringComparer.Ordinal);
     private readonly List<IMerdThemeParticipant> _themeParticipants = [];
@@ -71,9 +74,11 @@ public sealed partial class MainWindow : Window, IDisposable
         _plugins = dependencies.Plugins;
         _pluginServices = dependencies.PluginServices;
         _pluginCatalog = dependencies.PluginCatalog;
+        _conversion = dependencies.Conversion;
         _pluginRuntime = dependencies.PluginRuntime;
         _documentOperations = dependencies.DocumentOperations;
         _stateCoordinator = dependencies.StateCoordinator;
+        _navigator = dependencies.Navigator;
         _toolPanelRequests = dependencies.ToolPanels;
         _documentRecovery = new DesktopDocumentRecoveryCoordinator(
             _session,
@@ -365,10 +370,12 @@ public sealed partial class MainWindow : Window, IDisposable
                 return;
             }
 
-            await MERD.Application.Services.DocumentExporterSafety.ExportAtomicallyAsync(
-                exporter,
-                _session.Project,
-                path);
+            var result = await _conversion.ExportAsync(exporter, path);
+            if (!result.Succeeded)
+            {
+                await _messages.ShowErrorAsync(result.Error ?? "Could not export the document.");
+                return;
+            }
             _viewModel.StatusText = $"{contribution.Title} exported";
         });
     }
@@ -492,6 +499,7 @@ public sealed partial class MainWindow : Window, IDisposable
         {
             stateCoordinatorDisposable.Dispose();
         }
+        _navigator.Dispose();
         _pluginCatalog.Dispose();
         _pluginRuntime.Dispose();
         _documentOperations.Dispose();
@@ -577,6 +585,7 @@ public sealed partial class MainWindow : Window, IDisposable
             }
 
             _toolPanels.PrepareOwnerClose();
+            await _pluginRuntime.DisposeAsync();
             _allowClose = true;
             Close();
         }

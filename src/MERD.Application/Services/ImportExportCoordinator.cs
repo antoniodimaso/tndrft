@@ -42,7 +42,9 @@ public sealed class ImportExportCoordinator(
         {
             return await _operations.RunAsync(async token =>
             {
-                var project = await importer.ImportAsync(path, token).ConfigureAwait(true);
+                var project = await Task.Run(
+                    () => importer.ImportAsync(path, token),
+                    token).ConfigureAwait(true);
                 var validationErrors = DomainRules.Validate(project);
                 if (validationErrors.Count != 0)
                 {
@@ -54,7 +56,11 @@ public sealed class ImportExportCoordinator(
                 return OperationResult.Success(project);
             }, cancellationToken).ConfigureAwait(true);
         }
-        catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException and not AccessViolationException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
         {
             errors?.Report(exception, $"import document '{path}'", notifyUser: false);
             return OperationResult.Failure<MerdProject>("Could not import the document.");
@@ -72,6 +78,17 @@ public sealed class ImportExportCoordinator(
             return OperationResult.Failure($"Unsupported export format: {extension}.");
         }
 
+        return await ExportAsync(exporter, path, cancellationToken).ConfigureAwait(true);
+    }
+
+    public async Task<OperationResult> ExportAsync(
+        IDocumentExporter exporter,
+        string path,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(exporter);
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+
         try
         {
             return await _operations.RunAsync(async token =>
@@ -82,15 +99,17 @@ public sealed class ImportExportCoordinator(
                 {
                     throw new InvalidDataException(string.Join(Environment.NewLine, validationErrors));
                 }
-                await DocumentExporterSafety.ExportAtomicallyAsync(
-                    exporter,
-                    snapshot,
-                    path,
+                await Task.Run(
+                    () => DocumentExporterSafety.ExportAtomicallyAsync(exporter, snapshot, path, token),
                     token).ConfigureAwait(true);
                 return OperationResult.Success();
             }, cancellationToken).ConfigureAwait(true);
         }
-        catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException and not AccessViolationException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
         {
             errors?.Report(exception, $"export document '{path}'", notifyUser: false);
             return OperationResult.Failure("Could not export the document.");

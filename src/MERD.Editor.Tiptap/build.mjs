@@ -94,6 +94,7 @@ await build({
 })
 
 await cp(resolve(root, 'src/index.html'), resolve(dist, 'index.html'))
+await cp(resolve(root, 'src/lectern-bootstrap.js'), resolve(dist, 'lectern-bootstrap.js'))
 
 const lecternTemplate = await readFile(resolve(root, 'src/lectern.html'), 'utf8')
 const workerBase64 = (await readFile(workerOutput)).toString('base64')

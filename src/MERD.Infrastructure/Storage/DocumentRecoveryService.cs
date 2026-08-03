@@ -46,6 +46,10 @@ public sealed class DocumentRecoveryService(
                 var project = await repository.LoadAsync(candidate.FullName, cancellationToken).ConfigureAwait(false);
                 return new DocumentRecoverySnapshot(project, candidate.LastWriteTimeUtc);
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
             catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
             {
                 errors?.Report(exception, $"load recovery snapshot '{candidate.Name}'", notifyUser: false);

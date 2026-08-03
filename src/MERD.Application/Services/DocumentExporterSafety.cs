@@ -43,7 +43,7 @@ public static class DocumentExporterSafety
         try
         {
             Directory.CreateDirectory(stagingDirectory);
-            await exporter.ExportAsync(project, temporaryPath, cancellationToken).ConfigureAwait(true);
+            await exporter.ExportAsync(project, temporaryPath, cancellationToken).ConfigureAwait(false);
             if (!File.Exists(temporaryPath))
             {
                 throw new InvalidDataException("The exporter did not produce an output file.");

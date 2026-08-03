@@ -1,5 +1,6 @@
 using System.Text.Json;
 using MERD.Domain;
+using MERD.Domain.Assets;
 using MERD.Domain.Documents;
 
 namespace MERD.Application.Services;
@@ -21,7 +22,14 @@ public static class ProjectSnapshot
         var snapshot = new MerdProject { Document = document };
         foreach (var (id, asset) in source.Assets)
         {
-            snapshot.Assets.Add(id, asset);
+            snapshot.Assets.Add(id, new ProjectAsset
+            {
+                Id = asset.Id,
+                FileName = asset.FileName,
+                MediaType = asset.MediaType,
+                Sha256 = asset.Sha256,
+                Data = asset.Data.ToArray()
+            });
         }
         return snapshot;
     }

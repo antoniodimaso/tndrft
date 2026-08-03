@@ -22,6 +22,7 @@ internal static class MerdDocumentMigrator
                 2 => MigrateFrom2To3(document),
                 3 => MigrateFrom3To4(document),
                 4 => MigrateFrom4To5(document),
+                5 => MigrateFrom5To6(document),
                 _ => throw new InvalidDataException($"Missing migration from MERD format version {version}.")
             };
         }
@@ -64,32 +65,54 @@ internal static class MerdDocumentMigrator
         return document;
     }
 
+    private static MerdDocument MigrateFrom5To6(MerdDocument document)
+    {
+        SanitizeLecternState(document);
+        return document;
+    }
+
     private static void Normalize(MerdDocument document)
     {
         document.Settings ??= new DocumentSettings();
         document.PluginStates ??= [];
+        document.PluginStates = document.PluginStates.OfType<PluginDocumentState>().ToList();
         foreach (var state in document.PluginStates)
         {
             state.Data ??= [];
             state.SchemaVersion = Math.Max(1, state.SchemaVersion);
         }
+        SanitizeLecternState(document);
         document.PluginStates = document.PluginStates
             .OrderBy(state => state.PluginId, StringComparer.Ordinal)
             .ThenBy(state => state.TypeId, StringComparer.Ordinal)
             .ToList();
-        document.Nodes ??= [];
+        document.Nodes = document.Nodes?.OfType<DocumentNode>().ToList() ?? [];
         NormalizeNodes(document.Nodes);
+    }
+
+    private static void SanitizeLecternState(MerdDocument document)
+    {
+        foreach (var state in document.PluginStates.Where(state =>
+                     string.Equals(state.PluginId, "antoniodim.merd.lectern", StringComparison.Ordinal)
+                     && string.Equals(state.TypeId, "state", StringComparison.Ordinal)))
+        {
+            state.Data.Remove("pdfPath");
+            if (state.SchemaVersion == 1)
+            {
+                state.SchemaVersion = 2;
+            }
+        }
     }
 
     private static void NormalizeNodes(IEnumerable<DocumentNode> nodes)
     {
         foreach (var node in nodes)
         {
-            node.Children ??= [];
+            node.Children = node.Children?.OfType<DocumentNode>().ToList() ?? [];
             if (node.Page is { } page)
             {
                 page.Settings ??= new PageSettings();
-                page.Blocks ??= [];
+                page.Blocks = page.Blocks?.OfType<DocumentBlock>().ToList() ?? [];
                 NormalizeBlocks(page.Blocks);
                 if (page.Blocks.Count == 0)
                 {
@@ -108,7 +131,7 @@ internal static class MerdDocumentMigrator
             {
                 case ParagraphBlock paragraph:
                     paragraph.Style ??= new MERD.Domain.Styling.ParagraphStyle();
-                    paragraph.Runs ??= [];
+                    paragraph.Runs = paragraph.Runs?.OfType<InlineRun>().ToList() ?? [];
                     if (paragraph.Runs.Count == 0) paragraph.Runs.Add(new InlineRun());
                     foreach (var run in paragraph.Runs)
                     {
@@ -117,11 +140,11 @@ internal static class MerdDocumentMigrator
                     }
                     break;
                 case ListBlock list:
-                    list.Items ??= [];
+                    list.Items = list.Items?.OfType<ListItemContent>().ToList() ?? [];
                     foreach (var item in list.Items)
                     {
                         item.Style ??= new MERD.Domain.Styling.ParagraphStyle();
-                        item.Runs ??= [];
+                        item.Runs = item.Runs?.OfType<InlineRun>().ToList() ?? [];
                         if (item.Runs.Count == 0) item.Runs.Add(new InlineRun());
                         foreach (var run in item.Runs)
                         {
@@ -131,7 +154,7 @@ internal static class MerdDocumentMigrator
                     }
                     break;
                 case DefinitionBlock definition:
-                    definition.Blocks ??= [];
+                    definition.Blocks = definition.Blocks?.OfType<DocumentBlock>().ToList() ?? [];
                     NormalizeBlocks(definition.Blocks);
                     if (definition.Blocks.Count == 0)
                     {

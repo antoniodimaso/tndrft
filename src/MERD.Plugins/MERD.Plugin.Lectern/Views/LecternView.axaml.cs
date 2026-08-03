@@ -5,7 +5,9 @@ using Avalonia.Interactivity;
 using Avalonia.Threading;
 using MERD.Application.Abstractions;
 using MERD.Application.Services;
+using MERD.Domain.Assets;
 using MERD.Domain.Documents;
+using MERD.Domain.Validation;
 using MERD.Extensibility.Contracts;
 using MERD.UI.Contracts;
 
@@ -16,13 +18,14 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
 {
     private static readonly int[] ZoomLevels = [25, 50, 75, 85, 100, 125, 150, 175, 200];
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-    private const long MaximumPdfBytes = 256L * 1024L * 1024L;
+    private const long MaximumPdfBytes = DomainRules.MaxAssetBytes;
     private const int TransferChunkBytes = 64 * 1024;
     private const int ViewerReadyAttempts = 120;
     private static readonly TimeSpan ViewerReadyRetryDelay = TimeSpan.FromMilliseconds(100);
     private static readonly TimeSpan ViewerLoadTimeout = TimeSpan.FromSeconds(60);
 
     private readonly DocumentSession _session;
+    private readonly AssetService _assets;
     private readonly IFileDialogService _files;
     private readonly IErrorHandler _errors;
     private readonly IEmbeddedWebAssetProvider _webAssets;
@@ -34,7 +37,7 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
     private TaskCompletionSource<bool> _navigationCompletion = CreateNavigationCompletion();
     private IReadOnlyDictionary<string, string>? _pendingTheme;
     private Guid _documentId;
-    private string? _loadedPath;
+    private Guid? _loadedAssetId;
     private string? _activeLoadId;
     private string? _viewerStartupError;
     private bool _ready;
@@ -47,11 +50,13 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
 
     public LecternView(
         DocumentSession session,
+        AssetService assets,
         IFileDialogService files,
         IErrorHandler errors,
         IEmbeddedWebAssetProvider webAssets)
     {
         _session = session;
+        _assets = assets;
         _files = files;
         _errors = errors;
         _webAssets = webAssets;
@@ -90,7 +95,7 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
 
     public void OnPanelHiding()
     {
-        if (_ready && _loadedPath is not null)
+        if (_ready && _loadedAssetId is not null)
         {
             Forget(InvokeScriptAsync("window.lecternHost && window.lecternHost.requestState();"), "save Lectern position");
         }
@@ -118,7 +123,7 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
 
     public async Task FlushStateAsync(CancellationToken cancellationToken = default)
     {
-        if (!_ready || string.IsNullOrWhiteSpace(_loadedPath))
+        if (!_ready || _loadedAssetId is null)
         {
             return;
         }
@@ -154,22 +159,18 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
             return;
         }
 
-        var fullPath = Path.GetFullPath(path);
-        var info = new FileInfo(fullPath);
-        if (!info.Exists)
+        var preparedAsset = await _assets.PrepareFileAsync(path);
+        if (preparedAsset.Data.LongLength <= 0 || preparedAsset.Data.LongLength > MaximumPdfBytes)
         {
-            throw new FileNotFoundException("The selected PDF no longer exists.", fullPath);
-        }
-        if (info.Length <= 0 || info.Length > MaximumPdfBytes)
-        {
-            throw new InvalidDataException("Lectern supports PDF files between 1 byte and 256 MB.");
+            throw new InvalidDataException("Lectern supports PDF files between 1 byte and 100 MiB.");
         }
 
         var state = CurrentState();
+        var previousAssetId = state.PdfAssetId;
         var candidate = new LecternState
         {
-            PdfPath = fullPath,
-            PdfFileName = info.Name,
+            PdfAssetId = preparedAsset.Id,
+            PdfFileName = preparedAsset.FileName,
             PageNumber = 1,
             PageOffsetRatio = 0,
             ZoomPercent = 100
@@ -177,7 +178,7 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
 
         try
         {
-            await LoadPdfAsync(candidate);
+            await LoadPdfAsync(candidate, preparedAsset);
         }
         catch
         {
@@ -187,13 +188,15 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
             throw;
         }
 
-        state.PdfPath = candidate.PdfPath;
+        var committedAsset = _assets.CommitPrepared(preparedAsset);
+        state.PdfAssetId = committedAsset.Id;
         state.PdfFileName = candidate.PdfFileName;
         state.PageNumber = candidate.PageNumber;
         state.PageOffsetRatio = candidate.PageOffsetRatio;
         state.ZoomPercent = candidate.ZoomPercent;
         PersistState();
         _session.MarkDirty();
+        RemoveReplacedPdfAsset(previousAssetId, committedAsset.Id);
         UpdateChrome(state);
     }
 
@@ -208,7 +211,7 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
             }
 
             _documentId = document.Id;
-            _loadedPath = null;
+            _loadedAssetId = null;
             _pageCount = 0;
             _state = ReadState(document);
             UpdateChrome(_state);
@@ -386,7 +389,7 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
 
                 case "error":
                 {
-                    _loadedPath = null;
+                    _loadedAssetId = null;
                     _pageCount = 0;
                     PageStatusText.Text = "PDF error";
                     var message = ReadMessage(root, "PDF.js could not open the selected document.");
@@ -484,7 +487,7 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
         _stateSnapshotCompletion?.TrySetResult(true);
     }
 
-    private async Task LoadPdfAsync(LecternState state)
+    private async Task LoadPdfAsync(LecternState state, ProjectAsset? preparedAsset = null)
     {
         _loadCancellation?.Cancel();
         _loadCancellation?.Dispose();
@@ -493,23 +496,23 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
 
         await EnsureLecternReadyAsync(cancellationToken);
 
-        var path = ResolvePdfPath(state.PdfPath);
-        if (path is null || !File.Exists(path))
+        var asset = preparedAsset ?? (state.PdfAssetId is { } assetId ? _session.Project.FindAsset(assetId) : null);
+        if (asset is null)
         {
-            _loadedPath = null;
+            _loadedAssetId = null;
             _pageCount = 0;
             UpdateChrome(state);
             await InvokeScriptAsync("window.lecternHost && window.lecternHost.clear();", cancellationToken);
             return;
         }
 
-        var info = new FileInfo(path);
-        if (info.Length <= 0 || info.Length > MaximumPdfBytes)
+        if (asset.Data.LongLength <= 0 || asset.Data.LongLength > MaximumPdfBytes)
         {
-            throw new InvalidDataException("Lectern supports PDF files between 1 byte and 256 MB.");
+            throw new InvalidDataException("Lectern supports PDF files between 1 byte and 100 MiB.");
         }
 
-        state.PdfFileName = string.IsNullOrWhiteSpace(state.PdfFileName) ? info.Name : state.PdfFileName;
+        state.PdfAssetId = asset.Id;
+        state.PdfFileName = string.IsNullOrWhiteSpace(state.PdfFileName) ? asset.FileName : state.PdfFileName;
         UpdateChrome(state);
         PageStatusText.Text = "Loading...";
 
@@ -533,25 +536,17 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
                 $"if (!window.lecternHost) throw new Error('Lectern host is unavailable.'); window.lecternHost.beginLoad({options});",
                 cancellationToken);
 
-            await using var stream = new FileStream(
-                path,
-                FileMode.Open,
-                FileAccess.Read,
-                FileShare.ReadWrite,
-                TransferChunkBytes,
-                FileOptions.Asynchronous | FileOptions.SequentialScan);
-            var buffer = new byte[TransferChunkBytes];
-            while (true)
+            for (var offset = 0; offset < asset.Data.Length; offset += TransferChunkBytes)
             {
-                var read = await stream.ReadAsync(buffer, cancellationToken);
-                if (read == 0) break;
-                var base64 = Convert.ToBase64String(buffer, 0, read);
+                cancellationToken.ThrowIfCancellationRequested();
+                var count = Math.Min(TransferChunkBytes, asset.Data.Length - offset);
+                var base64 = Convert.ToBase64String(asset.Data, offset, count);
                 var encoded = JsonSerializer.Serialize(base64, JsonOptions);
                 await InvokeScriptAsync($"window.lecternHost.appendChunk({encoded});", cancellationToken);
             }
             await InvokeScriptAsync("window.lecternHost.commitLoad();", cancellationToken);
             await completion.Task.WaitAsync(ViewerLoadTimeout, cancellationToken);
-            _loadedPath = path;
+            _loadedAssetId = asset.Id;
         }
         catch (TimeoutException exception)
         {
@@ -583,7 +578,7 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
             PersistState();
             _session.MarkDirty();
         }
-        if (_ready && _loadedPath is not null)
+        if (_ready && _loadedAssetId is not null)
         {
             Forget(InvokeScriptAsync($"window.lecternHost && window.lecternHost.setZoom({zoom});"), "change Lectern zoom");
         }
@@ -621,12 +616,13 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
             string.Equals(state.PluginId, "antoniodim.merd.lectern", StringComparison.Ordinal)
             && string.Equals(state.TypeId, "state", StringComparison.Ordinal));
         if (stored is null) return new LecternState();
-        if (stored.SchemaVersion != 1)
+        if (stored.SchemaVersion != 2)
         {
             throw new InvalidDataException($"Unsupported Lectern state schema {stored.SchemaVersion}.");
         }
         var state = stored.Data.Deserialize<LecternState>(JsonOptions)
             ?? throw new InvalidDataException("The Lectern document state could not be read.");
+        state.ExtensionData?.Remove("pdfPath");
         state.Validate();
         return state;
     }
@@ -644,7 +640,7 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
             {
                 PluginId = "antoniodim.merd.lectern",
                 TypeId = "state",
-                SchemaVersion = 1
+                SchemaVersion = 2
             };
             document.PluginStates.Add(stored);
             document.PluginStates.Sort(static (left, right) =>
@@ -653,15 +649,20 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
                 return byPlugin != 0 ? byPlugin : string.Compare(left.TypeId, right.TypeId, StringComparison.Ordinal);
             });
         }
+        stored.SchemaVersion = 2;
         stored.Data = JsonSerializer.SerializeToNode(_state, JsonOptions) as System.Text.Json.Nodes.JsonObject ?? [];
     }
 
-    private string? ResolvePdfPath(string? value)
+    private void RemoveReplacedPdfAsset(Guid? previousAssetId, Guid currentAssetId)
     {
-        if (string.IsNullOrWhiteSpace(value)) return null;
-        if (Path.IsPathRooted(value)) return Path.GetFullPath(value);
-        var documentDirectory = Path.GetDirectoryName(_session.CurrentPath);
-        return documentDirectory is null ? Path.GetFullPath(value) : Path.GetFullPath(Path.Combine(documentDirectory, value));
+        if (previousAssetId is not { } previous || previous == currentAssetId)
+        {
+            return;
+        }
+        if (!DocumentAssetReferences.Collect(_session.Project.Document).Contains(previous))
+        {
+            _session.Project.Assets.Remove(previous);
+        }
     }
 
     private static double ClosestZoom(double value)

@@ -10,7 +10,7 @@ namespace MERD.Extensibility.Loading;
 
 public sealed record MerdPluginSource(string Directory, MerdPluginOrigin Origin, bool CreateIfMissing = false);
 
-public sealed class MerdPluginLoader : IDisposable
+public sealed class MerdPluginLoader : IDisposable, IAsyncDisposable
 {
     private const int MaxPackagesPerSource = 1_000;
     private static readonly JsonSerializerOptions ManifestJson = new(JsonSerializerDefaults.Web)
@@ -316,11 +316,20 @@ public sealed class MerdPluginLoader : IDisposable
 
     public void Dispose()
     {
+        var disposal = DisposeAsync();
+        if (!disposal.IsCompletedSuccessfully)
+        {
+            disposal.AsTask().GetAwaiter().GetResult();
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
         if (_disposed) return;
         _disposed = true;
         foreach (var lifecycle in _lifecycles.AsEnumerable().Reverse())
         {
-            try { lifecycle.ShutdownAsync().AsTask().GetAwaiter().GetResult(); }
+            try { await lifecycle.ShutdownAsync().ConfigureAwait(false); }
             catch (Exception) { /* Shutdown failures cannot make application exit unsafe. */ }
         }
         _lifecycles.Clear();

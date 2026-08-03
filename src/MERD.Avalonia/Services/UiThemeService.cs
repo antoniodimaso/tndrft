@@ -560,14 +560,28 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
             CustomizedCornerRadius = _customizedPalette?.CornerRadius
         };
 
+        var directory = Path.GetDirectoryName(_settingsPath)!;
+        var temporaryPath = Path.Combine(directory, $".{Path.GetFileName(_settingsPath)}.{Guid.NewGuid():N}.tmp");
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(_settingsPath)!);
-            File.WriteAllText(_settingsPath, JsonSerializer.Serialize(settings, SettingsJson));
+            Directory.CreateDirectory(directory);
+            File.WriteAllText(temporaryPath, JsonSerializer.Serialize(settings, SettingsJson));
+            File.Move(temporaryPath, _settingsPath, overwrite: true);
         }
         catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
         {
             errors?.Report(exception, "save UI settings", notifyUser: false);
+        }
+        finally
+        {
+            try
+            {
+                File.Delete(temporaryPath);
+            }
+            catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+            {
+                errors?.Report(exception, "clean temporary UI settings", notifyUser: false);
+            }
         }
     }
 

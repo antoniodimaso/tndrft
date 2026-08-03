@@ -4,9 +4,9 @@ namespace MERD.Editor.Contracts;
 
 public static class EditorProtocol
 {
-    public const int CurrentVersion = 4;
+    public const int CurrentVersion = 5;
     public const int MaxMessageCharacters = 16 * 1024 * 1024;
-    public static readonly TimeSpan OperationTimeout = TimeSpan.FromSeconds(5);
+    public static readonly TimeSpan OperationTimeout = TimeSpan.FromSeconds(30);
 }
 
 public static class EditorMessageTypes
@@ -26,6 +26,15 @@ public static class EditorMessageTypes
     public const string Focus = "focus";
     public const string InsertContent = "insertContent";
     public const string RequestSnapshot = "requestSnapshot";
+    public const string BeginDocumentTransfer = "beginDocumentTransfer";
+    public const string AppendDocumentChunk = "appendDocumentChunk";
+    public const string CommitDocumentTransfer = "commitDocumentTransfer";
+    public const string BeginAssetTransfer = "beginAssetTransfer";
+    public const string AppendAssetChunk = "appendAssetChunk";
+    public const string CommitAssetTransfer = "commitAssetTransfer";
+    public const string BeginSnapshotTransfer = "beginSnapshotTransfer";
+    public const string AppendSnapshotChunk = "appendSnapshotChunk";
+    public const string CommitSnapshotTransfer = "commitSnapshotTransfer";
 }
 
 public sealed record EditorEnvelope(

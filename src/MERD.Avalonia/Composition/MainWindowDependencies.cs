@@ -3,7 +3,9 @@ using MERD.Application.Services;
 using MERD.Avalonia.Editor;
 using MERD.Avalonia.Services;
 using MERD.Extensibility.Contracts;
+using MERD.Extensibility.Loading;
 using MERD.Extensibility.Registry;
+using MERD.Presentation.Services;
 using MERD.Presentation.ViewModels;
 using MERD.UI.Contracts;
 
@@ -22,8 +24,10 @@ public sealed record MainWindowDependencies(
     IServiceProvider PluginServices,
     IMerdPluginCatalog PluginCatalog,
     IReadOnlyDictionary<string, IDocumentExporter> Exporters,
+    ImportExportCoordinator Conversion,
     IDocumentStateCoordinator StateCoordinator,
+    WorkspaceNavigator Navigator,
     IDocumentRecoveryService Recovery,
     IMerdToolPanelService ToolPanels,
-    IDisposable PluginRuntime,
+    MerdPluginLoader PluginRuntime,
     DocumentOperationGate DocumentOperations);

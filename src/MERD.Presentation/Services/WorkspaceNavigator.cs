@@ -5,12 +5,14 @@ using MERD.Presentation.Abstractions;
 
 namespace MERD.Presentation.Services;
 
-public sealed class WorkspaceNavigator : IMerdWorkspaceNavigator
+public sealed class WorkspaceNavigator : IMerdWorkspaceNavigator, IDisposable
 {
     private readonly DocumentSession _session;
     private readonly IPageEditorGateway _editor;
     private readonly IDocumentStateCoordinator _stateCoordinator;
-    private bool _navigating;
+    private readonly SemaphoreSlim _navigationGate = new(1, 1);
+    private long _latestRequest;
+    private bool _disposed;
 
     public WorkspaceNavigator(
         DocumentSession session,
@@ -30,12 +32,22 @@ public sealed class WorkspaceNavigator : IMerdWorkspaceNavigator
 
     public async Task NavigateAsync(Guid? nodeId, CancellationToken cancellationToken = default)
     {
-        if (_navigating || nodeId == SelectedNodeId) return;
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var request = Interlocked.Increment(ref _latestRequest);
+        await _navigationGate.WaitAsync(cancellationToken).ConfigureAwait(true);
 
-        _navigating = true;
         try
         {
-            await _stateCoordinator.FlushAsync(cancellationToken);
+            if (request != Volatile.Read(ref _latestRequest) || nodeId == SelectedNodeId)
+            {
+                return;
+            }
+
+            await _stateCoordinator.FlushAsync(cancellationToken).ConfigureAwait(true);
+            if (request != Volatile.Read(ref _latestRequest))
+            {
+                return;
+            }
             var node = nodeId is { } id ? _session.Project.Document.FindNode(id) : null;
             SelectedNodeId = node?.Id;
             IsPageSelected = node?.IsPage == true;
@@ -56,7 +68,7 @@ public sealed class WorkspaceNavigator : IMerdWorkspaceNavigator
         }
         finally
         {
-            _navigating = false;
+            _navigationGate.Release();
         }
     }
 
@@ -66,5 +78,14 @@ public sealed class WorkspaceNavigator : IMerdWorkspaceNavigator
         IsPageSelected = false;
         _editor.Clear();
         NavigationChanged?.Invoke(this, new MerdWorkspaceNavigationChangedEventArgs(null, null, false));
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _session.ProjectChanged -= OnProjectChanged;
+        _navigationGate.Dispose();
+        GC.SuppressFinalize(this);
     }
 }

@@ -7,7 +7,7 @@ Status: beta. The project is suitable for public testing; pre-1.0 compatibility 
 ## Features
 
 - Page and chapter organization.
-- Rich text, media, math, code, dictionary, and PDF reference tools.
+- Rich text, media, math, code, dictionary, and embedded PDF reference tools.
 - Local autosave recovery and atomic document writes.
 - Native and external plug-in support.
 

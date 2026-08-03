@@ -18,6 +18,8 @@ using MERD.Extensibility.Registry;
 using MERD.Extensibility.Services;
 using MERD.Infrastructure.Storage;
 using MERD.ImportExport.Markdown;
+using MERD.Presentation.Abstractions;
+using MERD.Presentation.Services;
 using MERD.TestPlugin;
 
 var checks = new (string Name, Action Run)[]
@@ -35,16 +37,20 @@ var checks = new (string Name, Action Run)[]
     ("plug-in compatibility and disable settings", CheckPluginCompatibilityAndSettings),
     ("plug-in initialization rollback", CheckPluginInitializationRollback),
     ("missing plug-in and directory recovery", CheckPluginDirectoryRecovery),
-    ("v4 Lectern state migration", CheckLecternStateMigration),
+    ("Lectern state migration removes local paths", CheckLecternStateMigration),
     ("package round-trip without plug-in", CheckPackageRoundTrip),
     ("package writer limits", CheckPackageWriterLimits),
     ("domain numeric validation", CheckDomainNumericValidation),
     ("import validation before session replacement", CheckImportValidation),
+    ("asset preparation is transactional", CheckAssetPreparation),
     ("page-scoped asset inventory", CheckPageScopedAssets),
     ("document recovery lifecycle", CheckDocumentRecoveryLifecycle),
     ("failed save preserves live session", CheckFailedSavePreservesSession),
     ("concurrent edits remain dirty after save", CheckConcurrentEditDuringSave),
+    ("latest navigation request wins", CheckLatestNavigationWins),
+    ("operation cancellation is preserved", CheckCancellationPropagation),
     ("export uses an isolated snapshot", CheckExportSnapshotIsolation),
+    ("editor load payload excludes asset bytes", CheckEditorLoadPayloadExcludesAssets),
     ("editor mapping rejects lossy content", CheckEditorMappingRejectsLossyContent),
     ("atomic export with sidecar artifacts", CheckAtomicSidecarExport),
     ("project dependency boundaries", CheckProjectBoundaries),
@@ -445,10 +451,13 @@ static void CheckLecternStateMigration()
         var repository = new MerdPackageRepository();
         var migrated = repository.LoadAsync(path).GetAwaiter().GetResult();
         var state = migrated.Document.PluginStates.Single();
-        Assert(state.PluginId == "antoniodim.merd.lectern" && state.TypeId == "state"
+        Assert(migrated.Document.FormatVersion == MerdDocument.CurrentFormatVersion
+            && state.PluginId == "antoniodim.merd.lectern" && state.TypeId == "state"
+            && state.SchemaVersion == 2
+            && !state.Data.ContainsKey("pdfPath")
             && state.Data["pageNumber"]?.GetValue<int>() == 3
             && state.Data["futureLecternProperty"]?["preserve"]?.GetValue<bool>() == true,
-            "Legacy or unknown Lectern data was not migrated.");
+            "Legacy Lectern state retained a local path or lost compatible data.");
         repository.SaveAsync(path, migrated).GetAwaiter().GetResult();
         Assert(JsonNode.DeepEquals(state.Data, repository.LoadAsync(path).GetAwaiter().GetResult().Document.PluginStates.Single().Data),
             "Migrated state changed after save.");
@@ -552,6 +561,33 @@ static void CheckImportValidation()
         "An invalid imported aggregate replaced the active document session.");
 }
 
+static void CheckAssetPreparation()
+{
+    var session = new DocumentSession();
+    var service = new AssetService(
+        session,
+        new FixedAssetFileReader(new AssetFileContent("sample.pdf", "application/pdf", [1, 2, 3])));
+    var prepared = service.PrepareFileAsync("sample.pdf").GetAwaiter().GetResult();
+    Assert(session.Project.Assets.Count == 0 && !session.IsDirty,
+        "Preparing an asset changed the active document before the caller committed it.");
+
+    service.CommitPrepared(prepared);
+    Assert(session.Project.Assets.ContainsKey(prepared.Id) && session.IsDirty,
+        "Committing a prepared asset did not update the document session.");
+
+    var tampered = new ProjectAsset
+    {
+        Id = Guid.NewGuid(),
+        FileName = "tampered.pdf",
+        MediaType = "application/pdf",
+        Sha256 = prepared.Sha256,
+        Data = [9]
+    };
+    AssertThrows<InvalidDataException>(
+        () => service.CommitPrepared(tampered),
+        "Asset commit accepted content that did not match its checksum.");
+}
+
 static void CheckPageScopedAssets()
 {
     var first = DocumentNode.PageNode("First");
@@ -628,19 +664,110 @@ static void CheckConcurrentEditDuringSave()
         "An edit made during persistence was incorrectly marked as saved.");
 }
 
+static void CheckLatestNavigationWins()
+{
+    var project = MerdProject.CreateNew("Navigation");
+    var first = project.Document.FindFirstPage()!;
+    var second = DocumentNode.PageNode("Second");
+    project.Document.Nodes.Add(second);
+    var session = new DocumentSession();
+    session.Replace(project, path: null, isDirty: false);
+    var editor = new RecordingEditorGateway();
+    var state = new BlockingStateCoordinator();
+    using var navigator = new WorkspaceNavigator(session, editor, state);
+
+    var firstNavigation = navigator.NavigateAsync(first.Id);
+    state.FirstFlushStarted.Task.GetAwaiter().GetResult();
+    var secondNavigation = navigator.NavigateAsync(second.Id);
+    state.ReleaseFirstFlush();
+    Task.WhenAll(firstNavigation, secondNavigation).GetAwaiter().GetResult();
+
+    Assert(navigator.SelectedNodeId == second.Id && editor.LastPageId == second.Page!.Id,
+        "A newer navigation request was dropped while an earlier page was flushing.");
+}
+
+static void CheckCancellationPropagation()
+{
+    using var cancellation = new CancellationTokenSource();
+    cancellation.Cancel();
+
+    var session = new DocumentSession();
+    var documentService = new DocumentService(
+        session,
+        new MutatingFailingRepository(),
+        new FixedClock(DateTimeOffset.UtcNow));
+    AssertThrows<OperationCanceledException>(
+        () => documentService.OpenAsync("cancelled.merd", cancellation.Token).GetAwaiter().GetResult(),
+        "Opening a document converted cancellation into an ordinary failure.");
+
+    var coordinator = new ImportExportCoordinator(
+        [new InvalidDocumentImporter()],
+        [new MutatingExporter()],
+        session);
+    AssertThrows<OperationCanceledException>(
+        () => coordinator.ImportAsync("cancelled.fixture", cancellation.Token).GetAwaiter().GetResult(),
+        "Import converted cancellation into an ordinary failure.");
+    AssertThrows<OperationCanceledException>(
+        () => coordinator.ExportAsync("cancelled.mutating", cancellation.Token).GetAwaiter().GetResult(),
+        "Export converted cancellation into an ordinary failure.");
+}
+
 static void CheckExportSnapshotIsolation()
 {
     var root = CreateTemporaryDirectory("merd-export-snapshot");
     try
     {
         var session = new DocumentSession();
-        session.Replace(MerdProject.CreateNew("Original"), path: null, isDirty: true);
+        var project = MerdProject.CreateNew("Original");
+        var assetId = Guid.NewGuid();
+        project.Assets.Add(assetId, new ProjectAsset
+        {
+            Id = assetId,
+            FileName = "original.bin",
+            MediaType = "application/octet-stream",
+            Data = [1, 2, 3]
+        });
+        session.Replace(project, path: null, isDirty: true);
         var coordinator = new ImportExportCoordinator([], [new MutatingExporter()], session);
         var result = coordinator.ExportAsync(Path.Combine(root, "document.mutating")).GetAwaiter().GetResult();
-        Assert(result.Succeeded && session.Project.Document.Title == "Original",
+        Assert(result.Succeeded
+            && session.Project.Document.Title == "Original"
+            && session.Project.Assets[assetId].Data.SequenceEqual(new byte[] { 1, 2, 3 }),
             "An exporter changed the active document session.");
     }
     finally { Directory.Delete(root, true); }
+}
+
+static void CheckEditorLoadPayloadExcludesAssets()
+{
+    var registry = new MerdPluginRegistry();
+    Register(registry, "test.transfer", new EditorNodeProvider("transfer", "transferNode"));
+    var mapper = new TiptapDocumentMapper(registry);
+    var assetId = Guid.NewGuid();
+    var project = MerdProject.CreateNew("Transfer");
+    project.Assets.Add(assetId, new ProjectAsset
+    {
+        Id = assetId,
+        FileName = "large.bin",
+        MediaType = "application/octet-stream",
+        Data = new byte[4 * 1024 * 1024]
+    });
+    var page = project.Document.FindFirstPage()!.Page!;
+    page.Blocks =
+    [
+        new PluginBlock
+        {
+            PluginId = "test.transfer",
+            TypeId = "transfer",
+            SchemaVersion = 1,
+            Data = [],
+            AssetIds = [assetId]
+        }
+    ];
+
+    var payload = mapper.CreateLoadPayload(page, project);
+    Assert(!payload.ContainsKey("assets") && payload.ToJsonString().Length < 100_000,
+        "The editor load payload embedded project asset bytes instead of using the chunked bridge.");
 }
 
 static void CheckEditorMappingRejectsLossyContent()
@@ -753,6 +880,10 @@ static void CheckProjectBoundaries()
     Assert(!domainProject.Contains("Avalonia", StringComparison.OrdinalIgnoreCase)
         && !domainProject.Contains("Infrastructure", StringComparison.OrdinalIgnoreCase),
         "Domain depends on UI or infrastructure.");
+    var mainWindow = File.ReadAllText(Path.Combine(root, "src", "MERD.Avalonia", "Views", "MainWindow.axaml.cs"));
+    Assert(mainWindow.Contains("_conversion.ExportAsync(exporter, path)", StringComparison.Ordinal)
+        && !mainWindow.Contains("DocumentExporterSafety.ExportAtomicallyAsync", StringComparison.Ordinal),
+        "The desktop UI bypasses the application import/export coordinator.");
 }
 
 static void CheckEditorPluginOwnership()
@@ -916,6 +1047,12 @@ sealed class InvalidDocumentImporter : IDocumentImporter
     }
 }
 
+sealed class FixedAssetFileReader(AssetFileContent content) : IAssetFileReader
+{
+    public Task<AssetFileContent> ReadAsync(string path, CancellationToken cancellationToken = default)
+        => Task.FromResult(content);
+}
+
 sealed class FixedClock(DateTimeOffset utcNow) : IClock
 {
     public DateTimeOffset UtcNow => utcNow;
@@ -953,9 +1090,54 @@ sealed class MutatingExporter : IDocumentExporter
     public Task ExportAsync(MerdProject project, string path, CancellationToken cancellationToken = default)
     {
         project.Document.Title = "Mutated snapshot";
+        foreach (var asset in project.Assets.Values)
+        {
+            if (asset.Data.Length != 0) asset.Data[0] = byte.MaxValue;
+        }
         File.WriteAllText(path, "exported");
         return Task.CompletedTask;
     }
+}
+
+sealed class BlockingStateCoordinator : IDocumentStateCoordinator
+{
+    private readonly TaskCompletionSource<bool> _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private int _flushCount;
+
+    public TaskCompletionSource<bool> FirstFlushStarted { get; } =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public void Register(Func<CancellationToken, Task> flushParticipant) { }
+
+    public async Task FlushAsync(CancellationToken cancellationToken = default)
+    {
+        if (Interlocked.Increment(ref _flushCount) != 1) return;
+        FirstFlushStarted.TrySetResult(true);
+        await _release.Task.WaitAsync(cancellationToken);
+    }
+
+    public void ReleaseFirstFlush() => _release.TrySetResult(true);
+}
+
+sealed class RecordingEditorGateway : IPageEditorGateway
+{
+    public bool IsAttached => true;
+    public Guid? LastPageId { get; private set; }
+    public event EventHandler? ContentChanged { add { } remove { } }
+    public event EventHandler<EditorStatusChangedEventArgs>? StatusChanged { add { } remove { } }
+    public event EventHandler<MerdEditorPluginMessageEventArgs>? MessageReceived { add { } remove { } }
+
+    public void ShowPage(PageContent page, MerdProject project) => LastPageId = page.Id;
+    public void Clear() => LastPageId = null;
+    public Task FlushAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public void Focus() { }
+    public void InsertContent(
+        JsonObject node,
+        JsonObject? assets = null,
+        MerdEditorInsertionPlacement placement = MerdEditorInsertionPlacement.Selection) { }
+    public void ExecuteCommand(string command, object? argument = null) { }
+    public void SetZoom(double zoomFactor) { }
+    public void Send(string pluginId, string messageType, JsonNode? payload = null) { }
 }
 
 sealed class TestAppPaths(string root) : IAppPaths

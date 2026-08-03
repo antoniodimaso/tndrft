@@ -13,7 +13,7 @@ MERD separates document rules from desktop and web technologies.
 
 ## Persistence
 
-`.merd` files are ZIP packages containing a manifest, document JSON, and assets. Saves use isolated snapshots and atomic replacement. Unsupported editor content is rejected before the domain page is changed.
+`.merd` files are ZIP packages containing a manifest, document JSON, and assets. Lectern PDFs are stored as package assets; local source paths are not persisted. Saves and exports use isolated snapshots and atomic replacement. Unsupported editor content is rejected before the domain page is changed.
 
 ## Boundaries
 

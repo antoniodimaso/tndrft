@@ -32,6 +32,7 @@
 !src/**/*.css
 !src/**/*.html
 !src/**/*.mjs
+!src/MERD.Editor.Tiptap/src/lectern-bootstrap.js
 !src/MERD.Plugins/**/bundle/**/*.js
 !src/**/*.xml
 !src/**/*.manifest

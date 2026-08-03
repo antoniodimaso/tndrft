@@ -26,21 +26,10 @@ public sealed class TiptapDocumentMapper : IMerdEditorMappingContext
     }
     public JsonObject CreateLoadPayload(PageContent page, MerdProject project)
     {
-        var assets = new JsonObject();
-        foreach (var assetId in DocumentAssetReferences.Collect(page))
-        {
-            if (!project.Assets.TryGetValue(assetId, out var asset))
-            {
-                continue;
-            }
-            assets[asset.Id.ToString("D")] = $"data:{asset.MediaType};base64,{Convert.ToBase64String(asset.Data)}";
-        }
-
         return new JsonObject
         {
             ["pageId"] = page.Id.ToString("D"),
             ["document"] = ToTiptapDocument(page),
-            ["assets"] = assets,
             ["page"] = new JsonObject
             {
                 ["widthMm"] = page.Settings.WidthMm,

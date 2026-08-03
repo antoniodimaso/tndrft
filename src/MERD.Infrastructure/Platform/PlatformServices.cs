@@ -41,6 +41,7 @@ public sealed class LocalAssetFileReader : IAssetFileReader
         ".bmp" => "image/bmp",
         ".webp" => "image/webp",
         ".svg" => "image/svg+xml",
+        ".pdf" => "application/pdf",
         _ => "application/octet-stream"
     };
 }

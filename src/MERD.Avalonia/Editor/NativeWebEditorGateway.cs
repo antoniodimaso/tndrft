@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Avalonia.Controls;
@@ -20,14 +21,20 @@ namespace MERD.Avalonia.Editor;
 public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentMapper mapper) : IPageEditorGateway, IDisposable
 {
     private const int MaxPendingMessages = 1_000;
+    private const int TransferChunkCharacters = 1024 * 1024;
+    private const int AssetChunkBytes = 768 * 1024;
+    private const int MaxTransferCharacters = 192 * 1024 * 1024;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         PropertyNameCaseInsensitive = true
     };
 
     private readonly Queue<PendingEditorMessage> _pending = new();
+    private readonly Queue<PendingInsertion> _deferredInsertions = new();
     private readonly ConcurrentDictionary<string, TaskCompletionSource<bool>> _snapshotRequests = new();
+    private readonly Dictionary<string, StringBuilder> _snapshotTransfers = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _sendLock = new(1, 1);
+    private CancellationTokenSource? _pageLoadCancellation;
     private NativeWebView? _webView;
     private PageContent? _currentPage;
     private MerdProject? _currentProject;
@@ -44,6 +51,11 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
 
     public void Attach(NativeWebView webView, Uri editorUri)
     {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(() => Attach(webView, editorUri));
+            return;
+        }
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(webView);
         ArgumentNullException.ThrowIfNull(editorUri);
@@ -53,6 +65,8 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
         _editorUri = editorUri;
         _generation++;
         _ready = false;
+        _deferredInsertions.Clear();
+        _snapshotTransfers.Clear();
         _webView.WebMessageReceived += OnWebMessageReceived;
         _webView.NavigationCompleted += OnNavigationCompleted;
         _webView.Source = editorUri;
@@ -60,10 +74,23 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
 
     public void ShowPage(PageContent page, MerdProject project)
     {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(() => ShowPage(page, project));
+            return;
+        }
+        ArgumentNullException.ThrowIfNull(page);
+        ArgumentNullException.ThrowIfNull(project);
         _generation++;
+        _deferredInsertions.Clear();
+        _snapshotTransfers.Clear();
         _currentPage = page;
         _currentProject = project;
-        Send(new EditorEnvelope(EditorMessageTypes.LoadDocument, mapper.CreateLoadPayload(page, project)));
+        CancelPageLoad();
+        if (_ready)
+        {
+            StartPageLoad(page, project, _generation);
+        }
         if (_themePayload is not null)
         {
             Send(new EditorEnvelope(EditorMessageTypes.SetTheme, _themePayload.DeepClone()));
@@ -72,7 +99,15 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
 
     public void Clear()
     {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(Clear);
+            return;
+        }
         _generation++;
+        CancelPageLoad();
+        _deferredInsertions.Clear();
+        _snapshotTransfers.Clear();
         _currentPage = null;
         _currentProject = null;
         Send(new EditorEnvelope(EditorMessageTypes.Clear));
@@ -112,7 +147,15 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
         }
     }
 
-    public void Focus() => Send(new EditorEnvelope(EditorMessageTypes.Focus));
+    public void Focus()
+    {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(Focus);
+            return;
+        }
+        Send(new EditorEnvelope(EditorMessageTypes.Focus));
+    }
 
     public void InsertContent(
         JsonObject node,
@@ -120,20 +163,42 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
         MerdEditorInsertionPlacement placement = MerdEditorInsertionPlacement.Selection)
     {
         ArgumentNullException.ThrowIfNull(node);
-        Send(new EditorEnvelope(
-            EditorMessageTypes.InsertContent,
-            new JsonObject
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            var nodeCopy = node.DeepClone().AsObject();
+            var assetsCopy = assets?.DeepClone().AsObject();
+            Dispatcher.UIThread.Post(() => InsertContent(nodeCopy, assetsCopy, placement));
+            return;
+        }
+        var insertion = new PendingInsertion(
+            node.DeepClone().AsObject(),
+            assets?.DeepClone().AsObject(),
+            placement,
+            _generation);
+        if (!_ready || _webView is null)
+        {
+            if (_deferredInsertions.Count >= 32)
             {
-                ["node"] = node.DeepClone(),
-                ["assets"] = assets?.DeepClone(),
-                ["placement"] = placement == MerdEditorInsertionPlacement.TopLevelAfterSelection
-                    ? "topLevelAfterSelection"
-                    : "selection"
-            }));
+                _deferredInsertions.Dequeue();
+                errors.Report(
+                    new InvalidOperationException("The deferred editor insertion queue reached its limit."),
+                    "queue editor insertion",
+                    notifyUser: false);
+            }
+            _deferredInsertions.Enqueue(insertion);
+            return;
+        }
+
+        Forget(SendInsertionAsync(insertion), EditorMessageTypes.InsertContent);
     }
 
     public void ExecuteCommand(string command, object? argument = null)
     {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(() => ExecuteCommand(command, argument));
+            return;
+        }
         if (TryExecuteNativeClipboardCommand(command))
         {
             return;
@@ -165,12 +230,25 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
     }
 
     public void SetZoom(double zoomFactor)
-        => Send(new EditorEnvelope(EditorMessageTypes.SetZoom, new JsonObject { ["zoomFactor"] = zoomFactor }));
+    {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(() => SetZoom(zoomFactor));
+            return;
+        }
+        Send(new EditorEnvelope(EditorMessageTypes.SetZoom, new JsonObject { ["zoomFactor"] = zoomFactor }));
+    }
 
     public void Send(string pluginId, string messageType, JsonNode? payload = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(pluginId);
         ArgumentException.ThrowIfNullOrWhiteSpace(messageType);
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            var payloadCopy = payload?.DeepClone();
+            Dispatcher.UIThread.Post(() => Send(pluginId, messageType, payloadCopy));
+            return;
+        }
         Send(new EditorEnvelope(EditorMessageTypes.PluginMessage, new JsonObject
         {
             ["pluginId"] = pluginId,
@@ -181,6 +259,12 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
 
     public void SetTheme(IReadOnlyDictionary<string, string> colors)
     {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            var copy = new Dictionary<string, string>(colors, StringComparer.Ordinal);
+            Dispatcher.UIThread.Post(() => SetTheme(copy));
+            return;
+        }
         var payload = new JsonObject();
         foreach (var (key, value) in colors)
         {
@@ -241,15 +325,23 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
             {
                 case EditorMessageTypes.Ready:
                     _ready = true;
-                    Forget(FlushPendingAsync(), "pending messages");
+                    Forget(InitializeReadyEditorAsync(), "initialize editor content");
                     break;
 
                 case EditorMessageTypes.ContentChanged:
-                    if (ApplyContent(envelope.Payload))
-                    {
-                        ApplyStatus((envelope.Payload as JsonObject)?["status"]);
-                        CompleteSnapshot(envelope.Payload);
-                    }
+                    ApplyContentChanged(envelope.Payload);
+                    break;
+
+                case EditorMessageTypes.BeginSnapshotTransfer:
+                    BeginSnapshotTransfer(envelope.Payload);
+                    break;
+
+                case EditorMessageTypes.AppendSnapshotChunk:
+                    AppendSnapshotChunk(envelope.Payload);
+                    break;
+
+                case EditorMessageTypes.CommitSnapshotTransfer:
+                    CommitSnapshotTransfer(envelope.Payload);
                     break;
 
                 case EditorMessageTypes.Dirty:
@@ -306,6 +398,60 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
         mapper.ApplyTiptapDocument(objectPayload["document"], _currentPage);
         return true;
     }
+
+    private void ApplyContentChanged(JsonNode? payload)
+    {
+        if (ApplyContent(payload))
+        {
+            ApplyStatus((payload as JsonObject)?["status"]);
+            CompleteSnapshot(payload);
+        }
+    }
+
+    private void BeginSnapshotTransfer(JsonNode? payload)
+    {
+        var transferId = RequiredTransferId(payload);
+        if (_snapshotTransfers.Count >= 8)
+        {
+            _snapshotTransfers.Clear();
+            throw new InvalidDataException("The editor started too many snapshot transfers.");
+        }
+        _snapshotTransfers[transferId] = new StringBuilder();
+    }
+
+    private void AppendSnapshotChunk(JsonNode? payload)
+    {
+        var transferId = RequiredTransferId(payload);
+        var chunk = (payload as JsonObject)?["chunk"]?.GetValue<string>()
+            ?? throw new InvalidDataException("The editor snapshot transfer is missing a chunk.");
+        if (!_snapshotTransfers.TryGetValue(transferId, out var buffer))
+        {
+            throw new InvalidDataException("The editor snapshot transfer is unknown.");
+        }
+        if (buffer.Length > MaxTransferCharacters - chunk.Length)
+        {
+            _snapshotTransfers.Remove(transferId);
+            throw new InvalidDataException("The editor snapshot transfer is too large.");
+        }
+        buffer.Append(chunk);
+    }
+
+    private void CommitSnapshotTransfer(JsonNode? payload)
+    {
+        var transferId = RequiredTransferId(payload);
+        if (!_snapshotTransfers.Remove(transferId, out var buffer))
+        {
+            throw new InvalidDataException("The editor snapshot transfer is unknown.");
+        }
+        var snapshot = JsonNode.Parse(buffer.ToString())
+            ?? throw new InvalidDataException("The editor snapshot transfer is empty.");
+        ApplyContentChanged(snapshot);
+    }
+
+    private static string RequiredTransferId(JsonNode? payload)
+        => (payload as JsonObject)?["transferId"]?.GetValue<string>() is { Length: > 0 } transferId
+            ? transferId
+            : throw new InvalidDataException("The editor transfer identifier is missing.");
 
     private bool IsCurrentPage(JsonNode? payload)
     {
@@ -391,6 +537,211 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
         }
     }
 
+    private void StartPageLoad(PageContent page, MerdProject project, int generation)
+    {
+        CancelPageLoad();
+        var cancellation = new CancellationTokenSource();
+        _pageLoadCancellation = cancellation;
+        Forget(SendPageLoadAsync(page, project, generation, cancellation.Token), EditorMessageTypes.LoadDocument);
+    }
+
+    private async Task SendPageLoadAsync(
+        PageContent page,
+        MerdProject project,
+        int generation,
+        CancellationToken cancellationToken)
+    {
+        var transferId = Guid.NewGuid().ToString("N");
+        await SendCoreAsync(new EditorEnvelope(
+            EditorMessageTypes.BeginDocumentTransfer,
+            new JsonObject
+            {
+                ["transferId"] = transferId,
+                ["pageId"] = page.Id.ToString("D")
+            }), generation, cancellationToken).ConfigureAwait(true);
+
+        foreach (var assetId in DocumentAssetReferences.Collect(page).OrderBy(id => id))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (project.Assets.TryGetValue(assetId, out var asset))
+            {
+                await SendAssetBytesAsync(asset, generation, cancellationToken).ConfigureAwait(true);
+            }
+        }
+
+        var documentJson = JsonSerializer.Serialize(mapper.CreateLoadPayload(page, project), JsonOptions);
+        foreach (var chunk in Chunk(documentJson))
+        {
+            await SendCoreAsync(new EditorEnvelope(
+                EditorMessageTypes.AppendDocumentChunk,
+                new JsonObject
+                {
+                    ["transferId"] = transferId,
+                    ["chunk"] = chunk
+                }), generation, cancellationToken).ConfigureAwait(true);
+        }
+        await SendCoreAsync(new EditorEnvelope(
+            EditorMessageTypes.CommitDocumentTransfer,
+            new JsonObject { ["transferId"] = transferId }), generation, cancellationToken).ConfigureAwait(true);
+    }
+
+    private async Task SendAssetBytesAsync(
+        MERD.Domain.Assets.ProjectAsset asset,
+        int generation,
+        CancellationToken cancellationToken)
+    {
+        var transferId = Guid.NewGuid().ToString("N");
+        await BeginAssetTransferAsync(
+            transferId,
+            asset.Id.ToString("D"),
+            $"data:{asset.MediaType};base64,",
+            generation,
+            cancellationToken).ConfigureAwait(true);
+        for (var offset = 0; offset < asset.Data.Length; offset += AssetChunkBytes)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var count = Math.Min(AssetChunkBytes, asset.Data.Length - offset);
+            await AppendAssetChunkAsync(
+                transferId,
+                Convert.ToBase64String(asset.Data, offset, count),
+                generation,
+                cancellationToken).ConfigureAwait(true);
+        }
+        await CommitAssetTransferAsync(transferId, generation, cancellationToken).ConfigureAwait(true);
+    }
+
+    private async Task SendInsertionAsync(PendingInsertion insertion)
+    {
+        if (insertion.Generation != _generation)
+        {
+            return;
+        }
+        if (insertion.Assets is not null)
+        {
+            foreach (var (assetId, sourceNode) in insertion.Assets)
+            {
+                if (sourceNode is JsonObject assetReference
+                    && Guid.TryParse(assetReference["projectAssetId"]?.GetValue<string>(), out var projectAssetId)
+                    && _currentProject?.FindAsset(projectAssetId) is { } projectAsset)
+                {
+                    await SendAssetBytesAsync(
+                        projectAsset,
+                        insertion.Generation,
+                        CancellationToken.None).ConfigureAwait(true);
+                    continue;
+                }
+                if (sourceNode is not JsonValue sourceValue || !sourceValue.TryGetValue<string>(out var source))
+                {
+                    continue;
+                }
+                var separator = source.IndexOf(',');
+                var prefix = separator >= 0 ? source[..(separator + 1)] : string.Empty;
+                var content = separator >= 0 ? source[(separator + 1)..] : source;
+                var transferId = Guid.NewGuid().ToString("N");
+                await BeginAssetTransferAsync(
+                    transferId,
+                    assetId,
+                    prefix,
+                    insertion.Generation,
+                    CancellationToken.None).ConfigureAwait(true);
+                foreach (var chunk in Chunk(content))
+                {
+                    await AppendAssetChunkAsync(
+                        transferId,
+                        chunk,
+                        insertion.Generation,
+                        CancellationToken.None).ConfigureAwait(true);
+                }
+                await CommitAssetTransferAsync(
+                    transferId,
+                    insertion.Generation,
+                    CancellationToken.None).ConfigureAwait(true);
+            }
+        }
+
+        await SendCoreAsync(new EditorEnvelope(
+            EditorMessageTypes.InsertContent,
+            new JsonObject
+            {
+                ["node"] = insertion.Node.DeepClone(),
+                ["placement"] = insertion.Placement == MerdEditorInsertionPlacement.TopLevelAfterSelection
+                    ? "topLevelAfterSelection"
+                    : "selection"
+            }), insertion.Generation).ConfigureAwait(true);
+    }
+
+    private Task BeginAssetTransferAsync(
+        string transferId,
+        string assetId,
+        string prefix,
+        int generation,
+        CancellationToken cancellationToken)
+        => SendCoreAsync(new EditorEnvelope(
+            EditorMessageTypes.BeginAssetTransfer,
+            new JsonObject
+            {
+                ["transferId"] = transferId,
+                ["assetId"] = assetId,
+                ["prefix"] = prefix
+            }), generation, cancellationToken);
+
+    private Task AppendAssetChunkAsync(
+        string transferId,
+        string chunk,
+        int generation,
+        CancellationToken cancellationToken)
+        => SendCoreAsync(new EditorEnvelope(
+            EditorMessageTypes.AppendAssetChunk,
+            new JsonObject
+            {
+                ["transferId"] = transferId,
+                ["chunk"] = chunk
+            }), generation, cancellationToken);
+
+    private Task CommitAssetTransferAsync(
+        string transferId,
+        int generation,
+        CancellationToken cancellationToken)
+        => SendCoreAsync(new EditorEnvelope(
+            EditorMessageTypes.CommitAssetTransfer,
+            new JsonObject { ["transferId"] = transferId }), generation, cancellationToken);
+
+    private async Task InitializeReadyEditorAsync()
+    {
+        await FlushPendingAsync().ConfigureAwait(true);
+        var generation = _generation;
+        if (_currentPage is not null && _currentProject is not null)
+        {
+            CancelPageLoad();
+            var cancellation = new CancellationTokenSource();
+            _pageLoadCancellation = cancellation;
+            await SendPageLoadAsync(
+                _currentPage,
+                _currentProject,
+                generation,
+                cancellation.Token).ConfigureAwait(true);
+        }
+        while (_ready && _deferredInsertions.TryDequeue(out var insertion))
+        {
+            await SendInsertionAsync(insertion).ConfigureAwait(true);
+        }
+    }
+
+    private static IEnumerable<string> Chunk(string value)
+    {
+        for (var offset = 0; offset < value.Length; offset += TransferChunkCharacters)
+        {
+            yield return value.Substring(offset, Math.Min(TransferChunkCharacters, value.Length - offset));
+        }
+    }
+
+    private void CancelPageLoad()
+    {
+        _pageLoadCancellation?.Cancel();
+        _pageLoadCancellation?.Dispose();
+        _pageLoadCancellation = null;
+    }
+
     private void Send(EditorEnvelope envelope)
     {
         if (_disposed) return;
@@ -463,26 +814,21 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
     {
         _ready = false;
         _generation++;
+        CancelPageLoad();
         _pending.Clear();
+        _deferredInsertions.Clear();
         foreach (var completion in _snapshotRequests.Values)
         {
             completion.TrySetException(new TimeoutException("The editor did not respond in time."));
         }
         _snapshotRequests.Clear();
+        _snapshotTransfers.Clear();
 
-        if (_currentPage is not null && _currentProject is not null)
+        if (_themePayload is not null)
         {
-            var load = new EditorEnvelope(
-                EditorMessageTypes.LoadDocument,
-                mapper.CreateLoadPayload(_currentPage, _currentProject));
-            EnsureEnvelopeSize(load);
-            _pending.Enqueue(new PendingEditorMessage(load, _generation));
-            if (_themePayload is not null)
-            {
-                var theme = new EditorEnvelope(EditorMessageTypes.SetTheme, _themePayload.DeepClone());
-                EnsureEnvelopeSize(theme);
-                _pending.Enqueue(new PendingEditorMessage(theme, _generation));
-            }
+            var theme = new EditorEnvelope(EditorMessageTypes.SetTheme, _themePayload.DeepClone());
+            EnsureEnvelopeSize(theme);
+            _pending.Enqueue(new PendingEditorMessage(theme, _generation));
         }
         if (_webView is not null && _editorUri is not null)
         {
@@ -495,6 +841,10 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
         try
         {
             await task;
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded page transfers are expected during navigation and shutdown.
         }
         catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
         {
@@ -524,17 +874,25 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
     {
         if (_disposed) return;
         _disposed = true;
+        CancelPageLoad();
         DetachWebView();
         _pending.Clear();
+        _deferredInsertions.Clear();
         foreach (var completion in _snapshotRequests.Values)
         {
             completion.TrySetCanceled();
         }
         _snapshotRequests.Clear();
+        _snapshotTransfers.Clear();
         _webView = null;
         _editorUri = null;
         _themePayload = null;
     }
 
     private sealed record PendingEditorMessage(EditorEnvelope Envelope, int Generation);
+    private sealed record PendingInsertion(
+        JsonObject Node,
+        JsonObject? Assets,
+        MerdEditorInsertionPlacement Placement,
+        int Generation);
 }

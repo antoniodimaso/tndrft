@@ -113,7 +113,7 @@ public sealed class CanvasPlugin : IMerdContributionProvider
             },
             new JsonObject
             {
-                [assetId] = $"data:{asset.MediaType};base64,{Convert.ToBase64String(asset.Data)}"
+                [assetId] = new JsonObject { ["projectAssetId"] = assetId }
             });
     }
 }

@@ -15,6 +15,7 @@ public sealed class LecternPlugin : IMerdContributionProvider
             "lectern", "Lectern", MerdPanelPlacement.Right, 620,
             services => new LecternView(
                 services.GetRequiredService<DocumentSession>(),
+                services.GetRequiredService<AssetService>(),
                 services.GetRequiredService<IFileDialogService>(),
                 services.GetRequiredService<IErrorHandler>(),
                 services.GetRequiredService<IEmbeddedWebAssetProvider>()),

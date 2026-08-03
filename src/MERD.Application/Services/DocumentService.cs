@@ -42,7 +42,11 @@ public sealed class DocumentService(
                 return OperationResult.Success(project);
             }, cancellationToken).ConfigureAwait(true);
         }
-        catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException and not AccessViolationException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
         {
             errors?.Report(exception, "open a MERD document", notifyUser: false);
             return OperationResult.Failure<MerdProject>("Could not open the document.");
@@ -90,7 +94,11 @@ public sealed class DocumentService(
                 return OperationResult.Success();
             }, cancellationToken).ConfigureAwait(true);
         }
-        catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException and not AccessViolationException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
         {
             errors?.Report(exception, "save a MERD document", notifyUser: false);
             return OperationResult.Failure("Could not save the document.");
