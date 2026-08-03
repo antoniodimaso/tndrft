@@ -59,7 +59,7 @@ public sealed partial class PluginsWindow : Window
             {
                 PluginRows.Children.Add(new TextBlock
                 {
-                    Text = "No plug-ins were discovered.",
+                    Text = "No plug-ins found.",
                     Margin = new Thickness(12),
                     Foreground = global::Avalonia.Media.Brushes.Gray
                 });
@@ -88,8 +88,8 @@ public sealed partial class PluginsWindow : Window
             if (enabled && entry.Origin == MerdPluginOrigin.External && !entry.ConfiguredEnabled)
             {
                 var trusted = await _messages.ConfirmAsync(
-                    $"Enable external plug-in '{entry.Metadata.Name}' from:\n{entry.PackagePath}\n\nPlug-ins can execute code with your user permissions. Continue only if you trust the package and its source.",
-                    "Trust external plug-in");
+                    $"Enable '{entry.Metadata.Name}'?\n\n{entry.PackagePath}\n\nThis code runs with your user permissions. Continue only if you trust its source.",
+                    "Trust plug-in");
                 if (!trusted)
                 {
                     RebuildRows();

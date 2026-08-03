@@ -12,6 +12,7 @@ public sealed class DesktopDocumentRecoveryCoordinator : IDisposable
     private readonly IDocumentRecoveryService _recovery;
     private readonly IMessageService _messages;
     private readonly IErrorHandler _errors;
+    private readonly DocumentOperationGate _operations;
     private readonly Func<bool> _isBusy;
     private readonly DispatcherTimer _timer;
     private bool _saving;
@@ -23,6 +24,7 @@ public sealed class DesktopDocumentRecoveryCoordinator : IDisposable
         IDocumentRecoveryService recovery,
         IMessageService messages,
         IErrorHandler errors,
+        DocumentOperationGate operations,
         Func<bool> isBusy)
     {
         _session = session;
@@ -30,6 +32,7 @@ public sealed class DesktopDocumentRecoveryCoordinator : IDisposable
         _recovery = recovery;
         _messages = messages;
         _errors = errors;
+        _operations = operations;
         _isBusy = isBusy;
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
         _timer.Tick += OnTimerTick;
@@ -46,8 +49,8 @@ public sealed class DesktopDocumentRecoveryCoordinator : IDisposable
         }
 
         var restore = await _messages.ConfirmAsync(
-            $"MERD found an autosaved copy of '{snapshot.Project.Document.Title}' from {snapshot.SavedUtc.ToLocalTime():g}. Restore it?",
-            "Recover document").ConfigureAwait(true);
+            $"Restore the autosave of '{snapshot.Project.Document.Title}' from {snapshot.SavedUtc.ToLocalTime():g}?",
+            "Recovery").ConfigureAwait(true);
         if (restore)
         {
             _session.Replace(snapshot.Project, path: null, isDirty: true);
@@ -68,10 +71,14 @@ public sealed class DesktopDocumentRecoveryCoordinator : IDisposable
         _saving = true;
         try
         {
-            await _stateCoordinator.FlushAsync().ConfigureAwait(true);
-            _session.CaptureCurrentPageForSave();
-            DocumentAssetReferences.RemoveUnreferenced(_session.Project);
-            await _recovery.SaveAsync(_session.Project).ConfigureAwait(true);
+            await _operations.RunAsync(async token =>
+            {
+                await _stateCoordinator.FlushAsync(token).ConfigureAwait(true);
+                var snapshot = ProjectSnapshot.Create(_session.Project);
+                _session.CaptureCurrentPageForSave(snapshot);
+                DocumentAssetReferences.RemoveUnreferenced(snapshot);
+                await _recovery.SaveAsync(snapshot, token).ConfigureAwait(true);
+            }).ConfigureAwait(true);
         }
         catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
         {

@@ -77,7 +77,7 @@ public sealed class AvaloniaDialogService(DesktopWindowContext windows) : IFileD
         => ShowPromptAsync(title, message, initialValue, multiline: true);
 
     public async Task<UnsavedChangesChoice> AskSaveChangesAsync(
-        string message = "Do you want to save your changes?",
+        string message = "Save changes before continuing?",
         string title = "MERD")
     {
         var yes = CreateDialogButton("Yes", isDefault: true);

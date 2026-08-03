@@ -1,4 +1,4 @@
-using System.Text.Json;
+using MERD.Application.Services;
 using MERD.Domain;
 using MERD.Domain.Blocks;
 using MERD.Domain.Documents;
@@ -9,11 +9,6 @@ namespace MERD.Extensibility.Services;
 
 public static class PluginContentProjection
 {
-    private static readonly JsonSerializerOptions CloneJson = new(JsonSerializerDefaults.Web)
-    {
-        MaxDepth = 128
-    };
-
     public static MerdProject CreatePersistableProject(
         MerdProject source,
         IReadOnlyMerdPluginRegistry plugins)
@@ -21,14 +16,7 @@ public static class PluginContentProjection
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(plugins);
 
-        var document = JsonSerializer.Deserialize<MerdDocument>(
-            JsonSerializer.Serialize(source.Document, CloneJson),
-            CloneJson) ?? throw new InvalidDataException("The MERD document could not be cloned for persistence.");
-        var result = new MerdProject { Document = document };
-        foreach (var (id, asset) in source.Assets)
-        {
-            result.Assets.Add(id, asset);
-        }
+        var result = ProjectSnapshot.Create(source);
 
         foreach (var page in Pages(result.Document))
         {

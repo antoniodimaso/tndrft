@@ -13,7 +13,7 @@ public sealed partial class App : global::Avalonia.Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            desktop.MainWindow = new MerdApplicationComposition().CreateMainWindow();
+            desktop.MainWindow = MerdApplicationComposition.CreateMainWindow();
         }
         base.OnFrameworkInitializationCompleted();
     }

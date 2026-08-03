@@ -1,0 +1,44 @@
+namespace MERD.Application.Services;
+
+public sealed class DocumentOperationGate : IDisposable
+{
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private bool _disposed;
+
+    public async Task<T> RunAsync<T>(
+        Func<CancellationToken, Task<T>> operation,
+        CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(operation);
+
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(true);
+        try
+        {
+            return await operation(cancellationToken).ConfigureAwait(true);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task RunAsync(
+        Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default)
+    {
+        await RunAsync(async token =>
+        {
+            await operation(token).ConfigureAwait(true);
+            return true;
+        }, cancellationToken).ConfigureAwait(true);
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _gate.Dispose();
+        GC.SuppressFinalize(this);
+    }
+}

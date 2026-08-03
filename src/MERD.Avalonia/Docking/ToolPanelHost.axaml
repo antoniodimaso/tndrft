@@ -26,16 +26,16 @@
                   Classes="tool-panel-command"
                   Margin="2"
                   Content="⋯"
-                  ToolTip.Tip="Panel options"
+                  ToolTip.Tip="Options"
                   AutomationProperties.Name="Panel options">
             <Button.Flyout>
               <MenuFlyout>
-                <MenuItem Header="Dock left" Click="OnDockLeft" />
-                <MenuItem Header="Dock top" Click="OnDockTop" />
-                <MenuItem Header="Dock right" Click="OnDockRight" />
-                <MenuItem Header="Dock bottom" Click="OnDockBottom" />
-                    <MenuItem Header="Detach window" Click="OnFloat" />
-                <MenuItem Header="Close panel" Click="OnClose" />
+                <MenuItem Header="Left" Click="OnDockLeft" />
+                <MenuItem Header="Top" Click="OnDockTop" />
+                <MenuItem Header="Right" Click="OnDockRight" />
+                <MenuItem Header="Bottom" Click="OnDockBottom" />
+                    <MenuItem Header="Float" Click="OnFloat" />
+                <MenuItem Header="Close" Click="OnClose" />
               </MenuFlyout>
             </Button.Flyout>
           </Button>

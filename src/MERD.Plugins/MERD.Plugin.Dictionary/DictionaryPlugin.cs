@@ -49,8 +49,8 @@ public sealed partial class DictionaryPlugin : ObservableObject,
     public bool HasSelection => SelectedEntry is not null;
     public string EntryCountLabel => _entries.Length == 1 ? "1 entry" : $"{_entries.Length} entries";
     public string EmptyMessage => HasEntries
-        ? "No dictionary entries match the search."
-        : "Add a Dictionary Entry from Insert or the toolbar.";
+        ? "No matches."
+        : "Add entries from Insert.";
 
     public void RegisterServices(IMerdPluginServiceRegistry services)
         => services.AddSingleton(this);
@@ -64,7 +64,7 @@ public sealed partial class DictionaryPlugin : ObservableObject,
             PluginId + ".menu.insert", MerdMenuSlots.Insert, "_Dictionary Entry…", CommandId, 100, "Ctrl+Alt+D"));
         registry.AddToolbarItem(new MerdToolbarItemContribution(
             PluginId + ".toolbar.insert", MerdToolbarGroups.Insert, CommandId,
-            "Insert dictionary entry", 100, "avares://MERD.Plugin.Dictionary/Assets/dictionary.png"));
+            "New dictionary entry", 100, "avares://MERD.Plugin.Dictionary/Assets/dictionary.png"));
         registry.AddPanel(new MerdPanelContribution(
             "dictionary", "Dictionary", MerdPanelPlacement.Right, 320,
             services => new DictionaryView(services.GetRequiredService<DictionaryPlugin>()), 200));
@@ -107,18 +107,18 @@ public sealed partial class DictionaryPlugin : ObservableObject,
     {
         await services.GetRequiredService<IDocumentStateCoordinator>().FlushAsync(cancellationToken);
         var messages = services.GetRequiredService<IMessageService>();
-        var rawTerm = await messages.PromptAsync("Dictionary term:", string.Empty, "New dictionary entry");
+        var rawTerm = await messages.PromptAsync("Term", string.Empty, "New entry");
         if (rawTerm is null) return;
 
         var term = DocumentDictionaryIndex.NormalizeDisplayTerm(rawTerm);
         if (term.Length == 0)
         {
-            await messages.ShowInfoAsync("Enter a word or phrase for the dictionary entry.");
+            await messages.ShowInfoAsync("Enter a term.");
             return;
         }
         if (term.Length > DocumentDictionaryIndex.MaxTermLength)
         {
-            await messages.ShowInfoAsync($"Dictionary terms can contain at most {DocumentDictionaryIndex.MaxTermLength} characters.");
+            await messages.ShowInfoAsync($"Terms are limited to {DocumentDictionaryIndex.MaxTermLength} characters.");
             return;
         }
 
@@ -128,7 +128,7 @@ public sealed partial class DictionaryPlugin : ObservableObject,
             .FirstOrDefault(item => DocumentDictionaryIndex.NormalizeKey(item.Term) == normalized);
         if (duplicate is not null)
         {
-            await messages.ShowInfoAsync($"“{duplicate.Term}” already exists in this document's dictionary.");
+            await messages.ShowInfoAsync($"“{duplicate.Term}” already exists.");
             return;
         }
 
@@ -202,7 +202,7 @@ public sealed partial class DictionaryPlugin : ObservableObject,
         if (entry is null) return;
         if (Session.Project.Document.FindNode(entry.PageNodeId) is null)
         {
-            await Messages.ShowInfoAsync("The page containing this definition no longer exists.");
+            await Messages.ShowInfoAsync("The source page no longer exists.");
             return;
         }
         await Navigator.NavigateAsync(entry.PageNodeId);

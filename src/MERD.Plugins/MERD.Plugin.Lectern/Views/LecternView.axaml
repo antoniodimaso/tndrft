@@ -10,7 +10,7 @@
       <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
         <TextBlock x:Name="PdfNameText"
                    Grid.Column="0"
-                   Text="No PDF open"
+                   Text="No PDF"
                    TextTrimming="CharacterEllipsis"
                    VerticalAlignment="Center"
                    Foreground="{DynamicResource MerdTextBrush}"
@@ -29,7 +29,7 @@
                     MinHeight="24"
                     Padding="6,1"
                     SelectionChanged="OnZoomSelectionChanged"
-                    ToolTip.Tip="Lectern zoom">
+                    ToolTip.Tip="Zoom">
             <ComboBox.ItemTemplate>
               <DataTemplate>
                 <TextBlock Text="{Binding StringFormat='{}{0}%'}" />
@@ -46,4 +46,3 @@
                    VerticalAlignment="Stretch" />
   </Grid>
 </UserControl>
-

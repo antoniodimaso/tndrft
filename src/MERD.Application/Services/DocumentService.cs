@@ -11,8 +11,11 @@ public sealed class DocumentService(
     IProjectRepository repository,
     IClock clock,
     IErrorHandler? errors = null,
-    IDocumentRecoveryService? recovery = null)
+    IDocumentRecoveryService? recovery = null,
+    DocumentOperationGate? operations = null)
 {
+    private readonly DocumentOperationGate _operations = operations ?? new DocumentOperationGate();
+
     public MerdProject New(string title = "Untitled document")
     {
         var project = MerdProject.CreateNew(title);
@@ -26,20 +29,23 @@ public sealed class DocumentService(
     {
         try
         {
-            var project = await repository.LoadAsync(path, cancellationToken).ConfigureAwait(true);
-            var validationErrors = DomainRules.Validate(project);
-            if (validationErrors.Count != 0)
+            return await _operations.RunAsync(async token =>
             {
-                return OperationResult.Failure<MerdProject>(string.Join(Environment.NewLine, validationErrors));
-            }
+                var project = await repository.LoadAsync(path, token).ConfigureAwait(true);
+                var validationErrors = DomainRules.Validate(project);
+                if (validationErrors.Count != 0)
+                {
+                    return OperationResult.Failure<MerdProject>(string.Join(Environment.NewLine, validationErrors));
+                }
 
-            session.Replace(project, path, false);
-            return OperationResult.Success(project);
+                session.Replace(project, path, false);
+                return OperationResult.Success(project);
+            }, cancellationToken).ConfigureAwait(true);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException and not AccessViolationException)
         {
             errors?.Report(exception, "open a MERD document", notifyUser: false);
-            return OperationResult.Failure<MerdProject>(exception.Message);
+            return OperationResult.Failure<MerdProject>("Could not open the document.");
         }
     }
 
@@ -51,37 +57,43 @@ public sealed class DocumentService(
             return OperationResult.Failure("No save path has been selected.");
         }
 
-        session.CaptureCurrentPageForSave();
-        DocumentAssetReferences.RemoveUnreferenced(session.Project);
-
-        var validationErrors = DomainRules.Validate(session.Project);
-        if (validationErrors.Count != 0)
-        {
-            return OperationResult.Failure(string.Join(Environment.NewLine, validationErrors));
-        }
-
         try
         {
-            session.Project.Document.ModifiedUtc = clock.UtcNow;
-            await repository.SaveAsync(targetPath, session.Project, cancellationToken).ConfigureAwait(true);
-            session.MarkSaved(targetPath);
-            if (recovery is not null)
+            return await _operations.RunAsync(async token =>
             {
-                try
+                var savedChangeVersion = session.ChangeVersion;
+                var snapshot = ProjectSnapshot.Create(session.Project);
+                session.CaptureCurrentPageForSave(snapshot);
+                DocumentAssetReferences.RemoveUnreferenced(snapshot);
+                var modifiedUtc = clock.UtcNow;
+                snapshot.Document.ModifiedUtc = modifiedUtc;
+
+                var validationErrors = DomainRules.Validate(snapshot);
+                if (validationErrors.Count != 0)
                 {
-                    await recovery.DeleteAsync(session.Project.Document.Id, cancellationToken).ConfigureAwait(true);
+                    return OperationResult.Failure(string.Join(Environment.NewLine, validationErrors));
                 }
-                catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+
+                await repository.SaveAsync(targetPath, snapshot, token).ConfigureAwait(true);
+                session.MarkSaved(targetPath, modifiedUtc, savedChangeVersion);
+                if (recovery is not null)
                 {
-                    errors?.Report(exception, "delete a completed recovery snapshot", notifyUser: false);
+                    try
+                    {
+                        await recovery.DeleteAsync(snapshot.Document.Id, token).ConfigureAwait(true);
+                    }
+                    catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+                    {
+                        errors?.Report(exception, "delete a completed recovery snapshot", notifyUser: false);
+                    }
                 }
-            }
-            return OperationResult.Success();
+                return OperationResult.Success();
+            }, cancellationToken).ConfigureAwait(true);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException and not AccessViolationException)
         {
             errors?.Report(exception, "save a MERD document", notifyUser: false);
-            return OperationResult.Failure(exception.Message);
+            return OperationResult.Failure("Could not save the document.");
         }
     }
 }

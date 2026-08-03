@@ -8,6 +8,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using MERD.Application.Abstractions;
+using MERD.Application.Services;
 using MERD.Avalonia.Composition;
 using MERD.Avalonia.Docking;
 using MERD.Avalonia.Editor;
@@ -37,6 +38,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private readonly IMerdPluginCatalog _pluginCatalog;
     private readonly MERD.Application.Services.DocumentSession _session;
     private readonly IDisposable _pluginRuntime;
+    private readonly DocumentOperationGate _documentOperations;
     private readonly IDocumentStateCoordinator _stateCoordinator;
     private readonly IMerdToolPanelService _toolPanelRequests;
     private readonly Dictionary<string, IDocumentExporter> _exporters = new(StringComparer.Ordinal);
@@ -70,6 +72,7 @@ public sealed partial class MainWindow : Window, IDisposable
         _pluginServices = dependencies.PluginServices;
         _pluginCatalog = dependencies.PluginCatalog;
         _pluginRuntime = dependencies.PluginRuntime;
+        _documentOperations = dependencies.DocumentOperations;
         _stateCoordinator = dependencies.StateCoordinator;
         _toolPanelRequests = dependencies.ToolPanels;
         _documentRecovery = new DesktopDocumentRecoveryCoordinator(
@@ -78,6 +81,7 @@ public sealed partial class MainWindow : Window, IDisposable
             dependencies.Recovery,
             _messages,
             _errors,
+            dependencies.DocumentOperations,
             () => _viewModel.IsBusy);
         foreach (var (id, exporter) in dependencies.Exporters) _exporters.Add(id, exporter);
 
@@ -490,6 +494,7 @@ public sealed partial class MainWindow : Window, IDisposable
         }
         _pluginCatalog.Dispose();
         _pluginRuntime.Dispose();
+        _documentOperations.Dispose();
         GC.SuppressFinalize(this);
     }
 

@@ -11,6 +11,7 @@
     <ProjectReference Include="..\..\src\MERD.Extensibility\MERD.Extensibility.csproj" />
     <ProjectReference Include="..\..\src\MERD.Infrastructure\MERD.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\MERD.ImportExport\MERD.ImportExport.csproj" />
+    <ProjectReference Include="..\..\src\MERD.Avalonia\MERD.Avalonia.csproj" />
     <ProjectReference Include="..\MERD.TestPlugin\MERD.TestPlugin.csproj" />
   </ItemGroup>
 </Project>

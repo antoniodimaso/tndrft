@@ -117,7 +117,9 @@ public sealed class EditorAssetLocator : IEmbeddedWebAssetProvider
         var styleTags = new StringBuilder();
         foreach (var registered in plugins.EditorExtensions)
         {
-            var safeName = SanitizeFileName(registered.Owner.Id + "." + registered.Contribution.Id);
+            var identity = registered.Owner.Id + "\0" + registered.Contribution.Id;
+            var identityHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)))[..12];
+            var safeName = SanitizeFileName(registered.Owner.Id + "." + registered.Contribution.Id) + "." + identityHash;
             var scriptName = safeName + ".js";
             File.Copy(registered.Contribution.ScriptPath, Path.Combine(extensionDirectory, scriptName), overwrite: true);
             scriptTags.Append("  <script src=\"plugins/").Append(scriptName).Append("\"></script>\n");

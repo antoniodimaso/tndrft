@@ -103,7 +103,7 @@ public sealed partial class NavigationPlugin : ObservableObject,
 
     private async Task AddChapterAsync()
     {
-        var title = await Messages.PromptAsync("Chapter name:", "New chapter");
+        var title = await Messages.PromptAsync("Chapter name", "New chapter");
         if (title is null) return;
         var node = Structure.AddChapter(SelectedNode?.Model, title);
         RebuildTree(node.Id);
@@ -112,7 +112,7 @@ public sealed partial class NavigationPlugin : ObservableObject,
 
     private async Task AddPageAsync()
     {
-        var title = await Messages.PromptAsync("Page name:", "New page");
+        var title = await Messages.PromptAsync("Page name", "New page");
         if (title is null) return;
         var node = Structure.AddPage(SelectedNode?.Model, title);
         RebuildTree(node.Id);
@@ -123,7 +123,7 @@ public sealed partial class NavigationPlugin : ObservableObject,
     {
         var node = SelectedNode;
         if (node is null) return;
-        var title = await Messages.PromptAsync("New name:", node.Title);
+        var title = await Messages.PromptAsync("Name", node.Title);
         if (title is null || !Structure.Rename(node.Model, title)) return;
         node.RefreshTitleFromModel();
     }
@@ -131,7 +131,7 @@ public sealed partial class NavigationPlugin : ObservableObject,
     private async Task DeleteSelectedAsync()
     {
         var node = SelectedNode;
-        if (node is null || !await Messages.ConfirmAsync($"Delete '{node.Title}' and all of its contents?")) return;
+        if (node is null || !await Messages.ConfirmAsync($"Delete '{node.Title}' and its contents?")) return;
         if (!Structure.Delete(node.Model))
         {
             await Messages.ShowInfoAsync("The last page cannot be deleted.");

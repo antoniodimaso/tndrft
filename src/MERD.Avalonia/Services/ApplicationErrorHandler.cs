@@ -24,7 +24,7 @@ public sealed class ApplicationErrorHandler(IMessageService messages, IDiagnosti
         diagnosticLog.Write(exception, operation);
 
         if (!notifyUser) return;
-        var text = $"MERD could not {operation}.\n\n{exception.Message}\n\nA diagnostic log was written to:\n{LogsDirectory}";
+        var text = $"Could not {operation}.\n\nDiagnostic log:\n{LogsDirectory}";
         Dispatcher.UIThread.Post(() => _ = messages.ShowErrorAsync(text));
     }
 }

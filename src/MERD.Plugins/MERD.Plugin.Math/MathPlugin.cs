@@ -68,7 +68,7 @@ public sealed class MathPlugin : IMerdContributionProvider
     {
         cancellationToken.ThrowIfCancellationRequested();
         var latex = await services.GetRequiredService<IMessageService>()
-            .PromptAsync("Inline LaTeX:", @"n \in \mathbb{N}^*", "Inline Math");
+            .PromptAsync("LaTeX", @"n \in \mathbb{N}^*", "Inline math");
         if (string.IsNullOrWhiteSpace(latex)) return;
 
         services.GetRequiredService<IMerdEditorHost>().InsertContent(new JsonObject

@@ -16,9 +16,9 @@ using MERD.UI.Contracts;
 
 namespace MERD.Avalonia.Composition;
 
-public sealed class MerdApplicationComposition
+public static class MerdApplicationComposition
 {
-    public MainWindow CreateMainWindow()
+    public static MainWindow CreateMainWindow()
     {
         var windows = new DesktopWindowContext();
         var paths = new AppPaths();
@@ -32,10 +32,11 @@ public sealed class MerdApplicationComposition
         var pluginRuntime = new MerdPluginLoader();
         var pluginServices = new MerdServiceProvider();
         var session = new DocumentSession();
+        var documentOperations = new DocumentOperationGate();
         IProjectRepository repository = new PluginAwareProjectRepository(
             new MerdPackageRepository(), plugins, errors);
         var recovery = new DocumentRecoveryService(repository, paths, errors);
-        var documents = new DocumentService(session, repository, new SystemClock(), errors, recovery);
+        var documents = new DocumentService(session, repository, new SystemClock(), errors, recovery, documentOperations);
         var structure = new DocumentStructureService(session);
         var assets = new AssetService(session, new LocalAssetFileReader());
         var mapper = new TiptapDocumentMapper(plugins, errors);
@@ -80,7 +81,7 @@ public sealed class MerdApplicationComposition
 
         var importers = CreateImporters(plugins, pluginServices, errors);
         var exporters = CreateExporters(plugins, pluginServices, errors);
-        var conversion = new ImportExportCoordinator(importers, exporters.Values, session, errors);
+        var conversion = new ImportExportCoordinator(importers, exporters.Values, session, errors, documentOperations);
         var fileDrops = new MerdFileDropRouter(plugins, pluginServices, errors);
         pluginServices.Add<IMerdFileDropRouter>(fileDrops);
         var viewModel = new MainWindowViewModel(
@@ -117,7 +118,8 @@ public sealed class MerdApplicationComposition
             stateCoordinator,
             recovery,
             toolPanels,
-            pluginRuntime);
+            pluginRuntime,
+            documentOperations);
         var window = new MainWindow(dependencies);
         windows.Attach(window);
         return window;

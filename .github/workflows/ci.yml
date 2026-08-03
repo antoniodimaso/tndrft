@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/MERD.Editor.Tiptap/package-lock.json
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Install frontend dependencies
+        working-directory: src/MERD.Editor.Tiptap
+        run: npm ci --no-audit --no-fund
+
+      - name: Verify frontend
+        working-directory: src/MERD.Editor.Tiptap
+        run: |
+          npm run typecheck
+          npm run build
+
+      - name: Restore .NET dependencies
+        run: dotnet restore MERD.sln
+
+      - name: Build
+        run: dotnet build MERD.sln -c Release --no-restore
+
+      - name: Run architecture checks
+        run: dotnet run --project tests/MERD.ArchitectureChecks/MERD.ArchitectureChecks.csproj -c Release --no-build
+
+      - name: Verify plug-in packaging
+        run: node scripts/package-native-plugins.mjs Release src/MERD.Avalonia/bin/Release/net10.0

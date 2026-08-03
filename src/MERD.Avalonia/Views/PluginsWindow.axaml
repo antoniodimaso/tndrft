@@ -1,7 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="MERD.Avalonia.Views.PluginsWindow"
-        Title="MERD plug-ins"
+        Title="Plug-ins"
         Width="780"
         Height="500"
         MinWidth="640"
@@ -11,7 +11,7 @@
   <Grid RowDefinitions="Auto,*,Auto" Margin="16">
     <StackPanel Grid.Row="0" Spacing="10">
       <TextBlock Text="Installed plug-ins" FontSize="20" FontWeight="SemiBold" />
-      <TextBlock Text="Enable or disable a plug-in for the next MERD start. External packages are disabled until you explicitly trust them; installed code is not unloaded while MERD is running."
+      <TextBlock Text="Changes apply after restart. External plug-ins require explicit trust."
                  TextWrapping="Wrap"
                  Foreground="{DynamicResource MerdMutedTextBrush}" />
       <Border BorderBrush="{DynamicResource MerdBorderBrush}" BorderThickness="1" Padding="8,6">
@@ -34,7 +34,7 @@
     <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
       <TextBlock x:Name="RestartMessage"
                  Grid.Column="0"
-                 Text="Changes will be applied after restarting MERD."
+                 Text="Restart MERD to apply changes."
                  IsVisible="False"
                  VerticalAlignment="Center"
                  FontWeight="SemiBold"

@@ -81,7 +81,7 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
             MinHeight = 24
         };
         button.Classes.Add("tool-panel-command");
-        ToolTip.SetTip(button, "Open or replace the PDF on Lectern");
+        ToolTip.SetTip(button, "Open PDF");
         button.Click += OnOpenPdfClick;
         return button;
     }

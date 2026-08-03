@@ -81,17 +81,26 @@ public sealed class TiptapDocumentMapper : IMerdEditorMappingContext
             throw new InvalidDataException("The editor returned an invalid Tiptap document.");
         }
 
-        var blocks = new List<DocumentBlock>();
-        if (root["content"] is JsonArray content)
+        if (root["content"] is not JsonArray content)
         {
-            foreach (var node in content.OfType<JsonObject>())
+            throw new InvalidDataException("The editor document has no content array.");
+        }
+
+        var blocks = new List<DocumentBlock>();
+        for (var index = 0; index < content.Count; index++)
+        {
+            if (content[index] is not JsonObject node)
             {
-                var block = FromNode(node);
-                if (block is not null)
-                {
-                    blocks.Add(block);
-                }
+                throw new InvalidDataException($"Editor block {index + 1} is invalid.");
             }
+
+            var block = FromNode(node);
+            if (block is null)
+            {
+                var type = node["type"]?.GetValue<string>() ?? "<missing>";
+                throw new InvalidDataException($"Unsupported editor block type '{type}' at position {index + 1}.");
+            }
+            blocks.Add(block);
         }
 
         target.Blocks.Clear();
@@ -193,19 +202,20 @@ public sealed class TiptapDocumentMapper : IMerdEditorMappingContext
         };
     }
 
-    private PluginBlock FromPluginBlockNode(JsonObject node)
+    private static PluginBlock FromPluginBlockNode(JsonObject node)
     {
-        var attrs = node["attrs"] as JsonObject;
+        var attrs = node["attrs"] as JsonObject
+            ?? throw new InvalidDataException("The plug-in block has no attributes.");
         return new PluginBlock
         {
-            Id = ParseGuid(attrs?["blockId"]),
-            PluginId = attrs?["pluginId"]?.GetValue<string>() ?? string.Empty,
-            TypeId = attrs?["typeId"]?.GetValue<string>() ?? string.Empty,
-            SchemaVersion = Math.Max(1, attrs?["schemaVersion"]?.GetValue<int?>() ?? 1),
-            Data = (attrs?["data"] as JsonObject)?.DeepClone() as JsonObject ?? [],
-            AssetIds = ParseGuidArray(attrs?["assetIds"] as JsonArray),
-            Fallback = ParseFallback(attrs?["fallback"] as JsonObject),
-            ExtensionData = ParseExtensionData(attrs?["extensionData"] as JsonObject)
+            Id = ParseGuid(attrs["blockId"]),
+            PluginId = RequiredString(attrs["pluginId"], "plug-in identifier"),
+            TypeId = RequiredString(attrs["typeId"], "plug-in content type"),
+            SchemaVersion = PositiveInteger(attrs["schemaVersion"], "plug-in schema version"),
+            Data = RequiredObject(attrs["data"], "plug-in block data"),
+            AssetIds = ParseGuidArray(attrs["assetIds"] as JsonArray),
+            Fallback = ParseFallback(attrs["fallback"] as JsonObject),
+            ExtensionData = ParseExtensionData(attrs["extensionData"] as JsonObject)
         };
     }
 
@@ -300,18 +310,19 @@ public sealed class TiptapDocumentMapper : IMerdEditorMappingContext
         };
     }
 
-    private PluginInlineContent FromPluginInlineNode(JsonObject node)
+    private static PluginInlineContent FromPluginInlineNode(JsonObject node)
     {
-        var attrs = node["attrs"] as JsonObject;
+        var attrs = node["attrs"] as JsonObject
+            ?? throw new InvalidDataException("The plug-in inline content has no attributes.");
         return new PluginInlineContent
         {
-            PluginId = attrs?["pluginId"]?.GetValue<string>() ?? string.Empty,
-            TypeId = attrs?["typeId"]?.GetValue<string>() ?? string.Empty,
-            SchemaVersion = Math.Max(1, attrs?["schemaVersion"]?.GetValue<int?>() ?? 1),
-            Data = (attrs?["data"] as JsonObject)?.DeepClone() as JsonObject ?? [],
-            AssetIds = ParseGuidArray(attrs?["assetIds"] as JsonArray),
-            Fallback = ParseFallback(attrs?["fallback"] as JsonObject),
-            ExtensionData = ParseExtensionData(attrs?["extensionData"] as JsonObject)
+            PluginId = RequiredString(attrs["pluginId"], "plug-in identifier"),
+            TypeId = RequiredString(attrs["typeId"], "plug-in content type"),
+            SchemaVersion = PositiveInteger(attrs["schemaVersion"], "plug-in schema version"),
+            Data = RequiredObject(attrs["data"], "plug-in inline data"),
+            AssetIds = ParseGuidArray(attrs["assetIds"] as JsonArray),
+            Fallback = ParseFallback(attrs["fallback"] as JsonObject),
+            ExtensionData = ParseExtensionData(attrs["extensionData"] as JsonObject)
         };
     }
 
@@ -396,7 +407,7 @@ public sealed class TiptapDocumentMapper : IMerdEditorMappingContext
         attributes["merdPluginState"] = state;
     }
 
-    private PluginBlock? ParsePluginBlockState(JsonObject node)
+    private static PluginBlock? ParsePluginBlockState(JsonObject node)
     {
         var state = (node["attrs"] as JsonObject)?["merdPluginState"] as JsonObject;
         if (state is null)
@@ -406,7 +417,7 @@ public sealed class TiptapDocumentMapper : IMerdEditorMappingContext
         return FromPluginBlockNode(new JsonObject { ["attrs"] = state.DeepClone() });
     }
 
-    private PluginInlineContent? ParsePluginInlineState(JsonObject node)
+    private static PluginInlineContent? ParsePluginInlineState(JsonObject node)
     {
         var state = (node["attrs"] as JsonObject)?["merdPluginState"] as JsonObject;
         if (state is null)
@@ -485,10 +496,16 @@ public sealed class TiptapDocumentMapper : IMerdEditorMappingContext
     }
 
     private static List<Guid> ParseGuidArray(JsonArray? values)
-        => values?.Select(value => Guid.TryParse(value?.GetValue<string>(), out var id) ? id : Guid.Empty)
-            .Where(id => id != Guid.Empty)
-            .Distinct()
-            .ToList() ?? [];
+    {
+        if (values is null) return [];
+        var result = new List<Guid>(values.Count);
+        foreach (var value in values)
+        {
+            var id = ParseGuid(value);
+            if (!result.Contains(id)) result.Add(id);
+        }
+        return result;
+    }
 
     private static JsonObject? ToFallback(PluginContentFallback? fallback)
     {
@@ -768,18 +785,27 @@ public sealed class TiptapDocumentMapper : IMerdEditorMappingContext
             StartIndex = Math.Max(1, attrs?["start"]?.GetValue<int?>() ?? 1)
         };
 
-        if (node["content"] is JsonArray items)
+        if (node["content"] is not JsonArray items)
         {
-            foreach (var item in items.OfType<JsonObject>())
+            throw new InvalidDataException("The editor list has no item array.");
+        }
+
+        for (var index = 0; index < items.Count; index++)
+        {
+            if (items[index] is not JsonObject item
+                || item["type"]?.GetValue<string>() != "listItem"
+                || item["content"] is not JsonArray itemContent
+                || itemContent.Count != 1
+                || itemContent[0] is not JsonObject paragraph
+                || paragraph["type"]?.GetValue<string>() != "paragraph")
             {
-                var paragraph = (item["content"] as JsonArray)?.OfType<JsonObject>()
-                    .FirstOrDefault(candidate => candidate["type"]?.GetValue<string>() == "paragraph");
-                list.Items.Add(new ListItemContent
-                {
-                    Runs = ParseRuns(paragraph?["content"] as JsonArray),
-                    Style = ParseParagraphStyle(paragraph?["attrs"] as JsonObject)
-                });
+                throw new InvalidDataException($"Editor list item {index + 1} has unsupported content.");
             }
+            list.Items.Add(new ListItemContent
+            {
+                Runs = ParseRuns(paragraph["content"] as JsonArray),
+                Style = ParseParagraphStyle(paragraph["attrs"] as JsonObject)
+            });
         }
         return list;
     }
@@ -808,8 +834,12 @@ public sealed class TiptapDocumentMapper : IMerdEditorMappingContext
         var runs = new List<InlineRun>();
         if (content is not null)
         {
-            foreach (var child in content.OfType<JsonObject>())
+            for (var index = 0; index < content.Count; index++)
             {
+                if (content[index] is not JsonObject child)
+                {
+                    throw new InvalidDataException($"Editor inline node {index + 1} is invalid.");
+                }
                 var type = child["type"]?.GetValue<string>();
                 if (type == "hardBreak")
                 {
@@ -828,7 +858,7 @@ public sealed class TiptapDocumentMapper : IMerdEditorMappingContext
                 }
                 if (type != "text")
                 {
-                    continue;
+                    throw new InvalidDataException($"Unsupported editor inline type '{type ?? "<missing>"}' at position {index + 1}.");
                 }
                 runs.Add(new InlineRun
                 {
@@ -848,8 +878,12 @@ public sealed class TiptapDocumentMapper : IMerdEditorMappingContext
     {
         var style = new TextStyle();
         if (marks is null) return style;
-        foreach (var mark in marks.OfType<JsonObject>())
+        for (var index = 0; index < marks.Count; index++)
         {
+            if (marks[index] is not JsonObject mark)
+            {
+                throw new InvalidDataException($"Editor text mark {index + 1} is invalid.");
+            }
             var type = mark["type"]?.GetValue<string>();
             var attrs = mark["attrs"] as JsonObject;
             switch (type)
@@ -868,6 +902,8 @@ public sealed class TiptapDocumentMapper : IMerdEditorMappingContext
                 case "highlight":
                     style.HighlightHex = ToArgbColor(attrs?["color"]?.GetValue<string>());
                     break;
+                default:
+                    throw new InvalidDataException($"Unsupported editor text mark '{type ?? "<missing>"}'.");
             }
         }
         return style;
@@ -885,7 +921,34 @@ public sealed class TiptapDocumentMapper : IMerdEditorMappingContext
     };
 
     private static Guid ParseGuid(JsonNode? node)
-        => Guid.TryParse(node?.GetValue<string>(), out var value) ? value : Guid.NewGuid();
+    {
+        if (Guid.TryParse(node?.GetValue<string>(), out var value) && value != Guid.Empty)
+        {
+            return value;
+        }
+        throw new InvalidDataException("The editor content has an invalid identifier.");
+    }
+
+    private static string RequiredString(JsonNode? node, string name)
+    {
+        var value = node?.GetValue<string>();
+        return !string.IsNullOrWhiteSpace(value)
+            ? value
+            : throw new InvalidDataException($"The editor content has no {name}.");
+    }
+
+    private static int PositiveInteger(JsonNode? node, string name)
+    {
+        var value = node?.GetValue<int?>();
+        return value is > 0
+            ? value.Value
+            : throw new InvalidDataException($"The editor content has an invalid {name}.");
+    }
+
+    private static JsonObject RequiredObject(JsonNode? node, string name)
+        => node is JsonObject value
+            ? value.DeepClone().AsObject()
+            : throw new InvalidDataException($"The editor content has invalid {name}.");
 
     private static double Positive(double? value, double fallback) => value is > 0 and < 10000 ? value.Value : fallback;
     private static double NonNegative(double? value, double fallback = 0) => value is >= 0 and < 10000 ? value.Value : fallback;

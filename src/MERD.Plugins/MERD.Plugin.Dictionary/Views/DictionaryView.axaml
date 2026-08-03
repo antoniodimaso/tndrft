@@ -6,14 +6,14 @@
     <Border Grid.Row="0" Padding="8" BorderBrush="{DynamicResource MerdBorderBrush}" BorderThickness="0,0,0,1">
       <Grid RowDefinitions="Auto,Auto" RowSpacing="6">
         <Grid ColumnDefinitions="*,Auto">
-          <TextBlock Text="Document dictionary" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <TextBlock Text="Dictionary" FontWeight="SemiBold" VerticalAlignment="Center" />
           <TextBlock Grid.Column="1"
                      Text="{Binding EntryCountLabel}"
                      Foreground="{DynamicResource MerdMutedTextBrush}"
                      VerticalAlignment="Center" />
         </Grid>
         <TextBox Grid.Row="1"
-                 PlaceholderText="Search terms or definitions"
+                 PlaceholderText="Search dictionary"
                  Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
       </Grid>
     </Border>
@@ -105,13 +105,13 @@
                 Foreground="{DynamicResource MerdSelectionBrush}"
                 Content="{Binding SelectedEntry.SourceLabel}"
                 Command="{Binding OpenSourceCommand}"
-                ToolTip.Tip="Open the page where this entry is defined" />
+                ToolTip.Tip="Open source page" />
         <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
           <TextBlock Text="{Binding SelectedEntry.DisplayContent}"
                      TextWrapping="Wrap" />
         </ScrollViewer>
       </Grid>
-      <TextBlock Text="Select a term to read its definition."
+      <TextBlock Text="Select an entry."
                  TextWrapping="Wrap"
                  TextAlignment="Center"
                  HorizontalAlignment="Center"

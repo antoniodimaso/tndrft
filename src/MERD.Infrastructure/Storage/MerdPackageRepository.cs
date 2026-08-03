@@ -137,7 +137,7 @@ public sealed class MerdPackageRepository : IProjectRepository
         var temporaryPath = Path.Combine(directory, $".{Path.GetFileName(fullPath)}.{Guid.NewGuid():N}.tmp");
         try
         {
-            await WritePackageAsync(temporaryPath, project, originalPath: fullPath, cancellationToken).ConfigureAwait(false);
+            await WritePackageAsync(temporaryPath, project, cancellationToken).ConfigureAwait(false);
 
             if (File.Exists(fullPath)
                 && project.Document.Settings.CreateBackupOnSave
@@ -160,7 +160,6 @@ public sealed class MerdPackageRepository : IProjectRepository
     internal async Task WritePackageAsync(
         string path,
         MerdProject project,
-        string? originalPath,
         CancellationToken cancellationToken)
     {
         project.Document.FormatVersion = MerdDocument.CurrentFormatVersion;
@@ -171,8 +170,7 @@ public sealed class MerdPackageRepository : IProjectRepository
             Version = MerdDocument.CurrentFormatVersion,
             DocumentId = project.Document.Id,
             Title = project.Document.Title,
-            SavedUtc = DateTimeOffset.UtcNow,
-            OriginalPath = originalPath
+            SavedUtc = DateTimeOffset.UtcNow
         };
         foreach (var requirement in DocumentPluginReferences.Collect(project.Document))
         {

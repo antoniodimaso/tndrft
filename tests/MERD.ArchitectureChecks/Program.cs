@@ -9,6 +9,7 @@ using MERD.Domain.Assets;
 using MERD.Domain.Validation;
 using MERD.Application.Abstractions;
 using MERD.Application.Services;
+using MERD.Avalonia.Editor;
 using MERD.Extensibility.Contracts;
 using MERD.Extensibility.Contributions;
 using MERD.Extensibility.Documents;
@@ -41,6 +42,10 @@ var checks = new (string Name, Action Run)[]
     ("import validation before session replacement", CheckImportValidation),
     ("page-scoped asset inventory", CheckPageScopedAssets),
     ("document recovery lifecycle", CheckDocumentRecoveryLifecycle),
+    ("failed save preserves live session", CheckFailedSavePreservesSession),
+    ("concurrent edits remain dirty after save", CheckConcurrentEditDuringSave),
+    ("export uses an isolated snapshot", CheckExportSnapshotIsolation),
+    ("editor mapping rejects lossy content", CheckEditorMappingRejectsLossyContent),
     ("atomic export with sidecar artifacts", CheckAtomicSidecarExport),
     ("project dependency boundaries", CheckProjectBoundaries),
     ("editor plug-in ownership boundaries", CheckEditorPluginOwnership)
@@ -485,6 +490,13 @@ static void CheckPackageRoundTrip()
         };
         var repository = new MerdPackageRepository();
         repository.SaveAsync(path, project).GetAwaiter().GetResult();
+        using (var archive = ZipFile.OpenRead(path))
+        using (var reader = new StreamReader(archive.GetEntry("manifest.json")!.Open()))
+        {
+            var manifest = JsonNode.Parse(reader.ReadToEnd())!.AsObject();
+            Assert(!manifest.ContainsKey("originalPath"),
+                "The package manifest disclosed the local save path.");
+        }
         var loaded = repository.LoadAsync(path).GetAwaiter().GetResult();
         Assert(JsonNode.DeepEquals(opaque, loaded.Document.FindFirstPage()!.Page!.Blocks.OfType<PluginBlock>().Single().Data)
             && JsonNode.DeepEquals(opaque, loaded.Document.PluginStates.Single().Data),
@@ -573,6 +585,113 @@ static void CheckDocumentRecoveryLifecycle()
     }
     finally { Directory.Delete(root, true); }
 }
+
+static void CheckFailedSavePreservesSession()
+{
+    var session = new DocumentSession();
+    var project = MerdProject.CreateNew("Original");
+    var assetId = Guid.NewGuid();
+    project.Assets.Add(assetId, new ProjectAsset
+    {
+        Id = assetId,
+        FileName = "unused.bin",
+        Data = [1, 2, 3]
+    });
+    var originalModifiedUtc = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+    project.Document.ModifiedUtc = originalModifiedUtc;
+    session.Replace(project, path: null, isDirty: true);
+
+    var service = new DocumentService(
+        session,
+        new MutatingFailingRepository(),
+        new FixedClock(originalModifiedUtc.AddDays(1)));
+    var result = service.SaveAsync("failed.merd").GetAwaiter().GetResult();
+
+    Assert(!result.Succeeded
+        && session.IsDirty
+        && session.CurrentPath is null
+        && session.Project.Document.Title == "Original"
+        && session.Project.Document.ModifiedUtc == originalModifiedUtc
+        && session.Project.Assets.ContainsKey(assetId),
+        "A failed save changed the active document session.");
+}
+
+static void CheckConcurrentEditDuringSave()
+{
+    var session = new DocumentSession();
+    session.Replace(MerdProject.CreateNew("Concurrent"), path: null, isDirty: true);
+    var repository = new CallbackRepository(() => session.MarkDirty());
+    var service = new DocumentService(session, repository, new FixedClock(DateTimeOffset.UtcNow));
+
+    var result = service.SaveAsync("concurrent.merd").GetAwaiter().GetResult();
+    Assert(result.Succeeded && session.IsDirty && session.CurrentPath == "concurrent.merd",
+        "An edit made during persistence was incorrectly marked as saved.");
+}
+
+static void CheckExportSnapshotIsolation()
+{
+    var root = CreateTemporaryDirectory("merd-export-snapshot");
+    try
+    {
+        var session = new DocumentSession();
+        session.Replace(MerdProject.CreateNew("Original"), path: null, isDirty: true);
+        var coordinator = new ImportExportCoordinator([], [new MutatingExporter()], session);
+        var result = coordinator.ExportAsync(Path.Combine(root, "document.mutating")).GetAwaiter().GetResult();
+        Assert(result.Succeeded && session.Project.Document.Title == "Original",
+            "An exporter changed the active document session.");
+    }
+    finally { Directory.Delete(root, true); }
+}
+
+static void CheckEditorMappingRejectsLossyContent()
+{
+    var mapper = new TiptapDocumentMapper(new MerdPluginRegistry());
+    var page = new PageContent { Blocks = [ParagraphBlock.FromText("Keep")] };
+
+    AssertThrows<InvalidDataException>(
+        () => mapper.ApplyTiptapDocument(EditorDocument(new JsonObject { ["type"] = "unknownBlock" }), page),
+        "An unknown editor block was silently discarded.");
+    Assert(page.Blocks.Single() is ParagraphBlock preserved && preserved.PlainText == "Keep",
+        "A rejected editor document changed the target page.");
+
+    AssertThrows<InvalidDataException>(
+        () => mapper.ApplyTiptapDocument(EditorDocument(new JsonObject
+        {
+            ["type"] = "paragraph",
+            ["attrs"] = new JsonObject { ["blockId"] = "invalid" }
+        }), page),
+        "An invalid editor block identifier was replaced silently.");
+
+    AssertThrows<InvalidDataException>(
+        () => mapper.ApplyTiptapDocument(EditorDocument(new JsonObject
+        {
+            ["type"] = "paragraph",
+            ["attrs"] = new JsonObject { ["blockId"] = Guid.NewGuid().ToString("D") },
+            ["content"] = new JsonArray(new JsonObject { ["type"] = "unknownInline" })
+        }), page),
+        "An unknown inline node was silently discarded.");
+
+    AssertThrows<InvalidDataException>(
+        () => mapper.ApplyTiptapDocument(EditorDocument(new JsonObject
+        {
+            ["type"] = "paragraph",
+            ["attrs"] = new JsonObject { ["blockId"] = Guid.NewGuid().ToString("D") },
+            ["content"] = new JsonArray(new JsonObject
+            {
+                ["type"] = "text",
+                ["text"] = "Marked",
+                ["marks"] = new JsonArray(new JsonObject { ["type"] = "unknownMark" })
+            })
+        }), page),
+        "An unknown text mark was silently discarded.");
+}
+
+static JsonObject EditorDocument(JsonObject block)
+    => new()
+    {
+        ["type"] = "doc",
+        ["content"] = new JsonArray(block)
+    };
 
 static void CheckAtomicSidecarExport()
 {
@@ -794,6 +913,48 @@ sealed class InvalidDocumentImporter : IDocumentImporter
         var project = MerdProject.CreateNew("Invalid");
         project.Document.FindFirstPage()!.Page!.Settings.WidthMm = double.NaN;
         return Task.FromResult(project);
+    }
+}
+
+sealed class FixedClock(DateTimeOffset utcNow) : IClock
+{
+    public DateTimeOffset UtcNow => utcNow;
+}
+
+sealed class MutatingFailingRepository : IProjectRepository
+{
+    public Task<MerdProject> LoadAsync(string path, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException();
+
+    public Task SaveAsync(string path, MerdProject project, CancellationToken cancellationToken = default)
+    {
+        project.Document.Title = "Mutated snapshot";
+        project.Assets.Clear();
+        throw new IOException("Expected persistence failure.");
+    }
+}
+
+sealed class CallbackRepository(Action onSave) : IProjectRepository
+{
+    public Task<MerdProject> LoadAsync(string path, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException();
+
+    public Task SaveAsync(string path, MerdProject project, CancellationToken cancellationToken = default)
+    {
+        onSave();
+        return Task.CompletedTask;
+    }
+}
+
+sealed class MutatingExporter : IDocumentExporter
+{
+    public IReadOnlyCollection<string> SupportedExtensions { get; } = [".mutating"];
+
+    public Task ExportAsync(MerdProject project, string path, CancellationToken cancellationToken = default)
+    {
+        project.Document.Title = "Mutated snapshot";
+        File.WriteAllText(path, "exported");
+        return Task.CompletedTask;
     }
 }
 

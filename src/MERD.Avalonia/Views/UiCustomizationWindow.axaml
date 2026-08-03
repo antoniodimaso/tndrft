@@ -1,7 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="MERD.Avalonia.Views.UiCustomizationWindow"
-        Title="Edit Customized colors"
+        Title="Customize colors"
         Width="790"
         Height="620"
         MinWidth="680"
@@ -14,10 +14,10 @@
         Closing="OnClosing">
   <Grid RowDefinitions="Auto,*,Auto">
     <StackPanel Grid.Row="0" Margin="16,14,16,4" Spacing="3">
-      <TextBlock Text="Customized interface"
+      <TextBlock Text="Interface colors"
                  FontSize="17"
                  FontWeight="SemiBold" />
-      <TextBlock Text="One semantic color is shared by related elements, so selections, borders and surfaces remain consistent."
+      <TextBlock Text="Colors are shared across related interface elements."
                  TextWrapping="Wrap"
                  Foreground="{DynamicResource MerdMutedTextBrush}" />
     </StackPanel>
@@ -67,7 +67,7 @@
             <TextBlock Grid.Column="0"
                        Margin="0,0,10,0"
                        VerticalAlignment="Center"
-                       Text="Hex color" />
+                       Text="Hex" />
             <TextBox x:Name="HexColorBox"
                      Grid.Column="1"
                      MaxLength="7"
@@ -78,7 +78,7 @@
                        Margin="10,0,0,0"
                        VerticalAlignment="Center"
                        Foreground="{DynamicResource MerdErrorBrush}"
-                       Text="Use a color such as #315F8F"
+                       Text="Enter a valid hex color."
                        IsVisible="False" />
           </Grid>
 
@@ -97,7 +97,7 @@
 
           <TextBlock Grid.Row="3"
                      Margin="0,10,0,0"
-                     Text="Save stores this palette as Customized. Modern remains available without deleting it."
+                     Text="Saving updates the Customized theme."
                      TextWrapping="Wrap"
                      Foreground="{DynamicResource MerdMutedTextBrush}" />
         </Grid>
@@ -107,7 +107,7 @@
     <Grid Grid.Row="2" Margin="16,4,16,14" ColumnDefinitions="Auto,*,Auto,Auto">
       <Button Grid.Column="0"
               MinWidth="126"
-              Content="Reset to Modern"
+              Content="Reset Modern"
               Click="OnResetModernClick" />
       <Button Grid.Column="2"
               MinWidth="86"

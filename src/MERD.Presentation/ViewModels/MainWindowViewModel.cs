@@ -137,7 +137,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IMerdEditorH
         }
         else if (!await _fileDrops.HandleAsync(path))
         {
-            await _messages.ShowInfoAsync($"Unsupported format: {extension}");
+            await _messages.ShowInfoAsync($"Unsupported format: {extension}.");
         }
     }
 
@@ -212,7 +212,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IMerdEditorH
             var result = await _documents.OpenAsync(path);
             if (!result.Succeeded)
             {
-                await _messages.ShowErrorAsync(result.Error ?? "Open failed.");
+                await _messages.ShowErrorAsync(result.Error ?? "Could not open the document.");
                 return;
             }
             await _navigator.NavigateAsync(_session.CurrentPageNodeId ?? _session.Project.Document.FindFirstPage()?.Id);
@@ -236,7 +236,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IMerdEditorH
             var result = await _documents.SaveAsync(path);
             if (!result.Succeeded)
             {
-                await _messages.ShowErrorAsync(result.Error ?? "Save failed.");
+                await _messages.ShowErrorAsync(result.Error ?? "Could not save the document.");
                 return false;
             }
             StatusText = "Document saved";
@@ -254,7 +254,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IMerdEditorH
         if (path is null) return;
         await _stateCoordinator.FlushAsync();
         var result = await _documents.SaveAsync(path);
-        if (!result.Succeeded) await _messages.ShowErrorAsync(result.Error ?? "Save failed.");
+        if (!result.Succeeded) await _messages.ShowErrorAsync(result.Error ?? "Could not save the document.");
         else StatusText = "Document saved";
     }
 
@@ -263,7 +263,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IMerdEditorH
         var extensions = _conversion.ImportExtensions;
         if (extensions.Count == 0)
         {
-            await _messages.ShowInfoAsync("No document importer is available.");
+            await _messages.ShowInfoAsync("No importer is available.");
             return;
         }
         var path = await _files.OpenFileAsync(
@@ -281,11 +281,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IMerdEditorH
             var result = await _conversion.ImportAsync(path);
             if (!result.Succeeded)
             {
-                await _messages.ShowErrorAsync(result.Error ?? "Import failed.");
+                await _messages.ShowErrorAsync(result.Error ?? "Could not import the document.");
                 return;
             }
             await _navigator.NavigateAsync(_session.CurrentPageNodeId ?? _session.Project.Document.FindFirstPage()?.Id);
-            StatusText = "Imported; save as .merd";
+            StatusText = "Imported — save as .merd";
         }
         finally
         {
@@ -327,7 +327,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IMerdEditorH
         IsItalic = false;
         IsUnderline = false;
         IsStrike = false;
-        StatusText = e.NodeId is null ? "No page selected" : $"{e.Title} — chapter";
+        StatusText = e.NodeId is null ? "No page" : $"{e.Title} — chapter";
     }
 
     private void UpdateWindowState()

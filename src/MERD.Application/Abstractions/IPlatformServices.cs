@@ -34,7 +34,7 @@ public interface IMessageService
     Task ShowInfoAsync(string message, string title = "MERD");
     Task ShowErrorAsync(string message, string title = "MERD");
     Task<bool> ConfirmAsync(string message, string title = "MERD");
-    Task<UnsavedChangesChoice> AskSaveChangesAsync(string message = "Do you want to save your changes?", string title = "MERD");
+    Task<UnsavedChangesChoice> AskSaveChangesAsync(string message = "Save changes before continuing?", string title = "MERD");
     Task<string?> PromptAsync(string message, string initialValue = "", string title = "MERD");
     Task<string?> PromptMultilineAsync(string message, string initialValue = "", string title = "MERD");
 }

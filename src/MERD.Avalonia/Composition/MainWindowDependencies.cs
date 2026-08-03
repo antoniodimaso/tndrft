@@ -25,4 +25,5 @@ public sealed record MainWindowDependencies(
     IDocumentStateCoordinator StateCoordinator,
     IDocumentRecoveryService Recovery,
     IMerdToolPanelService ToolPanels,
-    IDisposable PluginRuntime);
+    IDisposable PluginRuntime,
+    DocumentOperationGate DocumentOperations);

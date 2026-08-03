@@ -9,10 +9,12 @@ public sealed class ImportExportCoordinator(
     IEnumerable<IDocumentImporter> importers,
     IEnumerable<IDocumentExporter> exporters,
     DocumentSession session,
-    IErrorHandler? errors = null)
+    IErrorHandler? errors = null,
+    DocumentOperationGate? operations = null)
 {
     private readonly IReadOnlyList<IDocumentImporter> _importers = importers.ToArray();
     private readonly IReadOnlyList<IDocumentExporter> _exporters = exporters.ToArray();
+    private readonly DocumentOperationGate _operations = operations ?? new DocumentOperationGate();
 
     public IReadOnlyList<string> ImportExtensions => SupportedExtensions(_importers.SelectMany(importer => importer.SupportedExtensions));
     public IReadOnlyList<string> ExportExtensions => SupportedExtensions(_exporters.SelectMany(exporter => exporter.SupportedExtensions));
@@ -33,26 +35,29 @@ public sealed class ImportExportCoordinator(
 
         if (importer is null)
         {
-            return OperationResult.Failure<MerdProject>($"Unsupported import format: {extension}");
+            return OperationResult.Failure<MerdProject>($"Unsupported import format: {extension}.");
         }
 
         try
         {
-            var project = await importer.ImportAsync(path, cancellationToken).ConfigureAwait(true);
-            var validationErrors = DomainRules.Validate(project);
-            if (validationErrors.Count != 0)
+            return await _operations.RunAsync(async token =>
             {
-                throw new InvalidDataException(
-                    "The imported document is invalid:" + Environment.NewLine
-                    + string.Join(Environment.NewLine, validationErrors));
-            }
-            session.Replace(project, null, true);
-            return OperationResult.Success(project);
+                var project = await importer.ImportAsync(path, token).ConfigureAwait(true);
+                var validationErrors = DomainRules.Validate(project);
+                if (validationErrors.Count != 0)
+                {
+                    throw new InvalidDataException(
+                        "The imported document is invalid:" + Environment.NewLine
+                        + string.Join(Environment.NewLine, validationErrors));
+                }
+                session.Replace(project, null, true);
+                return OperationResult.Success(project);
+            }, cancellationToken).ConfigureAwait(true);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException and not AccessViolationException)
         {
             errors?.Report(exception, $"import document '{path}'", notifyUser: false);
-            return OperationResult.Failure<MerdProject>(exception.Message);
+            return OperationResult.Failure<MerdProject>("Could not import the document.");
         }
     }
 
@@ -64,27 +69,31 @@ public sealed class ImportExportCoordinator(
 
         if (exporter is null)
         {
-            return OperationResult.Failure($"Unsupported export format: {extension}");
+            return OperationResult.Failure($"Unsupported export format: {extension}.");
         }
 
         try
         {
-            var validationErrors = DomainRules.Validate(session.Project);
-            if (validationErrors.Count != 0)
+            return await _operations.RunAsync(async token =>
             {
-                throw new InvalidDataException(string.Join(Environment.NewLine, validationErrors));
-            }
-            await DocumentExporterSafety.ExportAtomicallyAsync(
-                exporter,
-                session.Project,
-                path,
-                cancellationToken).ConfigureAwait(true);
-            return OperationResult.Success();
+                var snapshot = ProjectSnapshot.Create(session.Project);
+                var validationErrors = DomainRules.Validate(snapshot);
+                if (validationErrors.Count != 0)
+                {
+                    throw new InvalidDataException(string.Join(Environment.NewLine, validationErrors));
+                }
+                await DocumentExporterSafety.ExportAtomicallyAsync(
+                    exporter,
+                    snapshot,
+                    path,
+                    token).ConfigureAwait(true);
+                return OperationResult.Success();
+            }, cancellationToken).ConfigureAwait(true);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException and not AccessViolationException)
         {
             errors?.Report(exception, $"export document '{path}'", notifyUser: false);
-            return OperationResult.Failure(exception.Message);
+            return OperationResult.Failure("Could not export the document.");
         }
     }
 }

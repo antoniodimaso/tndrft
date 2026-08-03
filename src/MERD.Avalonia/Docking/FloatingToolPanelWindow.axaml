@@ -24,15 +24,15 @@
               HorizontalAlignment="Right"
               Margin="2"
               Content="Dock…"
-              ToolTip.Tip="Dock this panel"
+              ToolTip.Tip="Dock"
               AutomationProperties.Name="Dock panel">
         <Button.Flyout>
           <MenuFlyout>
-            <MenuItem Header="Dock left" Click="OnDockLeft" />
-            <MenuItem Header="Dock top" Click="OnDockTop" />
-            <MenuItem Header="Dock right" Click="OnDockRight" />
-            <MenuItem Header="Dock bottom" Click="OnDockBottom" />
-            <MenuItem Header="Close panel" Click="OnClosePanel" />
+            <MenuItem Header="Left" Click="OnDockLeft" />
+            <MenuItem Header="Top" Click="OnDockTop" />
+            <MenuItem Header="Right" Click="OnDockRight" />
+            <MenuItem Header="Bottom" Click="OnDockBottom" />
+            <MenuItem Header="Close" Click="OnClosePanel" />
           </MenuFlyout>
         </Button.Flyout>
         </Button>

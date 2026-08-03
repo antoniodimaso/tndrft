@@ -8,7 +8,6 @@ internal sealed class MerdManifest
     public string Title { get; set; } = string.Empty;
     public string DocumentEntry { get; set; } = "document.json";
     public DateTimeOffset SavedUtc { get; set; }
-    public string? OriginalPath { get; set; }
     public List<MerdAssetEntry> Assets { get; set; } = [];
     public List<MerdPluginRequirementEntry> Plugins { get; set; } = [];
 }

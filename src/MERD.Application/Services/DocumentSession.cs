@@ -5,12 +5,14 @@ namespace MERD.Application.Services;
 public sealed class DocumentSession
 {
     private MerdProject _project = MerdProject.CreateNew();
+    private long _changeVersion;
 
     public MerdProject Project => _project;
     public string? CurrentPath { get; private set; }
     public bool IsDirty { get; private set; }
     public DateTimeOffset LastChangedUtc { get; private set; } = DateTimeOffset.UtcNow;
     public Guid? CurrentPageNodeId { get; set; }
+    public long ChangeVersion => _changeVersion;
 
     public event EventHandler? StateChanged;
     public event EventHandler? ProjectChanged;
@@ -24,20 +26,21 @@ public sealed class DocumentSession
         IsDirty = isDirty;
         CurrentPageNodeId = ResolveSavedPage(project);
         LastChangedUtc = DateTimeOffset.UtcNow;
+        _changeVersion++;
         ProjectChanged?.Invoke(this, EventArgs.Empty);
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
-
-    public void CaptureCurrentPageForSave()
+    public void CaptureCurrentPageForSave(MerdProject target)
     {
+        ArgumentNullException.ThrowIfNull(target);
         var currentPage = CurrentPageNodeId is { } pageId
-            ? _project.Document.FindNode(pageId)
+            ? target.Document.FindNode(pageId)
             : null;
 
-        _project.Document.LastActivePageNodeId = currentPage?.IsPage == true
+        target.Document.LastActivePageNodeId = currentPage?.IsPage == true
             ? currentPage.Id
-            : _project.Document.FindFirstPage()?.Id;
+            : target.Document.FindFirstPage()?.Id;
     }
 
     private static Guid? ResolveSavedPage(MerdProject project)
@@ -55,6 +58,7 @@ public sealed class DocumentSession
     {
         _project.Document.ModifiedUtc = DateTimeOffset.UtcNow;
         LastChangedUtc = DateTimeOffset.UtcNow;
+        _changeVersion++;
         if (!IsDirty)
         {
             IsDirty = true;
@@ -69,11 +73,14 @@ public sealed class DocumentSession
         StructureChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    public void MarkSaved(string path)
+    public void MarkSaved(string path, DateTimeOffset modifiedUtc, long savedChangeVersion)
     {
         CurrentPath = path;
-        IsDirty = false;
-        _project.Document.ModifiedUtc = DateTimeOffset.UtcNow;
+        if (_changeVersion == savedChangeVersion)
+        {
+            IsDirty = false;
+            _project.Document.ModifiedUtc = modifiedUtc;
+        }
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 }

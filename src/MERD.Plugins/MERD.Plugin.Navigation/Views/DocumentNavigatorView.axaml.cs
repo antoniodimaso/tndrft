@@ -45,7 +45,7 @@ public sealed partial class DocumentNavigatorView : UserControl, IToolPanelHeade
             Flyout = CreateMenuFlyout()
         };
         button.Classes.Add("tool-panel-command");
-        ToolTip.SetTip(button, "Create or manage chapters and pages");
+        ToolTip.SetTip(button, "Manage document structure");
         AutomationProperties.SetName(button, "Navigation actions");
         return button;
     }

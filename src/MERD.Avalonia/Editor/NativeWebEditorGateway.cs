@@ -19,19 +19,21 @@ namespace MERD.Avalonia.Editor;
 /// </summary>
 public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentMapper mapper) : IPageEditorGateway, IDisposable
 {
-    private const int MaxEditorMessageCharacters = 16 * 1024 * 1024;
     private const int MaxPendingMessages = 1_000;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         PropertyNameCaseInsensitive = true
     };
 
-    private readonly Queue<EditorEnvelope> _pending = new();
+    private readonly Queue<PendingEditorMessage> _pending = new();
     private readonly ConcurrentDictionary<string, TaskCompletionSource<bool>> _snapshotRequests = new();
     private readonly SemaphoreSlim _sendLock = new(1, 1);
     private NativeWebView? _webView;
     private PageContent? _currentPage;
     private MerdProject? _currentProject;
+    private JsonObject? _themePayload;
+    private Uri? _editorUri;
+    private int _generation;
     private bool _ready;
     private bool _disposed;
 
@@ -48,6 +50,8 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
 
         DetachWebView();
         _webView = webView;
+        _editorUri = editorUri;
+        _generation++;
         _ready = false;
         _webView.WebMessageReceived += OnWebMessageReceived;
         _webView.NavigationCompleted += OnNavigationCompleted;
@@ -56,13 +60,19 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
 
     public void ShowPage(PageContent page, MerdProject project)
     {
+        _generation++;
         _currentPage = page;
         _currentProject = project;
         Send(new EditorEnvelope(EditorMessageTypes.LoadDocument, mapper.CreateLoadPayload(page, project)));
+        if (_themePayload is not null)
+        {
+            Send(new EditorEnvelope(EditorMessageTypes.SetTheme, _themePayload.DeepClone()));
+        }
     }
 
     public void Clear()
     {
+        _generation++;
         _currentPage = null;
         _currentProject = null;
         Send(new EditorEnvelope(EditorMessageTypes.Clear));
@@ -84,10 +94,17 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
 
         try
         {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(EditorProtocol.OperationTimeout);
             await SendCoreAsync(new EditorEnvelope(
                 EditorMessageTypes.RequestSnapshot,
-                new JsonObject { ["requestId"] = requestId }));
-            await completion.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
+                new JsonObject { ["requestId"] = requestId }), cancellationToken: timeout.Token).ConfigureAwait(true);
+            await completion.Task.WaitAsync(timeout.Token).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            RecoverFromTimeout();
+            throw new TimeoutException("The editor did not respond in time.", exception);
         }
         finally
         {
@@ -170,6 +187,7 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
             payload[key] = value;
         }
 
+        _themePayload = payload.DeepClone().AsObject();
         Send(new EditorEnvelope(EditorMessageTypes.SetTheme, payload));
     }
 
@@ -189,7 +207,7 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
             errors.Report(new InvalidDataException("The embedded editor sent an empty message."), "process editor message");
             return;
         }
-        if (body.Length > MaxEditorMessageCharacters)
+        if (body.Length > EditorProtocol.MaxMessageCharacters)
         {
             errors.Report(
                 new InvalidDataException("The embedded editor message exceeds the allowed size."),
@@ -223,7 +241,7 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
             {
                 case EditorMessageTypes.Ready:
                     _ready = true;
-                    FlushPending();
+                    Forget(FlushPendingAsync(), "pending messages");
                     break;
 
                 case EditorMessageTypes.ContentChanged:
@@ -259,6 +277,9 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
                         new InvalidOperationException(string.IsNullOrWhiteSpace(stack) ? message : $"{message}{Environment.NewLine}{stack}"),
                         string.IsNullOrWhiteSpace(pluginId) ? "Tiptap editor" : $"Tiptap plug-in '{pluginId}'");
                     break;
+
+                default:
+                    throw new InvalidDataException($"Unsupported editor message type '{envelope.Type}'.");
             }
         }
         catch (Exception exception) when (exception is JsonException or InvalidDataException or InvalidOperationException or FormatException)
@@ -373,6 +394,7 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
     private void Send(EditorEnvelope envelope)
     {
         if (_disposed) return;
+        EnsureEnvelopeSize(envelope);
         if (!_ready || _webView is null)
         {
             if (envelope.Type is not EditorMessageTypes.Focus)
@@ -385,7 +407,7 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
                         "queue editor message",
                         notifyUser: false);
                 }
-                _pending.Enqueue(envelope);
+                _pending.Enqueue(new PendingEditorMessage(envelope, _generation));
             }
             return;
         }
@@ -393,22 +415,78 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
         Forget(SendCoreAsync(envelope), envelope.Type);
     }
 
-    private async Task SendCoreAsync(EditorEnvelope envelope)
+    private async Task SendCoreAsync(
+        EditorEnvelope envelope,
+        int? expectedGeneration = null,
+        CancellationToken cancellationToken = default)
     {
-        await _sendLock.WaitAsync();
+        var generation = expectedGeneration ?? _generation;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(EditorProtocol.OperationTimeout);
+        var lockTaken = false;
         try
         {
-            var json = JsonSerializer.Serialize(envelope, JsonOptions);
-            var script = $"window.merdHost && window.merdHost.receive({json});";
-            var webView = _webView;
-            if (webView is not null)
+            await _sendLock.WaitAsync(timeout.Token).ConfigureAwait(true);
+            lockTaken = true;
+            if (_disposed || generation != _generation || !_ready || _webView is null)
             {
-                await webView.InvokeScript(script);
+                return;
             }
+            var json = JsonSerializer.Serialize(envelope, JsonOptions);
+            if (json.Length > EditorProtocol.MaxMessageCharacters)
+            {
+                throw new InvalidDataException("The editor message exceeds the allowed size.");
+            }
+            var script = $"window.merdHost && window.merdHost.receive({json});";
+            await _webView.InvokeScript(script).WaitAsync(timeout.Token).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            RecoverFromTimeout();
+            throw new TimeoutException("The editor did not respond in time.", exception);
         }
         finally
         {
-            _sendLock.Release();
+            if (lockTaken) _sendLock.Release();
+        }
+    }
+
+    private static void EnsureEnvelopeSize(EditorEnvelope envelope)
+    {
+        if (JsonSerializer.Serialize(envelope, JsonOptions).Length > EditorProtocol.MaxMessageCharacters)
+        {
+            throw new InvalidDataException("The editor message exceeds the allowed size.");
+        }
+    }
+
+    private void RecoverFromTimeout()
+    {
+        _ready = false;
+        _generation++;
+        _pending.Clear();
+        foreach (var completion in _snapshotRequests.Values)
+        {
+            completion.TrySetException(new TimeoutException("The editor did not respond in time."));
+        }
+        _snapshotRequests.Clear();
+
+        if (_currentPage is not null && _currentProject is not null)
+        {
+            var load = new EditorEnvelope(
+                EditorMessageTypes.LoadDocument,
+                mapper.CreateLoadPayload(_currentPage, _currentProject));
+            EnsureEnvelopeSize(load);
+            _pending.Enqueue(new PendingEditorMessage(load, _generation));
+            if (_themePayload is not null)
+            {
+                var theme = new EditorEnvelope(EditorMessageTypes.SetTheme, _themePayload.DeepClone());
+                EnsureEnvelopeSize(theme);
+                _pending.Enqueue(new PendingEditorMessage(theme, _generation));
+            }
+        }
+        if (_webView is not null && _editorUri is not null)
+        {
+            _webView.Source = _editorUri;
         }
     }
 
@@ -424,11 +502,14 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
         }
     }
 
-    private void FlushPending()
+    private async Task FlushPendingAsync()
     {
-        while (_ready && _pending.TryDequeue(out var envelope))
+        while (_ready && _pending.TryDequeue(out var pending))
         {
-            Forget(SendCoreAsync(envelope), envelope.Type);
+            if (pending.Generation != _generation) continue;
+            await SendCoreAsync(
+                pending.Envelope,
+                expectedGeneration: pending.Generation).ConfigureAwait(true);
         }
     }
 
@@ -451,5 +532,9 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
         }
         _snapshotRequests.Clear();
         _webView = null;
+        _editorUri = null;
+        _themePayload = null;
     }
+
+    private sealed record PendingEditorMessage(EditorEnvelope Envelope, int Generation);
 }

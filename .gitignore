@@ -5,6 +5,9 @@
 !.gitignore
 !.editorconfig
 !README.md
+!LICENSE
+!SECURITY.md
+!CONTRIBUTING.md
 !Directory.Build.props
 !Directory.Packages.props
 !MERD.sln
@@ -12,6 +15,9 @@
 !publish.cmd
 !run.sh
 !publish.sh
+!.github/
+!.github/**/
+!.github/workflows/*.yml
 
 # Source directories and hand-authored source/configuration files.
 !src/

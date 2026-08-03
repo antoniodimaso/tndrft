@@ -5,6 +5,8 @@ namespace MERD.Editor.Contracts;
 public static class EditorProtocol
 {
     public const int CurrentVersion = 4;
+    public const int MaxMessageCharacters = 16 * 1024 * 1024;
+    public static readonly TimeSpan OperationTimeout = TimeSpan.FromSeconds(5);
 }
 
 public static class EditorMessageTypes
