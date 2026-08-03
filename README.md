@@ -2,7 +2,9 @@
 
 MERD is a document editor built with Avalonia and Tiptap. Documents are stored locally as `.merd` packages.
 Suitable for: 
-- students who require a lightweight note-taking app, with the ability to write maths, draw freely, create custom definitions (for those with meticulous professors) and a built in lectern
+- students who require a lightweight note-taking app;
+- users who don't need feature-bloated text editors (with the ability to easily disable unwanted plug-ins from the menu);
+- users who have always desired a fully customizable text editor: develop and add features as you please.
 
 
 ## Features
