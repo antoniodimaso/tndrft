@@ -1,15 +1,25 @@
 # MERD
 
-MERD is a local-first rich-document editor built with Avalonia and Tiptap. Documents are stored locally as `.merd` packages.
+MERD is a document editor built with Avalonia and Tiptap. Documents are stored locally as `.merd` packages.
+Suitable for: 
+- students who require a lightweight note-taking app, with the ability to write maths, draw freely, create custom definitions (for those with meticulous professors) and a built in lectern
 
-Status: beta. The project is suitable for public testing; pre-1.0 compatibility changes remain possible.
 
 ## Features
 
-- Page and chapter organization.
-- Rich text, media, math, code, dictionary, and PDF reference tools.
-- Local autosave recovery and atomic document writes.
-- Native and external plug-in support.
+MERD includes the following core functionalities:
+
+- text formatting;
+- autosave and recovery;
+
+And the following native plug-ins:
+- Navigation: organise your notes in chapters and pages;
+- Dictionary: personal dictionary for your own definitions;
+- Math: write math formulas and expressions (includes inline math);
+- Canvas: free drawing;
+- Import & Export;
+- Code Block.
+
 
 ## Requirements
 
@@ -19,27 +29,13 @@ Status: beta. The project is suitable for public testing; pre-1.0 compatibility 
 ## Build and run
 
 Windows:
-
 ```bat
 run.cmd
 ```
 
 Linux or macOS:
-
 ```bash
 ./run.sh
-```
-
-## Verification
-
-```bash
-cd src/MERD.Editor.Tiptap
-npm ci
-npm run typecheck
-npm run build
-cd ../../
-dotnet build MERD.sln -c Release
-dotnet run --project tests/MERD.ArchitectureChecks -c Release --no-build
 ```
 
 ## Publish
