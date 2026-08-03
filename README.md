@@ -11,7 +11,7 @@ Suitable for:
 
 MERD includes the following core functionalities:
 
-- text formatting;
+- basic text formatting: size, font, colour, highlighter, text alignment (and more);
 - autosave and recovery;
 
 And the following native plug-ins:
