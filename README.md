@@ -6,6 +6,8 @@ Suitable for:
 - users who don't need feature-bloated text editors (with the ability to easily disable unwanted plug-ins from the menu);
 - users who have always desired a fully customizable text editor: develop and add features as you please.
 
+MERD has been extensively tested on Windows. Avalonia provides cross-platform support for macOS and Linux, but MERD has not yet been tested in those environments.
+
 
 ## Features
 
