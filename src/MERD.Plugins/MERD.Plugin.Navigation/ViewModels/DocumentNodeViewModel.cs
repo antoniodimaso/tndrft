@@ -36,6 +36,10 @@ public sealed partial class DocumentNodeViewModel : ObservableObject
 
     [ObservableProperty] private bool _isExpanded = true;
 
+    public event EventHandler<bool>? ExpansionChanged;
+
+    partial void OnIsExpandedChanged(bool value) => ExpansionChanged?.Invoke(this, value);
+
     public IEnumerable<DocumentNodeViewModel> Traverse()
     {
         yield return this;

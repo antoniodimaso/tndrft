@@ -14,15 +14,19 @@ namespace MERD.Plugin.Navigation;
 public sealed partial class NavigationPlugin : ObservableObject,
     IMerdContributionProvider,
     IMerdServiceContributor,
-    IMerdPluginLifecycle
+    IMerdPluginLifecycle,
+    IDisposable
 {
     private readonly Dictionary<Guid, bool> _expansion = [];
+    private readonly Dictionary<Guid, HashSet<Guid>> _collapsedByDocument = [];
     private DocumentSession? _session;
     private DocumentStructureService? _structure;
     private IDocumentStateCoordinator? _stateCoordinator;
     private IMerdWorkspaceNavigator? _navigator;
     private IMessageService? _messages;
     private IErrorHandler? _errors;
+    private NavigationExpansionStore? _expansionStore;
+    private Guid _activeDocumentId;
 
     public NavigationPlugin()
     {
@@ -56,7 +60,7 @@ public sealed partial class NavigationPlugin : ObservableObject,
                 services.GetRequiredService<IErrorHandler>()),
             100));
 
-    public ValueTask InitializeAsync(IServiceProvider services, CancellationToken cancellationToken = default)
+    public async ValueTask InitializeAsync(IServiceProvider services, CancellationToken cancellationToken = default)
     {
         _session = services.GetRequiredService<DocumentSession>();
         _structure = services.GetRequiredService<DocumentStructureService>();
@@ -64,18 +68,34 @@ public sealed partial class NavigationPlugin : ObservableObject,
         _navigator = services.GetRequiredService<IMerdWorkspaceNavigator>();
         _messages = services.GetRequiredService<IMessageService>();
         _errors = services.GetRequiredService<IErrorHandler>();
+        _expansionStore = new NavigationExpansionStore(services.GetRequiredService<IAppPaths>());
+        try
+        {
+            foreach (var item in await _expansionStore.LoadAsync(cancellationToken))
+                _collapsedByDocument[item.Key] = item.Value;
+        }
+        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+        {
+            _errors.Report(exception, "load navigation state", notifyUser: false);
+        }
         _session.ProjectChanged += OnProjectChanged;
         _navigator.NavigationChanged += OnNavigationChanged;
         RebuildTree(_navigator.SelectedNodeId ?? _session.CurrentPageNodeId);
-        return ValueTask.CompletedTask;
+        return;
     }
 
-    public ValueTask ShutdownAsync(CancellationToken cancellationToken = default)
+    public async ValueTask ShutdownAsync(CancellationToken cancellationToken = default)
     {
         if (_session is not null) _session.ProjectChanged -= OnProjectChanged;
         if (_navigator is not null) _navigator.NavigationChanged -= OnNavigationChanged;
-        return ValueTask.CompletedTask;
+        CaptureExpansion();
+        await PersistExpansionAsync(cancellationToken);
+        _expansionStore?.Dispose();
+        _expansionStore = null;
+        return;
     }
+
+    public void Dispose() => _expansionStore?.Dispose();
 
     public Task NavigateAsync(DocumentNodeViewModel? target)
         => Navigator.NavigateAsync(target?.Id);
@@ -151,7 +171,14 @@ public sealed partial class NavigationPlugin : ObservableObject,
     private void RebuildTree(Guid? selectedId)
     {
         CaptureExpansion();
+        _activeDocumentId = Session.Project.Document.Id;
+        _expansion.Clear();
+        if (_collapsedByDocument.TryGetValue(_activeDocumentId, out var collapsed))
+        {
+            foreach (var id in collapsed) _expansion[id] = false;
+        }
         PruneExpansion();
+        UnsubscribeExpansion();
         RootNodes.Clear();
         for (var index = 0; index < Session.Project.Document.Nodes.Count; index++)
         {
@@ -161,14 +188,62 @@ public sealed partial class NavigationPlugin : ObservableObject,
                 isLastSibling: index == Session.Project.Document.Nodes.Count - 1,
                 expansionStates: _expansion));
         }
+        SubscribeExpansion();
         SelectedNode = Find(selectedId);
     }
 
     private void CaptureExpansion()
     {
+        if (_activeDocumentId == Guid.Empty) return;
+        var collapsed = _collapsedByDocument.TryGetValue(_activeDocumentId, out var existing)
+            ? existing
+            : _collapsedByDocument[_activeDocumentId] = [];
         foreach (var node in RootNodes.SelectMany(root => root.Traverse()).Where(node => node.IsContainer))
         {
             _expansion[node.Id] = node.IsExpanded;
+            if (node.IsExpanded) collapsed.Remove(node.Id);
+            else collapsed.Add(node.Id);
+        }
+        _ = PersistExpansionAsync();
+    }
+
+    private void SubscribeExpansion()
+    {
+        foreach (var node in RootNodes.SelectMany(root => root.Traverse()).Where(node => node.IsContainer))
+            node.ExpansionChanged += OnExpansionChanged;
+    }
+
+    private void UnsubscribeExpansion()
+    {
+        foreach (var node in RootNodes.SelectMany(root => root.Traverse()).Where(node => node.IsContainer))
+            node.ExpansionChanged -= OnExpansionChanged;
+    }
+
+    private void OnExpansionChanged(object? sender, bool isExpanded)
+    {
+        if (sender is not DocumentNodeViewModel node || _activeDocumentId == Guid.Empty) return;
+        _expansion[node.Id] = isExpanded;
+        var collapsed = _collapsedByDocument.TryGetValue(_activeDocumentId, out var existing)
+            ? existing
+            : _collapsedByDocument[_activeDocumentId] = [];
+        if (isExpanded) collapsed.Remove(node.Id);
+        else collapsed.Add(node.Id);
+        _ = PersistExpansionAsync();
+    }
+
+    private async Task PersistExpansionAsync(CancellationToken cancellationToken = default)
+    {
+        if (_expansionStore is null) return;
+        try
+        {
+            var snapshot = _collapsedByDocument.ToDictionary(
+                item => item.Key,
+                item => item.Value.ToHashSet());
+            await _expansionStore.SaveAsync(snapshot, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+        {
+            _errors?.Report(exception, "save navigation state", notifyUser: false);
         }
     }
 
