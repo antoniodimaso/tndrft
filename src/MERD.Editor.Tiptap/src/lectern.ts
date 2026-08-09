@@ -3,6 +3,7 @@ import {
   GlobalWorkerOptions,
   getDocument,
 } from 'pdfjs-dist/legacy/build/pdf.mjs'
+import { WorkerMessageHandler } from 'pdfjs-dist/legacy/build/pdf.worker.mjs'
 import type {
   OnProgressParameters,
   PDFDocumentLoadingTask,
@@ -35,6 +36,14 @@ type LecternOpenOptions = {
 }
 
 type LecternTheme = Record<string, string>
+
+// Some embedded WebViews reject module workers and dynamic imports from the
+// local file:// origin. Expose the bundled handler so PDF.js can fall back to
+// its in-process worker implementation without importing pdf.worker.mjs at
+// runtime from that origin.
+;(globalThis as typeof globalThis & {
+  pdfjsWorker?: { WorkerMessageHandler: typeof WorkerMessageHandler }
+}).pdfjsWorker = { WorkerMessageHandler }
 
 type HostMessage = {
   type: string

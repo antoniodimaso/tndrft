@@ -20,6 +20,7 @@ internal static class CanvasContentAdapter
                 ["heightMm"] = drawing.HeightMm,
                 ["alignment"] = drawing.Alignment.ToString(),
                 ["backgroundHex"] = drawing.BackgroundHex,
+                ["caption"] = drawing.Caption,
                 ["strokes"] = JsonSerializer.SerializeToNode(drawing.Strokes, Json)
             },
             Fallback = new PluginContentFallback { Label = "Canvas" }
@@ -36,6 +37,7 @@ internal static class CanvasContentAdapter
                 ? alignment
                 : BlockAlignment.Center,
             BackgroundHex = block.Data["backgroundHex"]?.GetValue<string>() ?? "#FFFFFFFF",
+            Caption = block.Data["caption"]?.GetValue<string>(),
             Strokes = block.Data["strokes"]?.Deserialize<List<DrawingStroke>>(Json) ?? []
         };
 
@@ -52,6 +54,7 @@ internal static class CanvasContentAdapter
                 ["heightMm"] = ReadDouble(block.Data, "heightMm", 85),
                 ["align"] = (block.Data["alignment"]?.GetValue<string>() ?? "center").ToLowerInvariant(),
                 ["background"] = ToCssColor(block.Data["backgroundHex"]?.GetValue<string>()),
+                ["caption"] = block.Data["caption"]?.GetValue<string>(),
                 ["strokes"] = new JsonArray(strokes.Select(stroke => (JsonNode)new JsonObject
                 {
                     ["color"] = ToCssColor(stroke.ColorHex),
@@ -91,6 +94,7 @@ internal static class CanvasContentAdapter
                 ["heightMm"] = ReadDouble(attrs, "heightMm", 85),
                 ["alignment"] = attrs?["align"]?.GetValue<string>() ?? "center",
                 ["backgroundHex"] = ToArgbColor(attrs?["background"]?.GetValue<string>()),
+                ["caption"] = attrs?["caption"]?.GetValue<string>(),
                 ["strokes"] = JsonSerializer.SerializeToNode(strokes, Json)
             },
             Fallback = new PluginContentFallback { Label = "Canvas" }

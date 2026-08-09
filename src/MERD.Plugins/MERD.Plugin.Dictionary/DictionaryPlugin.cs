@@ -17,12 +17,14 @@ namespace MERD.Plugin.Dictionary;
 public sealed partial class DictionaryPlugin : ObservableObject,
     IMerdContributionProvider,
     IMerdServiceContributor,
-    IMerdPluginLifecycle
+    IMerdPluginLifecycle,
+    IDisposable
 {
     private const string PluginId = "antoniodim.merd.dictionary";
     private const string CommandId = PluginId + ".insert";
     private readonly Dictionary<Guid, IReadOnlyList<EditorDefinitionSnapshot>> _liveDefinitions = [];
     private readonly Dictionary<string, bool> _groupExpansion = new(StringComparer.CurrentCultureIgnoreCase);
+    private readonly Dictionary<Guid, HashSet<string>> _collapsedGroupsByDocument = [];
     private DictionaryEntryViewModel[] _entries = [];
     private string? _lastEditorSignature;
     private DocumentSession? _session;
@@ -30,6 +32,9 @@ public sealed partial class DictionaryPlugin : ObservableObject,
     private IMerdWorkspaceNavigator? _navigator;
     private IMerdToolPanelService? _toolPanels;
     private IMessageService? _messages;
+    private IErrorHandler? _errors;
+    private DictionaryExpansionStore? _expansionStore;
+    private Guid _activeDocumentId;
 
     public DictionaryPlugin()
     {
@@ -76,22 +81,33 @@ public sealed partial class DictionaryPlugin : ObservableObject,
             FromEditorNodeWithContext: DefinitionContentAdapter.FromEditor));
     }
 
-    public ValueTask InitializeAsync(IServiceProvider services, CancellationToken cancellationToken = default)
+    public async ValueTask InitializeAsync(IServiceProvider services, CancellationToken cancellationToken = default)
     {
         _session = services.GetRequiredService<DocumentSession>();
         _editor = services.GetRequiredService<IMerdEditorPluginChannel>();
         _navigator = services.GetRequiredService<IMerdWorkspaceNavigator>();
         _toolPanels = services.GetRequiredService<IMerdToolPanelService>();
         _messages = services.GetRequiredService<IMessageService>();
+        _errors = services.GetRequiredService<IErrorHandler>();
+        _expansionStore = new DictionaryExpansionStore(services.GetRequiredService<IAppPaths>());
+        try
+        {
+            foreach (var item in await _expansionStore.LoadAsync(cancellationToken))
+                _collapsedGroupsByDocument[item.Key] = item.Value;
+        }
+        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+        {
+            _errors.Report(exception, "load dictionary state", notifyUser: false);
+        }
         _session.ProjectChanged += OnProjectChanged;
         _session.StructureChanged += OnStructureChanged;
         _editor.MessageReceived += OnEditorMessage;
         _navigator.NavigationChanged += OnNavigationChanged;
         Reset();
-        return ValueTask.CompletedTask;
+        return;
     }
 
-    public ValueTask ShutdownAsync(CancellationToken cancellationToken = default)
+    public async ValueTask ShutdownAsync(CancellationToken cancellationToken = default)
     {
         if (_session is not null)
         {
@@ -100,8 +116,14 @@ public sealed partial class DictionaryPlugin : ObservableObject,
         }
         if (_editor is not null) _editor.MessageReceived -= OnEditorMessage;
         if (_navigator is not null) _navigator.NavigationChanged -= OnNavigationChanged;
-        return ValueTask.CompletedTask;
+        CaptureGroupExpansion();
+        await PersistExpansionAsync(cancellationToken);
+        _expansionStore?.Dispose();
+        _expansionStore = null;
+        return;
     }
+
+    public void Dispose() => _expansionStore?.Dispose();
 
     private static async ValueTask InsertDefinitionAsync(IServiceProvider services, CancellationToken cancellationToken)
     {
@@ -212,6 +234,13 @@ public sealed partial class DictionaryPlugin : ObservableObject,
 
     private void Reset()
     {
+        CaptureGroupExpansion();
+        _activeDocumentId = Session.Project.Document.Id;
+        _groupExpansion.Clear();
+        if (_collapsedGroupsByDocument.TryGetValue(_activeDocumentId, out var collapsed))
+        {
+            foreach (var letter in collapsed) _groupExpansion[letter] = false;
+        }
         _liveDefinitions.Clear();
         _lastEditorSignature = null;
         SelectedEntry = null;
@@ -275,7 +304,8 @@ public sealed partial class DictionaryPlugin : ObservableObject,
 
     private void RebuildGroups()
     {
-        foreach (var group in Groups) _groupExpansion[group.Letter] = group.IsExpanded;
+        CaptureGroupExpansion();
+        UnsubscribeGroupExpansion();
         var search = SearchText.Trim();
         var visible = search.Length == 0
             ? _entries
@@ -295,8 +325,62 @@ public sealed partial class DictionaryPlugin : ObservableObject,
             if (SelectedEntry is not null && SelectedEntry.GroupKey == group.Key) viewModel.IsExpanded = true;
             Groups.Add(viewModel);
         }
+        SubscribeGroupExpansion();
         OnPropertyChanged(nameof(HasMatches));
         OnPropertyChanged(nameof(EmptyMessage));
+    }
+
+    private void CaptureGroupExpansion()
+    {
+        if (_activeDocumentId == Guid.Empty) return;
+        var collapsed = _collapsedGroupsByDocument.TryGetValue(_activeDocumentId, out var existing)
+            ? existing
+            : _collapsedGroupsByDocument[_activeDocumentId] = new HashSet<string>(StringComparer.CurrentCultureIgnoreCase);
+        foreach (var group in Groups)
+        {
+            _groupExpansion[group.Letter] = group.IsExpanded;
+            if (group.IsExpanded) collapsed.Remove(group.Letter);
+            else collapsed.Add(group.Letter);
+        }
+        _ = PersistExpansionAsync();
+    }
+
+    private void SubscribeGroupExpansion()
+    {
+        foreach (var group in Groups) group.ExpansionChanged += OnGroupExpansionChanged;
+    }
+
+    private void UnsubscribeGroupExpansion()
+    {
+        foreach (var group in Groups) group.ExpansionChanged -= OnGroupExpansionChanged;
+    }
+
+    private void OnGroupExpansionChanged(object? sender, bool isExpanded)
+    {
+        if (sender is not DictionaryLetterGroupViewModel group || _activeDocumentId == Guid.Empty) return;
+        _groupExpansion[group.Letter] = isExpanded;
+        var collapsed = _collapsedGroupsByDocument.TryGetValue(_activeDocumentId, out var existing)
+            ? existing
+            : _collapsedGroupsByDocument[_activeDocumentId] = new HashSet<string>(StringComparer.CurrentCultureIgnoreCase);
+        if (isExpanded) collapsed.Remove(group.Letter);
+        else collapsed.Add(group.Letter);
+        _ = PersistExpansionAsync();
+    }
+
+    private async Task PersistExpansionAsync(CancellationToken cancellationToken = default)
+    {
+        if (_expansionStore is null) return;
+        try
+        {
+            var snapshot = _collapsedGroupsByDocument.ToDictionary(
+                item => item.Key,
+                item => new HashSet<string>(item.Value, StringComparer.CurrentCultureIgnoreCase));
+            await _expansionStore.SaveAsync(snapshot, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+        {
+            _errors?.Report(exception, "save dictionary state", notifyUser: false);
+        }
     }
 
     private void PublishEditorEntries(bool force = false)

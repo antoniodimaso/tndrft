@@ -32,7 +32,8 @@ public sealed class CanvasPlugin : IMerdContributionProvider
                         ["heightMm"] = 85,
                         ["align"] = "center",
                         ["background"] = "#ffffff",
-                        ["strokes"] = new JsonArray()
+                        ["strokes"] = new JsonArray(),
+                        ["caption"] = null
                     }
                 });
                 return ValueTask.CompletedTask;

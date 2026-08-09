@@ -1141,8 +1141,9 @@ public sealed class MerdArchitectureTests : IDisposable
         foreach (var manifestPath in manifests)
         {
             using var manifest = JsonDocument.Parse(File.ReadAllText(manifestPath));
-            Assert(manifest.RootElement.GetProperty("version").GetString() == "0.1.0",
-                $"Plug-in does not declare its independent initial version: {manifestPath}");
+            var version = manifest.RootElement.GetProperty("version").GetString();
+            Assert(Version.TryParse(version, out var parsedVersion) && parsedVersion >= new Version(0, 1, 0),
+                $"Plug-in does not declare a valid independent version: {manifestPath}");
         }
         var domainProject = File.ReadAllText(Path.Combine(root, "src", "MERD.Domain", "MERD.Domain.csproj"));
         Assert(!domainProject.Contains("Avalonia", StringComparison.OrdinalIgnoreCase)

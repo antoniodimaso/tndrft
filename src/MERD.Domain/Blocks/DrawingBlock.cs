@@ -8,6 +8,7 @@ public sealed class DrawingBlock : DocumentBlock
     public BlockAlignment Alignment { get; set; } = BlockAlignment.Center;
     public string BackgroundHex { get; set; } = "#FFFFFFFF";
     public List<DrawingStroke> Strokes { get; set; } = [];
+    public string? Caption { get; set; }
 }
 
 public sealed class DrawingStroke

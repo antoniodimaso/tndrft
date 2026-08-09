@@ -219,7 +219,8 @@ public static partial class DomainRules
                     break;
 
                 case MathBlock math:
-                    if (string.IsNullOrWhiteSpace(math.Latex) || math.Latex.Length > MaxTextLength)
+                    if (string.IsNullOrWhiteSpace(math.Latex) || math.Latex.Length > MaxTextLength
+                        || math.Caption is { Length: > MaxTextLength })
                     {
                         errors.Add("A math formula must be non-empty and within the text limit.");
                     }
@@ -228,7 +229,8 @@ public static partial class DomainRules
                 case DrawingBlock drawing:
                     if (!IsFiniteBetween(drawing.WidthMm, 0.1, 10_000)
                         || !IsFiniteBetween(drawing.HeightMm, 0.1, 10_000)
-                        || !IsColor(drawing.BackgroundHex))
+                        || !IsColor(drawing.BackgroundHex)
+                        || drawing.Caption is { Length: > MaxTextLength })
                     {
                         errors.Add("A drawing has invalid dimensions or background color.");
                     }

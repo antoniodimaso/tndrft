@@ -33,4 +33,8 @@ public sealed partial class DictionaryLetterGroupViewModel(
     public int EntryCount => Entries.Count;
 
     [ObservableProperty] private bool _isExpanded = true;
+
+    public event EventHandler<bool>? ExpansionChanged;
+
+    partial void OnIsExpandedChanged(bool value) => ExpansionChanged?.Invoke(this, value);
 }

@@ -189,8 +189,13 @@
         remove.className = 'danger'
         remove.title = 'Remove drawing'
         var canvas = document.createElement('canvas')
-        toolbar.append(colorLabel, thickness.label, width.label, height.label, clear, remove)
-        wrapper.append(toolbar, canvas)
+        var caption = document.createElement('figcaption')
+        var editCaption = document.createElement('button')
+        editCaption.type = 'button'
+        editCaption.textContent = 'Caption'
+        editCaption.title = 'Edit canvas caption'
+        toolbar.append(colorLabel, thickness.label, width.label, height.label, editCaption, clear, remove)
+        wrapper.append(toolbar, canvas, caption)
 
         function strokes() {
           var value = currentNode.attrs.strokes
@@ -244,6 +249,9 @@
           strokes().forEach(function (stroke) { drawStroke(context, stroke, cssWidth, cssHeight) })
           width.input.value = String(widthMm)
           height.input.value = String(heightMm)
+          var captionText = String(currentNode.attrs.caption || '')
+          caption.textContent = captionText
+          caption.hidden = !captionText
         }
 
         function pointFromEvent(event) {
@@ -303,6 +311,12 @@
         }
         width.input.addEventListener('change', function () { nodeView.run('Resize drawing', commitSize) })
         height.input.addEventListener('change', function () { nodeView.run('Resize drawing', commitSize) })
+        editCaption.addEventListener('click', function () {
+          nodeView.run('Edit canvas caption', function () {
+            var value = window.prompt('Canvas caption:', String(currentNode.attrs.caption || ''))
+            if (value !== null) nodeView.updateAttributes(props, { caption: value })
+          })
+        })
         clear.addEventListener('click', function () {
           nodeView.run('Clear drawing', function () { nodeView.updateAttributes(props, { strokes: [] }) })
         })
@@ -337,7 +351,8 @@
             heightMm: { default: 85 },
             align: { default: 'center' },
             background: { default: '#ffffff' },
-            strokes: { default: [] }
+            strokes: { default: [] },
+            caption: { default: null }
           }
         },
         parseHTML: function () { return [{ tag: 'div[data-merd-drawing]' }] },

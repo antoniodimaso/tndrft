@@ -18,6 +18,7 @@ public sealed class MathBlock : DocumentBlock
     public string Latex { get; set; } = @"f(x) = \frac{x^2 + 1}{x - 3}";
     public bool DisplayMode { get; set; } = true;
     public BlockAlignment Alignment { get; set; } = BlockAlignment.Center;
+    public string? Caption { get; set; }
 }
 
 public sealed class HorizontalRuleBlock : DocumentBlock

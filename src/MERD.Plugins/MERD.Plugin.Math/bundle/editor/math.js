@@ -108,8 +108,13 @@
         remove.title = 'Remove formula'
         var output = document.createElement('div')
         output.className = 'merd-math-output'
-        toolbar.append(edit, remove)
-        wrapper.append(toolbar, output)
+        var caption = document.createElement('figcaption')
+        var editCaption = document.createElement('button')
+        editCaption.type = 'button'
+        editCaption.textContent = 'Caption'
+        editCaption.title = 'Edit formula caption'
+        toolbar.append(edit, editCaption, remove)
+        wrapper.append(toolbar, output, caption)
 
         function editFormula() {
           var value = window.prompt('LaTeX formula:', String(currentNode.attrs.latex || ''))
@@ -129,6 +134,9 @@
             output.textContent = 'Invalid LaTeX\n' + String(currentNode.attrs.latex || '') + '\n\n' +
               (error instanceof Error ? error.message : String(error))
           }
+          var captionText = String(currentNode.attrs.caption || '')
+          caption.textContent = captionText
+          caption.hidden = !captionText
         }
 
         wrapper.addEventListener('pointerdown', function (event) {
@@ -136,6 +144,12 @@
           nodeView.run('Select formula', function () { nodeView.select(props) })
         })
         edit.addEventListener('click', function () { nodeView.run('Edit formula', editFormula) })
+        editCaption.addEventListener('click', function () {
+          nodeView.run('Edit formula caption', function () {
+            var value = window.prompt('Formula caption:', String(currentNode.attrs.caption || ''))
+            if (value !== null) nodeView.updateAttributes(props, { caption: value })
+          })
+        })
         remove.addEventListener('click', function () {
           nodeView.run('Remove formula', function () { nodeView.remove(props) })
         })
@@ -166,7 +180,8 @@
           return {
             latex: { default: '' },
             displayMode: { default: true },
-            align: { default: 'center' }
+            align: { default: 'center' },
+            caption: { default: null }
           }
         },
         parseHTML: function () { return [{ tag: 'div[data-merd-math]' }] },

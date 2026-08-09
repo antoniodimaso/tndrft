@@ -15,7 +15,8 @@ internal static class MathContentAdapter
             {
                 ["latex"] = math.Latex,
                 ["displayMode"] = math.DisplayMode,
-                ["alignment"] = math.Alignment.ToString()
+                ["alignment"] = math.Alignment.ToString(),
+                ["caption"] = math.Caption
             },
             Fallback = new PluginContentFallback { Label = "Math Formula", PlainText = math.Latex }
         };
@@ -29,7 +30,8 @@ internal static class MathContentAdapter
             DisplayMode = block.Data["displayMode"]?.GetValue<bool?>() ?? true,
             Alignment = Enum.TryParse<BlockAlignment>(block.Data["alignment"]?.GetValue<string>(), true, out var alignment)
                 ? alignment
-                : BlockAlignment.Center
+                : BlockAlignment.Center,
+            Caption = block.Data["caption"]?.GetValue<string>()
         };
 
     public static JsonObject ToEditorBlock(PluginBlock block)
@@ -41,7 +43,8 @@ internal static class MathContentAdapter
                 ["blockId"] = block.Id.ToString("D"),
                 ["latex"] = ReadString(block.Data, "latex", block.Fallback?.PlainText ?? string.Empty),
                 ["displayMode"] = block.Data["displayMode"]?.GetValue<bool?>() ?? true,
-                ["align"] = ReadString(block.Data, "alignment", "Center").ToLowerInvariant()
+                ["align"] = ReadString(block.Data, "alignment", "Center").ToLowerInvariant(),
+                ["caption"] = block.Data["caption"]?.GetValue<string>()
             }
         };
 
@@ -55,7 +58,8 @@ internal static class MathContentAdapter
             {
                 ["latex"] = latex,
                 ["displayMode"] = attrs?["displayMode"]?.GetValue<bool?>() ?? true,
-                ["alignment"] = attrs?["align"]?.GetValue<string>() ?? "center"
+                ["alignment"] = attrs?["align"]?.GetValue<string>() ?? "center",
+                ["caption"] = attrs?["caption"]?.GetValue<string>()
             },
             Fallback = new PluginContentFallback { Label = "Math Formula", PlainText = latex }
         };

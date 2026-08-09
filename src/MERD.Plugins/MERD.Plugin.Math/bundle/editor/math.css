@@ -29,6 +29,7 @@
   overflow-x: auto;
 }
 .merd-math-output { width: 100%; padding: 2pt 8pt; text-align: center; }
+.merd-math figcaption { color: var(--muted); font-size: 9pt; margin-top: 5pt; text-align: center; }
 .merd-math-error {
   color: var(--danger);
   background: var(--danger-subtle);

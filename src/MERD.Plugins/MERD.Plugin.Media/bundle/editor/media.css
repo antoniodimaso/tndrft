@@ -30,3 +30,4 @@
   cursor: crosshair;
   max-width: 100%;
 }
+.merd-drawing figcaption { color: var(--muted); font-size: 9pt; margin-top: 5pt; text-align: center; }

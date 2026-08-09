@@ -181,6 +181,10 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
                     .Text($"$${math.Latex}$$")
                     .FontFamily(PortableFontFamily)
                     .FontSize(11);
+                if (!string.IsNullOrWhiteSpace(math.Caption))
+                {
+                    column.Item().AlignCenter().Text(math.Caption).FontSize(9).Italic().FontColor(Colors.Grey.Darken1);
+                }
                 break;
 
             case DrawingBlock drawing:
@@ -189,6 +193,10 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
                     .Width((float)drawing.WidthMm, Unit.Millimetre)
                     .Height((float)drawing.HeightMm, Unit.Millimetre)
                     .Svg(SvgDrawingRenderer.Render(drawing));
+                if (!string.IsNullOrWhiteSpace(drawing.Caption))
+                {
+                    column.Item().AlignCenter().Text(drawing.Caption).FontSize(9).Italic().FontColor(Colors.Grey.Darken1);
+                }
                 break;
 
             case HorizontalRuleBlock rule:
