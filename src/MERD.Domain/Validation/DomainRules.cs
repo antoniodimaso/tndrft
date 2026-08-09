@@ -1,5 +1,5 @@
-using System.Text.RegularExpressions;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using MERD.Domain.Blocks;
 using MERD.Domain.Documents;
 
@@ -109,7 +109,7 @@ public static partial class DomainRules
             errors.Add("The document must contain at least one page.");
         }
 
-        ValidatePluginStates(project.Document.PluginStates, errors);
+        ValidatePluginStates(project.Document.PluginStates, project, errors);
 
         if (project.Assets.Count > MaxAssets)
         {
@@ -118,14 +118,14 @@ public static partial class DomainRules
         long totalAssetBytes = 0;
         foreach (var (assetKey, asset) in project.Assets)
         {
-            totalAssetBytes = checked(totalAssetBytes + asset.Data.LongLength);
+            totalAssetBytes = checked(totalAssetBytes + asset.Data.Length);
             if (asset.Id == Guid.Empty || asset.Id != assetKey || string.IsNullOrWhiteSpace(asset.FileName)
                 || asset.FileName.Length > 260 || Path.GetFileName(asset.FileName) != asset.FileName
                 || string.IsNullOrWhiteSpace(asset.MediaType) || asset.MediaType.Length > 255)
             {
                 errors.Add("The project contains an asset with invalid metadata.");
             }
-            if (asset.Data.LongLength > MaxAssetBytes)
+            if (asset.Data.Length > MaxAssetBytes)
             {
                 errors.Add($"Asset '{asset.FileName}' exceeds the {MaxAssetBytes}-byte limit.");
             }
@@ -265,6 +265,10 @@ public static partial class DomainRules
                     }
                     foreach (var item in list.Items)
                     {
+                        if (!ids.Add(item.Id))
+                        {
+                            errors.Add("Duplicate list item identifier.");
+                        }
                         ValidateParagraphStyle(item.Style, errors);
                         ValidateRuns(item.Runs, project, errors, ref runCount);
                     }
@@ -386,7 +390,10 @@ public static partial class DomainRules
         }
     }
 
-    private static void ValidatePluginStates(IEnumerable<PluginDocumentState>? states, List<string> errors)
+    private static void ValidatePluginStates(
+        IEnumerable<PluginDocumentState>? states,
+        MerdProject project,
+        List<string> errors)
     {
         if (states is null)
         {
@@ -400,7 +407,8 @@ public static partial class DomainRules
             if (!PluginIdentifierRegex().IsMatch(state.PluginId ?? string.Empty)
                 || !PluginIdentifierRegex().IsMatch(state.TypeId ?? string.Empty)
                 || state.SchemaVersion < 1
-                || state.Data is null)
+                || state.Data is null
+                || state.AssetIds is null)
             {
                 errors.Add("Plug-in document state has invalid metadata or data.");
                 continue;
@@ -416,6 +424,21 @@ public static partial class DomainRules
             else if (dataLength > MaxPluginDataBytes)
             {
                 errors.Add($"Plug-in document state '{state.PluginId}:{state.TypeId}' exceeds the data limit.");
+            }
+            if (state.AssetIds is not null)
+            {
+                if (state.AssetIds.Any(id => id == Guid.Empty)
+                    || state.AssetIds.Distinct().Count() != state.AssetIds.Count)
+                {
+                    errors.Add($"Plug-in document state '{state.PluginId}:{state.TypeId}' has invalid asset references.");
+                }
+                foreach (var assetId in state.AssetIds.Where(id => id != Guid.Empty))
+                {
+                    if (!project.Assets.ContainsKey(assetId))
+                    {
+                        errors.Add($"Plug-in document state references a missing asset: {assetId}.");
+                    }
+                }
             }
         }
     }

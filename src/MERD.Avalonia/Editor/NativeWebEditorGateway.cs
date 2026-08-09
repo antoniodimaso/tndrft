@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Avalonia.Controls;
@@ -8,6 +7,7 @@ using MERD.Application.Abstractions;
 using MERD.Avalonia.Services;
 using MERD.Domain;
 using MERD.Domain.Documents;
+using MERD.Domain.Validation;
 using MERD.Editor.Contracts;
 using MERD.Extensibility.Contracts;
 using MERD.Presentation.Abstractions;
@@ -20,19 +20,19 @@ namespace MERD.Avalonia.Editor;
 /// </summary>
 public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentMapper mapper) : IPageEditorGateway, IDisposable
 {
-    private const int MaxPendingMessages = 1_000;
     private const int TransferChunkCharacters = 1024 * 1024;
     private const int AssetChunkBytes = 768 * 1024;
-    private const int MaxTransferCharacters = 192 * 1024 * 1024;
+    private const int MaxTransferCharacters = 64 * 1024 * 1024;
+    private const int MaxEditorAssetBytes = checked((int)DomainRules.MaxAssetBytes);
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         PropertyNameCaseInsensitive = true
     };
 
-    private readonly Queue<PendingEditorMessage> _pending = new();
+    private readonly EditorPendingMessageQueue _pending = new(1_000);
     private readonly Queue<PendingInsertion> _deferredInsertions = new();
     private readonly ConcurrentDictionary<string, TaskCompletionSource<bool>> _snapshotRequests = new();
-    private readonly Dictionary<string, StringBuilder> _snapshotTransfers = new(StringComparer.Ordinal);
+    private readonly EditorSnapshotTransferBuffer _snapshotTransfers = new(8, MaxTransferCharacters);
     private readonly SemaphoreSlim _sendLock = new(1, 1);
     private CancellationTokenSource? _pageLoadCancellation;
     private NativeWebView? _webView;
@@ -42,6 +42,7 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
     private Uri? _editorUri;
     private int _generation;
     private bool _ready;
+    private bool _trustedNavigation;
     private bool _disposed;
 
     public bool IsAttached => _webView is not null;
@@ -65,10 +66,13 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
         _editorUri = editorUri;
         _generation++;
         _ready = false;
+        _trustedNavigation = false;
         _deferredInsertions.Clear();
         _snapshotTransfers.Clear();
         _webView.WebMessageReceived += OnWebMessageReceived;
+        _webView.NavigationStarted += OnNavigationStarted;
         _webView.NavigationCompleted += OnNavigationCompleted;
+        _webView.NewWindowRequested += OnNewWindowRequested;
         _webView.Source = editorUri;
     }
 
@@ -179,11 +183,10 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
         {
             if (_deferredInsertions.Count >= 32)
             {
-                _deferredInsertions.Dequeue();
-                errors.Report(
-                    new InvalidOperationException("The deferred editor insertion queue reached its limit."),
-                    "queue editor insertion",
-                    notifyUser: false);
+                var exception = new InvalidOperationException(
+                    "The editor is still loading and cannot accept another insertion. No queued insertion was discarded.");
+                errors.Report(exception, "queue editor insertion");
+                throw exception;
             }
             _deferredInsertions.Enqueue(insertion);
             return;
@@ -204,11 +207,9 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
             return;
         }
 
-        var payload = new JsonObject { ["command"] = command };
-        if (argument is not null)
-        {
-            payload["argument"] = JsonSerializer.SerializeToNode(argument, JsonOptions);
-        }
+        var payload = new EditorCommandPayload(
+            command,
+            argument is null ? null : JsonSerializer.SerializeToNode(argument, JsonOptions)).ToJson();
         Send(new EditorEnvelope(EditorMessageTypes.ExecuteCommand, payload));
     }
 
@@ -275,16 +276,60 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
         Send(new EditorEnvelope(EditorMessageTypes.SetTheme, payload));
     }
 
+    private void OnNavigationStarted(object? sender, WebViewNavigationStartingEventArgs e)
+    {
+        _ready = false;
+        _trustedNavigation = false;
+        if (e.Request is null || !IsEditorUri(e.Request))
+        {
+            e.Cancel = true;
+            errors.Report(
+                new InvalidOperationException("The embedded editor blocked navigation outside its packaged page."),
+                "validate editor navigation",
+                notifyUser: false);
+            return;
+        }
+        _trustedNavigation = true;
+    }
+
     private void OnNavigationCompleted(object? sender, WebViewNavigationCompletedEventArgs e)
     {
         if (!e.IsSuccess)
         {
             errors.Report(new InvalidOperationException("The embedded Tiptap editor could not be loaded."), "load editor");
+            return;
         }
+        _trustedNavigation = _webView?.Source is { } source && IsEditorUri(source);
     }
+
+    private void OnNewWindowRequested(object? sender, WebViewNewWindowRequestedEventArgs e)
+    {
+        e.Handled = true;
+        errors.Report(
+            new InvalidOperationException("The embedded editor blocked a new-window request."),
+            "validate editor navigation",
+            notifyUser: false);
+    }
+
+    private bool IsEditorUri(Uri candidate)
+        => _editorUri is not null
+            && Uri.Compare(
+                candidate,
+                _editorUri,
+                UriComponents.AbsoluteUri,
+                UriFormat.SafeUnescaped,
+                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) == 0;
 
     private void OnWebMessageReceived(object? sender, WebMessageReceivedEventArgs e)
     {
+        if (!_trustedNavigation)
+        {
+            errors.Report(
+                new InvalidDataException("A message from an untrusted editor navigation was rejected."),
+                "process editor message",
+                notifyUser: false);
+            return;
+        }
         var body = e.Body;
         if (string.IsNullOrWhiteSpace(body))
         {
@@ -333,15 +378,15 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
                     break;
 
                 case EditorMessageTypes.BeginSnapshotTransfer:
-                    BeginSnapshotTransfer(envelope.Payload);
+                    _snapshotTransfers.Begin(envelope.Payload);
                     break;
 
                 case EditorMessageTypes.AppendSnapshotChunk:
-                    AppendSnapshotChunk(envelope.Payload);
+                    _snapshotTransfers.Append(envelope.Payload);
                     break;
 
                 case EditorMessageTypes.CommitSnapshotTransfer:
-                    CommitSnapshotTransfer(envelope.Payload);
+                    ApplyContentChanged(_snapshotTransfers.Commit(envelope.Payload));
                     break;
 
                 case EditorMessageTypes.Dirty:
@@ -396,6 +441,10 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
         }
 
         mapper.ApplyTiptapDocument(objectPayload["document"], _currentPage);
+        if (_currentProject is not null)
+        {
+            DocumentAssetReferences.RemoveUnreferenced(_currentProject);
+        }
         return true;
     }
 
@@ -407,51 +456,6 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
             CompleteSnapshot(payload);
         }
     }
-
-    private void BeginSnapshotTransfer(JsonNode? payload)
-    {
-        var transferId = RequiredTransferId(payload);
-        if (_snapshotTransfers.Count >= 8)
-        {
-            _snapshotTransfers.Clear();
-            throw new InvalidDataException("The editor started too many snapshot transfers.");
-        }
-        _snapshotTransfers[transferId] = new StringBuilder();
-    }
-
-    private void AppendSnapshotChunk(JsonNode? payload)
-    {
-        var transferId = RequiredTransferId(payload);
-        var chunk = (payload as JsonObject)?["chunk"]?.GetValue<string>()
-            ?? throw new InvalidDataException("The editor snapshot transfer is missing a chunk.");
-        if (!_snapshotTransfers.TryGetValue(transferId, out var buffer))
-        {
-            throw new InvalidDataException("The editor snapshot transfer is unknown.");
-        }
-        if (buffer.Length > MaxTransferCharacters - chunk.Length)
-        {
-            _snapshotTransfers.Remove(transferId);
-            throw new InvalidDataException("The editor snapshot transfer is too large.");
-        }
-        buffer.Append(chunk);
-    }
-
-    private void CommitSnapshotTransfer(JsonNode? payload)
-    {
-        var transferId = RequiredTransferId(payload);
-        if (!_snapshotTransfers.Remove(transferId, out var buffer))
-        {
-            throw new InvalidDataException("The editor snapshot transfer is unknown.");
-        }
-        var snapshot = JsonNode.Parse(buffer.ToString())
-            ?? throw new InvalidDataException("The editor snapshot transfer is empty.");
-        ApplyContentChanged(snapshot);
-    }
-
-    private static string RequiredTransferId(JsonNode? payload)
-        => (payload as JsonObject)?["transferId"]?.GetValue<string>() is { Length: > 0 } transferId
-            ? transferId
-            : throw new InvalidDataException("The editor transfer identifier is missing.");
 
     private bool IsCurrentPage(JsonNode? payload)
     {
@@ -570,6 +574,10 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
         }
 
         var documentJson = JsonSerializer.Serialize(mapper.CreateLoadPayload(page, project), JsonOptions);
+        if (documentJson.Length > MaxTransferCharacters)
+        {
+            throw new InvalidDataException("The selected page exceeds the editor-transfer limit.");
+        }
         foreach (var chunk in Chunk(documentJson))
         {
             await SendCoreAsync(new EditorEnvelope(
@@ -590,6 +598,11 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
         int generation,
         CancellationToken cancellationToken)
     {
+        if (asset.Data.Length > MaxEditorAssetBytes)
+        {
+            throw new InvalidDataException(
+                $"Asset '{asset.FileName}' exceeds the {MaxEditorAssetBytes / (1024 * 1024)} MiB editor-transfer limit.");
+        }
         var transferId = Guid.NewGuid().ToString("N");
         await BeginAssetTransferAsync(
             transferId,
@@ -603,7 +616,7 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
             var count = Math.Min(AssetChunkBytes, asset.Data.Length - offset);
             await AppendAssetChunkAsync(
                 transferId,
-                Convert.ToBase64String(asset.Data, offset, count),
+                Convert.ToBase64String(asset.Data.Span.Slice(offset, count)),
                 generation,
                 cancellationToken).ConfigureAwait(true);
         }
@@ -750,15 +763,15 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
         {
             if (envelope.Type is not EditorMessageTypes.Focus)
             {
-                if (_pending.Count >= MaxPendingMessages)
+                try
                 {
-                    _pending.Dequeue();
-                    errors.Report(
-                        new InvalidOperationException("The editor pending-message queue reached its limit."),
-                        "queue editor message",
-                        notifyUser: false);
+                    _pending.Enqueue(envelope, _generation);
                 }
-                _pending.Enqueue(new PendingEditorMessage(envelope, _generation));
+                catch (InvalidOperationException exception)
+                {
+                    errors.Report(exception, $"queue editor message '{envelope.Type}'");
+                    throw;
+                }
             }
             return;
         }
@@ -812,11 +825,24 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
 
     private void RecoverFromTimeout()
     {
+        var nextGeneration = _generation + 1;
+        var rejectedCount = _pending.PrepareForRecovery(nextGeneration);
+        var deferred = _deferredInsertions
+            .Select(item => item with { Generation = nextGeneration })
+            .ToArray();
         _ready = false;
-        _generation++;
+        _trustedNavigation = false;
+        _generation = nextGeneration;
         CancelPageLoad();
-        _pending.Clear();
         _deferredInsertions.Clear();
+        foreach (var item in deferred) _deferredInsertions.Enqueue(item);
+        if (rejectedCount != 0)
+        {
+            errors.Report(
+                new InvalidOperationException(
+                    $"{rejectedCount} editor operation(s) could not be replayed after recovery."),
+                "recover editor operations");
+        }
         foreach (var completion in _snapshotRequests.Values)
         {
             completion.TrySetException(new TimeoutException("The editor did not respond in time."));
@@ -828,7 +854,10 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
         {
             var theme = new EditorEnvelope(EditorMessageTypes.SetTheme, _themePayload.DeepClone());
             EnsureEnvelopeSize(theme);
-            _pending.Enqueue(new PendingEditorMessage(theme, _generation));
+            if (!_pending.Contains(EditorMessageTypes.SetTheme))
+            {
+                _pending.Enqueue(theme, _generation);
+            }
         }
         if (_webView is not null && _editorUri is not null)
         {
@@ -848,7 +877,10 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
         }
         catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
         {
-            errors.Report(exception, $"send '{messageType}' to editor", notifyUser: false);
+            var notifyUser = messageType is EditorMessageTypes.InsertContent
+                or EditorMessageTypes.ExecuteCommand
+                or EditorMessageTypes.PluginMessage;
+            errors.Report(exception, $"send '{messageType}' to editor", notifyUser);
         }
     }
 
@@ -867,7 +899,9 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
     {
         if (_webView is null) return;
         _webView.WebMessageReceived -= OnWebMessageReceived;
+        _webView.NavigationStarted -= OnNavigationStarted;
         _webView.NavigationCompleted -= OnNavigationCompleted;
+        _webView.NewWindowRequested -= OnNewWindowRequested;
     }
 
     public void Dispose()
@@ -889,7 +923,6 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
         _themePayload = null;
     }
 
-    private sealed record PendingEditorMessage(EditorEnvelope Envelope, int Generation);
     private sealed record PendingInsertion(
         JsonObject Node,
         JsonObject? Assets,

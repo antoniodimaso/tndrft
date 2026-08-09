@@ -13,6 +13,7 @@ public interface IMerdPluginRegistry
     void AddExporter(MerdExporterContribution contribution);
     void AddDocumentBlock(MerdDocumentBlockContribution contribution);
     void AddInlineContent(MerdInlineContentContribution contribution);
+    void AddDocumentState(MerdDocumentStateContribution contribution);
     void AddEditorExtension(MerdEditorExtensionContribution contribution);
     void AddFileDropHandler(MerdFileDropContribution contribution);
 }
@@ -27,6 +28,7 @@ public interface IReadOnlyMerdPluginRegistry
     IReadOnlyList<RegisteredContribution<MerdExporterContribution>> Exporters { get; }
     IReadOnlyList<RegisteredContribution<MerdDocumentBlockContribution>> DocumentBlocks { get; }
     IReadOnlyList<RegisteredContribution<MerdInlineContentContribution>> InlineContents { get; }
+    IReadOnlyList<RegisteredContribution<MerdDocumentStateContribution>> DocumentStates { get; }
     IReadOnlyList<RegisteredContribution<MerdEditorExtensionContribution>> EditorExtensions { get; }
     IReadOnlyList<RegisteredContribution<MerdFileDropContribution>> FileDropHandlers { get; }
     IReadOnlyList<MerdPluginStatus> Plugins { get; }
@@ -34,5 +36,6 @@ public interface IReadOnlyMerdPluginRegistry
     bool TryGetCommand(string id, out RegisteredContribution<MerdCommandContribution>? command);
     bool TryGetDocumentBlock(string pluginId, string typeId, out RegisteredContribution<MerdDocumentBlockContribution>? contribution);
     bool TryGetInlineContent(string pluginId, string typeId, out RegisteredContribution<MerdInlineContentContribution>? contribution);
+    bool TryGetDocumentState(string pluginId, string typeId, out RegisteredContribution<MerdDocumentStateContribution>? contribution);
     string CreateDiagnosticSnapshot();
 }

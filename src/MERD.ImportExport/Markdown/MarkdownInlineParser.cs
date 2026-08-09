@@ -106,7 +106,7 @@ internal static class MarkdownInlineParser
         {
             if (run.PluginContent is { } plugin)
             {
-                builder.Append(Escape(plugin.Fallback?.PlainText ?? $"[{plugin.PluginId}:{plugin.TypeId}]"));
+                builder.Append(MarkdownEscaping.Text(plugin.Fallback?.PlainText ?? $"[{plugin.PluginId}:{plugin.TypeId}]"));
                 continue;
             }
 
@@ -118,7 +118,7 @@ internal static class MarkdownInlineParser
                 continue;
             }
 
-            var value = Escape(run.Text);
+            var value = MarkdownEscaping.Text(run.Text);
             if (run.Style.Strikethrough)
             {
                 value = $"~~{value}~~";
@@ -161,8 +161,4 @@ internal static class MarkdownInlineParser
     private static bool Matches(string text, int index, string token)
         => index + token.Length <= text.Length && text.AsSpan(index, token.Length).SequenceEqual(token);
 
-    private static string Escape(string value)
-        => value.Replace("\\", "\\\\", StringComparison.Ordinal)
-            .Replace("*", "\\*", StringComparison.Ordinal)
-            .Replace("_", "\\_", StringComparison.Ordinal);
 }

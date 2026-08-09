@@ -1,12 +1,13 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using MERD.Application.Abstractions;
 using MERD.Extensibility.Registry;
 using MERD.UI.Contracts;
 
 namespace MERD.Avalonia.Services;
 
-public sealed class EditorAssetLocator : IEmbeddedWebAssetProvider
+public sealed class EditorAssetLocator(IAppPaths paths, IClock clock, IErrorHandler? errors = null) : IEmbeddedWebAssetProvider
 {
     public Uri GetEditorUri(IReadOnlyMerdPluginRegistry plugins)
     {
@@ -38,7 +39,7 @@ public sealed class EditorAssetLocator : IEmbeddedWebAssetProvider
         return directory;
     }
 
-    private static string CreateRuntimeEditorDirectory(string sourceDirectory, IReadOnlyMerdPluginRegistry plugins)
+    private string CreateRuntimeEditorDirectory(string sourceDirectory, IReadOnlyMerdPluginRegistry plugins)
     {
         var blockNodeTypes = plugins.DocumentBlocks
             .Select(item => item.Contribution.EditorNodeType)
@@ -77,14 +78,13 @@ public sealed class EditorAssetLocator : IEmbeddedWebAssetProvider
             }
         }
         var hash = Convert.ToHexString(signatureHash.GetHashAndReset())[..16];
-        var root = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "MERD",
-            "EditorRuntime",
-            hash);
+        var runtimeRoot = Path.Combine(paths.CacheDirectory, "EditorRuntime");
+        var root = Path.Combine(runtimeRoot, hash);
         var marker = Path.Combine(root, ".complete");
         if (File.Exists(marker))
         {
+            Directory.SetLastWriteTimeUtc(root, clock.UtcNow.UtcDateTime);
+            CleanupRuntimeVersions(runtimeRoot, root);
             return root;
         }
         if (Directory.Exists(root))
@@ -154,8 +154,40 @@ public sealed class EditorAssetLocator : IEmbeddedWebAssetProvider
         {
             Directory.Delete(temporary, recursive: true);
         }
+        CleanupRuntimeVersions(runtimeRoot, root);
         return root;
     }
+
+    private void CleanupRuntimeVersions(string runtimeRoot, string activePath)
+    {
+        try
+        {
+            if (!Directory.Exists(runtimeRoot)) return;
+            var active = Path.GetFullPath(activePath);
+            var stale = Directory.EnumerateDirectories(runtimeRoot)
+                .Select(path => new DirectoryInfo(path))
+                .Where(directory => !string.Equals(directory.FullName, active, PathComparison))
+                .OrderByDescending(directory => directory.LastWriteTimeUtc)
+                .Skip(1)
+                .ToArray();
+            foreach (var directory in stale) directory.Delete(recursive: true);
+
+            var cutoff = clock.UtcNow.UtcDateTime.AddDays(-1);
+            foreach (var temporary in Directory.EnumerateDirectories(runtimeRoot, "*.tmp", SearchOption.TopDirectoryOnly)
+                         .Select(path => new DirectoryInfo(path))
+                         .Where(directory => directory.LastWriteTimeUtc < cutoff))
+            {
+                temporary.Delete(recursive: true);
+            }
+        }
+        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+        {
+            errors?.Report(exception, "clean the editor runtime cache", notifyUser: false);
+        }
+    }
+
+    private static StringComparison PathComparison
+        => OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
     private static void AppendSignature(IncrementalHash hash, string value)
     {

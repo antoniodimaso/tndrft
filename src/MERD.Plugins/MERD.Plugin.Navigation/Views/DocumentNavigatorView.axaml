@@ -1,19 +1,23 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:MERD.Plugin.Navigation.ViewModels"
-             x:Class="MERD.Plugin.Navigation.Views.DocumentNavigatorView">
+             xmlns:plugin="using:MERD.Plugin.Navigation"
+             x:Class="MERD.Plugin.Navigation.Views.DocumentNavigatorView"
+             x:DataType="plugin:NavigationPlugin">
   <TreeView x:Name="DocumentTree"
             Margin="6"
             ItemsSource="{Binding RootNodes}"
             SelectedItem="{Binding SelectedNode, Mode=TwoWay}"
             SelectionChanged="OnDocumentTreeSelectionChanged">
     <TreeView.Styles>
-      <Style Selector="TreeViewItem">
+      <Style Selector="TreeViewItem" x:DataType="vm:DocumentNodeViewModel">
         <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
       </Style>
     </TreeView.Styles>
     <TreeView.ItemTemplate>
-      <TreeDataTemplate DataType="vm:DocumentNodeViewModel" ItemsSource="{Binding Children}">
+      <TreeDataTemplate DataType="vm:DocumentNodeViewModel"
+                        x:DataType="vm:DocumentNodeViewModel"
+                        ItemsSource="{Binding Children}">
         <Border Classes="tree-row" BorderThickness="0">
           <Grid ColumnDefinitions="18,22,*" Height="24">
             <Grid Grid.Column="0" RowDefinitions="*,*" Width="18" Height="24">

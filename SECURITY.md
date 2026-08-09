@@ -13,3 +13,9 @@ Include the affected version, impact, reproduction steps, and any suggested miti
 ## Plug-ins
 
 MERD plug-ins are trusted code, not sandboxed extensions. Only enable packages from sources you trust. See [docs/PLUGIN_SECURITY.md](docs/PLUGIN_SECURITY.md).
+
+External packages are fingerprinted and loaded from a verified, fingerprint-addressed cache. A changed source package must be trusted again.
+
+## Local data
+
+MERD's core storage writes documents, recovery snapshots, caches, and diagnostics to the local machine. Trusted plug-ins can access this data with the current user's permissions. Diagnostic logs redact known user and temporary paths and use bounded retention. Exported files are outside MERD's storage controls.

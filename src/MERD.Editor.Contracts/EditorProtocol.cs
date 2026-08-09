@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace MERD.Editor.Contracts;
 
@@ -41,6 +42,25 @@ public sealed record EditorEnvelope(
     string Type,
     JsonNode? Payload = null,
     int Version = EditorProtocol.CurrentVersion);
+
+public sealed partial record EditorCommandPayload(string Command, JsonNode? Argument = null)
+{
+    public JsonObject ToJson()
+    {
+        if (!CommandName().IsMatch(Command))
+        {
+            throw new InvalidDataException("The editor command identifier is invalid.");
+        }
+        return new JsonObject
+        {
+            ["command"] = Command,
+            ["argument"] = Argument?.DeepClone()
+        };
+    }
+
+    [GeneratedRegex("^[A-Za-z][A-Za-z0-9._-]{0,127}$", RegexOptions.CultureInvariant)]
+    private static partial Regex CommandName();
+}
 
 public sealed record EditorStatus(
     int WordCount,

@@ -1,22 +1,30 @@
+using MERD.Application.Abstractions;
 using MERD.Domain;
 
 namespace MERD.Application.Services;
 
 public sealed class DocumentSession
 {
+    private readonly IClock _clock;
     private MerdProject _project = MerdProject.CreateNew();
     private long _changeVersion;
 
     public MerdProject Project => _project;
     public string? CurrentPath { get; private set; }
     public bool IsDirty { get; private set; }
-    public DateTimeOffset LastChangedUtc { get; private set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset LastChangedUtc { get; private set; }
     public Guid? CurrentPageNodeId { get; set; }
     public long ChangeVersion => _changeVersion;
 
     public event EventHandler? StateChanged;
     public event EventHandler? ProjectChanged;
     public event EventHandler? StructureChanged;
+
+    public DocumentSession(IClock? clock = null)
+    {
+        _clock = clock ?? new UtcClock();
+        LastChangedUtc = _clock.UtcNow;
+    }
 
     public void Replace(MerdProject project, string? path, bool isDirty)
     {
@@ -25,7 +33,7 @@ public sealed class DocumentSession
         CurrentPath = path;
         IsDirty = isDirty;
         CurrentPageNodeId = ResolveSavedPage(project);
-        LastChangedUtc = DateTimeOffset.UtcNow;
+        LastChangedUtc = _clock.UtcNow;
         _changeVersion++;
         ProjectChanged?.Invoke(this, EventArgs.Empty);
         StateChanged?.Invoke(this, EventArgs.Empty);
@@ -56,8 +64,8 @@ public sealed class DocumentSession
 
     public void MarkDirty()
     {
-        _project.Document.ModifiedUtc = DateTimeOffset.UtcNow;
-        LastChangedUtc = DateTimeOffset.UtcNow;
+        _project.Document.ModifiedUtc = _clock.UtcNow;
+        LastChangedUtc = _clock.UtcNow;
         _changeVersion++;
         if (!IsDirty)
         {
@@ -82,5 +90,10 @@ public sealed class DocumentSession
             _project.Document.ModifiedUtc = modifiedUtc;
         }
         StateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private sealed class UtcClock : IClock
+    {
+        public DateTimeOffset UtcNow => DateTimeOffset.UtcNow;
     }
 }

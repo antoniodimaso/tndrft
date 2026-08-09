@@ -1,6 +1,6 @@
+using System.Text.Json.Nodes;
 using MERD.Domain.Blocks;
 using MERD.Domain.Documents;
-using System.Text.Json.Nodes;
 
 namespace MERD.Infrastructure.Storage;
 
@@ -23,6 +23,8 @@ internal static class MerdDocumentMigrator
                 3 => MigrateFrom3To4(document),
                 4 => MigrateFrom4To5(document),
                 5 => MigrateFrom5To6(document),
+                6 => MigrateFrom6To7(document),
+                7 => MigrateFrom7To8(document),
                 _ => throw new InvalidDataException($"Missing migration from MERD format version {version}.")
             };
         }
@@ -71,6 +73,25 @@ internal static class MerdDocumentMigrator
         return document;
     }
 
+    private static MerdDocument MigrateFrom6To7(MerdDocument document)
+    {
+        foreach (var state in document.PluginStates)
+        {
+            state.AssetIds ??= [];
+            foreach (var id in CollectLegacyAssetIds(state.Data))
+            {
+                if (!state.AssetIds.Contains(id)) state.AssetIds.Add(id);
+            }
+        }
+        return document;
+    }
+
+    private static MerdDocument MigrateFrom7To8(MerdDocument document)
+    {
+        Normalize(document);
+        return document;
+    }
+
     private static void Normalize(MerdDocument document)
     {
         document.Settings ??= new DocumentSettings();
@@ -79,6 +100,8 @@ internal static class MerdDocumentMigrator
         foreach (var state in document.PluginStates)
         {
             state.Data ??= [];
+            state.AssetIds ??= [];
+            state.AssetIds = state.AssetIds.Where(id => id != Guid.Empty).Distinct().Order().ToList();
             state.SchemaVersion = Math.Max(1, state.SchemaVersion);
         }
         SanitizeLecternState(document);
@@ -143,6 +166,7 @@ internal static class MerdDocumentMigrator
                     list.Items = list.Items?.OfType<ListItemContent>().ToList() ?? [];
                     foreach (var item in list.Items)
                     {
+                        if (item.Id == Guid.Empty) item.Id = Guid.NewGuid();
                         item.Style ??= new MERD.Domain.Styling.ParagraphStyle();
                         item.Runs = item.Runs?.OfType<InlineRun>().ToList() ?? [];
                         if (item.Runs.Count == 0) item.Runs.Add(new InlineRun());
@@ -176,5 +200,29 @@ internal static class MerdDocumentMigrator
         plugin.Data ??= [];
         plugin.AssetIds ??= [];
         plugin.SchemaVersion = Math.Max(1, plugin.SchemaVersion);
+    }
+
+    private static IEnumerable<Guid> CollectLegacyAssetIds(JsonNode? root)
+    {
+        if (root is null) yield break;
+        var pending = new Stack<JsonNode>();
+        pending.Push(root);
+        while (pending.TryPop(out var node))
+        {
+            switch (node)
+            {
+                case JsonValue value when value.TryGetValue<string>(out var text)
+                    && Guid.TryParse(text, out var id)
+                    && id != Guid.Empty:
+                    yield return id;
+                    break;
+                case JsonObject value:
+                    foreach (var child in value.Select(item => item.Value).OfType<JsonNode>()) pending.Push(child);
+                    break;
+                case JsonArray value:
+                    foreach (var child in value.OfType<JsonNode>()) pending.Push(child);
+                    break;
+            }
+        }
     }
 }

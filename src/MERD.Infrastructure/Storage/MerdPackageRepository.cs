@@ -7,6 +7,7 @@ using MERD.Domain.Assets;
 using MERD.Domain.Documents;
 using MERD.Domain.Validation;
 using MERD.Extensibility.Documents;
+using MERD.Infrastructure.Platform;
 
 namespace MERD.Infrastructure.Storage;
 
@@ -18,6 +19,12 @@ public sealed class MerdPackageRepository : IProjectRepository
     private const long MaxDocumentEntryBytes = 128L * 1024L * 1024L;
     private const int MaxEntries = 10_000;
     private readonly JsonSerializerOptions _json = JsonConfiguration.Create(indented: true);
+    private readonly IClock _clock;
+
+    public MerdPackageRepository(IClock? clock = null)
+    {
+        _clock = clock ?? new SystemClock();
+    }
 
     public async Task<MerdProject> LoadAsync(string path, CancellationToken cancellationToken = default)
     {
@@ -88,27 +95,19 @@ public sealed class MerdPackageRepository : IProjectRepository
             }
 
             await using var assetStream = entry.Open();
-            using var memory = new MemoryStream(capacity: checked((int)Math.Min(assetEntry.Length, int.MaxValue)));
-            await CopyToLimitedAsync(assetStream, memory, assetEntry.Length, cancellationToken).ConfigureAwait(false);
-            var data = memory.ToArray();
-            if (data.LongLength != assetEntry.Length)
-            {
-                throw new InvalidDataException($"Invalid length for asset '{assetEntry.FileName}'.");
-            }
+            var data = GC.AllocateUninitializedArray<byte>(checked((int)assetEntry.Length));
+            await assetStream.ReadExactlyAsync(data, cancellationToken).ConfigureAwait(false);
             var hash = Convert.ToHexString(SHA256.HashData(data));
             if (!string.Equals(hash, assetEntry.Sha256, StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidDataException($"Invalid checksum for asset '{assetEntry.FileName}'.");
             }
 
-            project.Assets.Add(assetEntry.Id, new ProjectAsset
-            {
-                Id = assetEntry.Id,
-                FileName = assetEntry.FileName,
-                MediaType = assetEntry.MediaType,
-                Sha256 = hash,
-                Data = data
-            });
+            project.Assets.Add(assetEntry.Id, ProjectAsset.FromOwnedBytes(
+                assetEntry.Id,
+                assetEntry.FileName,
+                assetEntry.MediaType,
+                data));
         }
 
         ValidatePluginRequirements(manifest, document);
@@ -143,7 +142,7 @@ public sealed class MerdPackageRepository : IProjectRepository
                 && project.Document.Settings.CreateBackupOnSave
                 && !fullPath.EndsWith(".autosave.merd", StringComparison.OrdinalIgnoreCase))
             {
-                File.Copy(fullPath, fullPath + ".bak", overwrite: true);
+                CreateBackupAtomically(fullPath);
             }
 
             File.Move(temporaryPath, fullPath, overwrite: true);
@@ -154,6 +153,31 @@ public sealed class MerdPackageRepository : IProjectRepository
             {
                 File.Delete(temporaryPath);
             }
+        }
+    }
+
+    private static void CreateBackupAtomically(string sourcePath)
+    {
+        var backupPath = sourcePath + ".bak";
+        var temporaryBackup = backupPath + $".{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.Copy(sourcePath, temporaryBackup, overwrite: false);
+            using (var stream = new FileStream(
+                       temporaryBackup,
+                       FileMode.Open,
+                       FileAccess.ReadWrite,
+                       FileShare.Read,
+                       1,
+                       FileOptions.WriteThrough))
+            {
+                stream.Flush(flushToDisk: true);
+            }
+            File.Move(temporaryBackup, backupPath, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporaryBackup)) File.Delete(temporaryBackup);
         }
     }
 
@@ -170,7 +194,7 @@ public sealed class MerdPackageRepository : IProjectRepository
             Version = MerdDocument.CurrentFormatVersion,
             DocumentId = project.Document.Id,
             Title = project.Document.Title,
-            SavedUtc = DateTimeOffset.UtcNow
+            SavedUtc = _clock.UtcNow
         };
         foreach (var requirement in DocumentPluginReferences.Collect(project.Document))
         {
@@ -189,7 +213,7 @@ public sealed class MerdPackageRepository : IProjectRepository
             cancellationToken.ThrowIfCancellationRequested();
             var extension = SanitizeExtension(Path.GetExtension(asset.FileName));
             var entryName = $"assets/{asset.Id:N}{extension}";
-            var hash = Convert.ToHexString(SHA256.HashData(asset.Data));
+            var hash = asset.Sha256;
             manifest.Assets.Add(new MerdAssetEntry
             {
                 Id = asset.Id,
@@ -197,7 +221,7 @@ public sealed class MerdPackageRepository : IProjectRepository
                 FileName = Path.GetFileName(asset.FileName),
                 MediaType = asset.MediaType,
                 Sha256 = hash,
-                Length = asset.Data.LongLength
+                Length = asset.Data.Length
             });
         }
 
@@ -250,7 +274,7 @@ public sealed class MerdPackageRepository : IProjectRepository
         var expandedLength = checked(documentLength + manifestLength);
         foreach (var asset in project.Assets.Values)
         {
-            expandedLength = checked(expandedLength + asset.Data.LongLength);
+            expandedLength = checked(expandedLength + asset.Data.Length);
             if (expandedLength > MaxPackageBytes)
             {
                 throw new InvalidDataException("The expanded MERD project exceeds the maximum allowed size.");
@@ -428,32 +452,6 @@ public sealed class MerdPackageRepository : IProjectRepository
             || name.Contains('\\') || name.Split('/').Any(segment => segment is "" or "." or ".."))
         {
             throw new InvalidDataException($"Invalid internal package path: {name}");
-        }
-    }
-
-    private static async Task CopyToLimitedAsync(
-        Stream source,
-        Stream destination,
-        long maximumBytes,
-        CancellationToken cancellationToken)
-    {
-        var buffer = new byte[64 * 1024];
-        long total = 0;
-        while (true)
-        {
-            var read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
-            if (read == 0)
-            {
-                return;
-            }
-
-            total += read;
-            if (total > maximumBytes)
-            {
-                throw new InvalidDataException("Compressed asset exceeds its declared size.");
-            }
-
-            await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
         }
     }
 

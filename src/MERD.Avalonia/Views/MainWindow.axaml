@@ -3,6 +3,7 @@
         xmlns:vm="using:MERD.Presentation.ViewModels"
         xmlns:docking="using:MERD.Avalonia.Docking"
         x:Class="MERD.Avalonia.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
         x:Name="RootWindow"
         Title="{Binding WindowTitle}"
         Width="1320"
@@ -404,7 +405,7 @@
                     SelectionChanged="OnZoomSelectionChanged"
                     ToolTip.Tip="Zoom">
             <ComboBox.ItemTemplate>
-              <DataTemplate>
+              <DataTemplate x:CompileBindings="False">
                 <TextBlock Text="{Binding StringFormat='{}{0:0}%'}" />
               </DataTemplate>
             </ComboBox.ItemTemplate>

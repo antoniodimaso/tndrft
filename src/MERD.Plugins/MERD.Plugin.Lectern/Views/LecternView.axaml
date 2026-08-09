@@ -31,7 +31,7 @@
                     SelectionChanged="OnZoomSelectionChanged"
                     ToolTip.Tip="Zoom">
             <ComboBox.ItemTemplate>
-              <DataTemplate>
+              <DataTemplate x:CompileBindings="False">
                 <TextBlock Text="{Binding StringFormat='{}{0}%'}" />
               </DataTemplate>
             </ComboBox.ItemTemplate>

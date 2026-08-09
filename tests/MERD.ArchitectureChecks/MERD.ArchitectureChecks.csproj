@@ -1,8 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>MERD.ArchitectureChecks</RootNamespace>
+    <IsTestProject>true</IsTestProject>
+    <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\MERD.Domain\MERD.Domain.csproj" />
@@ -13,5 +14,11 @@
     <ProjectReference Include="..\..\src\MERD.ImportExport\MERD.ImportExport.csproj" />
     <ProjectReference Include="..\..\src\MERD.Avalonia\MERD.Avalonia.csproj" />
     <ProjectReference Include="..\MERD.TestPlugin\MERD.TestPlugin.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+    <PackageReference Include="coverlet.collector" PrivateAssets="all" />
   </ItemGroup>
 </Project>

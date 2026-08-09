@@ -1,7 +1,12 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Layout;
 using Avalonia.Markup.Xaml;
+using MERD.Application.Abstractions;
 using MERD.Avalonia.Composition;
+using MERD.Avalonia.Services;
+using MERD.Infrastructure.Platform;
 
 namespace MERD.Avalonia;
 
@@ -13,8 +18,60 @@ public sealed partial class App : global::Avalonia.Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            desktop.MainWindow = MerdApplicationComposition.CreateMainWindow();
+            desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            var bootstrap = CreateBootstrapWindow();
+            desktop.MainWindow = bootstrap;
+            CompleteInitializationAsync(desktop, bootstrap);
         }
         base.OnFrameworkInitializationCompleted();
+    }
+
+    private static Window CreateBootstrapWindow()
+        => new()
+        {
+            Title = "MERD",
+            Width = 360,
+            Height = 120,
+            CanResize = false,
+            WindowStartupLocation = WindowStartupLocation.CenterScreen,
+            Content = new StackPanel
+            {
+                Margin = new Thickness(24),
+                Spacing = 14,
+                VerticalAlignment = VerticalAlignment.Center,
+                Children =
+                {
+                    new TextBlock { Text = "Loading MERD…", HorizontalAlignment = HorizontalAlignment.Center },
+                    new ProgressBar { IsIndeterminate = true, Height = 4 }
+                }
+            }
+        };
+
+    private static async void CompleteInitializationAsync(
+        IClassicDesktopStyleApplicationLifetime desktop,
+        Window bootstrap)
+    {
+        try
+        {
+            var mainWindow = await MerdApplicationComposition.CreateMainWindowAsync();
+            desktop.MainWindow = mainWindow;
+            mainWindow.Show();
+            bootstrap.Close();
+            desktop.ShutdownMode = ShutdownMode.OnLastWindowClose;
+        }
+        catch (Exception exception) when (!ExceptionPolicy.IsFatal(exception))
+        {
+            new FileDiagnosticLog(new AppPaths(), DiagnosticLogPaths.ApplicationVersion)
+                .Write(exception, "initialize MERD");
+            bootstrap.Content = new TextBlock
+            {
+                Margin = new Thickness(24),
+                Text = "MERD could not start. See the diagnostic log.",
+                TextWrapping = global::Avalonia.Media.TextWrapping.Wrap,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            desktop.ShutdownMode = ShutdownMode.OnLastWindowClose;
+        }
     }
 }

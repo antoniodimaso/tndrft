@@ -12,6 +12,7 @@ public sealed class ListBlock : DocumentBlock
 
 public sealed class ListItemContent
 {
+    public Guid Id { get; set; } = Guid.NewGuid();
     public List<InlineRun> Runs { get; set; } = [new InlineRun()];
     public ParagraphStyle Style { get; set; } = new();
 }

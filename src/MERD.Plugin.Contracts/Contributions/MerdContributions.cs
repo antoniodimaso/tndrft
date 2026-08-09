@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using MERD.Application.Abstractions;
 using MERD.Domain.Blocks;
+using MERD.Domain.Documents;
 using MERD.Extensibility.Contracts;
 
 namespace MERD.Extensibility.Contributions;
@@ -82,6 +83,10 @@ public sealed record MerdExporterContribution(
     Func<IServiceProvider, IDocumentExporter> CreateExporter,
     int Order = 0) : MerdContribution(Id, Order);
 
+/// <param name="Migrate">
+/// Converts data directly from the supplied stored schema version to <paramref name="CurrentSchemaVersion"/>.
+/// The host invokes it once and preserves the original opaque data if conversion fails.
+/// </param>
 public sealed record MerdDocumentBlockContribution(
     string Id,
     string TypeId,
@@ -97,6 +102,10 @@ public sealed record MerdDocumentBlockContribution(
     Func<PluginBlock, IMerdEditorMappingContext, JsonObject>? ToEditorNodeWithContext = null,
     Func<JsonObject, IMerdEditorMappingContext, PluginBlock>? FromEditorNodeWithContext = null) : MerdContribution(Id, Order);
 
+/// <param name="Migrate">
+/// Converts data directly from the supplied stored schema version to <paramref name="CurrentSchemaVersion"/>.
+/// The host invokes it once and preserves the original opaque data if conversion fails.
+/// </param>
 public sealed record MerdInlineContentContribution(
     string Id,
     string TypeId,
@@ -111,6 +120,19 @@ public sealed record MerdInlineContentContribution(
     Func<PluginInlineContent, InlineRun>? MaterializeNativeContent = null,
     Func<PluginInlineContent, IMerdEditorMappingContext, JsonObject>? ToEditorNodeWithContext = null,
     Func<JsonObject, IMerdEditorMappingContext, PluginInlineContent>? FromEditorNodeWithContext = null) : MerdContribution(Id, Order);
+
+public sealed record MerdJsonMigrationStep(
+    int FromVersion,
+    Func<JsonObject, JsonObject> Apply);
+
+public sealed record MerdDocumentStateContribution(
+    string Id,
+    string TypeId,
+    int CurrentSchemaVersion,
+    int MinimumReadableSchemaVersion = 1,
+    IReadOnlyList<MerdJsonMigrationStep>? Migrations = null,
+    Func<PluginDocumentState, IReadOnlyList<string>>? ValidateState = null,
+    int Order = 0) : MerdContribution(Id, Order);
 
 public interface IMerdEditorMappingContext
 {

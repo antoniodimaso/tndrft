@@ -49,8 +49,21 @@ public interface IErrorHandler
 
 public static class ExceptionPolicy
 {
+    public static bool IsFatal(Exception exception)
+        => exception is OutOfMemoryException or StackOverflowException or AccessViolationException;
+
+    public static bool IsProgrammingError(Exception exception)
+        => exception is NullReferenceException
+            or IndexOutOfRangeException
+            or InvalidCastException
+            or DivideByZeroException
+            or System.Diagnostics.UnreachableException;
+
     public static bool IsRecoverable(Exception exception)
-        => exception is not OutOfMemoryException and not StackOverflowException and not AccessViolationException;
+        => !IsFatal(exception) && !IsProgrammingError(exception);
+
+    public static bool CanContinueAfterUnhandled(Exception exception)
+        => IsRecoverable(exception) && exception is not InvalidOperationException;
 }
 
 public interface IDiagnosticLog
@@ -64,9 +77,17 @@ public interface IClock
     DateTimeOffset UtcNow { get; }
 }
 
+/// <summary>Marshals state mutations onto the application-owned synchronization context.</summary>
+public interface IApplicationDispatcher
+{
+    Task InvokeAsync(Action action, CancellationToken cancellationToken = default);
+    Task<T> InvokeAsync<T>(Func<T> action, CancellationToken cancellationToken = default);
+}
+
 public interface IAppPaths
 {
     string LogsDirectory { get; }
+    string CacheDirectory { get; }
     string PluginsDirectory { get; }
     string PluginSettingsPath { get; }
     string RecoveryDirectory { get; }
@@ -100,4 +121,10 @@ public interface IAssetFileReader
 public interface IDocumentExportArtifactProvider
 {
     IReadOnlyList<string> GetAuxiliaryDirectoryPaths(string documentPath);
+}
+
+/// <summary>Removes auxiliary export versions that are no longer referenced by the committed document.</summary>
+public interface IDocumentExportArtifactCleaner
+{
+    void CleanupObsoleteArtifacts(string documentPath, IReadOnlyList<string> committedDirectoryPaths);
 }

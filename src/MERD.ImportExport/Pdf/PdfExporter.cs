@@ -3,20 +3,67 @@ using MERD.Domain;
 using MERD.Domain.Blocks;
 using MERD.Domain.Documents;
 using MERD.Domain.Styling;
+using QuestPDF.Drawing;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
 
 namespace MERD.ImportExport.Pdf;
 
-public sealed class PdfExporter : IDocumentExporter
+public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IBackgroundDocumentConverter
 {
+    private const string PortableFontFamily = "Lato";
+    private static readonly object FontRegistrationLock = new();
+    private static bool _fontsRegistered;
+
     public IReadOnlyCollection<string> SupportedExtensions { get; } = [".pdf"];
+
+    public IReadOnlyList<DocumentExportWarning> Analyze(MerdProject project)
+    {
+        var blocks = project.Document.Traverse()
+            .Where(node => node.Page is not null)
+            .SelectMany(node => node.Page!.Blocks)
+            .SelectMany(TraverseBlocks)
+            .ToArray();
+        var runs = blocks
+            .SelectMany(block => block switch
+            {
+                ParagraphBlock paragraph => paragraph.Runs,
+                ListBlock list => list.Items.SelectMany(item => item.Runs),
+                _ => []
+            })
+            .ToArray();
+        var warnings = new List<DocumentExportWarning>();
+
+        if (blocks.OfType<MathBlock>().Any() || runs.Any(run => run.IsMath))
+        {
+            warnings.Add(new("pdf.math-source", "Equations are exported as LaTeX source."));
+        }
+
+        if (blocks.OfType<PluginBlock>().Any() || runs.Any(run => run.PluginContent is not null))
+        {
+            warnings.Add(new("pdf.plugin-fallback", "Plug-in content is exported using its preview or fallback."));
+        }
+
+        if (project.Document.PluginStates.Count > 0)
+        {
+            warnings.Add(new("pdf.plugin-state", "Plug-in document state is not included."));
+        }
+
+        if (!string.Equals(project.Document.Settings.DefaultFontFamily, PortableFontFamily, StringComparison.OrdinalIgnoreCase)
+            || runs.Any(run => !string.Equals(run.Style.FontFamily, PortableFontFamily, StringComparison.OrdinalIgnoreCase)))
+        {
+            warnings.Add(new("pdf.font-substitution", $"Fonts are replaced with the bundled {PortableFontFamily} family."));
+        }
+
+        return warnings;
+    }
 
     public Task ExportAsync(MerdProject project, string path, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         QuestPDF.Settings.License = LicenseType.Community;
+        EnsurePortableFonts();
 
         var pages = project.Document.Traverse()
             .Where(node => node.IsPage && node.Page is not null)
@@ -47,7 +94,7 @@ public sealed class PdfExporter : IDocumentExporter
             page.MarginLeft((float)pageContent.Settings.MarginLeftMm, Unit.Millimetre);
             page.PageColor(ToQuestColor(pageContent.Settings.BackgroundHex));
             page.DefaultTextStyle(style => style
-                .FontFamily(project.Document.Settings.DefaultFontFamily)
+                .FontFamily(PortableFontFamily)
                 .FontSize((float)project.Document.Settings.DefaultFontSizePt));
 
             page.Content().Column(column =>
@@ -79,36 +126,7 @@ public sealed class PdfExporter : IDocumentExporter
                     ParagraphAlignment.Right => item.AlignRight(),
                     _ => item
                 };
-                item.Text(text =>
-                {
-                    foreach (var run in paragraph.Runs)
-                    {
-                        if (run.PluginContent is { } pluginInline)
-                        {
-                            text.Span(pluginInline.Fallback?.PlainText ?? $"[{pluginInline.PluginId}:{pluginInline.TypeId}]")
-                                .FontColor(Colors.Grey.Darken1);
-                            continue;
-                        }
-
-                        if (run.IsMath)
-                        {
-                            text.Span($"${run.MathLatex}$")
-                                .FontFamily("Cascadia Mono")
-                                .FontSize((float)run.Style.FontSizePt)
-                                .FontColor(ToQuestColor(run.Style.ForegroundHex));
-                            continue;
-                        }
-
-                        var span = text.Span(run.Text)
-                            .FontFamily(run.Style.FontFamily)
-                            .FontSize((float)run.Style.FontSizePt)
-                            .FontColor(ToQuestColor(run.Style.ForegroundHex));
-                        if (run.Style.Bold) span.Bold();
-                        if (run.Style.Italic) span.Italic();
-                        if (run.Style.Underline) span.Underline();
-                        if (run.Style.Strikethrough) span.Strikethrough();
-                    }
-                });
+                item.Text(text => ComposeRuns(text, paragraph.Runs));
                 break;
 
             case ListBlock list:
@@ -122,34 +140,7 @@ public sealed class PdfExporter : IDocumentExporter
                         {
                             row.ConstantItem(8, Unit.Millimetre)
                                 .Text(list.Ordered ? $"{list.StartIndex + itemIndex}." : "•");
-                            row.RelativeItem().Text(text =>
-                            {
-                                foreach (var run in list.Items[itemIndex].Runs)
-                                {
-                                    if (run.PluginContent is { } pluginInline)
-                                    {
-                                        text.Span(pluginInline.Fallback?.PlainText ?? $"[{pluginInline.PluginId}:{pluginInline.TypeId}]")
-                                            .FontColor(Colors.Grey.Darken1);
-                                        continue;
-                                    }
-
-                                    if (run.IsMath)
-                                    {
-                                        text.Span($"${run.MathLatex}$")
-                                            .FontFamily("Cascadia Mono")
-                                            .FontSize((float)run.Style.FontSizePt)
-                                            .FontColor(ToQuestColor(run.Style.ForegroundHex));
-                                        continue;
-                                    }
-
-                                    var span = text.Span(run.Text)
-                                        .FontFamily(run.Style.FontFamily)
-                                        .FontSize((float)run.Style.FontSizePt)
-                                        .FontColor(ToQuestColor(run.Style.ForegroundHex));
-                                    if (run.Style.Bold) span.Bold();
-                                    if (run.Style.Italic) span.Italic();
-                                }
-                            });
+                            row.RelativeItem().Text(text => ComposeRuns(text, list.Items[itemIndex].Runs));
                         });
                     }
                 });
@@ -166,7 +157,7 @@ public sealed class PdfExporter : IDocumentExporter
                 imageContainer
                     .Width((float)image.WidthMm, Unit.Millimetre)
                     .Height((float)image.HeightMm, Unit.Millimetre)
-                    .Image(asset.Data)
+                    .Image(asset.Data.ToArray())
                     .FitArea();
                 if (!string.IsNullOrWhiteSpace(image.Caption))
                 {
@@ -175,8 +166,6 @@ public sealed class PdfExporter : IDocumentExporter
                 break;
 
             case MathBlock math:
-                // PDF export remains fully local and platform-neutral. The original LaTeX
-                // is preserved even when a TeX renderer is unavailable in the export layer.
                 var mathItem = column.Item();
                 mathItem = math.Alignment switch
                 {
@@ -190,7 +179,7 @@ public sealed class PdfExporter : IDocumentExporter
                     .Background(Colors.Grey.Lighten4)
                     .Padding(8)
                     .Text($"$${math.Latex}$$")
-                    .FontFamily("Cascadia Mono")
+                    .FontFamily(PortableFontFamily)
                     .FontSize(11);
                 break;
 
@@ -239,7 +228,7 @@ public sealed class PdfExporter : IDocumentExporter
                     && project.FindAsset(previewId) is { } previewAsset
                     && previewAsset.MediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
                 {
-                    column.Item().AlignCenter().Image(previewAsset.Data).FitWidth();
+                    column.Item().AlignCenter().Image(previewAsset.Data.ToArray()).FitWidth();
                 }
                 else
                 {
@@ -255,6 +244,77 @@ public sealed class PdfExporter : IDocumentExporter
                         });
                 }
                 break;
+        }
+    }
+
+    private static void ComposeRuns(TextDescriptor text, IEnumerable<InlineRun> runs)
+    {
+        foreach (var run in runs)
+        {
+            if (run.PluginContent is { } pluginInline)
+            {
+                text.Span(pluginInline.Fallback?.PlainText ?? $"[{pluginInline.PluginId}:{pluginInline.TypeId}]")
+                    .FontColor(Colors.Grey.Darken1);
+                continue;
+            }
+
+            if (run.IsMath)
+            {
+                text.Span($"${run.MathLatex}$")
+                    .FontFamily(PortableFontFamily)
+                    .FontSize((float)run.Style.FontSizePt)
+                    .FontColor(ToQuestColor(run.Style.ForegroundHex));
+                continue;
+            }
+
+            var span = text.Span(run.Text)
+                .FontFamily(PortableFontFamily)
+                .FontSize((float)run.Style.FontSizePt)
+                .FontColor(ToQuestColor(run.Style.ForegroundHex));
+            if (run.Style.Bold) span.Bold();
+            if (run.Style.Italic) span.Italic();
+            if (run.Style.Underline) span.Underline();
+            if (run.Style.Strikethrough) span.Strikethrough();
+        }
+    }
+
+    private static IEnumerable<DocumentBlock> TraverseBlocks(DocumentBlock block)
+    {
+        yield return block;
+        if (block is DefinitionBlock definition)
+        {
+            foreach (var child in definition.Blocks.SelectMany(TraverseBlocks))
+            {
+                yield return child;
+            }
+        }
+    }
+
+    private static void EnsurePortableFonts()
+    {
+        lock (FontRegistrationLock)
+        {
+            if (_fontsRegistered)
+            {
+                return;
+            }
+
+            var assembly = typeof(PdfExporter).Assembly;
+            foreach (var resourceName in new[]
+                     {
+                         "MERD.Fonts.Lato.Regular",
+                         "MERD.Fonts.Lato.Bold",
+                         "MERD.Fonts.Lato.Italic",
+                         "MERD.Fonts.Lato.BoldItalic"
+                     })
+            {
+                using var stream = assembly.GetManifestResourceStream(resourceName)
+                    ?? throw new InvalidOperationException($"Embedded PDF font '{resourceName}' is unavailable.");
+                FontManager.RegisterFont(stream);
+            }
+
+            QuestPDF.Settings.UseEnvironmentFonts = false;
+            _fontsRegistered = true;
         }
     }
 

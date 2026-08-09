@@ -1,6 +1,4 @@
 using MERD.Domain.Blocks;
-using System.Text.Json.Nodes;
-
 namespace MERD.Domain.Documents;
 
 public static class DocumentAssetReferences
@@ -11,7 +9,7 @@ public static class DocumentAssetReferences
         var result = new HashSet<Guid>();
         foreach (var state in document.PluginStates)
         {
-            CollectJsonAssetIds(state.Data, result);
+            AddAssetIds(state.AssetIds, result);
         }
         foreach (var page in document.Traverse().Where(node => node.Page is not null).Select(node => node.Page!))
         {
@@ -52,7 +50,6 @@ public static class DocumentAssetReferences
                     break;
                 case PluginBlock plugin:
                     AddPluginAssets(plugin.AssetIds, plugin.Fallback, result);
-                    CollectJsonAssetIds(plugin.Data, result);
                     break;
                 case ParagraphBlock paragraph:
                     CollectRuns(paragraph.Runs, result);
@@ -80,7 +77,6 @@ public static class DocumentAssetReferences
             if (run.PluginContent is { } plugin)
             {
                 AddPluginAssets(plugin.AssetIds, plugin.Fallback, result);
-                CollectJsonAssetIds(plugin.Data, result);
             }
         }
     }
@@ -100,27 +96,12 @@ public static class DocumentAssetReferences
         }
     }
 
-    private static void CollectJsonAssetIds(JsonNode? root, HashSet<Guid> result)
+    private static void AddAssetIds(IEnumerable<Guid>? assetIds, HashSet<Guid> result)
     {
-        if (root is null) return;
-        var pending = new Stack<JsonNode>();
-        pending.Push(root);
-        while (pending.TryPop(out var node))
+        if (assetIds is null) return;
+        foreach (var id in assetIds)
         {
-            switch (node)
-            {
-                case JsonValue value when value.TryGetValue<string>(out var text)
-                    && Guid.TryParse(text, out var id)
-                    && id != Guid.Empty:
-                    result.Add(id);
-                    break;
-                case JsonObject value:
-                    foreach (var child in value.Select(item => item.Value).OfType<JsonNode>()) pending.Push(child);
-                    break;
-                case JsonArray value:
-                    foreach (var child in value.OfType<JsonNode>()) pending.Push(child);
-                    break;
-            }
+            if (id != Guid.Empty) result.Add(id);
         }
     }
 }

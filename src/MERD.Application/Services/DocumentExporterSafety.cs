@@ -24,13 +24,8 @@ public static class DocumentExporterSafety
             directory,
             $".{Path.GetFileName(fullPath)}.{Guid.NewGuid():N}.tmp");
         var temporaryPath = Path.Combine(stagingDirectory, Path.GetFileName(fullPath));
-        var stagedDirectories = exporter is IDocumentExportArtifactProvider artifacts
-            ? artifacts.GetAuxiliaryDirectoryPaths(temporaryPath).Select(Path.GetFullPath).ToArray()
-            : [];
-        var targetDirectories = exporter is IDocumentExportArtifactProvider targetArtifacts
-            ? targetArtifacts.GetAuxiliaryDirectoryPaths(fullPath).Select(Path.GetFullPath).ToArray()
-            : [];
-        ValidateArtifactPaths(stagedDirectories, targetDirectories, stagingDirectory, directory);
+        string[] stagedDirectories = [];
+        string[] targetDirectories = [];
 
         var validationErrors = DomainRules.Validate(project);
         if (validationErrors.Count != 0)
@@ -48,6 +43,16 @@ public static class DocumentExporterSafety
             {
                 throw new InvalidDataException("The exporter did not produce an output file.");
             }
+            if (exporter is IDocumentExportArtifactProvider artifacts)
+            {
+                stagedDirectories = artifacts.GetAuxiliaryDirectoryPaths(temporaryPath)
+                    .Select(Path.GetFullPath)
+                    .ToArray();
+                targetDirectories = stagedDirectories
+                    .Select(staged => Path.Combine(directory, Path.GetFileName(staged)))
+                    .ToArray();
+            }
+            ValidateArtifactPaths(stagedDirectories, targetDirectories, stagingDirectory, directory);
             InstallAuxiliaryDirectories(stagedDirectories, targetDirectories, backups, installedDirectories);
             File.Move(temporaryPath, fullPath, overwrite: true);
         }
@@ -65,6 +70,11 @@ public static class DocumentExporterSafety
 
         // Cleanup is intentionally best-effort after the new file and its sidecars are committed.
         foreach (var (_, backup) in backups) TryDeleteDirectory(backup);
+        if (exporter is IDocumentExportArtifactCleaner cleaner)
+        {
+            try { cleaner.CleanupObsoleteArtifacts(fullPath, targetDirectories); }
+            catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception)) { }
+        }
     }
 
     private static void ValidateArtifactPaths(

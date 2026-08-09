@@ -10,6 +10,13 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="DocumentFormat.OpenXml" />
-    <PackageReference Include="QuestPDF" />
+    <PackageReference Include="QuestPDF" GeneratePathProperty="true" />
+    <PackageReference Include="Markdig" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="$(PkgQuestPDF)\LatoFont\Lato-Regular.ttf" LogicalName="MERD.Fonts.Lato.Regular" />
+    <EmbeddedResource Include="$(PkgQuestPDF)\LatoFont\Lato-Bold.ttf" LogicalName="MERD.Fonts.Lato.Bold" />
+    <EmbeddedResource Include="$(PkgQuestPDF)\LatoFont\Lato-Italic.ttf" LogicalName="MERD.Fonts.Lato.Italic" />
+    <EmbeddedResource Include="$(PkgQuestPDF)\LatoFont\Lato-BoldItalic.ttf" LogicalName="MERD.Fonts.Lato.BoldItalic" />
   </ItemGroup>
 </Project>

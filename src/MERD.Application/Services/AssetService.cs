@@ -5,16 +5,26 @@ using MERD.Domain.Validation;
 
 namespace MERD.Application.Services;
 
-public sealed class AssetService(DocumentSession session, IAssetFileReader files)
+public sealed class AssetService(
+    DocumentSession session,
+    IAssetFileReader files,
+    IApplicationDispatcher? dispatcher = null)
 {
+    private readonly IApplicationDispatcher _dispatcher = dispatcher ?? InlineApplicationDispatcher.Instance;
+
     public async Task<ProjectAsset> AddFileAsync(string path, CancellationToken cancellationToken = default)
-        => CommitPrepared(await PrepareFileAsync(path, cancellationToken).ConfigureAwait(true));
+    {
+        var prepared = await PrepareFileAsync(path, cancellationToken).ConfigureAwait(false);
+        return await _dispatcher.InvokeAsync(
+            () => CommitPrepared(prepared),
+            cancellationToken).ConfigureAwait(false);
+    }
 
     public async Task<ProjectAsset> PrepareFileAsync(string path, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
-        var content = await files.ReadAsync(path, cancellationToken).ConfigureAwait(true);
+        var content = await files.ReadAsync(path, cancellationToken).ConfigureAwait(false);
         if (content.Data is null || content.Data.LongLength > DomainRules.MaxAssetBytes)
         {
             throw new InvalidDataException($"The asset exceeds the {DomainRules.MaxAssetBytes}-byte limit.");
@@ -28,28 +38,25 @@ public sealed class AssetService(DocumentSession session, IAssetFileReader files
             throw new InvalidDataException("The asset has invalid file metadata.");
         }
         var hash = Convert.ToHexString(SHA256.HashData(content.Data));
-        var existing = session.Project.Assets.Values.FirstOrDefault(asset => asset.Sha256 == hash);
-        if (existing is not null)
+        var inventory = await _dispatcher.InvokeAsync(() =>
         {
-            return existing;
+            var existing = session.Project.Assets.Values.FirstOrDefault(asset => asset.Sha256 == hash);
+            var currentBytes = session.Project.Assets.Values.Aggregate(
+                0L,
+                static (total, asset) => checked(total + asset.Data.Length));
+            return (Existing: existing, CurrentBytes: currentBytes);
+        }, cancellationToken).ConfigureAwait(false);
+        if (inventory.Existing is not null)
+        {
+            return inventory.Existing;
         }
-        var currentBytes = session.Project.Assets.Values.Aggregate(
-            0L,
-            static (total, asset) => checked(total + asset.Data.LongLength));
-        if (currentBytes > DomainRules.MaxProjectAssetBytes - content.Data.LongLength)
+        if (inventory.CurrentBytes > DomainRules.MaxProjectAssetBytes - content.Data.LongLength)
         {
             throw new InvalidDataException(
                 $"The project assets would exceed the {DomainRules.MaxProjectAssetBytes}-byte total limit.");
         }
 
-        return new ProjectAsset
-        {
-            Id = Guid.NewGuid(),
-            FileName = content.FileName,
-            MediaType = content.MediaType,
-            Sha256 = hash,
-            Data = content.Data
-        };
+        return ProjectAsset.Create(content.FileName, content.MediaType, content.Data);
     }
 
     public ProjectAsset CommitPrepared(ProjectAsset asset)
@@ -73,8 +80,8 @@ public sealed class AssetService(DocumentSession session, IAssetFileReader files
 
         var currentBytes = session.Project.Assets.Values.Aggregate(
             0L,
-            static (total, candidate) => checked(total + candidate.Data.LongLength));
-        if (currentBytes > DomainRules.MaxProjectAssetBytes - asset.Data.LongLength)
+            static (total, candidate) => checked(total + candidate.Data.Length));
+        if (currentBytes > DomainRules.MaxProjectAssetBytes - asset.Data.Length)
         {
             throw new InvalidDataException(
                 $"The project assets would exceed the {DomainRules.MaxProjectAssetBytes}-byte total limit.");
@@ -88,8 +95,7 @@ public sealed class AssetService(DocumentSession session, IAssetFileReader files
     private static void ValidatePrepared(ProjectAsset asset)
     {
         if (asset.Id == Guid.Empty
-            || asset.Data is null
-            || asset.Data.LongLength > DomainRules.MaxAssetBytes
+            || asset.Data.Length > DomainRules.MaxAssetBytes
             || string.IsNullOrWhiteSpace(asset.FileName)
             || asset.FileName.Length > 260
             || Path.GetFileName(asset.FileName) != asset.FileName
@@ -99,7 +105,7 @@ public sealed class AssetService(DocumentSession session, IAssetFileReader files
             throw new InvalidDataException("The prepared asset is invalid.");
         }
 
-        var hash = Convert.ToHexString(SHA256.HashData(asset.Data));
+        var hash = Convert.ToHexString(SHA256.HashData(asset.Data.Span));
         if (!string.Equals(hash, asset.Sha256, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidDataException("The prepared asset checksum is invalid.");

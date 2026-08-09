@@ -25,6 +25,8 @@ public sealed class PluginAwareProjectRepository(
             project,
             plugins,
             (exception, operation) => errors?.Report(exception, operation, notifyUser: false));
+        ThrowIfInvalid(project);
+        ValidateRegisteredDocumentStates(project, plugins, errors);
         return project;
     }
 
@@ -37,7 +39,48 @@ public sealed class PluginAwareProjectRepository(
         }
 
         var persistable = PluginContentProjection.CreatePersistableProject(project, plugins);
+        ThrowIfInvalid(persistable);
         return inner.SaveAsync(path, persistable, cancellationToken);
+    }
+
+    private static void ThrowIfInvalid(MerdProject project)
+    {
+        var validationErrors = DomainRules.Validate(project);
+        if (validationErrors.Count != 0)
+        {
+            throw new InvalidDataException(string.Join(Environment.NewLine, validationErrors));
+        }
+    }
+
+    private static void ValidateRegisteredDocumentStates(
+        MerdProject project,
+        IReadOnlyMerdPluginRegistry plugins,
+        IErrorHandler? errors)
+    {
+        foreach (var state in project.Document.PluginStates)
+        {
+            if (!plugins.TryGetDocumentState(state.PluginId, state.TypeId, out var registration)
+                || registration is null)
+            {
+                continue;
+            }
+
+            if (state.SchemaVersion != registration.Contribution.CurrentSchemaVersion)
+            {
+                errors?.Report(
+                    new InvalidDataException($"Unsupported document-state schema {state.SchemaVersion}."),
+                    $"validate plug-in state '{state.PluginId}:{state.TypeId}'",
+                    notifyUser: false);
+                continue;
+            }
+            foreach (var issue in registration.Contribution.ValidateState?.Invoke(state) ?? [])
+            {
+                errors?.Report(
+                    new InvalidDataException(issue),
+                    $"validate plug-in state '{state.PluginId}:{state.TypeId}'",
+                    notifyUser: false);
+            }
+        }
     }
 }
 
@@ -50,9 +93,51 @@ public static class PluginContentMigration
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(plugins);
+        ApplyStates(project.Document.PluginStates, plugins, reportError);
         foreach (var page in project.Document.Traverse().Where(node => node.Page is not null).Select(node => node.Page!))
         {
             ApplyBlocks(page.Blocks, plugins, reportError);
+        }
+    }
+
+    private static void ApplyStates(
+        IEnumerable<MERD.Domain.Documents.PluginDocumentState> states,
+        IReadOnlyMerdPluginRegistry plugins,
+        Action<Exception, string>? reportError)
+    {
+        foreach (var state in states)
+        {
+            if (!plugins.TryGetDocumentState(state.PluginId, state.TypeId, out var registration)
+                || registration is null
+                || state.SchemaVersion >= registration.Contribution.CurrentSchemaVersion
+                || state.SchemaVersion < registration.Contribution.MinimumReadableSchemaVersion)
+            {
+                continue;
+            }
+
+            var original = state.Data.DeepClone() as JsonObject ?? [];
+            var originalVersion = state.SchemaVersion;
+            try
+            {
+                var current = original.DeepClone() as JsonObject ?? [];
+                var migrations = registration.Contribution.Migrations ?? [];
+                while (state.SchemaVersion < registration.Contribution.CurrentSchemaVersion)
+                {
+                    var step = migrations.Single(item => item.FromVersion == state.SchemaVersion);
+                    current = step.Apply(current)
+                        ?? throw new InvalidDataException("Plug-in state migration returned no data.");
+                    state.SchemaVersion++;
+                }
+                state.Data = current;
+            }
+            catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
+            {
+                state.Data = original;
+                state.SchemaVersion = originalVersion;
+                reportError?.Invoke(
+                    exception,
+                    $"migrate plug-in state '{state.PluginId}:{state.TypeId}' from schema {originalVersion}");
+            }
         }
     }
 

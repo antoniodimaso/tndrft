@@ -1,13 +1,13 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace MERD.Domain.Documents;
 
 public sealed class MerdDocument
 {
     public const string FormatIdentifier = "merd-document";
-    public const int CurrentFormatVersion = 6;
+    public const int CurrentFormatVersion = 8;
 
     public Guid Id { get; set; } = Guid.NewGuid();
     public int FormatVersion { get; set; } = CurrentFormatVersion;
@@ -59,6 +59,7 @@ public sealed class PluginDocumentState
     public string TypeId { get; set; } = string.Empty;
     public int SchemaVersion { get; set; } = 1;
     public JsonObject Data { get; set; } = [];
+    public List<Guid> AssetIds { get; set; } = [];
 
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? ExtensionData { get; set; }

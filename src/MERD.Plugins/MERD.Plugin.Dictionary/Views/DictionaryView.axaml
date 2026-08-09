@@ -1,7 +1,9 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:MERD.Plugin.Dictionary.ViewModels"
-             x:Class="MERD.Plugin.Dictionary.Views.DictionaryView">
+             xmlns:plugin="using:MERD.Plugin.Dictionary"
+             x:Class="MERD.Plugin.Dictionary.Views.DictionaryView"
+             x:DataType="plugin:DictionaryPlugin">
   <Grid RowDefinitions="Auto,2*,1,*">
     <Border Grid.Row="0" Padding="8" BorderBrush="{DynamicResource MerdBorderBrush}" BorderThickness="0,0,0,1">
       <Grid RowDefinitions="Auto,Auto" RowSpacing="6">
@@ -24,7 +26,8 @@
       <Grid>
         <ItemsControl Margin="8,6" ItemsSource="{Binding Groups}" IsVisible="{Binding HasMatches}">
           <ItemsControl.ItemTemplate>
-            <DataTemplate DataType="vm:DictionaryLetterGroupViewModel">
+            <DataTemplate DataType="vm:DictionaryLetterGroupViewModel"
+                          x:DataType="vm:DictionaryLetterGroupViewModel">
               <Grid RowDefinitions="Auto,Auto" Margin="0,0,0,2">
                 <Button Classes="dictionary-letter"
                         Tag="{Binding}"
@@ -59,7 +62,8 @@
                               ItemsSource="{Binding Entries}"
                               IsVisible="{Binding IsExpanded}">
                   <ItemsControl.ItemTemplate>
-                    <DataTemplate DataType="vm:DictionaryEntryViewModel">
+                    <DataTemplate DataType="vm:DictionaryEntryViewModel"
+                                  x:DataType="vm:DictionaryEntryViewModel">
                       <Button Classes="dictionary-entry"
                               Classes.selected="{Binding IsSelected}"
                               Tag="{Binding}"

@@ -1,20 +1,27 @@
 using MERD.Application.Abstractions;
 using MERD.Domain;
+using MERD.Infrastructure.Platform;
 
 namespace MERD.Infrastructure.Storage;
 
 public sealed class DocumentRecoveryService(
     IProjectRepository repository,
     IAppPaths paths,
-    IErrorHandler? errors = null) : IDocumentRecoveryService
+    IErrorHandler? errors = null,
+    IClock? clock = null) : IDocumentRecoveryService
 {
     private const string Extension = ".autosave.merd";
+    private const int MaximumRecoveryFiles = 50;
+    private const long MaximumRecoveryBytes = 1024L * 1024L * 1024L;
+    private readonly IClock _clock = clock ?? new SystemClock();
 
     public async Task SaveAsync(MerdProject project, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(project);
         Directory.CreateDirectory(paths.RecoveryDirectory);
-        await repository.SaveAsync(GetPath(project.Document.Id), project, cancellationToken).ConfigureAwait(false);
+        var activePath = GetPath(project.Document.Id);
+        await repository.SaveAsync(activePath, project, cancellationToken).ConfigureAwait(false);
+        Prune(activePath);
     }
 
     public async Task<DocumentRecoverySnapshot?> GetLatestAsync(CancellationToken cancellationToken = default)
@@ -76,4 +83,36 @@ public sealed class DocumentRecoveryService(
             File.Delete(path);
         }
     }
+
+    private void Prune(string? activePath = null)
+    {
+        try
+        {
+            if (!Directory.Exists(paths.RecoveryDirectory)) return;
+            var active = activePath is null ? null : Path.GetFullPath(activePath);
+            var files = Directory.EnumerateFiles(paths.RecoveryDirectory, $"*{Extension}", SearchOption.TopDirectoryOnly)
+                .Select(path => new FileInfo(path))
+                .OrderByDescending(file => file.LastWriteTimeUtc)
+                .ToList();
+            var total = files.Sum(file => file.Length);
+            var cutoff = _clock.UtcNow.UtcDateTime.AddDays(-30);
+            for (var index = 0; index < files.Count; index++)
+            {
+                var file = files[index];
+                if (active is not null && string.Equals(file.FullName, active, PathComparison)) continue;
+                if (file.LastWriteTimeUtc < cutoff || index >= MaximumRecoveryFiles || total > MaximumRecoveryBytes)
+                {
+                    total -= file.Length;
+                    file.Delete();
+                }
+            }
+        }
+        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+        {
+            errors?.Report(exception, "prune document recovery snapshots", notifyUser: false);
+        }
+    }
+
+    private static StringComparison PathComparison
+        => OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 }

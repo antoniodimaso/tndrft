@@ -16,6 +16,7 @@ public sealed class DesktopDocumentRecoveryCoordinator : IDisposable
     private readonly Func<bool> _isBusy;
     private readonly DispatcherTimer _timer;
     private bool _saving;
+    private long _lastRecoveryChangeVersion = -1;
     private bool _disposed;
 
     public DesktopDocumentRecoveryCoordinator(
@@ -63,7 +64,8 @@ public sealed class DesktopDocumentRecoveryCoordinator : IDisposable
 
     private async void OnTimerTick(object? sender, EventArgs e)
     {
-        if (_saving || !_session.IsDirty || _isBusy())
+        if (_saving || !_session.IsDirty || _isBusy()
+            || _session.ChangeVersion == _lastRecoveryChangeVersion)
         {
             return;
         }
@@ -74,10 +76,13 @@ public sealed class DesktopDocumentRecoveryCoordinator : IDisposable
             await _operations.RunAsync(async token =>
             {
                 await _stateCoordinator.FlushAsync(token).ConfigureAwait(true);
+                var recoveryChangeVersion = _session.ChangeVersion;
+                if (recoveryChangeVersion == _lastRecoveryChangeVersion) return;
                 var snapshot = ProjectSnapshot.Create(_session.Project);
                 _session.CaptureCurrentPageForSave(snapshot);
                 DocumentAssetReferences.RemoveUnreferenced(snapshot);
                 await _recovery.SaveAsync(snapshot, token).ConfigureAwait(true);
+                _lastRecoveryChangeVersion = recoveryChangeVersion;
             }).ConfigureAwait(true);
         }
         catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))

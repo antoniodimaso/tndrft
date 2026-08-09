@@ -28,7 +28,7 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
     private readonly AssetService _assets;
     private readonly IFileDialogService _files;
     private readonly IErrorHandler _errors;
-    private readonly IEmbeddedWebAssetProvider _webAssets;
+    private readonly Uri _viewerUri;
     private readonly SemaphoreSlim _scriptLock = new(1, 1);
     private LecternState _state;
     private CancellationTokenSource? _loadCancellation;
@@ -43,6 +43,7 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
     private bool _ready;
     private bool _viewerStarted;
     private bool _navigationCompleted;
+    private bool _trustedNavigation;
     private int _loadsWaitingForReady;
     private bool _syncingZoom;
     private bool _disposed;
@@ -59,9 +60,9 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
         _assets = assets;
         _files = files;
         _errors = errors;
-        _webAssets = webAssets;
+        _viewerUri = webAssets.GetLecternUri();
         _documentId = session.Project.Document.Id;
-        _state = ReadState(session.Project.Document);
+        _state = LecternDocumentStateStore.Read(session.Project.Document);
 
         InitializeComponent();
         LecternZoomBox.ItemsSource = ZoomLevels;
@@ -160,7 +161,7 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
         }
 
         var preparedAsset = await _assets.PrepareFileAsync(path);
-        if (preparedAsset.Data.LongLength <= 0 || preparedAsset.Data.LongLength > MaximumPdfBytes)
+        if (preparedAsset.Data.Length <= 0 || preparedAsset.Data.Length > MaximumPdfBytes)
         {
             throw new InvalidDataException("Lectern supports PDF files between 1 byte and 100 MiB.");
         }
@@ -213,7 +214,7 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
             _documentId = document.Id;
             _loadedAssetId = null;
             _pageCount = 0;
-            _state = ReadState(document);
+            _state = LecternDocumentStateStore.Read(document);
             UpdateChrome(_state);
             if (_ready)
             {
@@ -238,7 +239,7 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
         _navigationCompleted = false;
         _navigationCompletion = CreateNavigationCompletion();
         _viewerStarted = true;
-        LecternWebView.Source = _webAssets.GetLecternUri();
+        LecternWebView.Source = _viewerUri;
     }
 
     private void OnNavigationCompleted(object? sender, WebViewNavigationCompletedEventArgs e)
@@ -254,6 +255,7 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
             return;
         }
 
+        _trustedNavigation = LecternWebView.Source is { } source && IsViewerUri(source);
         _navigationCompleted = true;
         _navigationCompletion.TrySetResult(true);
 
@@ -344,7 +346,22 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
 
     private void OnWebMessageReceived(object? sender, WebMessageReceivedEventArgs e)
     {
-        if (string.IsNullOrWhiteSpace(e.Body)) return;
+        if (!_trustedNavigation)
+        {
+            _errors.Report(
+                new InvalidDataException("A message from an untrusted Lectern navigation was rejected."),
+                "process Lectern message",
+                notifyUser: false);
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(e.Body) || e.Body.Length > 1024 * 1024)
+        {
+            _errors.Report(
+                new InvalidDataException("Lectern sent an empty or oversized message."),
+                "process Lectern message",
+                notifyUser: false);
+            return;
+        }
         if (Dispatcher.UIThread.CheckAccess()) ProcessMessage(e.Body);
         else Dispatcher.UIThread.Post(() => ProcessMessage(e.Body));
     }
@@ -353,8 +370,12 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
     {
         try
         {
-            using var json = JsonDocument.Parse(body);
+            using var json = JsonDocument.Parse(body, new JsonDocumentOptions { MaxDepth = 32 });
             var root = json.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                throw new InvalidDataException("Lectern sent a non-object message.");
+            }
             var type = root.TryGetProperty("type", out var typeElement) ? typeElement.GetString() : null;
             switch (type)
             {
@@ -376,30 +397,33 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
                     break;
 
                 case "boot-error":
-                {
-                    var message = ReadMessage(root, "Lectern could not initialize its PDF viewer.");
-                    _viewerStartupError = message;
-                    var exception = new InvalidOperationException(message);
-                    if (!CompleteViewerLoad(root, exception))
                     {
-                        _errors.Report(exception, "initialize Lectern");
+                        var message = ReadMessage(root, "Lectern could not initialize its PDF viewer.");
+                        _viewerStartupError = message;
+                        var exception = new InvalidOperationException(message);
+                        if (!CompleteViewerLoad(root, exception))
+                        {
+                            _errors.Report(exception, "initialize Lectern");
+                        }
+                        break;
                     }
-                    break;
-                }
 
                 case "error":
-                {
-                    _loadedAssetId = null;
-                    _pageCount = 0;
-                    PageStatusText.Text = "PDF error";
-                    var message = ReadMessage(root, "PDF.js could not open the selected document.");
-                    var exception = new InvalidOperationException(message);
-                    if (!CompleteViewerLoad(root, exception))
                     {
-                        _errors.Report(exception, "render a PDF in Lectern");
+                        _loadedAssetId = null;
+                        _pageCount = 0;
+                        PageStatusText.Text = "PDF error";
+                        var message = ReadMessage(root, "PDF.js could not open the selected document.");
+                        var exception = new InvalidOperationException(message);
+                        if (!CompleteViewerLoad(root, exception))
+                        {
+                            _errors.Report(exception, "render a PDF in Lectern");
+                        }
+                        break;
                     }
-                    break;
-                }
+
+                default:
+                    throw new InvalidDataException($"Lectern sent an unsupported message type '{type ?? "<missing>"}'.");
             }
         }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException or FormatException)
@@ -506,7 +530,7 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
             return;
         }
 
-        if (asset.Data.LongLength <= 0 || asset.Data.LongLength > MaximumPdfBytes)
+        if (asset.Data.Length <= 0 || asset.Data.Length > MaximumPdfBytes)
         {
             throw new InvalidDataException("Lectern supports PDF files between 1 byte and 100 MiB.");
         }
@@ -540,7 +564,7 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var count = Math.Min(TransferChunkBytes, asset.Data.Length - offset);
-                var base64 = Convert.ToBase64String(asset.Data, offset, count);
+                var base64 = Convert.ToBase64String(asset.Data.Span.Slice(offset, count));
                 var encoded = JsonSerializer.Serialize(base64, JsonOptions);
                 await InvokeScriptAsync($"window.lecternHost.appendChunk({encoded});", cancellationToken);
             }
@@ -610,48 +634,8 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
     private LecternState CurrentState()
         => _state;
 
-    private static LecternState ReadState(MerdDocument document)
-    {
-        var stored = document.PluginStates.FirstOrDefault(state =>
-            string.Equals(state.PluginId, "antoniodim.merd.lectern", StringComparison.Ordinal)
-            && string.Equals(state.TypeId, "state", StringComparison.Ordinal));
-        if (stored is null) return new LecternState();
-        if (stored.SchemaVersion != 2)
-        {
-            throw new InvalidDataException($"Unsupported Lectern state schema {stored.SchemaVersion}.");
-        }
-        var state = stored.Data.Deserialize<LecternState>(JsonOptions)
-            ?? throw new InvalidDataException("The Lectern document state could not be read.");
-        state.ExtensionData?.Remove("pdfPath");
-        state.Validate();
-        return state;
-    }
-
     private void PersistState()
-    {
-        _state.Validate();
-        var document = _session.Project.Document;
-        var stored = document.PluginStates.FirstOrDefault(state =>
-            string.Equals(state.PluginId, "antoniodim.merd.lectern", StringComparison.Ordinal)
-            && string.Equals(state.TypeId, "state", StringComparison.Ordinal));
-        if (stored is null)
-        {
-            stored = new PluginDocumentState
-            {
-                PluginId = "antoniodim.merd.lectern",
-                TypeId = "state",
-                SchemaVersion = 2
-            };
-            document.PluginStates.Add(stored);
-            document.PluginStates.Sort(static (left, right) =>
-            {
-                var byPlugin = string.Compare(left.PluginId, right.PluginId, StringComparison.Ordinal);
-                return byPlugin != 0 ? byPlugin : string.Compare(left.TypeId, right.TypeId, StringComparison.Ordinal);
-            });
-        }
-        stored.SchemaVersion = 2;
-        stored.Data = JsonSerializer.SerializeToNode(_state, JsonOptions) as System.Text.Json.Nodes.JsonObject ?? [];
-    }
+        => LecternDocumentStateStore.Write(_session.Project.Document, _state);
 
     private void RemoveReplacedPdfAsset(Guid? previousAssetId, Guid currentAssetId)
     {
@@ -701,12 +685,25 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
 
     private void OnNavigationStarted(object? sender, WebViewNavigationStartingEventArgs e)
     {
-        if (e.Request is { } request && IsExternal(request))
+        _trustedNavigation = false;
+        var request = e.Request;
+        if (request is null || !IsViewerUri(request))
         {
             e.Cancel = true;
-            OpenExternal(request);
+            if (request is not null && IsExternal(request))
+            {
+                OpenExternal(request);
+            }
+            else
+            {
+                _errors.Report(
+                    new InvalidOperationException("Lectern blocked navigation outside its packaged viewer."),
+                    "validate Lectern navigation",
+                    notifyUser: false);
+            }
             return;
         }
+        _trustedNavigation = true;
 
         var replacingLoadedPage = _navigationCompleted;
         _ready = false;
@@ -725,12 +722,20 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
 
     private void OnNewWindowRequested(object? sender, WebViewNewWindowRequestedEventArgs e)
     {
+        e.Handled = true;
         if (e.Request is { } request && IsExternal(request))
         {
-            e.Handled = true;
             OpenExternal(request);
         }
     }
+
+    private bool IsViewerUri(Uri candidate)
+        => Uri.Compare(
+            candidate,
+            _viewerUri,
+            UriComponents.AbsoluteUri,
+            UriFormat.SafeUnescaped,
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) == 0;
 
     private static bool IsExternal(Uri uri)
         => uri.Scheme is "http" or "https" or "mailto";

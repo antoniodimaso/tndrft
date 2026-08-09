@@ -12,10 +12,10 @@ public sealed class DocumentOperationGate : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(operation);
 
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(true);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return await operation(cancellationToken).ConfigureAwait(true);
+            return await operation(cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -29,9 +29,9 @@ public sealed class DocumentOperationGate : IDisposable
     {
         await RunAsync(async token =>
         {
-            await operation(token).ConfigureAwait(true);
+            await operation(token).ConfigureAwait(false);
             return true;
-        }, cancellationToken).ConfigureAwait(true);
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     public void Dispose()

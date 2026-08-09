@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Runtime.Loader;
 using System.Text.Json;
+using MERD.Application.Abstractions;
 using MERD.Extensibility.Contracts;
 using MERD.Extensibility.Contributions;
 using MERD.Extensibility.Registry;
@@ -10,7 +11,7 @@ namespace MERD.Extensibility.Loading;
 
 public sealed record MerdPluginSource(string Directory, MerdPluginOrigin Origin, bool CreateIfMissing = false);
 
-public sealed class MerdPluginLoader : IDisposable, IAsyncDisposable
+public sealed class MerdPluginLoader : IAsyncDisposable
 {
     private const int MaxPackagesPerSource = 1_000;
     private static readonly JsonSerializerOptions ManifestJson = new(JsonSerializerDefaults.Web)
@@ -22,8 +23,21 @@ public sealed class MerdPluginLoader : IDisposable, IAsyncDisposable
     };
 
     private readonly List<PluginLoadContext> _contexts = [];
-    private readonly List<IMerdPluginLifecycle> _lifecycles = [];
+    private readonly List<LoadedLifecycle> _lifecycles = [];
+    private readonly string _verifiedCacheDirectory;
+    private readonly IClock _clock;
+    private Action<Exception, string>? _reportError;
     private bool _disposed;
+
+    public MerdPluginLoader(string? verifiedCacheDirectory = null, IClock? clock = null)
+    {
+        _verifiedCacheDirectory = Path.GetFullPath(verifiedCacheDirectory ?? Path.Combine(
+            Path.GetTempPath(),
+            "MERD",
+            "VerifiedPlugins",
+            Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        _clock = clock ?? new UtcClock();
+    }
 
     public async Task<MerdPluginCatalog> LoadAsync(
         IEnumerable<MerdPluginSource> sources,
@@ -40,6 +54,7 @@ public sealed class MerdPluginLoader : IDisposable, IAsyncDisposable
         ArgumentNullException.ThrowIfNull(registry);
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(settingsStore);
+        _reportError = reportError;
 
         MerdPluginSettings settings;
         try
@@ -127,7 +142,25 @@ public sealed class MerdPluginLoader : IDisposable, IAsyncDisposable
                         continue;
                     }
 
+                    var loadPath = packagePath;
+                    if (source.Origin == MerdPluginOrigin.External)
+                    {
+                        var trustedHash = settings.TrustedPackageHashes[manifest.Id];
+                        loadPath = PrepareVerifiedPackage(
+                            packagePath,
+                            manifest.Id,
+                            trustedHash,
+                            cancellationToken);
+                        var verifiedManifest = ReadManifest(loadPath, source.Origin);
+                        if (!string.Equals(verifiedManifest.Id, manifest.Id, StringComparison.Ordinal))
+                        {
+                            throw new InvalidDataException("The verified plug-in identity does not match the discovered package.");
+                        }
+                        manifest = verifiedManifest;
+                    }
+
                     await LoadPackageAsync(
+                        loadPath,
                         packagePath,
                         manifest,
                         source.Origin,
@@ -157,7 +190,9 @@ public sealed class MerdPluginLoader : IDisposable, IAsyncDisposable
                         entries.Add(ToCatalogEntry(status, configuredEnabled));
                     }
                     reportError?.Invoke(
-                        new InvalidOperationException($"Could not load plug-in package '{packagePath}'.", exception),
+                        new InvalidOperationException(
+                            $"Could not load plug-in package '{Path.GetFileName(Path.TrimEndingDirectorySeparator(packagePath))}'.",
+                            exception),
                         "load a plug-in");
                 }
             }
@@ -171,6 +206,115 @@ public sealed class MerdPluginLoader : IDisposable, IAsyncDisposable
         }
 
         return new MerdPluginCatalog(entries, settings, settingsStore);
+    }
+
+    private string PrepareVerifiedPackage(
+        string packagePath,
+        string pluginId,
+        string trustedHash,
+        CancellationToken cancellationToken)
+    {
+        if (trustedHash.Length != 64 || trustedHash.Any(character => !Uri.IsHexDigit(character)))
+        {
+            throw new InvalidDataException("The trusted plug-in fingerprint is invalid.");
+        }
+
+        var pluginCache = Path.Combine(_verifiedCacheDirectory, pluginId);
+        var destination = Path.Combine(pluginCache, trustedHash.ToUpperInvariant());
+        Directory.CreateDirectory(pluginCache);
+        if (Directory.Exists(destination))
+        {
+            if (string.Equals(
+                    ExternalPluginTrust.ComputeHash(destination),
+                    trustedHash,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                Directory.SetLastWriteTimeUtc(destination, _clock.UtcNow.UtcDateTime);
+                CleanupVerifiedVersions(pluginCache, destination);
+                return destination;
+            }
+            Directory.Delete(destination, recursive: true);
+        }
+
+        var temporary = Path.Combine(pluginCache, $".{trustedHash}.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            ExternalPluginTrust.CopyVerifiedPackage(
+                packagePath,
+                temporary,
+                trustedHash,
+                cancellationToken);
+            try
+            {
+                Directory.Move(temporary, destination);
+            }
+            catch (IOException) when (Directory.Exists(destination)
+                && string.Equals(
+                    ExternalPluginTrust.ComputeHash(destination),
+                    trustedHash,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                Directory.Delete(temporary, recursive: true);
+            }
+            CleanupVerifiedVersions(pluginCache, destination);
+            return destination;
+        }
+        finally
+        {
+            if (Directory.Exists(temporary)) Directory.Delete(temporary, recursive: true);
+        }
+    }
+
+    private void CleanupVerifiedVersions(string pluginCache, string activePath)
+    {
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        string[] stale;
+        try
+        {
+            stale = Directory.EnumerateDirectories(pluginCache)
+                .Where(path => !string.Equals(Path.GetFullPath(path), Path.GetFullPath(activePath), comparison))
+                .Where(path => !path.EndsWith(".tmp", comparison))
+                .OrderByDescending(Directory.GetLastWriteTimeUtc)
+                .Skip(1)
+                .ToArray();
+        }
+        catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
+        {
+            _reportError?.Invoke(exception, "scan the verified plug-in cache");
+            return;
+        }
+        foreach (var path in stale)
+        {
+            TryDeleteCacheDirectory(path);
+        }
+
+        var cutoff = _clock.UtcNow.UtcDateTime.AddDays(-1);
+        try
+        {
+            foreach (var path in Directory.EnumerateDirectories(pluginCache, "*.tmp", SearchOption.TopDirectoryOnly))
+            {
+                if (Directory.GetLastWriteTimeUtc(path) < cutoff)
+                {
+                    TryDeleteCacheDirectory(path);
+                }
+            }
+        }
+        catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
+        {
+            _reportError?.Invoke(exception, "scan temporary verified plug-in cache entries");
+        }
+    }
+
+    private void TryDeleteCacheDirectory(string path)
+    {
+        try
+        {
+            Directory.Delete(path, recursive: true);
+        }
+        catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
+        {
+            _reportError?.Invoke(exception, "clean the verified plug-in cache");
+        }
     }
 
     private static bool IsConfiguredEnabled(
@@ -208,6 +352,7 @@ public sealed class MerdPluginLoader : IDisposable, IAsyncDisposable
 
     private async Task LoadPackageAsync(
         string packagePath,
+        string catalogPackagePath,
         MerdPluginManifest manifest,
         MerdPluginOrigin origin,
         MerdPluginRegistry registry,
@@ -251,7 +396,7 @@ public sealed class MerdPluginLoader : IDisposable, IAsyncDisposable
                 registry.Register(
                     manifest.Metadata,
                     origin,
-                    packagePath,
+                    catalogPackagePath,
                     manifest.Capabilities,
                     new PackagedContributionProvider(contributions, manifest, packagePath));
             }
@@ -260,7 +405,7 @@ public sealed class MerdPluginLoader : IDisposable, IAsyncDisposable
                 registry.Register(
                     manifest.Metadata,
                     origin,
-                    packagePath,
+                    catalogPackagePath,
                     manifest.Capabilities,
                     new PackagedContributionProvider(null, manifest, packagePath));
             }
@@ -270,7 +415,7 @@ public sealed class MerdPluginLoader : IDisposable, IAsyncDisposable
                 try
                 {
                     await lifecycle.InitializeAsync(services, cancellationToken).ConfigureAwait(false);
-                    _lifecycles.Add(lifecycle);
+                    _lifecycles.Add(new LoadedLifecycle(manifest.Id, lifecycle));
                 }
                 catch
                 {
@@ -314,23 +459,23 @@ public sealed class MerdPluginLoader : IDisposable, IAsyncDisposable
             status.PackagePath,
             status.Diagnostic);
 
-    public void Dispose()
-    {
-        var disposal = DisposeAsync();
-        if (!disposal.IsCompletedSuccessfully)
-        {
-            disposal.AsTask().GetAwaiter().GetResult();
-        }
-    }
-
     public async ValueTask DisposeAsync()
     {
         if (_disposed) return;
         _disposed = true;
-        foreach (var lifecycle in _lifecycles.AsEnumerable().Reverse())
+        foreach (var loaded in _lifecycles.AsEnumerable().Reverse())
         {
-            try { await lifecycle.ShutdownAsync().ConfigureAwait(false); }
-            catch (Exception) { /* Shutdown failures cannot make application exit unsafe. */ }
+            try
+            {
+                await loaded.Lifecycle.ShutdownAsync()
+                    .AsTask()
+                    .WaitAsync(TimeSpan.FromSeconds(10))
+                    .ConfigureAwait(false);
+            }
+            catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
+            {
+                _reportError?.Invoke(exception, $"shut down plug-in '{loaded.PluginId}'");
+            }
         }
         _lifecycles.Clear();
         foreach (var context in _contexts) context.Unload();
@@ -386,5 +531,12 @@ public sealed class MerdPluginLoader : IDisposable, IAsyncDisposable
             var path = _resolver.ResolveUnmanagedDllToPath(unmanagedDllName);
             return path is null ? 0 : LoadUnmanagedDllFromPath(path);
         }
+    }
+
+    private sealed record LoadedLifecycle(string PluginId, IMerdPluginLifecycle Lifecycle);
+
+    private sealed class UtcClock : IClock
+    {
+        public DateTimeOffset UtcNow => DateTimeOffset.UtcNow;
     }
 }

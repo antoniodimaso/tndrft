@@ -72,6 +72,7 @@ public sealed class DocumentStructureService(DocumentSession session)
             return false;
         }
 
+        DocumentAssetReferences.RemoveUnreferenced(session.Project);
         session.MarkStructureChanged();
         return true;
     }

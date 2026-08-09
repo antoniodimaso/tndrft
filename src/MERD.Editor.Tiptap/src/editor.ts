@@ -8,6 +8,7 @@ import katex from 'katex'
 import 'katex/dist/katex.min.css'
 import './styles.css'
 import { collectEditorStatus, collectTextMetrics, type EditorTextMetrics } from './editor-status'
+import { BinaryTransferBuffer, TextTransferBuffer } from './transfer-buffer'
 
 type JsonRecord = Record<string, unknown>
 type Envelope = { type: string; payload?: JsonRecord | null; version?: number }
@@ -37,9 +38,10 @@ declare const __MERD_PROTOCOL_VERSION__: number
 
 const protocolVersion = __MERD_PROTOCOL_VERSION__
 const assetSources = new Map<string, string>()
-const pendingAssetTransfers = new Map<string, { assetId: string; prefix: string; chunks: string[]; length: number }>()
-let pendingDocumentTransfer: { transferId: string; chunks: string[]; length: number } | null = null
-const maxTransferCharacters = 192 * 1024 * 1024
+const maxTransferCharacters = 64 * 1024 * 1024
+const maxAssetBytes = 100 * 1024 * 1024
+const pendingAssetTransfers = new BinaryTransferBuffer<{ assetId: string; mediaType: string }>(4, maxAssetBytes)
+const pendingDocumentTransfers = new TextTransferBuffer<null>(1, maxTransferCharacters)
 const bridgeChunkCharacters = 1024 * 1024
 let suppressUpdates = false
 let zoomFactor = 1
@@ -650,8 +652,45 @@ function refreshEditorAfterDocumentLoad(): void {
 function registerPayloadAssets(payload: JsonRecord): void {
   const assets = (payload.assets ?? {}) as Record<string, unknown>
   for (const [key, value] of Object.entries(assets)) {
-    if (typeof value === 'string') assetSources.set(key, value)
+    if (typeof value === 'string') installAssetSource(key, value)
   }
+}
+
+function clearAssetSources(): void {
+  for (const source of assetSources.values()) {
+    if (source.startsWith('blob:')) URL.revokeObjectURL(source)
+  }
+  assetSources.clear()
+}
+
+function installAssetSource(assetId: string, source: string): void {
+  const match = /^data:([^;,]+);base64,(.*)$/su.exec(source)
+  if (!match) {
+    replaceAssetSource(assetId, source)
+    return
+  }
+  installEncodedAssetSource(assetId, match[1] ?? 'application/octet-stream', match[2] ?? '')
+}
+
+function transferredAssetMediaType(prefix: string): string {
+  const match = /^data:([^;,]+);base64,$/u.exec(prefix)
+  if (!match) {
+    throw new Error('Editor received an invalid asset transfer prefix.')
+  }
+  return match[1] ?? 'application/octet-stream'
+}
+
+function installEncodedAssetSource(assetId: string, mediaType: string, encoded: string): void {
+  const binary = atob(encoded)
+  const bytes = new Uint8Array(binary.length)
+  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index)
+  replaceAssetSource(assetId, URL.createObjectURL(new Blob([bytes], { type: mediaType })))
+}
+
+function replaceAssetSource(assetId: string, source: string): void {
+  const previous = assetSources.get(assetId)
+  if (previous?.startsWith('blob:')) URL.revokeObjectURL(previous)
+  assetSources.set(assetId, source)
 }
 
 function requiredTransferString(payload: JsonRecord, name: string): string {
@@ -662,30 +701,25 @@ function requiredTransferString(payload: JsonRecord, name: string): string {
 
 function beginDocumentTransfer(payload: JsonRecord): void {
   const transferId = requiredTransferString(payload, 'transferId')
-  pendingDocumentTransfer = { transferId, chunks: [], length: 0 }
+  pendingDocumentTransfers.clear()
+  pendingDocumentTransfers.begin(transferId, null)
   pendingAssetTransfers.clear()
-  assetSources.clear()
+  clearAssetSources()
 }
 
 function appendDocumentChunk(payload: JsonRecord): void {
   const transferId = requiredTransferString(payload, 'transferId')
   const chunk = typeof payload.chunk === 'string' ? payload.chunk : null
-  if (!pendingDocumentTransfer || pendingDocumentTransfer.transferId !== transferId || chunk === null) {
+  if (chunk === null) {
     throw new Error('Editor received an invalid document transfer chunk.')
   }
-  pendingDocumentTransfer.length += chunk.length
-  if (pendingDocumentTransfer.length > maxTransferCharacters) throw new Error('Editor document transfer is too large.')
-  pendingDocumentTransfer.chunks.push(chunk)
+  pendingDocumentTransfers.append(transferId, chunk)
 }
 
 function commitDocumentTransfer(payload: JsonRecord): void {
   const transferId = requiredTransferString(payload, 'transferId')
-  if (!pendingDocumentTransfer || pendingDocumentTransfer.transferId !== transferId) {
-    throw new Error('Editor received an invalid document transfer completion.')
-  }
-  const transfer = pendingDocumentTransfer
-  pendingDocumentTransfer = null
-  const parsed = JSON.parse(transfer.chunks.join('')) as unknown
+  const transfer = pendingDocumentTransfers.commit(transferId)
+  const parsed = JSON.parse(transfer.text) as unknown
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Error('Editor received an invalid document payload.')
   }
@@ -696,28 +730,23 @@ function beginAssetTransfer(payload: JsonRecord): void {
   const transferId = requiredTransferString(payload, 'transferId')
   const assetId = requiredTransferString(payload, 'assetId')
   const prefix = typeof payload.prefix === 'string' ? payload.prefix : ''
-  pendingAssetTransfers.set(transferId, { assetId, prefix, chunks: [], length: prefix.length })
+  pendingAssetTransfers.begin(transferId, { assetId, mediaType: transferredAssetMediaType(prefix) })
 }
 
 function appendAssetChunk(payload: JsonRecord): void {
   const transferId = requiredTransferString(payload, 'transferId')
   const chunk = typeof payload.chunk === 'string' ? payload.chunk : null
-  const transfer = pendingAssetTransfers.get(transferId)
-  if (!transfer || chunk === null) throw new Error('Editor received an invalid asset transfer chunk.')
-  transfer.length += chunk.length
-  if (transfer.length > maxTransferCharacters) {
-    pendingAssetTransfers.delete(transferId)
-    throw new Error('Editor asset transfer is too large.')
-  }
-  transfer.chunks.push(chunk)
+  if (chunk === null) throw new Error('Editor received an invalid asset transfer chunk.')
+  pendingAssetTransfers.appendBase64(transferId, chunk)
 }
 
 function commitAssetTransfer(payload: JsonRecord): void {
   const transferId = requiredTransferString(payload, 'transferId')
-  const transfer = pendingAssetTransfers.get(transferId)
-  if (!transfer) throw new Error('Editor received an invalid asset transfer completion.')
-  pendingAssetTransfers.delete(transferId)
-  assetSources.set(transfer.assetId, transfer.prefix + transfer.chunks.join(''))
+  const transfer = pendingAssetTransfers.commit(transferId)
+  replaceAssetSource(
+    transfer.metadata.assetId,
+    URL.createObjectURL(new Blob([...transfer.chunks], { type: transfer.metadata.mediaType })),
+  )
 }
 
 function setDocument(payload: JsonRecord): void {
@@ -800,9 +829,9 @@ function receive(message: Envelope): void {
       case 'commitAssetTransfer': commitAssetTransfer(payload); break
       case 'clear':
         currentPageId = null
-        pendingDocumentTransfer = null
+        pendingDocumentTransfers.clear()
         pendingAssetTransfers.clear()
-        assetSources.clear()
+        clearAssetSources()
         suppressUpdates = true
         try {
           editor.commands.setContent({ type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: guid(), role: 'normal' } }] }, { emitUpdate: false })

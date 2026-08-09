@@ -14,6 +14,7 @@ public sealed class AppPaths : IAppPaths
         "MERD");
 
     public string LogsDirectory => Path.Combine(_root, "Logs");
+    public string CacheDirectory => Path.Combine(_root, "Cache");
     public string PluginsDirectory => Path.Combine(_root, "Plugins");
     public string PluginSettingsPath => Path.Combine(_root, "plugin-settings.json");
     public string RecoveryDirectory => Path.Combine(_root, "Recovery");

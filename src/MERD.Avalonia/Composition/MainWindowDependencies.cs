@@ -14,7 +14,6 @@ namespace MERD.Avalonia.Composition;
 public sealed record MainWindowDependencies(
     MainWindowViewModel ViewModel,
     UiThemeService ThemeService,
-    IFileDialogService FileDialogs,
     IMessageService Messages,
     IErrorHandler Errors,
     NativeWebEditorGateway EditorGateway,
@@ -23,8 +22,7 @@ public sealed record MainWindowDependencies(
     IReadOnlyMerdPluginRegistry Plugins,
     IServiceProvider PluginServices,
     IMerdPluginCatalog PluginCatalog,
-    IReadOnlyDictionary<string, IDocumentExporter> Exporters,
-    ImportExportCoordinator Conversion,
+    DesktopExportCoordinator ExportCoordinator,
     IDocumentStateCoordinator StateCoordinator,
     WorkspaceNavigator Navigator,
     IDocumentRecoveryService Recovery,

@@ -1,12 +1,13 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using MERD.Application.Abstractions;
 using MERD.Domain;
 using MERD.Domain.Blocks;
 using MERD.Domain.Documents;
 using MERD.Domain.Styling;
-using MERD.Application.Abstractions;
 using MERD.Extensibility.Contributions;
 using MERD.Extensibility.Registry;
+using static MERD.Avalonia.Editor.TiptapStyleMapper;
 
 namespace MERD.Avalonia.Editor;
 
@@ -576,7 +577,7 @@ public sealed class TiptapDocumentMapper : IMerdEditorMappingContext
             var paragraph = new JsonObject
             {
                 ["type"] = "paragraph",
-                ["attrs"] = ParagraphAttributes(Guid.NewGuid(), "normal", item.Style, null)
+                ["attrs"] = ParagraphAttributes(item.Id, "normal", item.Style, null)
             };
             var inline = ToInlineContent(item.Runs);
             if (inline.Count != 0)
@@ -600,27 +601,6 @@ public sealed class TiptapDocumentMapper : IMerdEditorMappingContext
             },
             ["content"] = items
         };
-    }
-
-    private static JsonObject ParagraphAttributes(Guid id, string role, ParagraphStyle style, int? level)
-    {
-        var attributes = new JsonObject
-        {
-            ["blockId"] = id.ToString("D"),
-            ["role"] = role,
-            ["textAlign"] = ParagraphAlignmentName(style.Alignment),
-            ["spaceBeforePt"] = style.SpaceBeforePt,
-            ["spaceAfterPt"] = style.SpaceAfterPt,
-            ["lineSpacing"] = style.LineSpacing,
-            ["firstLineIndentMm"] = style.FirstLineIndentMm,
-            ["leftIndentMm"] = style.LeftIndentMm,
-            ["rightIndentMm"] = style.RightIndentMm
-        };
-        if (level is not null)
-        {
-            attributes["level"] = level.Value;
-        }
-        return attributes;
     }
 
     private JsonArray ToInlineContent(IEnumerable<InlineRun> runs)
@@ -700,37 +680,6 @@ public sealed class TiptapDocumentMapper : IMerdEditorMappingContext
         return true;
     }
 
-    private static JsonArray ToMarks(TextStyle style)
-    {
-        var marks = new JsonArray();
-        if (style.Bold) marks.Add(Mark("bold"));
-        if (style.Italic) marks.Add(Mark("italic"));
-        if (style.Underline) marks.Add(Mark("underline"));
-        if (style.Strikethrough) marks.Add(Mark("strike"));
-        if (style.Superscript) marks.Add(Mark("superscript"));
-        if (style.Subscript) marks.Add(Mark("subscript"));
-
-        var textStyle = new JsonObject
-        {
-            ["fontFamily"] = style.FontFamily,
-            ["fontSize"] = style.FontSizePt,
-            ["color"] = ToCssColor(style.ForegroundHex)
-        };
-        marks.Add(new JsonObject { ["type"] = "textStyle", ["attrs"] = textStyle });
-
-        if (!string.IsNullOrWhiteSpace(style.HighlightHex))
-        {
-            marks.Add(new JsonObject
-            {
-                ["type"] = "highlight",
-                ["attrs"] = new JsonObject { ["color"] = ToCssColor(style.HighlightHex!) }
-            });
-        }
-        return marks;
-    }
-
-    private static JsonObject Mark(string type) => new() { ["type"] = type };
-
     public DocumentBlock? FromNode(JsonObject node)
     {
         var type = node["type"]?.GetValue<string>();
@@ -792,6 +741,7 @@ public sealed class TiptapDocumentMapper : IMerdEditorMappingContext
             }
             list.Items.Add(new ListItemContent
             {
+                Id = ParseGuid((paragraph["attrs"] as JsonObject)?["blockId"]),
                 Runs = ParseRuns(paragraph["content"] as JsonArray),
                 Style = ParseParagraphStyle(paragraph["attrs"] as JsonObject)
             });
@@ -863,52 +813,6 @@ public sealed class TiptapDocumentMapper : IMerdEditorMappingContext
         return runs;
     }
 
-    private static TextStyle ParseTextStyle(JsonArray? marks)
-    {
-        var style = new TextStyle();
-        if (marks is null) return style;
-        for (var index = 0; index < marks.Count; index++)
-        {
-            if (marks[index] is not JsonObject mark)
-            {
-                throw new InvalidDataException($"Editor text mark {index + 1} is invalid.");
-            }
-            var type = mark["type"]?.GetValue<string>();
-            var attrs = mark["attrs"] as JsonObject;
-            switch (type)
-            {
-                case "bold": style.Bold = true; break;
-                case "italic": style.Italic = true; break;
-                case "underline": style.Underline = true; break;
-                case "strike": style.Strikethrough = true; break;
-                case "superscript": style.Superscript = true; break;
-                case "subscript": style.Subscript = true; break;
-                case "textStyle":
-                    style.FontFamily = attrs?["fontFamily"]?.GetValue<string>() ?? style.FontFamily;
-                    style.FontSizePt = Positive(attrs?["fontSize"]?.GetValue<double?>(), style.FontSizePt);
-                    style.ForegroundHex = ToArgbColor(attrs?["color"]?.GetValue<string>());
-                    break;
-                case "highlight":
-                    style.HighlightHex = ToArgbColor(attrs?["color"]?.GetValue<string>());
-                    break;
-                default:
-                    throw new InvalidDataException($"Unsupported editor text mark '{type ?? "<missing>"}'.");
-            }
-        }
-        return style;
-    }
-
-    private static ParagraphStyle ParseParagraphStyle(JsonObject? attrs) => new()
-    {
-        Alignment = ParseParagraphAlignment(attrs?["textAlign"]?.GetValue<string>()),
-        SpaceBeforePt = NonNegative(attrs?["spaceBeforePt"]?.GetValue<double?>()),
-        SpaceAfterPt = NonNegative(attrs?["spaceAfterPt"]?.GetValue<double?>(), 6),
-        LineSpacing = Positive(attrs?["lineSpacing"]?.GetValue<double?>(), 1.15),
-        FirstLineIndentMm = attrs?["firstLineIndentMm"]?.GetValue<double?>() ?? 0,
-        LeftIndentMm = NonNegative(attrs?["leftIndentMm"]?.GetValue<double?>()),
-        RightIndentMm = NonNegative(attrs?["rightIndentMm"]?.GetValue<double?>())
-    };
-
     private static Guid ParseGuid(JsonNode? node)
     {
         if (Guid.TryParse(node?.GetValue<string>(), out var value) && value != Guid.Empty)
@@ -938,9 +842,6 @@ public sealed class TiptapDocumentMapper : IMerdEditorMappingContext
         => node is JsonObject value
             ? value.DeepClone().AsObject()
             : throw new InvalidDataException($"The editor content has invalid {name}.");
-
-    private static double Positive(double? value, double fallback) => value is > 0 and < 10000 ? value.Value : fallback;
-    private static double NonNegative(double? value, double fallback = 0) => value is >= 0 and < 10000 ? value.Value : fallback;
 
     private static string RoleName(ParagraphRole role) => role switch
     {
@@ -976,37 +877,4 @@ public sealed class TiptapDocumentMapper : IMerdEditorMappingContext
         _ => 1
     };
 
-    private static string ParagraphAlignmentName(ParagraphAlignment alignment) => alignment switch
-    {
-        ParagraphAlignment.Center => "center",
-        ParagraphAlignment.Right => "right",
-        ParagraphAlignment.Justify => "justify",
-        _ => "left"
-    };
-
-    private static ParagraphAlignment ParseParagraphAlignment(string? alignment) => alignment?.ToLowerInvariant() switch
-    {
-        "center" => ParagraphAlignment.Center,
-        "right" => ParagraphAlignment.Right,
-        "justify" => ParagraphAlignment.Justify,
-        _ => ParagraphAlignment.Left
-    };
-
-    public static string ToCssColor(string? argb)
-    {
-        if (string.IsNullOrWhiteSpace(argb)) return "#000000";
-        var value = argb.Trim();
-        if (value.Length == 9 && value[0] == '#') return "#" + value[3..];
-        if (value.Length == 7 && value[0] == '#') return value;
-        return "#000000";
-    }
-
-    public static string ToArgbColor(string? css)
-    {
-        if (string.IsNullOrWhiteSpace(css)) return "#FF000000";
-        var value = css.Trim();
-        if (value.Length == 9 && value[0] == '#') return value.ToUpperInvariant();
-        if (value.Length == 7 && value[0] == '#') return ("#FF" + value[1..]).ToUpperInvariant();
-        return "#FF000000";
-    }
 }

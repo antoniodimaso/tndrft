@@ -1,7 +1,5 @@
 using System.Security.Cryptography;
 using DocumentFormat.OpenXml.Packaging;
-using A = DocumentFormat.OpenXml.Drawing;
-using W = DocumentFormat.OpenXml.Wordprocessing;
 using MERD.Application.Abstractions;
 using MERD.Domain;
 using MERD.Domain.Assets;
@@ -9,10 +7,12 @@ using MERD.Domain.Blocks;
 using MERD.Domain.Documents;
 using MERD.Domain.Styling;
 using MERD.Domain.Validation;
+using A = DocumentFormat.OpenXml.Drawing;
+using W = DocumentFormat.OpenXml.Wordprocessing;
 
 namespace MERD.ImportExport.Docx;
 
-public sealed class DocxImporter : IDocumentImporter
+public sealed class DocxImporter : IDocumentImporter, IBackgroundDocumentConverter
 {
     public IReadOnlyCollection<string> SupportedExtensions { get; } = [".docx"];
 
@@ -223,14 +223,11 @@ public sealed class DocxImporter : IDocumentImporter
                 "image/bmp" => ".bmp",
                 _ => ".bin"
             };
-            var asset = new ProjectAsset
-            {
-                Id = Guid.NewGuid(),
-                FileName = $"word-image-{project.Assets.Count + 1}{extension}",
-                MediaType = imagePart.ContentType,
-                Sha256 = Convert.ToHexString(SHA256.HashData(data)),
-                Data = data
-            };
+            var asset = ProjectAsset.FromOwnedBytes(
+                Guid.NewGuid(),
+                $"word-image-{project.Assets.Count + 1}{extension}",
+                imagePart.ContentType,
+                data);
             project.Assets.Add(asset.Id, asset);
             page.Blocks.Add(new ImageBlock { AssetId = asset.Id, AltText = asset.FileName });
         }

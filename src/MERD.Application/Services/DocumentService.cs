@@ -12,9 +12,11 @@ public sealed class DocumentService(
     IClock clock,
     IErrorHandler? errors = null,
     IDocumentRecoveryService? recovery = null,
-    DocumentOperationGate? operations = null)
+    DocumentOperationGate? operations = null,
+    IApplicationDispatcher? dispatcher = null)
 {
     private readonly DocumentOperationGate _operations = operations ?? new DocumentOperationGate();
+    private readonly IApplicationDispatcher _dispatcher = dispatcher ?? InlineApplicationDispatcher.Instance;
 
     public MerdProject New(string title = "Untitled document")
     {
@@ -31,16 +33,18 @@ public sealed class DocumentService(
         {
             return await _operations.RunAsync(async token =>
             {
-                var project = await repository.LoadAsync(path, token).ConfigureAwait(true);
+                var project = await repository.LoadAsync(path, token).ConfigureAwait(false);
                 var validationErrors = DomainRules.Validate(project);
                 if (validationErrors.Count != 0)
                 {
                     return OperationResult.Failure<MerdProject>(string.Join(Environment.NewLine, validationErrors));
                 }
 
-                session.Replace(project, path, false);
+                await _dispatcher.InvokeAsync(
+                    () => session.Replace(project, path, false),
+                    token).ConfigureAwait(false);
                 return OperationResult.Success(project);
-            }, cancellationToken).ConfigureAwait(true);
+            }, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -65,26 +69,32 @@ public sealed class DocumentService(
         {
             return await _operations.RunAsync(async token =>
             {
-                var savedChangeVersion = session.ChangeVersion;
-                var snapshot = ProjectSnapshot.Create(session.Project);
-                session.CaptureCurrentPageForSave(snapshot);
-                DocumentAssetReferences.RemoveUnreferenced(snapshot);
                 var modifiedUtc = clock.UtcNow;
-                snapshot.Document.ModifiedUtc = modifiedUtc;
+                var saveState = await _dispatcher.InvokeAsync(() =>
+                {
+                    var savedChangeVersion = session.ChangeVersion;
+                    var snapshot = ProjectSnapshot.Create(session.Project);
+                    session.CaptureCurrentPageForSave(snapshot);
+                    DocumentAssetReferences.RemoveUnreferenced(snapshot);
+                    snapshot.Document.ModifiedUtc = modifiedUtc;
+                    return (SavedChangeVersion: savedChangeVersion, Snapshot: snapshot);
+                }, token).ConfigureAwait(false);
 
-                var validationErrors = DomainRules.Validate(snapshot);
+                var validationErrors = DomainRules.Validate(saveState.Snapshot);
                 if (validationErrors.Count != 0)
                 {
                     return OperationResult.Failure(string.Join(Environment.NewLine, validationErrors));
                 }
 
-                await repository.SaveAsync(targetPath, snapshot, token).ConfigureAwait(true);
-                session.MarkSaved(targetPath, modifiedUtc, savedChangeVersion);
+                await repository.SaveAsync(targetPath, saveState.Snapshot, token).ConfigureAwait(false);
+                await _dispatcher.InvokeAsync(
+                    () => session.MarkSaved(targetPath, modifiedUtc, saveState.SavedChangeVersion),
+                    token).ConfigureAwait(false);
                 if (recovery is not null)
                 {
                     try
                     {
-                        await recovery.DeleteAsync(snapshot.Document.Id, token).ConfigureAwait(true);
+                        await recovery.DeleteAsync(saveState.Snapshot.Document.Id, token).ConfigureAwait(false);
                     }
                     catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
                     {
@@ -92,7 +102,7 @@ public sealed class DocumentService(
                     }
                 }
                 return OperationResult.Success();
-            }, cancellationToken).ConfigureAwait(true);
+            }, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

@@ -13,13 +13,14 @@ node_major="$(node -p "parseInt(process.versions.node.split('.')[0], 10)")"
   cd src/MERD.Editor.Tiptap
   if [[ -f package-lock.json ]]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
   npm run typecheck
+  npm test
   npm run build
 )
 find src tests -type d \( -name bin -o -name obj \) -prune -exec rm -rf {} +
 rm -rf "$output"
 dotnet restore MERD.sln
 dotnet build MERD.sln -c Release --no-restore
-dotnet run --project tests/MERD.ArchitectureChecks/MERD.ArchitectureChecks.csproj -c Release --no-build
+dotnet test tests/MERD.ArchitectureChecks/MERD.ArchitectureChecks.csproj -c Release --no-build
 dotnet restore src/MERD.Avalonia/MERD.Avalonia.csproj -r "$runtime"
 dotnet publish src/MERD.Avalonia/MERD.Avalonia.csproj -c Release -r "$runtime" --self-contained true --no-restore -p:PublishSingleFile=false -o "$output"
 node scripts/package-native-plugins.mjs Release "$output"

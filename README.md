@@ -1,28 +1,19 @@
 # MERD
 
-MERD is a document editor built with Avalonia and Tiptap. Documents are stored locally as `.merd` packages.
-Suitable for: 
-- students who require a lightweight note-taking app;
-- users who don't need feature-bloated text editors (with the ability to easily disable unwanted plug-ins from the menu);
-- users who have always desired a fully customizable text editor: develop and add features as you please.
+MERD is a local document and note editor built with Avalonia and Tiptap. It is intended for structured notes organized into chapters and pages, with optional tools supplied as plug-ins. Documents are stored locally as `.merd` packages.
 
-MERD has been extensively tested on Windows. Avalonia provides cross-platform support for macOS and Linux, but MERD has not yet been tested in those environments.
-
+MERD is tested on Windows. Avalonia supports macOS and Linux, but MERD has not been validated on those platforms.
 
 ## Features
 
-MERD includes the following core functionalities:
+Core functionality:
 
-- basic text formatting: size, font, colour, highlighter, text alignment (and more);
-- autosave and recovery;
+- Text formatting and page layout.
+- Local package persistence, autosave, recovery, and backups.
+- Import and export with explicit warnings for lossy conversions.
+- Optional native and external plug-ins.
 
-And the following native plug-ins:
-- Navigation: organise your notes in chapters and pages;
-- Dictionary: personal dictionary for your own definitions;
-- Math: write math formulas and expressions (includes inline math);
-- Canvas: free drawing;
-- Import & Export;
-- Code Block.
+Native plug-ins provide navigation, a document dictionary, math, drawing and media, code blocks, PDF viewing, and import/export.
 
 ## Requirements
 
@@ -54,6 +45,7 @@ Output is written to `artifacts/publish/<runtime>`.
 External plug-ins run with the current user's permissions and are disabled until trusted. See [SECURITY.md](SECURITY.md) and [plug-in security](docs/PLUGIN_SECURITY.md).
 
 Architecture and contribution guidance are available in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
+Current constraints are documented in [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
 
 ## License
 

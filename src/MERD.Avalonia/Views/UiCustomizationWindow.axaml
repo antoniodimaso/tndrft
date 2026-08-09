@@ -27,7 +27,7 @@
                Grid.Column="0"
                SelectionChanged="OnColorSelectionChanged">
         <ListBox.ItemTemplate>
-          <DataTemplate>
+          <DataTemplate x:CompileBindings="False">
             <Grid ColumnDefinitions="32,*" MinHeight="42" Margin="3,1">
               <Border Grid.Column="0"
                       Width="22"

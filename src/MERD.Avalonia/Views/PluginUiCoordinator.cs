@@ -1,0 +1,355 @@
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using MERD.Application.Abstractions;
+using MERD.Avalonia.Docking;
+using MERD.Avalonia.Services;
+using MERD.Extensibility.Contracts;
+using MERD.Extensibility.Contributions;
+using MERD.Extensibility.Registry;
+using MERD.UI.Contracts;
+
+namespace MERD.Avalonia.Views;
+
+internal sealed record PluginUiHosts(
+    MenuItem FileMenu,
+    MenuItem EditMenu,
+    MenuItem InsertMenu,
+    MenuItem ViewMenu,
+    MenuItem PluginsMenu,
+    MenuItem ExportMenu,
+    MenuItem PanelsMenu,
+    StackPanel ToolbarGroups);
+
+internal sealed class PluginUiCoordinator(
+    PluginUiHosts hosts,
+    IReadOnlyMerdPluginRegistry plugins,
+    IServiceProvider pluginServices,
+    IErrorHandler errors,
+    DesktopExportCoordinator exports,
+    ToolPanelManager panels,
+    IDocumentStateCoordinator stateCoordinator,
+    Action<string> setStatus) : IDisposable
+{
+    private readonly List<IMerdThemeParticipant> _themeParticipants = [];
+    private readonly List<IDisposable> _panelDisposables = [];
+    private readonly Dictionary<string, MenuItem> _panelMenuItems = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<Control>> _commandControls = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _registeredPanelIds = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _reportedCommandStateFailures = new(StringComparer.Ordinal);
+    private bool _disposed;
+
+    public void Build()
+    {
+        RegisterPanels();
+        BuildExportMenu();
+        BuildContributionMenus();
+        BuildContributionToolbar();
+        BuildPanelsMenu();
+    }
+
+    public void RefreshCommandStates()
+    {
+        foreach (var (commandId, controls) in _commandControls)
+        {
+            var visible = false;
+            var enabled = false;
+            if (plugins.TryGetCommand(commandId, out var registered) && registered is not null)
+            {
+                try
+                {
+                    visible = registered.Contribution.IsVisible?.Invoke(pluginServices) ?? true;
+                    enabled = visible && (registered.Contribution.CanExecute?.Invoke(pluginServices) ?? true);
+                    _reportedCommandStateFailures.Remove(commandId);
+                }
+                catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+                {
+                    if (_reportedCommandStateFailures.Add(commandId))
+                    {
+                        errors.Report(
+                            exception,
+                            $"evaluate command state '{commandId}' from plug-in '{registered.Owner.Id}'",
+                            notifyUser: false);
+                    }
+                }
+            }
+
+            foreach (var control in controls)
+            {
+                control.IsVisible = visible;
+                control.IsEnabled = enabled;
+            }
+        }
+    }
+
+    public void UpdatePanelMenuHeaders()
+    {
+        foreach (var registered in plugins.Panels)
+        {
+            if (_panelMenuItems.TryGetValue(registered.Contribution.Id, out var item))
+            {
+                item.Header = panels.IsVisible(registered.Contribution.Id)
+                    ? $"\u2713 {registered.Contribution.Title}"
+                    : registered.Contribution.Title;
+            }
+        }
+    }
+
+    public void ApplyTheme(IReadOnlyDictionary<string, string> palette)
+    {
+        foreach (var participant in _themeParticipants)
+        {
+            participant.SetTheme(palette);
+        }
+    }
+
+    private void RegisterPanels()
+    {
+        foreach (var registered in plugins.Panels)
+        {
+            try
+            {
+                var view = registered.Contribution.CreateView(pluginServices) as Control
+                    ?? throw new InvalidOperationException(
+                        $"Panel '{registered.Contribution.Id}' did not create an Avalonia Control.");
+                if (view is IMerdStateFlushParticipant flusher)
+                {
+                    stateCoordinator.Register(flusher.FlushStateAsync);
+                }
+                if (view is IMerdThemeParticipant themed) _themeParticipants.Add(themed);
+                if (view is IDisposable disposable) _panelDisposables.Add(disposable);
+                panels.Register(
+                    registered.Contribution.Id,
+                    registered.Contribution.Title,
+                    view,
+                    ToToolPanelPlacement(registered.Contribution.DefaultPlacement),
+                    registered.Contribution.DefaultSize);
+                _registeredPanelIds.Add(registered.Contribution.Id);
+            }
+            catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+            {
+                errors.Report(exception, $"initialize panel '{registered.Contribution.Id}'", notifyUser: false);
+            }
+        }
+    }
+
+    private void BuildExportMenu()
+    {
+        hosts.ExportMenu.Items.Clear();
+        foreach (var registered in plugins.Exporters)
+        {
+            if (!exports.IsAvailable(registered.Contribution.Id)) continue;
+
+            var contribution = registered.Contribution;
+            var item = new MenuItem { Header = contribution.Title + "\u2026" };
+            item.Click += async (_, _) => await ExportAsync(contribution);
+            hosts.ExportMenu.Items.Add(item);
+        }
+        hosts.ExportMenu.IsEnabled = hosts.ExportMenu.Items.Count != 0;
+    }
+
+    private void BuildContributionMenus()
+    {
+        var menuHosts = new Dictionary<string, MenuItem>(StringComparer.OrdinalIgnoreCase)
+        {
+            [MerdMenuSlots.File] = hosts.FileMenu,
+            [MerdMenuSlots.Edit] = hosts.EditMenu,
+            [MerdMenuSlots.Insert] = hosts.InsertMenu,
+            [MerdMenuSlots.View] = hosts.ViewMenu,
+            [MerdMenuSlots.Plugins] = hosts.PluginsMenu
+        };
+
+        hosts.InsertMenu.Items.Clear();
+        foreach (var group in plugins.MenuItems.GroupBy(
+                     item => item.Contribution.MenuId,
+                     StringComparer.OrdinalIgnoreCase))
+        {
+            if (!menuHosts.TryGetValue(group.Key, out var host))
+            {
+                errors.Report(
+                    new InvalidDataException($"Unknown menu placement '{group.Key}'."),
+                    "build plug-in menus",
+                    notifyUser: false);
+                continue;
+            }
+
+            foreach (var registered in group)
+            {
+                try
+                {
+                    var contribution = registered.Contribution;
+                    var item = new MenuItem { Header = contribution.Label };
+                    if (!string.IsNullOrWhiteSpace(contribution.Shortcut))
+                    {
+                        item.HotKey = KeyGesture.Parse(contribution.Shortcut);
+                    }
+                    if (contribution.BeginGroup && host.Items.Count > 0)
+                    {
+                        host.Items.Add(new Separator());
+                    }
+                    item.Click += async (_, _) => await ExecuteCommandAsync(contribution.CommandId);
+                    host.Items.Add(item);
+                    TrackCommandControl(contribution.CommandId, item);
+                }
+                catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+                {
+                    errors.Report(
+                        exception,
+                        $"initialize menu contribution '{registered.Contribution.Id}'",
+                        notifyUser: false);
+                }
+            }
+        }
+    }
+
+    private void BuildContributionToolbar()
+    {
+        hosts.ToolbarGroups.Children.Clear();
+        foreach (var group in plugins.ToolbarItems.GroupBy(
+                     item => item.Contribution.GroupId,
+                     StringComparer.Ordinal))
+        {
+            var items = CreateToolbarGroup();
+            foreach (var registered in group)
+            {
+                try
+                {
+                    var contribution = registered.Contribution;
+                    if (contribution.BeginGroup && items.Children.Count != 0)
+                    {
+                        AddToolbarGroup(items);
+                        items = CreateToolbarGroup();
+                    }
+
+                    var button = new Button { Classes = { "toolbar" } };
+                    ToolTip.SetTip(button, contribution.Tooltip);
+                    AutomationProperties.SetName(button, contribution.Tooltip);
+                    button.Content = CreateToolbarContent(contribution);
+                    button.Click += async (_, _) => await ExecuteCommandAsync(contribution.CommandId);
+                    items.Children.Add(button);
+                    TrackCommandControl(contribution.CommandId, button);
+                }
+                catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+                {
+                    errors.Report(
+                        exception,
+                        $"initialize toolbar contribution '{registered.Contribution.Id}'",
+                        notifyUser: false);
+                }
+            }
+            AddToolbarGroup(items);
+        }
+    }
+
+    private void BuildPanelsMenu()
+    {
+        hosts.PanelsMenu.Items.Clear();
+        foreach (var registered in plugins.Panels)
+        {
+            var panelId = registered.Contribution.Id;
+            if (!_registeredPanelIds.Contains(panelId)) continue;
+
+            var item = new MenuItem();
+            item.Click += (_, _) => panels.Toggle(panelId);
+            hosts.PanelsMenu.Items.Add(item);
+            _panelMenuItems.Add(panelId, item);
+        }
+    }
+
+    private async Task ExportAsync(MerdExporterContribution contribution)
+    {
+        if (await exports.ExportAsync(contribution))
+        {
+            setStatus($"{contribution.Title} exported");
+        }
+    }
+
+    private async Task ExecuteCommandAsync(string commandId)
+    {
+        if (!plugins.TryGetCommand(commandId, out var registered) || registered is null) return;
+
+        await errors.RunAsync(
+            $"execute command '{commandId}' from plug-in '{registered.Owner.Id}'",
+            () => registered.Contribution.ExecuteAsync(pluginServices, CancellationToken.None).AsTask());
+        RefreshCommandStates();
+    }
+
+    private void TrackCommandControl(string commandId, Control control)
+    {
+        if (!_commandControls.TryGetValue(commandId, out var controls))
+        {
+            controls = [];
+            _commandControls.Add(commandId, controls);
+        }
+        controls.Add(control);
+    }
+
+    private static StackPanel CreateToolbarGroup()
+        => new()
+        {
+            Orientation = global::Avalonia.Layout.Orientation.Horizontal,
+            Spacing = 2
+        };
+
+    private void AddToolbarGroup(StackPanel items)
+    {
+        if (items.Children.Count == 0) return;
+
+        hosts.ToolbarGroups.Children.Add(new Border
+        {
+            Classes = { "toolbar-group" },
+            BorderThickness = new Thickness(0),
+            Child = items
+        });
+    }
+
+    private static object CreateToolbarContent(MerdToolbarItemContribution contribution)
+    {
+        if (!string.IsNullOrWhiteSpace(contribution.Icon))
+        {
+            using var stream = OpenIcon(contribution.Icon);
+            return new Image
+            {
+                Classes = { "toolbar-icon" },
+                Source = new Bitmap(stream)
+            };
+        }
+
+        return new TextBlock
+        {
+            Text = contribution.Text ?? contribution.Tooltip,
+            FontWeight = global::Avalonia.Media.FontWeight.SemiBold
+        };
+    }
+
+    private static Stream OpenIcon(string path)
+    {
+        if (Uri.TryCreate(path, UriKind.Absolute, out var uri) && uri.Scheme == "avares")
+        {
+            return AssetLoader.Open(uri);
+        }
+
+        return File.OpenRead(Path.GetFullPath(path));
+    }
+
+    private static ToolPanelPlacement ToToolPanelPlacement(MerdPanelPlacement placement)
+        => placement switch
+        {
+            MerdPanelPlacement.Left => ToolPanelPlacement.Left,
+            MerdPanelPlacement.Top => ToolPanelPlacement.Top,
+            MerdPanelPlacement.Right => ToolPanelPlacement.Right,
+            MerdPanelPlacement.Bottom => ToolPanelPlacement.Bottom,
+            MerdPanelPlacement.Floating => ToolPanelPlacement.Floating,
+            _ => ToolPanelPlacement.Hidden
+        };
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        foreach (var disposable in _panelDisposables.Distinct()) disposable.Dispose();
+    }
+}

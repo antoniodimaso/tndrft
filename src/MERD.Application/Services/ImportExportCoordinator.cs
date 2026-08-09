@@ -10,11 +10,13 @@ public sealed class ImportExportCoordinator(
     IEnumerable<IDocumentExporter> exporters,
     DocumentSession session,
     IErrorHandler? errors = null,
-    DocumentOperationGate? operations = null)
+    DocumentOperationGate? operations = null,
+    IApplicationDispatcher? dispatcher = null)
 {
     private readonly IReadOnlyList<IDocumentImporter> _importers = importers.ToArray();
     private readonly IReadOnlyList<IDocumentExporter> _exporters = exporters.ToArray();
     private readonly DocumentOperationGate _operations = operations ?? new DocumentOperationGate();
+    private readonly IApplicationDispatcher _dispatcher = dispatcher ?? InlineApplicationDispatcher.Instance;
 
     public IReadOnlyList<string> ImportExtensions => SupportedExtensions(_importers.SelectMany(importer => importer.SupportedExtensions));
     public IReadOnlyList<string> ExportExtensions => SupportedExtensions(_exporters.SelectMany(exporter => exporter.SupportedExtensions));
@@ -42,9 +44,9 @@ public sealed class ImportExportCoordinator(
         {
             return await _operations.RunAsync(async token =>
             {
-                var project = await Task.Run(
-                    () => importer.ImportAsync(path, token),
-                    token).ConfigureAwait(true);
+                var project = importer is IBackgroundDocumentConverter
+                    ? await Task.Run(() => importer.ImportAsync(path, token), token).ConfigureAwait(false)
+                    : await importer.ImportAsync(path, token).ConfigureAwait(false);
                 var validationErrors = DomainRules.Validate(project);
                 if (validationErrors.Count != 0)
                 {
@@ -52,9 +54,11 @@ public sealed class ImportExportCoordinator(
                         "The imported document is invalid:" + Environment.NewLine
                         + string.Join(Environment.NewLine, validationErrors));
                 }
-                session.Replace(project, null, true);
+                await _dispatcher.InvokeAsync(
+                    () => session.Replace(project, null, true),
+                    token).ConfigureAwait(false);
                 return OperationResult.Success(project);
-            }, cancellationToken).ConfigureAwait(true);
+            }, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -62,7 +66,7 @@ public sealed class ImportExportCoordinator(
         }
         catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
         {
-            errors?.Report(exception, $"import document '{path}'", notifyUser: false);
+            errors?.Report(exception, $"import document '{Path.GetFileName(path)}'", notifyUser: false);
             return OperationResult.Failure<MerdProject>("Could not import the document.");
         }
     }
@@ -78,7 +82,7 @@ public sealed class ImportExportCoordinator(
             return OperationResult.Failure($"Unsupported export format: {extension}.");
         }
 
-        return await ExportAsync(exporter, path, cancellationToken).ConfigureAwait(true);
+        return await ExportAsync(exporter, path, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<OperationResult> ExportAsync(
@@ -93,17 +97,26 @@ public sealed class ImportExportCoordinator(
         {
             return await _operations.RunAsync(async token =>
             {
-                var snapshot = ProjectSnapshot.Create(session.Project);
+                var snapshot = await _dispatcher.InvokeAsync(
+                    () => ProjectSnapshot.Create(session.Project),
+                    token).ConfigureAwait(false);
                 var validationErrors = DomainRules.Validate(snapshot);
                 if (validationErrors.Count != 0)
                 {
                     throw new InvalidDataException(string.Join(Environment.NewLine, validationErrors));
                 }
-                await Task.Run(
-                    () => DocumentExporterSafety.ExportAtomicallyAsync(exporter, snapshot, path, token),
-                    token).ConfigureAwait(true);
+                if (exporter is IBackgroundDocumentConverter)
+                {
+                    await Task.Run(
+                        () => DocumentExporterSafety.ExportAtomicallyAsync(exporter, snapshot, path, token),
+                        token).ConfigureAwait(false);
+                }
+                else
+                {
+                    await DocumentExporterSafety.ExportAtomicallyAsync(exporter, snapshot, path, token).ConfigureAwait(false);
+                }
                 return OperationResult.Success();
-            }, cancellationToken).ConfigureAwait(true);
+            }, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -111,7 +124,7 @@ public sealed class ImportExportCoordinator(
         }
         catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
         {
-            errors?.Report(exception, $"export document '{path}'", notifyUser: false);
+            errors?.Report(exception, $"export document '{Path.GetFileName(path)}'", notifyUser: false);
             return OperationResult.Failure("Could not export the document.");
         }
     }

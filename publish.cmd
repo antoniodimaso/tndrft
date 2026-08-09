@@ -51,6 +51,12 @@ if errorlevel 1 (
   echo ERROR: The Tiptap frontend failed type checking.
   exit /b 1
 )
+call npm test
+if errorlevel 1 (
+  popd
+  echo ERROR: The Tiptap frontend tests failed.
+  exit /b 1
+)
 call npm run build
 if errorlevel 1 (
   popd
@@ -83,7 +89,7 @@ if errorlevel 1 (
 )
 
 echo Running architecture checks...
-dotnet run --project "tests\MERD.ArchitectureChecks\MERD.ArchitectureChecks.csproj" -c Release --no-build
+dotnet test "tests\MERD.ArchitectureChecks\MERD.ArchitectureChecks.csproj" -c Release --no-build
 if errorlevel 1 (
   echo ERROR: MERD architecture checks failed.
   exit /b 1
