@@ -77,9 +77,8 @@ await build({
   format: 'iife',
 })
 
-// Transpile the PDF.js worker separately. It is embedded in the HTML as Base64
-// data (not executable inline JavaScript), then turned into a Blob URL by
-// lectern.js. Keeping a file copy provides a diagnostic fallback.
+// Transpile the PDF.js worker separately. Lectern loads this local module
+// directly because embedded WebViews do not reliably import Blob URLs.
 const workerOutput = resolve(dist, 'pdf.worker.mjs')
 await build({
   bundle: true,
@@ -95,18 +94,7 @@ await build({
 
 await cp(resolve(root, 'src/index.html'), resolve(dist, 'index.html'))
 await cp(resolve(root, 'src/lectern-bootstrap.js'), resolve(dist, 'lectern-bootstrap.js'))
-
-const lecternTemplate = await readFile(resolve(root, 'src/lectern.html'), 'utf8')
-const workerBase64 = (await readFile(workerOutput)).toString('base64')
-const workerPlaceholder = '/*__PDF_WORKER_BASE64__*/'
-if (!lecternTemplate.includes(workerPlaceholder)) {
-  throw new Error('The embedded PDF worker placeholder is missing from lectern.html.')
-}
-await writeFile(
-  resolve(dist, 'lectern.html'),
-  lecternTemplate.replace(workerPlaceholder, workerBase64),
-  'utf8',
-)
+await cp(resolve(root, 'src/lectern.html'), resolve(dist, 'lectern.html'))
 
 await cp(resolve(root, 'node_modules/pdfjs-dist/cmaps'), resolve(dist, 'cmaps'), { recursive: true })
 await cp(resolve(root, 'node_modules/pdfjs-dist/iccs'), resolve(dist, 'iccs'), { recursive: true })

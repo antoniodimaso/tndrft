@@ -78,6 +78,9 @@ public sealed class MerdPackageRepository : IProjectRepository
         {
             throw new InvalidDataException("The MERD manifest and document identifiers do not match.");
         }
+        // Validate the package against the versions it actually declares before
+        // migrations are allowed to rewrite legacy schema versions.
+        ValidatePluginRequirements(manifest, document, requireVersionMatch: true);
         document = MerdDocumentMigrator.Migrate(document, manifest.Version);
         var project = new MerdProject { Document = document };
 
@@ -110,7 +113,10 @@ public sealed class MerdPackageRepository : IProjectRepository
                 data));
         }
 
-        ValidatePluginRequirements(manifest, document);
+        // Migrations may legitimately advance a plug-in schema version. The
+        // manifest describes the source package, so validate the final document
+        // for structural consistency without comparing it to those old versions.
+        ValidatePluginRequirements(manifest, document, requireVersionMatch: false);
         var errors = DomainRules.Validate(project);
         if (errors.Count != 0)
         {
@@ -365,7 +371,10 @@ public sealed class MerdPackageRepository : IProjectRepository
         }
     }
 
-    private static void ValidatePluginRequirements(MerdManifest manifest, MerdDocument document)
+    private static void ValidatePluginRequirements(
+        MerdManifest manifest,
+        MerdDocument document,
+        bool requireVersionMatch)
     {
         var declared = new HashSet<string>(StringComparer.Ordinal);
         foreach (var requirement in manifest.Plugins)
@@ -406,7 +415,8 @@ public sealed class MerdPackageRepository : IProjectRepository
                 requirement.PluginId,
                 requirement.TypeId,
                 ParseScope(requirement, manifest.Version));
-            if (!actual.TryGetValue(key, out var version) || version != requirement.SchemaVersion)
+            if (!actual.TryGetValue(key, out var version)
+                || (requireVersionMatch && version != requirement.SchemaVersion))
             {
                 throw new InvalidDataException($"The MERD plug-in requirement '{key}' does not match the document.");
             }

@@ -77,23 +77,10 @@ function assetUrl(relativePath: string): string {
   return new URL(relativePath, document.baseURI).toString()
 }
 
-let workerObjectUrl: string | null = null
-try {
-  const encodedWorker = document.querySelector<HTMLScriptElement>('#pdfWorkerSource')?.textContent?.trim()
-  if (!encodedWorker) throw new Error('The embedded PDF.js worker is missing.')
-  const workerBytes = decodeBase64(encodedWorker)
-  // TypeScript 5.9 models Uint8Array as potentially backed by SharedArrayBuffer,
-  // while BlobPart accepts only ArrayBuffer-backed views. Copy the decoded
-  // worker into an owned ArrayBuffer before creating the Blob.
-  const workerBuffer = new ArrayBuffer(workerBytes.byteLength)
-  new Uint8Array(workerBuffer).set(workerBytes)
-  workerObjectUrl = URL.createObjectURL(new Blob([workerBuffer], { type: 'text/javascript' }))
-  GlobalWorkerOptions.workerSrc = workerObjectUrl
-} catch (error) {
-  // A separately transpiled worker remains available for diagnostics and for
-  // hosts where Blob URLs are disabled by policy.
-  GlobalWorkerOptions.workerSrc = assetUrl('pdf.worker.mjs')
-}
+// Use the bundled worker as a real module URL. Blob URLs are not reliably
+// importable by the embedded WebView and can make PDF.js fall back to a fake
+// worker that fails with a `blob:null/...` dynamic-import error.
+GlobalWorkerOptions.workerSrc = assetUrl('pdf.worker.mjs')
 
 const eventBus = new EventBus()
 const linkService = new PDFLinkService({
@@ -363,13 +350,6 @@ window.addEventListener('blur', () => publishState(true))
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') publishState(true)
 })
-window.addEventListener('pagehide', () => {
-  if (workerObjectUrl) {
-    URL.revokeObjectURL(workerObjectUrl)
-    workerObjectUrl = null
-  }
-})
-
 container.addEventListener('wheel', event => {
   if (!event.ctrlKey || !documentProxy) return
   event.preventDefault()

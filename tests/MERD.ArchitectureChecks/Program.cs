@@ -46,6 +46,7 @@ public sealed class MerdArchitectureTests : IDisposable
     [Fact] public Task PluginInitializationRollback() => CheckPluginInitializationRollback();
     [Fact] public Task MissingPluginAndDirectoryRecovery() => CheckPluginDirectoryRecovery();
     [Fact] public void LecternStateMigrationRemovesLocalPaths() => CheckLecternStateMigration();
+    [Fact] public void LegacyManifestVersionsRemainLoadableAfterMigration() => CheckLegacyManifestVersionCompatibility();
     [Fact] public void PackageRoundTripWithoutPlugin() => CheckPackageRoundTrip();
     [Fact] public void PackageWriterLimits() => CheckPackageWriterLimits();
     [Fact] public Task CorruptPackagesAreRejectedDeterministically() => CheckCorruptPackages();
@@ -468,6 +469,58 @@ public sealed class MerdArchitectureTests : IDisposable
             repository.SaveAsync(path, migrated).GetAwaiter().GetResult();
             Assert(JsonNode.DeepEquals(state.Data, repository.LoadAsync(path).GetAwaiter().GetResult().Document.PluginStates.Single().Data),
                 "Migrated state changed after save.");
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    static void CheckLegacyManifestVersionCompatibility()
+    {
+        var root = CreateTemporaryDirectory("merd-v5-plugin-version");
+        var path = Path.Combine(root, "legacy.merd");
+        try
+        {
+            var document = MerdDocument.CreateNew("Legacy");
+            document.FormatVersion = 5;
+            document.PluginStates =
+            [
+                new PluginDocumentState
+                {
+                    PluginId = "antoniodim.merd.lectern",
+                    TypeId = "state",
+                    SchemaVersion = 1,
+                    Data = new JsonObject { ["pdfPath"] = "legacy.pdf" }
+                }
+            ];
+            using (var archive = ZipFile.Open(path, ZipArchiveMode.Create))
+            {
+                WriteJsonEntry(archive, "document.json", JsonSerializer.SerializeToNode(document, JsonOptions())!);
+                WriteJsonEntry(archive, "manifest.json", new JsonObject
+                {
+                    ["format"] = MerdDocument.FormatIdentifier,
+                    ["version"] = 5,
+                    ["documentId"] = document.Id,
+                    ["title"] = document.Title,
+                    ["documentEntry"] = "document.json",
+                    ["savedUtc"] = DateTimeOffset.UtcNow,
+                    ["assets"] = new JsonArray(),
+                    ["plugins"] = new JsonArray
+                    {
+                        new JsonObject
+                        {
+                            ["pluginId"] = "antoniodim.merd.lectern",
+                            ["typeId"] = "state",
+                            ["schemaVersion"] = 1,
+                            ["inline"] = false,
+                            ["scope"] = "state"
+                        }
+                    }
+                });
+            }
+
+            var loaded = new MerdPackageRepository().LoadAsync(path).GetAwaiter().GetResult();
+            var state = loaded.Document.PluginStates.Single();
+            Assert(state.SchemaVersion == 2 && !state.Data.ContainsKey("pdfPath"),
+                "A legacy manifest was rejected or migrated inconsistently.");
         }
         finally { Directory.Delete(root, true); }
     }
