@@ -450,10 +450,21 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
 
     private void ApplyContentChanged(JsonNode? payload)
     {
-        if (ApplyContent(payload))
+        try
         {
-            ApplyStatus((payload as JsonObject)?["status"]);
-            CompleteSnapshot(payload);
+            if (ApplyContent(payload))
+            {
+                ApplyStatus((payload as JsonObject)?["status"]);
+                CompleteSnapshot(payload);
+            }
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidDataException or InvalidOperationException or FormatException)
+        {
+            // A malformed snapshot must fail its waiter immediately. Leaving
+            // it pending makes FlushAsync time out and unnecessarily reload
+            // the entire WebView, which strands the rest of the desktop UI.
+            FailSnapshot(payload, exception);
+            throw;
         }
     }
 
@@ -534,11 +545,31 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
 
     private void CompleteSnapshot(JsonNode? payload)
     {
-        var requestId = (payload as JsonObject)?["requestId"]?.GetValue<string>();
-        if (!string.IsNullOrWhiteSpace(requestId) && _snapshotRequests.TryRemove(requestId, out var completion))
+        var requestId = SnapshotRequestId(payload);
+        if (requestId is not null && _snapshotRequests.TryRemove(requestId, out var completion))
         {
             completion.TrySetResult(true);
         }
+    }
+
+    private void FailSnapshot(JsonNode? payload, Exception exception)
+    {
+        var requestId = SnapshotRequestId(payload);
+        if (requestId is not null && _snapshotRequests.TryRemove(requestId, out var completion))
+        {
+            completion.TrySetException(exception);
+        }
+    }
+
+    private static string? SnapshotRequestId(JsonNode? payload)
+    {
+        if ((payload as JsonObject)?["requestId"] is JsonValue value
+            && value.TryGetValue<string>(out var requestId)
+            && !string.IsNullOrWhiteSpace(requestId))
+        {
+            return requestId;
+        }
+        return null;
     }
 
     private void StartPageLoad(PageContent page, MerdProject project, int generation)

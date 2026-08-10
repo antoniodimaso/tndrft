@@ -1,4 +1,5 @@
 import { Editor, Extension, Mark, Node as TiptapNode, mergeAttributes, nodeInputRule } from '@tiptap/core'
+import { ListItem } from '@tiptap/extension-list'
 import { StarterKit } from '@tiptap/starter-kit'
 import TextAlign from '@tiptap/extension-text-align'
 import { UniqueID } from '@tiptap/extension-unique-id'
@@ -445,6 +446,14 @@ const PluginEnvelopeAttributes = Extension.create({
   },
 })
 
+// MERD list items are represented as one styled paragraph with inline runs.
+// StarterKit's default `paragraph block*` schema also permits block plug-ins
+// inside a list item, which cannot round-trip through the platform-neutral
+// ListItemContent model.
+const MerdListItem = ListItem.extend({
+  content: 'paragraph',
+})
+
 const editorPluginSdkBase: Record<string, unknown> = Object.freeze({
   Extension,
   Mark,
@@ -545,7 +554,8 @@ function handleEditorTab(view: any, event: KeyboardEvent): boolean {
 const editor = new Editor({
   element: editorElement,
   extensions: [
-    StarterKit.configure({ heading: { levels: [1, 2, 3] }, codeBlock: false }),
+    StarterKit.configure({ heading: { levels: [1, 2, 3] }, codeBlock: false, listItem: false }),
+    MerdListItem,
     TextAlign.configure({ types: ['heading', 'paragraph'], alignments: ['left', 'center', 'right', 'justify'] }),
     UniqueID.configure({
       attributeName: 'blockId',

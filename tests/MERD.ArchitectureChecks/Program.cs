@@ -66,6 +66,7 @@ public sealed class MerdArchitectureTests : IDisposable
     [Fact] public void CommonMarkImportAndExportLimitations() => CheckMarkdownInterchange();
     [Fact] public void EditorLoadPayloadExcludesAssetBytes() => CheckEditorLoadPayloadExcludesAssets();
     [Fact] public void EditorMappingRejectsLossyContent() => CheckEditorMappingRejectsLossyContent();
+    [Fact] public void EditorListsRejectBlockContentWithoutBreakingTheBridge() => CheckEditorListsRejectBlockContent();
     [Fact] public void EditorListIdentifiersRemainStable() => CheckEditorListIdentifiers();
     [Fact] public void EditorCommandsUseAValidatedSchema() => CheckEditorCommandSchema();
     [Fact] public void EditorQueueAppliesBackpressureAndRecoveryPolicy() => CheckEditorQueuePolicy();
@@ -895,6 +896,54 @@ public sealed class MerdArchitectureTests : IDisposable
                 })
             }), page),
             "An unknown text mark was silently discarded.");
+    }
+
+    static void CheckEditorListsRejectBlockContent()
+    {
+        var mapper = new TiptapDocumentMapper(new MerdPluginRegistry());
+        var page = new PageContent { Blocks = [ParagraphBlock.FromText("Keep")] };
+        var listItem = new JsonObject
+        {
+            ["type"] = "listItem",
+            ["content"] = new JsonArray(
+                new JsonObject
+                {
+                    ["type"] = "paragraph",
+                    ["attrs"] = new JsonObject { ["blockId"] = Guid.NewGuid().ToString("D") }
+                },
+                new JsonObject
+                {
+                    ["type"] = "mathBlock",
+                    ["attrs"] = new JsonObject
+                    {
+                        ["blockId"] = Guid.NewGuid().ToString("D"),
+                        ["latex"] = "x^2"
+                    }
+                })
+        };
+        var document = EditorDocument(new JsonObject
+        {
+            ["type"] = "bulletList",
+            ["attrs"] = new JsonObject { ["blockId"] = Guid.NewGuid().ToString("D") },
+            ["content"] = new JsonArray(listItem)
+        });
+
+        AssertThrows<InvalidDataException>(
+            () => mapper.ApplyTiptapDocument(document, page),
+            "A block plug-in was accepted inside a list item that cannot represent it.");
+        Assert(page.Blocks.Single() is ParagraphBlock preserved && preserved.PlainText == "Keep",
+            "Rejecting block plug-in content changed the last valid page state.");
+
+        var root = FindRepositoryRoot();
+        var editor = File.ReadAllText(Path.Combine(root, "src", "MERD.Editor.Tiptap", "src", "editor.ts"));
+        Assert(editor.Contains("listItem: false", StringComparison.Ordinal)
+            && editor.Contains("content: 'paragraph'", StringComparison.Ordinal),
+            "The editor still allows block content inside MERD list items.");
+
+        var gateway = File.ReadAllText(Path.Combine(root, "src", "MERD.Avalonia", "Editor", "NativeWebEditorGateway.cs"));
+        Assert(gateway.Contains("FailSnapshot(payload, exception)", StringComparison.Ordinal)
+            && gateway.Contains("completion.TrySetException(exception)", StringComparison.Ordinal),
+            "A rejected editor snapshot can still leave FlushAsync waiting for a timeout.");
     }
 
     static JsonObject EditorDocument(JsonObject block)
