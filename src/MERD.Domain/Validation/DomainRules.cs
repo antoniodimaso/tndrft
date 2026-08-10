@@ -19,6 +19,9 @@ public static partial class DomainRules
     public const int MaxTextLength = 1_000_000;
     public const int MaxPluginDataBytes = 16 * 1024 * 1024;
     public const int MaxDefinitionDepth = 32;
+    public const int MaxDrawingStrokes = 4_096;
+    public const int MaxDrawingPointsPerStroke = 16_384;
+    public const int MaxDrawingPoints = 65_536;
 
     public static IReadOnlyList<string> Validate(MerdProject project)
     {
@@ -234,12 +237,26 @@ public static partial class DomainRules
                     {
                         errors.Add("A drawing has invalid dimensions or background color.");
                     }
+                    if (drawing.Strokes.Count > MaxDrawingStrokes)
+                    {
+                        errors.Add($"A drawing cannot contain more than {MaxDrawingStrokes} strokes.");
+                    }
+                    var drawingPointCount = 0;
                     foreach (var stroke in drawing.Strokes)
                     {
                         if (!IsColor(stroke.ColorHex) || !IsFiniteBetween(stroke.ThicknessMm, 0.01, 1_000))
                         {
                             errors.Add("A drawing stroke has invalid styling.");
                         }
+                        if (stroke.Points.Count > MaxDrawingPointsPerStroke)
+                        {
+                            errors.Add($"A drawing stroke cannot contain more than {MaxDrawingPointsPerStroke} points.");
+                        }
+                        drawingPointCount += stroke.Points.Count;
+                    }
+                    if (drawingPointCount > MaxDrawingPoints)
+                    {
+                        errors.Add($"A drawing cannot contain more than {MaxDrawingPoints} points.");
                     }
                     foreach (var point in drawing.Strokes.SelectMany(stroke => stroke.Points))
                     {

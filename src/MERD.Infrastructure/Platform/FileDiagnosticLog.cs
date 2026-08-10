@@ -1,11 +1,12 @@
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using MERD.Application.Abstractions;
 
 namespace MERD.Infrastructure.Platform;
 
-public sealed class FileDiagnosticLog : IDiagnosticLog
+public sealed partial class FileDiagnosticLog : IDiagnosticLog
 {
     private const long MaximumFileBytes = 5L * 1024L * 1024L;
     private const long MaximumDirectoryBytes = 25L * 1024L * 1024L;
@@ -129,8 +130,16 @@ public sealed class FileDiagnosticLog : IDiagnosticLog
         {
             result = result.Replace(profile, "<user-profile>", PathComparison);
         }
+        result = WindowsPath().Replace(result, "<path>");
+        result = UnixPath().Replace(result, "<path>");
         return result;
     }
+
+    [GeneratedRegex("(?<![A-Za-z0-9_])(?:[A-Za-z]:[\\\\/]|\\\\\\\\)[^\\r\\n\\\"']+", RegexOptions.CultureInvariant)]
+    private static partial Regex WindowsPath();
+
+    [GeneratedRegex("(?<![A-Za-z0-9_])/(?:[^\\r\\n\\t ]+/)+[^\\r\\n\\t ]*", RegexOptions.CultureInvariant)]
+    private static partial Regex UnixPath();
 
     private static string? Truncate(string? value, int maximumCharacters)
         => value is { Length: > 0 } && value.Length > maximumCharacters

@@ -16,6 +16,7 @@ public sealed class MerdDocument
     public DateTimeOffset ModifiedUtc { get; set; } = DateTimeOffset.UtcNow;
     public DocumentSettings Settings { get; set; } = new();
     public List<PluginDocumentState> PluginStates { get; set; } = [];
+    public List<PluginQuarantineEntry> PluginQuarantine { get; set; } = [];
     public Guid? LastActivePageNodeId { get; set; }
     public List<DocumentNode> Nodes { get; set; } = [];
 
@@ -63,6 +64,17 @@ public sealed class PluginDocumentState
 
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? ExtensionData { get; set; }
+}
+
+public sealed class PluginQuarantineEntry
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Kind { get; set; } = string.Empty;
+    public string PluginId { get; set; } = string.Empty;
+    public string TypeId { get; set; } = string.Empty;
+    public int SchemaVersion { get; set; }
+    public string Reason { get; set; } = string.Empty;
+    public JsonObject Data { get; set; } = [];
 }
 
 public sealed class DocumentSettings

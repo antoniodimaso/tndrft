@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Runtime.Loader;
 using System.Text.Json;
+using System.Diagnostics;
 using MERD.Application.Abstractions;
 using MERD.Extensibility.Contracts;
 using MERD.Extensibility.Contributions;
@@ -24,6 +25,7 @@ public sealed class MerdPluginLoader : IAsyncDisposable
 
     private readonly List<PluginLoadContext> _contexts = [];
     private readonly List<LoadedLifecycle> _lifecycles = [];
+    private readonly List<MerdServiceProvider.PluginServiceRegistrationScope> _serviceScopes = [];
     private readonly string _verifiedCacheDirectory;
     private readonly IClock _clock;
     private Action<Exception, string>? _reportError;
@@ -219,7 +221,9 @@ public sealed class MerdPluginLoader : IAsyncDisposable
             throw new InvalidDataException("The trusted plug-in fingerprint is invalid.");
         }
 
-        var pluginCache = Path.Combine(_verifiedCacheDirectory, pluginId);
+        var pluginCache = Path.Combine(
+            _verifiedCacheDirectory,
+            MerdPluginManifest.GetCacheDirectoryName(pluginId));
         var destination = Path.Combine(pluginCache, trustedHash.ToUpperInvariant());
         Directory.CreateDirectory(pluginCache);
         if (Directory.Exists(destination))
@@ -425,10 +429,12 @@ public sealed class MerdPluginLoader : IAsyncDisposable
             }
 
             serviceScope.Commit();
+            _serviceScopes.Add(serviceScope);
             _contexts.Add(context);
         }
         catch
         {
+            await serviceScope.DisposeAsync().ConfigureAwait(false);
             context.Unload();
             throw;
         }
@@ -463,14 +469,29 @@ public sealed class MerdPluginLoader : IAsyncDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        var stopwatch = Stopwatch.StartNew();
+        var shutdownTimeout = TimeSpan.FromSeconds(10);
         foreach (var loaded in _lifecycles.AsEnumerable().Reverse())
         {
+            var remaining = shutdownTimeout - stopwatch.Elapsed;
+            if (remaining <= TimeSpan.Zero)
+            {
+                _reportError?.Invoke(
+                    new TimeoutException("The global plug-in shutdown timeout expired."),
+                    "shut down plug-ins");
+                break;
+            }
             try
             {
                 await loaded.Lifecycle.ShutdownAsync()
                     .AsTask()
-                    .WaitAsync(TimeSpan.FromSeconds(10))
+                    .WaitAsync(remaining)
                     .ConfigureAwait(false);
+            }
+            catch (TimeoutException exception)
+            {
+                _reportError?.Invoke(exception, $"shut down plug-in '{loaded.PluginId}'");
+                break;
             }
             catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
             {
@@ -478,6 +499,31 @@ public sealed class MerdPluginLoader : IAsyncDisposable
             }
         }
         _lifecycles.Clear();
+        foreach (var scope in _serviceScopes.AsEnumerable().Reverse())
+        {
+            var remaining = shutdownTimeout - stopwatch.Elapsed;
+            if (remaining <= TimeSpan.Zero)
+            {
+                _reportError?.Invoke(
+                    new TimeoutException("The global plug-in service disposal timeout expired."),
+                    "dispose plug-in services");
+                break;
+            }
+            try
+            {
+                await scope.DisposeAsync().AsTask().WaitAsync(remaining).ConfigureAwait(false);
+            }
+            catch (TimeoutException exception)
+            {
+                _reportError?.Invoke(exception, "dispose plug-in services");
+                break;
+            }
+            catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
+            {
+                _reportError?.Invoke(exception, "dispose plug-in services");
+            }
+        }
+        _serviceScopes.Clear();
         foreach (var context in _contexts) context.Unload();
         _contexts.Clear();
         GC.SuppressFinalize(this);

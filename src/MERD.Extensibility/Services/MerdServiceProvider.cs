@@ -54,23 +54,52 @@ public sealed class MerdServiceProvider : IServiceProvider, IMerdPluginServiceRe
 
     internal sealed class PluginServiceRegistrationScope(MerdServiceProvider owner) : IMerdPluginServiceRegistry, IDisposable
     {
-        private readonly List<Type> _added = [];
+        private readonly List<(Type Type, object Service)> _added = [];
         private bool _committed;
+        private bool _disposed;
 
         public void AddSingleton(Type serviceType, object service)
         {
             owner.Add(serviceType, service);
-            _added.Add(serviceType);
+            _added.Add((serviceType, service));
         }
 
         public void Commit() => _committed = true;
 
         public void Dispose()
         {
-            if (_committed) return;
-            foreach (var type in _added)
+            if (_committed || _disposed) return;
+            _disposed = true;
+            foreach (var (type, service) in _added.AsEnumerable().Reverse())
             {
-                owner._services.Remove(type);
+                if (owner._services.TryGetValue(type, out var registered)
+                    && ReferenceEquals(registered, service))
+                {
+                    owner._services.Remove(type);
+                }
+                if (service is IDisposable disposable) disposable.Dispose();
+            }
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            foreach (var (type, service) in _added.AsEnumerable().Reverse())
+            {
+                if (owner._services.TryGetValue(type, out var registered)
+                    && ReferenceEquals(registered, service))
+                {
+                    owner._services.Remove(type);
+                }
+                if (service is IAsyncDisposable asyncDisposable)
+                {
+                    await asyncDisposable.DisposeAsync().ConfigureAwait(false);
+                }
+                else if (service is IDisposable disposable)
+                {
+                    disposable.Dispose();
+                }
             }
         }
     }

@@ -20,10 +20,10 @@ namespace MERD.Avalonia.Editor;
 /// </summary>
 public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentMapper mapper) : IPageEditorGateway, IDisposable
 {
-    private const int TransferChunkCharacters = 1024 * 1024;
-    private const int AssetChunkBytes = 768 * 1024;
-    private const int MaxTransferCharacters = 64 * 1024 * 1024;
-    private const int MaxEditorAssetBytes = checked((int)DomainRules.MaxAssetBytes);
+    private const int TransferChunkCharacters = EditorProtocol.TransferChunkCharacters;
+    private const int AssetChunkBytes = EditorProtocol.AssetChunkBytes;
+    private const int MaxTransferCharacters = EditorProtocol.MaxDocumentTransferCharacters;
+    private const int MaxEditorAssetBytes = EditorProtocol.MaxAssetBytes;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         PropertyNameCaseInsensitive = true
@@ -671,7 +671,7 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
                     await SendAssetBytesAsync(
                         projectAsset,
                         insertion.Generation,
-                        CancellationToken.None).ConfigureAwait(true);
+                        _pageLoadCancellation?.Token ?? CancellationToken.None).ConfigureAwait(true);
                     continue;
                 }
                 if (sourceNode is not JsonValue sourceValue || !sourceValue.TryGetValue<string>(out var source))
@@ -687,19 +687,19 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
                     assetId,
                     prefix,
                     insertion.Generation,
-                    CancellationToken.None).ConfigureAwait(true);
+                    _pageLoadCancellation?.Token ?? CancellationToken.None).ConfigureAwait(true);
                 foreach (var chunk in Chunk(content))
                 {
                     await AppendAssetChunkAsync(
                         transferId,
                         chunk,
                         insertion.Generation,
-                        CancellationToken.None).ConfigureAwait(true);
+                        _pageLoadCancellation?.Token ?? CancellationToken.None).ConfigureAwait(true);
                 }
                 await CommitAssetTransferAsync(
                     transferId,
                     insertion.Generation,
-                    CancellationToken.None).ConfigureAwait(true);
+                        _pageLoadCancellation?.Token ?? CancellationToken.None).ConfigureAwait(true);
             }
         }
 

@@ -28,7 +28,7 @@ public sealed class JsonPluginSettingsStore(IAppPaths paths) : IMerdPluginSettin
         settings.Version = 2;
         settings.Enabled = new Dictionary<string, bool>(settings.Enabled ?? [], StringComparer.Ordinal);
         settings.TrustedPackageHashes = new Dictionary<string, string>(settings.TrustedPackageHashes ?? [], StringComparer.Ordinal);
-        if (settings.Enabled.Keys.Any(id => !MerdIdentifiers.IsValid(id)))
+        if (settings.Enabled.Keys.Any(id => !MerdIdentifiers.IsValid(id) && !MerdIdentifiers.IsLegacyValid(id)))
         {
             throw new InvalidDataException("Plug-in settings contain an invalid identifier.");
         }
@@ -37,6 +37,7 @@ public sealed class JsonPluginSettingsStore(IAppPaths paths) : IMerdPluginSettin
             throw new InvalidDataException("Plug-in settings contain too many entries.");
         }
         if (settings.TrustedPackageHashes.Any(item => !MerdIdentifiers.IsValid(item.Key)
+            && !MerdIdentifiers.IsLegacyValid(item.Key)
             || item.Value.Length != 64
             || item.Value.Any(character => !Uri.IsHexDigit(character))))
         {

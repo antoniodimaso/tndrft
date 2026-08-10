@@ -39,11 +39,11 @@ declare const __MERD_PROTOCOL_VERSION__: number
 
 const protocolVersion = __MERD_PROTOCOL_VERSION__
 const assetSources = new Map<string, string>()
-const maxTransferCharacters = 64 * 1024 * 1024
-const maxAssetBytes = 100 * 1024 * 1024
+const maxTransferCharacters = 16 * 1024 * 1024
+const maxAssetBytes = 64 * 1024 * 1024
 const pendingAssetTransfers = new BinaryTransferBuffer<{ assetId: string; mediaType: string }>(4, maxAssetBytes)
 const pendingDocumentTransfers = new TextTransferBuffer<null>(1, maxTransferCharacters)
-const bridgeChunkCharacters = 1024 * 1024
+const bridgeChunkCharacters = 256 * 1024
 let suppressUpdates = false
 let zoomFactor = 1
 let currentPageId: string | null = null

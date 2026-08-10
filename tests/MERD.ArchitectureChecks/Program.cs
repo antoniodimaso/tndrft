@@ -51,6 +51,9 @@ public sealed class MerdArchitectureTests : IDisposable
     [Fact] public void PackageWriterLimits() => CheckPackageWriterLimits();
     [Fact] public Task CorruptPackagesAreRejectedDeterministically() => CheckCorruptPackages();
     [Fact] public void DomainNumericValidation() => CheckDomainNumericValidation();
+    [Fact] public void DrawingLimitsAreEnforced() => CheckDrawingLimits();
+    [Fact] public void LegacyPluginIdentifiersRemainReadableButNotNew() => CheckPluginIdentifierPolicy();
+    [Fact] public void PluginQuarantineRoundTrips() => CheckPluginQuarantineRoundTrip();
     [Fact] public void ImportValidationBeforeSessionReplacement() => CheckImportValidation();
     [Fact] public void AssetPreparationIsTransactional() => CheckAssetPreparation();
     [Fact] public void PageScopedAssetInventory() => CheckPageScopedAssets();
@@ -635,6 +638,47 @@ public sealed class MerdArchitectureTests : IDisposable
         project.Document.Settings.DefaultFontSizePt = double.PositiveInfinity;
         Assert(DomainRules.Validate(project).Count >= 2,
             "Non-finite document measurements passed domain validation.");
+    }
+
+    static void CheckDrawingLimits()
+    {
+        var project = MerdProject.CreateNew("Drawing limits");
+        var drawing = new DrawingBlock
+        {
+            Strokes = Enumerable.Range(0, DomainRules.MaxDrawingStrokes + 1)
+                .Select(_ => new DrawingStroke { Points = [new NormalizedPoint(0, 0)] })
+                .ToList()
+        };
+        project.Document.FindFirstPage()!.Page!.Blocks = [drawing];
+        Assert(DomainRules.Validate(project).Any(error => error.Contains("strokes", StringComparison.OrdinalIgnoreCase)),
+            "A drawing exceeding the stroke limit passed domain validation.");
+    }
+
+    static void CheckPluginIdentifierPolicy()
+    {
+        Assert(MerdIdentifiers.IsValid("com.example.plugin"),
+            "A normal plug-in identifier was rejected.");
+        Assert(!MerdIdentifiers.IsValid("legacy:plugin") && MerdIdentifiers.IsLegacyValid("legacy:plugin"),
+            "The identifier policy did not distinguish new and legacy plug-in IDs.");
+        new MerdPluginMetadata("legacy:plugin", "Legacy", "Tests", new Version(1, 0)).Validate();
+    }
+
+    static void CheckPluginQuarantineRoundTrip()
+    {
+        var document = MerdDocument.CreateNew("Quarantine");
+        document.PluginQuarantine.Add(new PluginQuarantineEntry
+        {
+            Kind = "document-state",
+            PluginId = "com.example.plugin",
+            TypeId = "state",
+            SchemaVersion = 2,
+            Reason = "invalid state",
+            Data = new JsonObject { ["preserve"] = true }
+        });
+        var restored = RoundTrip(document);
+        Assert(restored.PluginQuarantine.Count == 1
+               && restored.PluginQuarantine[0].Data["preserve"]?.GetValue<bool>() == true,
+            "Quarantined plug-in data was not preserved by persistence.");
     }
 
     static void CheckImportValidation()

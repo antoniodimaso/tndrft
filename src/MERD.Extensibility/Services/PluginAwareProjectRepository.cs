@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using MERD.Application.Abstractions;
 using MERD.Domain;
 using MERD.Domain.Blocks;
+using MERD.Domain.Documents;
 using MERD.Domain.Validation;
 using MERD.Extensibility;
 using MERD.Extensibility.Contributions;
@@ -67,20 +68,74 @@ public sealed class PluginAwareProjectRepository(
 
             if (state.SchemaVersion != registration.Contribution.CurrentSchemaVersion)
             {
+                Quarantine(
+                    project.Document,
+                    "document-state",
+                    state.PluginId,
+                    state.TypeId,
+                    state.SchemaVersion,
+                    state.Data,
+                    $"Unsupported document-state schema {state.SchemaVersion}.");
                 errors?.Report(
                     new InvalidDataException($"Unsupported document-state schema {state.SchemaVersion}."),
                     $"validate plug-in state '{state.PluginId}:{state.TypeId}'",
                     notifyUser: false);
                 continue;
             }
-            foreach (var issue in registration.Contribution.ValidateState?.Invoke(state) ?? [])
+            IReadOnlyList<string> issues;
+            try
             {
+                issues = registration.Contribution.ValidateState?.Invoke(state) ?? [];
+            }
+            catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
+            {
+                issues = [$"Plug-in validation failed: {exception.Message}"];
+            }
+            foreach (var issue in issues)
+            {
+                Quarantine(
+                    project.Document,
+                    "document-state",
+                    state.PluginId,
+                    state.TypeId,
+                    state.SchemaVersion,
+                    state.Data,
+                    issue);
                 errors?.Report(
                     new InvalidDataException(issue),
                     $"validate plug-in state '{state.PluginId}:{state.TypeId}'",
                     notifyUser: false);
             }
         }
+    }
+
+    private static void Quarantine(
+        MerdDocument document,
+        string kind,
+        string pluginId,
+        string typeId,
+        int schemaVersion,
+        JsonObject data,
+        string reason)
+    {
+        if (document.PluginQuarantine.Any(item =>
+                item.Kind == kind
+                && item.PluginId == pluginId
+                && item.TypeId == typeId
+                && item.SchemaVersion == schemaVersion
+                && item.Reason == reason))
+        {
+            return;
+        }
+        document.PluginQuarantine.Add(new PluginQuarantineEntry
+        {
+            Kind = kind,
+            PluginId = pluginId,
+            TypeId = typeId,
+            SchemaVersion = schemaVersion,
+            Reason = reason,
+            Data = data.DeepClone() as JsonObject ?? []
+        });
     }
 }
 
@@ -93,19 +148,19 @@ public static class PluginContentMigration
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(plugins);
-        ApplyStates(project.Document.PluginStates, plugins, reportError);
+        ApplyStates(project, plugins, reportError);
         foreach (var page in project.Document.Traverse().Where(node => node.Page is not null).Select(node => node.Page!))
         {
-            ApplyBlocks(page.Blocks, plugins, reportError);
+            ApplyBlocks(project.Document, page.Blocks, plugins, reportError);
         }
     }
 
     private static void ApplyStates(
-        IEnumerable<MERD.Domain.Documents.PluginDocumentState> states,
+        MerdProject project,
         IReadOnlyMerdPluginRegistry plugins,
         Action<Exception, string>? reportError)
     {
-        foreach (var state in states)
+        foreach (var state in project.Document.PluginStates)
         {
             if (!plugins.TryGetDocumentState(state.PluginId, state.TypeId, out var registration)
                 || registration is null
@@ -134,6 +189,14 @@ public static class PluginContentMigration
             {
                 state.Data = original;
                 state.SchemaVersion = originalVersion;
+                Quarantine(
+                    project.Document,
+                    "document-state-migration",
+                    state.PluginId,
+                    state.TypeId,
+                    originalVersion,
+                    original,
+                    exception.Message);
                 reportError?.Invoke(
                     exception,
                     $"migrate plug-in state '{state.PluginId}:{state.TypeId}' from schema {originalVersion}");
@@ -142,6 +205,7 @@ public static class PluginContentMigration
     }
 
     private static void ApplyBlocks(
+        MerdDocument document,
         IEnumerable<DocumentBlock> blocks,
         IReadOnlyMerdPluginRegistry plugins,
         Action<Exception, string>? reportError)
@@ -154,23 +218,24 @@ public static class PluginContentMigration
                     if (plugins.TryGetDocumentBlock(plugin.PluginId, plugin.TypeId, out var registration)
                         && registration is not null)
                     {
-                        TryMigrate(plugin, registration.Contribution, reportError);
+                        TryMigrate(document, plugin, registration.Contribution, reportError);
                     }
                     break;
                 case ParagraphBlock paragraph:
-                    ApplyRuns(paragraph.Runs, plugins, reportError);
+                    ApplyRuns(document, paragraph.Runs, plugins, reportError);
                     break;
                 case ListBlock list:
-                    foreach (var item in list.Items) ApplyRuns(item.Runs, plugins, reportError);
+                    foreach (var item in list.Items) ApplyRuns(document, item.Runs, plugins, reportError);
                     break;
                 case DefinitionBlock definition:
-                    ApplyBlocks(definition.Blocks, plugins, reportError);
+                    ApplyBlocks(document, definition.Blocks, plugins, reportError);
                     break;
             }
         }
     }
 
     private static void ApplyRuns(
+        MerdDocument document,
         IEnumerable<InlineRun> runs,
         IReadOnlyMerdPluginRegistry plugins,
         Action<Exception, string>? reportError)
@@ -183,11 +248,12 @@ public static class PluginContentMigration
             {
                 continue;
             }
-            TryMigrate(plugin, registration.Contribution, reportError);
+            TryMigrate(document, plugin, registration.Contribution, reportError);
         }
     }
 
     private static void TryMigrate(
+        MerdDocument document,
         PluginBlock block,
         MerdDocumentBlockContribution contribution,
         Action<Exception, string>? reportError)
@@ -209,6 +275,14 @@ public static class PluginContentMigration
         catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
         {
             block.Data = original;
+            Quarantine(
+                document,
+                "block-migration",
+                block.PluginId,
+                block.TypeId,
+                block.SchemaVersion,
+                original,
+                exception.Message);
             reportError?.Invoke(
                 exception,
                 $"migrate plug-in block '{block.PluginId}:{block.TypeId}' from schema {block.SchemaVersion}");
@@ -216,6 +290,7 @@ public static class PluginContentMigration
     }
 
     private static void TryMigrate(
+        MerdDocument document,
         PluginInlineContent content,
         MerdInlineContentContribution contribution,
         Action<Exception, string>? reportError)
@@ -237,9 +312,46 @@ public static class PluginContentMigration
         catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
         {
             content.Data = original;
+            Quarantine(
+                document,
+                "inline-migration",
+                content.PluginId,
+                content.TypeId,
+                content.SchemaVersion,
+                original,
+                exception.Message);
             reportError?.Invoke(
                 exception,
                 $"migrate plug-in inline content '{content.PluginId}:{content.TypeId}' from schema {content.SchemaVersion}");
         }
+    }
+
+    private static void Quarantine(
+        MerdDocument document,
+        string kind,
+        string pluginId,
+        string typeId,
+        int schemaVersion,
+        JsonObject data,
+        string reason)
+    {
+        if (document.PluginQuarantine.Any(item =>
+                item.Kind == kind
+                && item.PluginId == pluginId
+                && item.TypeId == typeId
+                && item.SchemaVersion == schemaVersion
+                && item.Reason == reason))
+        {
+            return;
+        }
+        document.PluginQuarantine.Add(new PluginQuarantineEntry
+        {
+            Kind = kind,
+            PluginId = pluginId,
+            TypeId = typeId,
+            SchemaVersion = schemaVersion,
+            Reason = reason,
+            Data = data.DeepClone() as JsonObject ?? []
+        });
     }
 }

@@ -6,11 +6,27 @@ namespace MERD.Application.Services;
 
 public static class DocumentExporterSafety
 {
-    public static async Task ExportAtomicallyAsync(
+    public static Task ExportAtomicallyAsync(
         IDocumentExporter exporter,
         MerdProject project,
         string path,
         CancellationToken cancellationToken = default)
+        => ExportAtomicallyCoreAsync(exporter, project, path, cancellationToken, null);
+
+    public static Task ExportAtomicallyAsync(
+        IDocumentExporter exporter,
+        MerdProject project,
+        string path,
+        Action<Exception, string>? reportCleanupError,
+        CancellationToken cancellationToken = default)
+        => ExportAtomicallyCoreAsync(exporter, project, path, cancellationToken, reportCleanupError);
+
+    private static async Task ExportAtomicallyCoreAsync(
+        IDocumentExporter exporter,
+        MerdProject project,
+        string path,
+        CancellationToken cancellationToken,
+        Action<Exception, string>? reportCleanupError)
     {
         ArgumentNullException.ThrowIfNull(exporter);
         ArgumentNullException.ThrowIfNull(project);
@@ -63,17 +79,20 @@ public static class DocumentExporterSafety
         }
         finally
         {
-            TryDeleteFile(temporaryPath);
-            foreach (var staged in stagedDirectories) TryDeleteDirectory(staged);
-            TryDeleteDirectory(stagingDirectory);
+            TryDeleteFile(temporaryPath, reportCleanupError);
+            foreach (var staged in stagedDirectories) TryDeleteDirectory(staged, reportCleanupError);
+            TryDeleteDirectory(stagingDirectory, reportCleanupError);
         }
 
         // Cleanup is intentionally best-effort after the new file and its sidecars are committed.
-        foreach (var (_, backup) in backups) TryDeleteDirectory(backup);
+        foreach (var (_, backup) in backups) TryDeleteDirectory(backup, reportCleanupError);
         if (exporter is IDocumentExportArtifactCleaner cleaner)
         {
             try { cleaner.CleanupObsoleteArtifacts(fullPath, targetDirectories); }
-            catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception)) { }
+            catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+            {
+                reportCleanupError?.Invoke(exception, "clean obsolete export artifacts");
+            }
         }
     }
 
@@ -136,15 +155,21 @@ public static class DocumentExporterSafety
         }
     }
 
-    private static void TryDeleteFile(string path)
+    private static void TryDeleteFile(string path, Action<Exception, string>? reportCleanupError = null)
     {
         try { if (File.Exists(path)) File.Delete(path); }
-        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception)) { }
+        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+        {
+            reportCleanupError?.Invoke(exception, "clean temporary export file");
+        }
     }
 
-    private static void TryDeleteDirectory(string path)
+    private static void TryDeleteDirectory(string path, Action<Exception, string>? reportCleanupError = null)
     {
         try { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); }
-        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception)) { }
+        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+        {
+            reportCleanupError?.Invoke(exception, "clean temporary export directory");
+        }
     }
 }
