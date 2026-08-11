@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 namespace MERD.Application.Results;
 
 /// <summary>
@@ -6,20 +8,16 @@ namespace MERD.Application.Results;
 /// consumers must conservatively refresh their complete view.
 /// </summary>
 public sealed record DocumentChangeSet(
-    IReadOnlySet<Guid> NodeIds,
-    IReadOnlySet<Guid> PageIds,
-    IReadOnlySet<Guid> BlockIds,
-    IReadOnlySet<Guid> AssetIds,
-    IReadOnlySet<string> PluginStateKeys,
+    ImmutableHashSet<Guid> NodeIds,
+    ImmutableHashSet<Guid> PageIds,
+    ImmutableHashSet<Guid> BlockIds,
+    ImmutableHashSet<Guid> AssetIds,
+    ImmutableHashSet<string> PluginStateKeys,
     bool StructureChanged = false,
     bool AffectsEntireDocument = false)
 {
     public static DocumentChangeSet Document { get; } = new(
-        new HashSet<Guid>(),
-        new HashSet<Guid>(),
-        new HashSet<Guid>(),
-        new HashSet<Guid>(),
-        new HashSet<string>(StringComparer.Ordinal),
+        [], [], [], [], ImmutableHashSet.Create<string>(StringComparer.Ordinal),
         AffectsEntireDocument: true);
 
     public static DocumentChangeSet Structure { get; } = Document with
@@ -28,11 +26,7 @@ public sealed record DocumentChangeSet(
     };
 
     public static DocumentChangeSet ForAsset(Guid assetId) => new(
-        new HashSet<Guid>(),
-        new HashSet<Guid>(),
-        new HashSet<Guid>(),
-        new HashSet<Guid> { assetId },
-        new HashSet<string>(StringComparer.Ordinal));
+        [], [], [], [assetId], ImmutableHashSet.Create<string>(StringComparer.Ordinal));
 }
 
 public sealed record DocumentChangedEventArgs(

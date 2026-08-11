@@ -29,7 +29,7 @@ public sealed class DocumentSession
     public DocumentSession(IClock? clock = null)
     {
         _clock = clock ?? new UtcClock();
-        _index = DocumentIndex.Build(_project);
+        _index = DocumentIndex.Build(_project, _changeVersion);
         LastChangedUtc = _clock.UtcNow;
     }
 
@@ -38,12 +38,12 @@ public sealed class DocumentSession
         ArgumentNullException.ThrowIfNull(project);
         _project = project;
         _snapshot = null;
-        _index = DocumentIndex.Build(project);
+        _changeVersion++;
+        _index = DocumentIndex.Build(project, _changeVersion);
         CurrentPath = path;
         IsDirty = isDirty;
         CurrentPageNodeId = ResolveSavedPage(project);
         LastChangedUtc = _clock.UtcNow;
-        _changeVersion++;
         ProjectChanged?.Invoke(this, EventArgs.Empty);
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -76,6 +76,7 @@ public sealed class DocumentSession
         _snapshot = null;
         LastChangedUtc = _clock.UtcNow;
         _changeVersion++;
+        _index = _index.WithRevision(_changeVersion);
         if (!IsDirty)
         {
             IsDirty = true;
@@ -99,13 +100,6 @@ public sealed class DocumentSession
         CurrentPageNodeId = pageNodeId;
         StateChanged?.Invoke(this, EventArgs.Empty);
         return OperationResult.Success();
-    }
-
-    public void MarkStructureChanged()
-    {
-        _index = DocumentIndex.Build(_project);
-        MarkDirty();
-        StructureChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public OperationResult<T> Execute<T>(IDocumentCommand<T> command, long? expectedRevision = null)
@@ -148,7 +142,10 @@ public sealed class DocumentSession
 
         var previousRevision = _changeVersion;
         _project = candidate;
-        _index = command.ChangesStructure ? DocumentIndex.Build(candidate) : _index.Update(candidate, command.Changes);
+        var nextRevision = _changeVersion + 1;
+        _index = command.ChangesStructure
+            ? DocumentIndex.Build(candidate, nextRevision)
+            : _index.Update(candidate, command.Changes, nextRevision);
         MarkDirty();
         if (command.ChangesStructure) StructureChanged?.Invoke(this, EventArgs.Empty);
         DocumentChanged?.Invoke(this, new DocumentChangedEventArgs(previousRevision, _changeVersion, command.Changes));

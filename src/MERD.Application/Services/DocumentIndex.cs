@@ -1,89 +1,133 @@
-using System.Collections.ObjectModel;
-using System.Collections.Frozen;
+using System.Collections.Immutable;
+using MERD.Application.Results;
 using MERD.Domain;
 using MERD.Domain.Documents;
-using MERD.Application.Results;
 
 namespace MERD.Application.Services;
 
 /// <summary>
-/// Read-only lookup tables for the current document revision. The index is rebuilt
-/// after a structural revision, so callers never mutate index state independently.
+/// Immutable lookup tables for one document revision. Local immutable changes
+/// refresh only the structurally changed paths and share every unaffected table entry.
 /// </summary>
 public sealed class DocumentIndex
 {
-    private readonly IReadOnlyDictionary<Guid, DocumentNode> _nodes;
-    private readonly IReadOnlyDictionary<Guid, Guid?> _parents;
-    private readonly IReadOnlyDictionary<Guid, Guid> _pages;
-    private readonly IReadOnlyDictionary<Guid, IReadOnlySet<Guid>> _assetReferences;
+    private readonly ImmutableDictionary<Guid, DocumentNode> _nodes;
+    private readonly ImmutableDictionary<Guid, Guid?> _parents;
+    private readonly ImmutableDictionary<Guid, Guid> _pages;
+    private readonly ImmutableDictionary<Guid, ImmutableHashSet<Guid>> _assetReferences;
 
     private DocumentIndex(
-        IReadOnlyDictionary<Guid, DocumentNode> nodes,
-        IReadOnlyDictionary<Guid, Guid?> parents,
-        IReadOnlyDictionary<Guid, Guid> pages,
-        IReadOnlyDictionary<Guid, IReadOnlySet<Guid>> assetReferences)
+        long revision,
+        ImmutableDictionary<Guid, DocumentNode> nodes,
+        ImmutableDictionary<Guid, Guid?> parents,
+        ImmutableDictionary<Guid, Guid> pages,
+        ImmutableDictionary<Guid, ImmutableHashSet<Guid>> assetReferences)
     {
-        _nodes = new ReadOnlyDictionary<Guid, DocumentNode>(new Dictionary<Guid, DocumentNode>(nodes));
-        _parents = new ReadOnlyDictionary<Guid, Guid?>(new Dictionary<Guid, Guid?>(parents));
-        _pages = new ReadOnlyDictionary<Guid, Guid>(new Dictionary<Guid, Guid>(pages));
-        _assetReferences = new ReadOnlyDictionary<Guid, IReadOnlySet<Guid>>(
-            new Dictionary<Guid, IReadOnlySet<Guid>>(assetReferences));
+        Revision = revision;
+        _nodes = nodes;
+        _parents = parents;
+        _pages = pages;
+        _assetReferences = assetReferences;
     }
 
+    public long Revision { get; }
     public IReadOnlyDictionary<Guid, DocumentNode> Nodes => _nodes;
     public IReadOnlyDictionary<Guid, Guid?> Parents => _parents;
     public IReadOnlyDictionary<Guid, Guid> Pages => _pages;
-    public IReadOnlyDictionary<Guid, IReadOnlySet<Guid>> AssetReferences => _assetReferences;
+    public IReadOnlyDictionary<Guid, ImmutableHashSet<Guid>> AssetReferences => _assetReferences;
 
-    public bool TryGetNode(Guid id, out DocumentNode? node)
-        => _nodes.TryGetValue(id, out node);
-
-    public bool TryGetParent(Guid id, out Guid? parentId)
-        => _parents.TryGetValue(id, out parentId);
-
-    public bool TryGetPage(Guid id, out Guid pageId)
-        => _pages.TryGetValue(id, out pageId);
+    public bool TryGetNode(Guid id, out DocumentNode? node) => _nodes.TryGetValue(id, out node);
+    public bool TryGetParent(Guid id, out Guid? parentId) => _parents.TryGetValue(id, out parentId);
+    public bool TryGetPage(Guid id, out Guid pageId) => _pages.TryGetValue(id, out pageId);
 
     public bool TryGetAssetReferences(Guid pageNodeId, out IReadOnlySet<Guid>? assetIds)
-        => _assetReferences.TryGetValue(pageNodeId, out assetIds);
-
-    public static DocumentIndex Build(MerdProject project)
     {
-        ArgumentNullException.ThrowIfNull(project);
-        var nodes = new Dictionary<Guid, DocumentNode>();
-        var parents = new Dictionary<Guid, Guid?>();
-        var pages = new Dictionary<Guid, Guid>();
-        var assetReferences = new Dictionary<Guid, IReadOnlySet<Guid>>();
-        var stack = new Stack<(DocumentNode Node, Guid? Parent, Guid? Page)>();
-        foreach (var node in project.Document.Nodes.AsEnumerable().Reverse())
-            stack.Push((node, null, node.IsPage ? node.Id : null));
-
-        while (stack.TryPop(out var item))
-        {
-            nodes[item.Node.Id] = item.Node;
-            parents[item.Node.Id] = item.Parent;
-            if (item.Page is { } pageId) pages[item.Node.Id] = pageId;
-            if (item.Node.Page is { } page)
-            {
-                assetReferences[item.Node.Id] = DocumentAssetReferences.Collect(page).ToFrozenSet();
-            }
-            foreach (var child in item.Node.Children.AsEnumerable().Reverse())
-                stack.Push((child, item.Node.Id, item.Page ?? (child.IsPage ? child.Id : null)));
-        }
-
-        return new DocumentIndex(nodes, parents, pages, assetReferences);
+        var found = _assetReferences.TryGetValue(pageNodeId, out var immutableIds);
+        assetIds = immutableIds;
+        return found;
     }
 
-    /// <summary>
-    /// Produces the index for a new revision. While the aggregate is represented
-    /// by mutable classes commands are isolated through cloning, therefore node
-    /// references must be refreshed. The change set keeps this API stable for the
-    /// immutable model, where page-local tables can be structurally shared.
-    /// </summary>
-    public DocumentIndex Update(MerdProject project, DocumentChangeSet changes)
+    public static DocumentIndex Build(MerdProject project, long revision = 0)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        var nodes = ImmutableDictionary.CreateBuilder<Guid, DocumentNode>();
+        var parents = ImmutableDictionary.CreateBuilder<Guid, Guid?>();
+        var pages = ImmutableDictionary.CreateBuilder<Guid, Guid>();
+        var assetReferences = ImmutableDictionary.CreateBuilder<Guid, ImmutableHashSet<Guid>>();
+
+        foreach (var root in project.Document.Nodes)
+            AddBranch(root, parentId: null, pageId: root.IsPage ? root.Id : null,
+                nodes, parents, pages, assetReferences);
+
+        return new DocumentIndex(revision, nodes.ToImmutable(), parents.ToImmutable(), pages.ToImmutable(),
+            assetReferences.ToImmutable());
+    }
+
+    public DocumentIndex Update(MerdProject project, DocumentChangeSet changes, long revision)
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(changes);
-        return Build(project);
+        if (revision <= Revision) throw new ArgumentOutOfRangeException(nameof(revision));
+        if (changes.StructureChanged || changes.AffectsEntireDocument) return Build(project, revision);
+
+        var nodes = _nodes.ToBuilder();
+        var parents = _parents.ToBuilder();
+        var pages = _pages.ToBuilder();
+        var assetReferences = _assetReferences.ToBuilder();
+
+        foreach (var root in project.Document.Nodes)
+            RefreshChangedBranch(root, parentId: null, pageId: root.IsPage ? root.Id : null,
+                nodes, parents, pages, assetReferences);
+
+        return new DocumentIndex(revision, nodes.ToImmutable(), parents.ToImmutable(), pages.ToImmutable(),
+            assetReferences.ToImmutable());
+    }
+
+    internal DocumentIndex WithRevision(long revision)
+        => revision == Revision
+            ? this
+            : new DocumentIndex(revision, _nodes, _parents, _pages, _assetReferences);
+
+    private void RefreshChangedBranch(
+        DocumentNode node,
+        Guid? parentId,
+        Guid? pageId,
+        ImmutableDictionary<Guid, DocumentNode>.Builder nodes,
+        ImmutableDictionary<Guid, Guid?>.Builder parents,
+        ImmutableDictionary<Guid, Guid>.Builder pages,
+        ImmutableDictionary<Guid, ImmutableHashSet<Guid>>.Builder assetReferences)
+    {
+        if (_nodes.TryGetValue(node.Id, out var previous) && ReferenceEquals(previous, node)) return;
+
+        nodes[node.Id] = node;
+        parents[node.Id] = parentId;
+        var effectivePageId = node.IsPage ? node.Id : pageId;
+        if (effectivePageId is { } value) pages[node.Id] = value;
+        else pages.Remove(node.Id);
+
+        if (node.Page is { } page)
+            assetReferences[node.Id] = DocumentAssetReferences.Collect(page).ToImmutableHashSet();
+
+        foreach (var child in node.Children)
+            RefreshChangedBranch(child, node.Id, effectivePageId, nodes, parents, pages, assetReferences);
+    }
+
+    private static void AddBranch(
+        DocumentNode node,
+        Guid? parentId,
+        Guid? pageId,
+        ImmutableDictionary<Guid, DocumentNode>.Builder nodes,
+        ImmutableDictionary<Guid, Guid?>.Builder parents,
+        ImmutableDictionary<Guid, Guid>.Builder pages,
+        ImmutableDictionary<Guid, ImmutableHashSet<Guid>>.Builder assetReferences)
+    {
+        nodes[node.Id] = node;
+        parents[node.Id] = parentId;
+        var effectivePageId = node.IsPage ? node.Id : pageId;
+        if (effectivePageId is { } value) pages[node.Id] = value;
+        if (node.Page is { } page)
+            assetReferences[node.Id] = DocumentAssetReferences.Collect(page).ToImmutableHashSet();
+        foreach (var child in node.Children)
+            AddBranch(child, node.Id, effectivePageId, nodes, parents, pages, assetReferences);
     }
 }

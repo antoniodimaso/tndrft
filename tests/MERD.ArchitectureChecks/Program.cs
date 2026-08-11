@@ -58,6 +58,8 @@ public sealed class MerdArchitectureTests : IDisposable
     [Fact] public void DomainNumericValidation() => CheckDomainNumericValidation();
     [Fact] public void DocumentCommandsRefreshSessionIndex() => CheckDocumentCommandBoundary();
     [Fact] public void FailedDocumentCommandsAreAtomic() => CheckFailedDocumentCommandRollback();
+    [Fact] public void StaleDocumentCommandsAreRejected() => CheckDocumentRevisionConflict();
+    [Fact] public void DocumentIndexTracksAndSharesRevisions() => CheckRevisionAwareDocumentIndex();
     [Fact] public void DocumentSnapshotIsDetachedAndReadOnly() => CheckDocumentSnapshotBoundary();
     [Fact] public void DrawingLimitsAreEnforced() => CheckDrawingLimits();
     [Fact] public void LegacyPluginIdentifiersRemainReadableButNotNew() => CheckPluginIdentifierPolicy();
@@ -823,6 +825,43 @@ public sealed class MerdArchitectureTests : IDisposable
             && session.ChangeVersion == revision
             && !session.IsDirty,
             "A failing document command leaked a partial mutation into the active session.");
+    }
+
+    static void CheckDocumentRevisionConflict()
+    {
+        var session = new DocumentSession();
+        var staleRevision = session.ChangeVersion;
+        session.MarkDirty();
+        var snapshot = session.Snapshot;
+        var result = session.Execute(new AddPageCommand(), staleRevision);
+
+        Assert(!result.Succeeded
+               && session.ChangeVersion == snapshot.Revision
+               && session.Index.Revision == snapshot.Revision,
+            "A stale command changed the document or its revisioned index.");
+    }
+
+    static void CheckRevisionAwareDocumentIndex()
+    {
+        var first = DocumentNode.PageNode("First");
+        var second = DocumentNode.PageNode("Second");
+        var project = MerdProject.CreateNew("Indexed") with
+        {
+            Document = MerdProject.CreateNew("Indexed").Document with { Nodes = [first, second] }
+        };
+        var session = new DocumentSession();
+        session.Replace(project, null, false);
+        session.Index.TryGetNode(second.Id, out var indexedSecondBefore);
+        var revision = session.ChangeVersion;
+
+        var updatedPage = first.Page! with { Blocks = [ParagraphBlock.FromText("Changed")] };
+        var result = session.Execute(new ReplacePageContentCommand(first.Page.Id, updatedPage), revision);
+        session.Index.TryGetNode(second.Id, out var indexedSecondAfter);
+
+        Assert(result.Succeeded
+               && session.Index.Revision == session.ChangeVersion
+               && ReferenceEquals(indexedSecondBefore, indexedSecondAfter),
+            "A page-local edit rebuilt an unaffected index branch or lost revision alignment.");
     }
 
     static void CheckDocumentSnapshotBoundary()

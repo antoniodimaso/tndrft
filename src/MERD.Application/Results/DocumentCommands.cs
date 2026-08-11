@@ -23,8 +23,7 @@ public interface IDocumentCommand<T>
 public sealed class ReplacePageContentCommand(Guid pageContentId, PageContent content) : IDocumentCommand<bool>
 {
     public DocumentChangeSet Changes { get; } = new(
-        new HashSet<Guid>(), new HashSet<Guid> { pageContentId }, new HashSet<Guid>(),
-        new HashSet<Guid>(), new HashSet<string>(StringComparer.Ordinal));
+        [], [pageContentId], [], [], System.Collections.Immutable.ImmutableHashSet.Create<string>(StringComparer.Ordinal));
 
     public DocumentCommandResult<bool> Execute(MerdProject project)
     {

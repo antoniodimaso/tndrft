@@ -24,8 +24,8 @@ public sealed class UpsertPluginDocumentStateCommand : IDocumentCommand<bool>
         _schemaVersion = schemaVersion;
         _data = data;
         _assetIds = assetIds?.Where(id => id != Guid.Empty).Distinct().ToImmutableArray() ?? [];
-        Changes = new(new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>(),
-            _assetIds.ToHashSet(), new HashSet<string>(StringComparer.Ordinal) { $"{pluginId}:{typeId}" });
+        Changes = new([], [], [], _assetIds.ToImmutableHashSet(),
+            ImmutableHashSet.Create(StringComparer.Ordinal, $"{pluginId}:{typeId}"));
     }
 
     public UpsertPluginDocumentStateCommand(
