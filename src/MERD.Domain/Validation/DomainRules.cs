@@ -18,7 +18,6 @@ public static partial class DomainRules
     public const int MaxRuns = 1_000_000;
     public const int MaxTextLength = 1_000_000;
     public const int MaxPluginDataBytes = 16 * 1024 * 1024;
-    public const int MaxDefinitionDepth = 32;
     public const int MaxDrawingStrokes = 4_096;
     public const int MaxDrawingPointsPerStroke = 16_384;
     public const int MaxDrawingPoints = 65_536;
@@ -29,7 +28,6 @@ public static partial class DomainRules
 
         var errors = new List<string>();
         var ids = new HashSet<Guid>();
-        var dictionaryTerms = new HashSet<string>(StringComparer.Ordinal);
         var nodeCount = 0;
         var blockCount = 0;
         var runCount = 0;
@@ -103,7 +101,7 @@ public static partial class DomainRules
 
             if (node.Page is not null)
             {
-                ValidatePage(node.Page, project, errors, ids, dictionaryTerms, ref blockCount, ref runCount);
+                ValidatePage(node.Page, project, errors, ids, ref blockCount, ref runCount);
             }
         }
 
@@ -146,7 +144,6 @@ public static partial class DomainRules
         MerdProject project,
         List<string> errors,
         HashSet<Guid> ids,
-        HashSet<string> dictionaryTerms,
         ref int blockCount,
         ref int runCount)
     {
@@ -179,7 +176,7 @@ public static partial class DomainRules
             errors.Add("The page background color is invalid.");
         }
 
-        ValidateBlocks(page.Blocks, project, errors, ids, dictionaryTerms, insideDefinition: false, depth: 0, ref blockCount, ref runCount);
+        ValidateBlocks(page.Blocks, project, errors, ids, ref blockCount, ref runCount);
     }
 
     private static void ValidateBlocks(
@@ -187,9 +184,6 @@ public static partial class DomainRules
         MerdProject project,
         List<string> errors,
         HashSet<Guid> ids,
-        HashSet<string> dictionaryTerms,
-        bool insideDefinition,
-        int depth,
         ref int blockCount,
         ref int runCount)
     {
@@ -207,67 +201,6 @@ public static partial class DomainRules
 
             switch (block)
             {
-                case ImageBlock image:
-                    if (!project.Assets.ContainsKey(image.AssetId))
-                    {
-                        errors.Add($"Image references a missing asset: {image.AssetId}.");
-                    }
-                    if (!IsFiniteBetween(image.WidthMm, 0.1, 10_000)
-                        || !IsFiniteBetween(image.HeightMm, 0.1, 10_000)
-                        || image.AltText.Length > MaxTextLength
-                        || image.Caption is { Length: > MaxTextLength })
-                    {
-                        errors.Add("An image has invalid dimensions or text metadata.");
-                    }
-                    break;
-
-                case MathBlock math:
-                    if (string.IsNullOrWhiteSpace(math.Latex) || math.Latex.Length > MaxTextLength
-                        || math.Caption is { Length: > MaxTextLength })
-                    {
-                        errors.Add("A math formula must be non-empty and within the text limit.");
-                    }
-                    break;
-
-                case DrawingBlock drawing:
-                    if (!IsFiniteBetween(drawing.WidthMm, 0.1, 10_000)
-                        || !IsFiniteBetween(drawing.HeightMm, 0.1, 10_000)
-                        || !IsColor(drawing.BackgroundHex)
-                        || drawing.Caption is { Length: > MaxTextLength })
-                    {
-                        errors.Add("A drawing has invalid dimensions or background color.");
-                    }
-                    if (drawing.Strokes.Count > MaxDrawingStrokes)
-                    {
-                        errors.Add($"A drawing cannot contain more than {MaxDrawingStrokes} strokes.");
-                    }
-                    var drawingPointCount = 0;
-                    foreach (var stroke in drawing.Strokes)
-                    {
-                        if (!IsColor(stroke.ColorHex) || !IsFiniteBetween(stroke.ThicknessMm, 0.01, 1_000))
-                        {
-                            errors.Add("A drawing stroke has invalid styling.");
-                        }
-                        if (stroke.Points.Count > MaxDrawingPointsPerStroke)
-                        {
-                            errors.Add($"A drawing stroke cannot contain more than {MaxDrawingPointsPerStroke} points.");
-                        }
-                        drawingPointCount += stroke.Points.Count;
-                    }
-                    if (drawingPointCount > MaxDrawingPoints)
-                    {
-                        errors.Add($"A drawing cannot contain more than {MaxDrawingPoints} points.");
-                    }
-                    foreach (var point in drawing.Strokes.SelectMany(stroke => stroke.Points))
-                    {
-                        if (!IsFiniteBetween(point.X, 0, 1) || !IsFiniteBetween(point.Y, 0, 1))
-                        {
-                            errors.Add("A drawing point is outside the normalized 0..1 range.");
-                            break;
-                        }
-                    }
-                    break;
-
                 case PluginBlock plugin:
                     ValidatePluginContent(plugin.PluginId, plugin.TypeId, plugin.SchemaVersion, plugin.Data, plugin.AssetIds, plugin.Fallback, project, errors);
                     break;
@@ -300,28 +233,6 @@ public static partial class DomainRules
                     }
                     break;
 
-                case DefinitionBlock definition:
-                    var term = DocumentDictionaryIndex.NormalizeDisplayTerm(definition.Term);
-                    if (insideDefinition)
-                    {
-                        errors.Add("Dictionary entries cannot be nested inside other dictionary entries.");
-                    }
-                    if (term.Length == 0 || term.Length > DocumentDictionaryIndex.MaxTermLength)
-                    {
-                        errors.Add($"Dictionary terms must contain between 1 and {DocumentDictionaryIndex.MaxTermLength} characters.");
-                    }
-                    else if (!dictionaryTerms.Add(DocumentDictionaryIndex.NormalizeKey(term)))
-                    {
-                        errors.Add($"The dictionary term '{term}' is defined more than once.");
-                    }
-
-                    if (depth >= MaxDefinitionDepth)
-                    {
-                        errors.Add($"Dictionary entries exceed the maximum nesting depth of {MaxDefinitionDepth}.");
-                        break;
-                    }
-                    ValidateBlocks(definition.Blocks, project, errors, ids, dictionaryTerms, insideDefinition: true, depth + 1, ref blockCount, ref runCount);
-                    break;
             }
         }
     }
@@ -335,13 +246,9 @@ public static partial class DomainRules
                 errors.Add($"The document exceeds the limit of {MaxRuns} inline runs.");
                 return;
             }
-            if (run.Text.Length > MaxTextLength || run.MathLatex is { Length: > MaxTextLength })
+            if (run.Text.Length > MaxTextLength)
             {
                 errors.Add("An inline text or math run exceeds the text limit.");
-            }
-            if (run.MathLatex is not null && string.IsNullOrWhiteSpace(run.MathLatex))
-            {
-                errors.Add("An inline math formula cannot be empty.");
             }
             if (run.PluginContent is { } plugin)
             {

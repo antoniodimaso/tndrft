@@ -45,9 +45,6 @@ public static class DocumentAssetReferences
         {
             switch (block)
             {
-                case ImageBlock image:
-                    result.Add(image.AssetId);
-                    break;
                 case PluginBlock plugin:
                     AddPluginAssets(plugin.AssetIds, plugin.Fallback, result);
                     break;
@@ -58,12 +55,6 @@ public static class DocumentAssetReferences
                     foreach (var item in list.Items)
                     {
                         CollectRuns(item.Runs, result);
-                    }
-                    break;
-                case DefinitionBlock definition:
-                    for (var index = definition.Blocks.Count - 1; index >= 0; index--)
-                    {
-                        pending.Push(definition.Blocks[index]);
                     }
                     break;
             }

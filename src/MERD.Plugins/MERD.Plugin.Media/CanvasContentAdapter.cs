@@ -1,49 +1,15 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using MERD.Domain.Blocks;
-using MERD.Domain.Styling;
-using MERD.Domain.Validation;
 
 namespace MERD.Plugin.Media;
 
 internal static class CanvasContentAdapter
 {
+    private const int MaxStrokes = 4_096;
+    private const int MaxPointsPerStroke = 16_384;
+    private const int MaxPoints = 65_536;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { MaxDepth = 128 };
-
-    public static PluginBlock? Project(DocumentBlock block)
-    {
-        if (block is not DrawingBlock drawing) return null;
-        return new PluginBlock
-        {
-            Data = new JsonObject
-            {
-                ["widthMm"] = drawing.WidthMm,
-                ["heightMm"] = drawing.HeightMm,
-                ["alignment"] = drawing.Alignment.ToString(),
-                ["backgroundHex"] = drawing.BackgroundHex,
-                ["caption"] = drawing.Caption,
-                ["strokes"] = JsonSerializer.SerializeToNode(drawing.Strokes, Json)
-            },
-            Fallback = new PluginContentFallback { Label = "Canvas" }
-        };
-    }
-
-    public static DocumentBlock Materialize(PluginBlock block)
-    {
-        var strokes = ReadStrokes(block.Data["strokes"]);
-        return new DrawingBlock
-        {
-            Id = block.Id,
-            WidthMm = ReadDouble(block.Data, "widthMm", 150),
-            HeightMm = ReadDouble(block.Data, "heightMm", 85),
-            Alignment = Enum.TryParse<BlockAlignment>(block.Data["alignment"]?.GetValue<string>(), true, out var alignment)
-                ? alignment
-                : BlockAlignment.Center,
-            BackgroundHex = block.Data["backgroundHex"]?.GetValue<string>() ?? "#FFFFFFFF",
-            Caption = block.Data["caption"]?.GetValue<string>(),
-            Strokes = strokes
-        };
-    }
 
     public static JsonObject ToEditor(PluginBlock block)
     {
@@ -78,22 +44,22 @@ internal static class CanvasContentAdapter
         var attrs = node["attrs"] as JsonObject;
         var strokes = new List<DrawingStroke>();
         var strokeNodes = attrs?["strokes"] as JsonArray ?? [];
-        if (strokeNodes.Count > DomainRules.MaxDrawingStrokes)
+        if (strokeNodes.Count > MaxStrokes)
         {
-            throw new InvalidDataException($"A drawing cannot contain more than {DomainRules.MaxDrawingStrokes} strokes.");
+            throw new InvalidDataException($"A drawing cannot contain more than {MaxStrokes} strokes.");
         }
         var totalPoints = 0;
         foreach (var item in strokeNodes.OfType<JsonObject>())
         {
             var pointNodes = item["points"] as JsonArray ?? [];
-            if (pointNodes.Count > DomainRules.MaxDrawingPointsPerStroke)
+            if (pointNodes.Count > MaxPointsPerStroke)
             {
-                throw new InvalidDataException($"A drawing stroke cannot contain more than {DomainRules.MaxDrawingPointsPerStroke} points.");
+                throw new InvalidDataException($"A drawing stroke cannot contain more than {MaxPointsPerStroke} points.");
             }
             totalPoints += pointNodes.Count;
-            if (totalPoints > DomainRules.MaxDrawingPoints)
+            if (totalPoints > MaxPoints)
             {
-                throw new InvalidDataException($"A drawing cannot contain more than {DomainRules.MaxDrawingPoints} points.");
+                throw new InvalidDataException($"A drawing cannot contain more than {MaxPoints} points.");
             }
             strokes.Add(new DrawingStroke
             {
@@ -124,23 +90,23 @@ internal static class CanvasContentAdapter
     private static List<DrawingStroke> ReadStrokes(JsonNode? node)
     {
         var strokes = node?.Deserialize<List<DrawingStroke>>(Json) ?? [];
-        if (strokes.Count > DomainRules.MaxDrawingStrokes)
+        if (strokes.Count > MaxStrokes)
         {
-            throw new InvalidDataException($"A drawing cannot contain more than {DomainRules.MaxDrawingStrokes} strokes.");
+            throw new InvalidDataException($"A drawing cannot contain more than {MaxStrokes} strokes.");
         }
 
         var totalPoints = 0;
         foreach (var stroke in strokes)
         {
-            if (stroke.Points.Count > DomainRules.MaxDrawingPointsPerStroke)
+            if (stroke.Points.Count > MaxPointsPerStroke)
             {
-                throw new InvalidDataException($"A drawing stroke cannot contain more than {DomainRules.MaxDrawingPointsPerStroke} points.");
+                throw new InvalidDataException($"A drawing stroke cannot contain more than {MaxPointsPerStroke} points.");
             }
             totalPoints += stroke.Points.Count;
         }
-        if (totalPoints > DomainRules.MaxDrawingPoints)
+        if (totalPoints > MaxPoints)
         {
-            throw new InvalidDataException($"A drawing cannot contain more than {DomainRules.MaxDrawingPoints} points.");
+            throw new InvalidDataException($"A drawing cannot contain more than {MaxPoints} points.");
         }
         return strokes;
     }
@@ -157,3 +123,12 @@ internal static class CanvasContentAdapter
     private static string ToArgbColor(string? value)
         => value is { Length: 7 } && value[0] == '#' ? $"#FF{value[1..]}" : value ?? "#FFFFFFFF";
 }
+
+internal sealed class DrawingStroke
+{
+    public string ColorHex { get; set; } = "#FF111111";
+    public double ThicknessMm { get; set; } = 0.7d;
+    public List<NormalizedPoint> Points { get; set; } = [];
+}
+
+internal readonly record struct NormalizedPoint(double X, double Y);

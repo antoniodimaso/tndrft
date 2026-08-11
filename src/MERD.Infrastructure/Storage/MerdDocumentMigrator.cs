@@ -186,14 +186,6 @@ internal static class MerdDocumentMigrator
                         }
                     }
                     break;
-                case DefinitionBlock definition:
-                    definition.Blocks = definition.Blocks?.OfType<DocumentBlock>().ToList() ?? [];
-                    NormalizeBlocks(definition.Blocks);
-                    if (definition.Blocks.Count == 0)
-                    {
-                        definition.Blocks.Add(ParagraphBlock.FromText(string.Empty));
-                    }
-                    break;
                 case PluginBlock plugin:
                     plugin.Data ??= [];
                     plugin.AssetIds ??= [];

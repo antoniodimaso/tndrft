@@ -123,9 +123,6 @@ public sealed class TiptapDocumentMapper : IMerdEditorMappingContext
                     PreserveRunIdentifiers(oldList.Items[index].Runs, newList.Items[index].Runs);
                 }
                 break;
-            case (DefinitionBlock oldDefinition, DefinitionBlock newDefinition):
-                PreserveInlineIdentifiers(oldDefinition.Blocks, newDefinition.Blocks);
-                break;
         }
     }
 
@@ -142,8 +139,6 @@ public sealed class TiptapDocumentMapper : IMerdEditorMappingContext
     public JsonObject ToNode(DocumentBlock block)
     {
         ArgumentNullException.ThrowIfNull(block);
-        if (block is not PluginBlock && TryProjectNativeBlock(block, out var pluginNode)) return pluginNode;
-
         return block switch
         {
             ParagraphBlock paragraph => ToParagraphNode(paragraph),
@@ -164,33 +159,6 @@ public sealed class TiptapDocumentMapper : IMerdEditorMappingContext
     }
 
     JsonObject IMerdEditorMappingContext.ToEditorNode(DocumentBlock block) => ToNode(block);
-
-    private bool TryProjectNativeBlock(DocumentBlock block, out JsonObject node)
-    {
-        RegisteredContribution<MerdDocumentBlockContribution>? owner = null;
-        PluginBlock? projected = null;
-        foreach (var registration in _plugins.DocumentBlocks.Where(item => item.Contribution.ProjectNativeBlock is not null))
-        {
-            var candidate = registration.Contribution.ProjectNativeBlock!(block);
-            if (candidate is null) continue;
-            if (projected is not null)
-                throw new InvalidOperationException($"Native block '{block.GetType().Name}' is owned by both '{owner!.Contribution.Id}' and '{registration.Contribution.Id}'.");
-            projected = candidate;
-            owner = registration;
-        }
-        if (projected is null || owner is null)
-        {
-            node = null!;
-            return false;
-        }
-        projected.Id = block.Id;
-        projected.PluginId = owner.Owner.Id;
-        projected.TypeId = owner.Contribution.TypeId;
-        projected.SchemaVersion = owner.Contribution.CurrentSchemaVersion;
-        node = ToPluginBlockNode(projected);
-        return true;
-    }
-
 
     private JsonObject ToPluginBlockNode(PluginBlock block)
     {
@@ -647,12 +615,6 @@ public sealed class TiptapDocumentMapper : IMerdEditorMappingContext
                 continue;
             }
 
-            if (TryProjectNativeInline(run, out var pluginNode))
-            {
-                content.Add(pluginNode);
-                continue;
-            }
-
             if (string.IsNullOrEmpty(run.Text))
             {
                 continue;
@@ -686,31 +648,6 @@ public sealed class TiptapDocumentMapper : IMerdEditorMappingContext
             }
         }
         return content;
-    }
-
-    private bool TryProjectNativeInline(InlineRun run, out JsonObject node)
-    {
-        RegisteredContribution<MerdInlineContentContribution>? owner = null;
-        PluginInlineContent? projected = null;
-        foreach (var registration in _plugins.InlineContents.Where(item => item.Contribution.ProjectNativeContent is not null))
-        {
-            var candidate = registration.Contribution.ProjectNativeContent!(run);
-            if (candidate is null) continue;
-            if (projected is not null)
-                throw new InvalidOperationException($"Native inline content is owned by both '{owner!.Contribution.Id}' and '{registration.Contribution.Id}'.");
-            projected = candidate;
-            owner = registration;
-        }
-        if (projected is null || owner is null)
-        {
-            node = null!;
-            return false;
-        }
-        projected.PluginId = owner.Owner.Id;
-        projected.TypeId = owner.Contribution.TypeId;
-        projected.SchemaVersion = owner.Contribution.CurrentSchemaVersion;
-        node = ToPluginInlineNode(projected);
-        return true;
     }
 
     public DocumentBlock? FromNode(JsonObject node)

@@ -43,8 +43,7 @@ public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifac
             new("page-layout", "Page layout and pagination are not preserved.")
         };
         var blocks = EnumerateBlocks(project).ToArray();
-        if (blocks.Any(block => block is DrawingBlock
-            || block is PluginBlock plugin && BuiltInPluginContent.Is(plugin, BuiltInPluginContent.MediaPluginId, "canvas")))
+        if (blocks.Any(block => block is PluginBlock plugin && BuiltInPluginContent.Is(plugin, BuiltInPluginContent.MediaPluginId, "canvas")))
             warnings.Add(new("drawings", "Drawings are replaced by a text notice."));
         if (blocks.Any(block => block is PluginBlock)
             || blocks.OfType<ParagraphBlock>().SelectMany(block => block.Runs).Any(run => run.PluginContent is not null)
@@ -135,29 +134,8 @@ public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifac
                     }
                     builder.AppendLine();
                     break;
-                case MathBlock math:
-                    builder.AppendLine("$$").AppendLine(math.Latex).AppendLine("$$").AppendLine();
-                    break;
-                case ImageBlock image when project.FindAsset(image.AssetId) is { } asset:
-                    Directory.CreateDirectory(assetDirectory);
-                    var outputName = $"{asset.Id:N}{Path.GetExtension(asset.FileName).ToLowerInvariant()}";
-                    await File.WriteAllBytesAsync(Path.Combine(assetDirectory, outputName), asset.Data, cancellationToken).ConfigureAwait(false);
-                    var relative = Path.Combine(assetDirectoryName, outputName).Replace('\\', '/');
-                    builder.Append("![").Append(MarkdownEscaping.Text(image.AltText)).Append("](").Append(relative).AppendLine(")").AppendLine();
-                    break;
-                case DrawingBlock:
-                    builder.AppendLine("> [MERD drawing cannot be represented in plain Markdown.]\n");
-                    break;
                 case HorizontalRuleBlock:
                     builder.AppendLine("---").AppendLine();
-                    break;
-                case DefinitionBlock definition:
-                    builder.Append("> **").Append(MarkdownEscaping.Text(definition.Term)).AppendLine("**");
-                    foreach (var line in definition.PlainText.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n'))
-                    {
-                        builder.Append("> ").AppendLine(MarkdownEscaping.Text(line));
-                    }
-                    builder.AppendLine();
                     break;
                 case PluginBlock plugin:
                     await WritePluginBlockAsync(
@@ -260,11 +238,6 @@ public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifac
         while (pending.TryPop(out var block))
         {
             yield return block;
-            if (block is DefinitionBlock definition)
-            {
-                for (var index = definition.Blocks.Count - 1; index >= 0; index--)
-                    pending.Push(definition.Blocks[index]);
-            }
         }
     }
 

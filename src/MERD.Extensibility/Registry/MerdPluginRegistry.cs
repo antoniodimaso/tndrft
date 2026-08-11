@@ -238,9 +238,7 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
                 item.Contribution.MinimumReadableSchemaVersion,
                 item.Contribution.CurrentSchemaVersion,
                 item.Contribution.ToEditorNode ?? (Delegate?)item.Contribution.ToEditorNodeWithContext,
-                item.Contribution.FromEditorNode ?? (Delegate?)item.Contribution.FromEditorNodeWithContext,
-                item.Contribution.ProjectNativeBlock,
-                item.Contribution.MaterializeNativeBlock);
+                item.Contribution.FromEditorNode ?? (Delegate?)item.Contribution.FromEditorNodeWithContext);
             if (item.Contribution.ToEditorNode is not null && item.Contribution.ToEditorNodeWithContext is not null)
                 throw new InvalidDataException($"Content contribution '{item.Contribution.Id}' provides two block editor mapper strategies.");
             if (item.Contribution.FromEditorNode is not null && item.Contribution.FromEditorNodeWithContext is not null)
@@ -253,9 +251,7 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
                 item.Contribution.MinimumReadableSchemaVersion,
                 item.Contribution.CurrentSchemaVersion,
                 item.Contribution.ToEditorNode ?? (Delegate?)item.Contribution.ToEditorNodeWithContext,
-                item.Contribution.FromEditorNode ?? (Delegate?)item.Contribution.FromEditorNodeWithContext,
-                item.Contribution.ProjectNativeContent,
-                item.Contribution.MaterializeNativeContent);
+                item.Contribution.FromEditorNode ?? (Delegate?)item.Contribution.FromEditorNodeWithContext);
             if (item.Contribution.ToEditorNode is not null && item.Contribution.ToEditorNodeWithContext is not null)
                 throw new InvalidDataException($"Content contribution '{item.Contribution.Id}' provides two inline editor mapper strategies.");
             if (item.Contribution.FromEditorNode is not null && item.Contribution.FromEditorNodeWithContext is not null)
@@ -338,9 +334,7 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
         int minimumSchemaVersion,
         int currentSchemaVersion,
         Delegate? toEditor,
-        Delegate? fromEditor,
-        Delegate? projectNative,
-        Delegate? materializeNative)
+        Delegate? fromEditor)
     {
         if (minimumSchemaVersion < 1 || currentSchemaVersion < minimumSchemaVersion)
         {
@@ -349,10 +343,6 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
         if ((toEditor is null) != (fromEditor is null))
         {
             throw new InvalidDataException($"Content contribution '{id}' must provide both editor mappers or neither.");
-        }
-        if ((projectNative is null) != (materializeNative is null))
-        {
-            throw new InvalidDataException($"Content contribution '{id}' must provide both native compatibility adapters or neither.");
         }
     }
 

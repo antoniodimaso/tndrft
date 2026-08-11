@@ -97,8 +97,6 @@ public sealed record MerdDocumentBlockContribution(
     int Order = 0,
     int MinimumReadableSchemaVersion = 1,
     Func<int, JsonObject, JsonObject>? Migrate = null,
-    Func<DocumentBlock, PluginBlock?>? ProjectNativeBlock = null,
-    Func<PluginBlock, DocumentBlock>? MaterializeNativeBlock = null,
     Func<PluginBlock, IMerdEditorMappingContext, JsonObject>? ToEditorNodeWithContext = null,
     Func<JsonObject, IMerdEditorMappingContext, PluginBlock>? FromEditorNodeWithContext = null) : MerdContribution(Id, Order);
 
@@ -116,8 +114,6 @@ public sealed record MerdInlineContentContribution(
     int Order = 0,
     int MinimumReadableSchemaVersion = 1,
     Func<int, JsonObject, JsonObject>? Migrate = null,
-    Func<InlineRun, PluginInlineContent?>? ProjectNativeContent = null,
-    Func<PluginInlineContent, InlineRun>? MaterializeNativeContent = null,
     Func<PluginInlineContent, IMerdEditorMappingContext, JsonObject>? ToEditorNodeWithContext = null,
     Func<JsonObject, IMerdEditorMappingContext, PluginInlineContent>? FromEditorNodeWithContext = null) : MerdContribution(Id, Order);
 

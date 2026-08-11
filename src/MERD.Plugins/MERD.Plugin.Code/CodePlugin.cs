@@ -33,8 +33,6 @@ public sealed class CodePlugin : IMerdContributionProvider
         registry.AddDocumentBlock(new MerdDocumentBlockContribution(
             "antoniodim.merd.code.block", "code", 1, "codeBlock",
             ToEditorNode: CodeContentAdapter.ToEditor,
-            FromEditorNode: CodeContentAdapter.FromEditor,
-            ProjectNativeBlock: CodeContentAdapter.Project,
-            MaterializeNativeBlock: CodeContentAdapter.Materialize));
+            FromEditorNode: CodeContentAdapter.FromEditor));
     }
 }

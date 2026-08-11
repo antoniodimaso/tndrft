@@ -34,15 +34,11 @@ public sealed class MathPlugin : IMerdContributionProvider
         registry.AddDocumentBlock(new MerdDocumentBlockContribution(
             "antoniodim.merd.math.formula", "formula", 1, "mathBlock",
             ToEditorNode: MathContentAdapter.ToEditorBlock,
-            FromEditorNode: MathContentAdapter.FromEditorBlock,
-            ProjectNativeBlock: MathContentAdapter.ProjectBlock,
-            MaterializeNativeBlock: MathContentAdapter.MaterializeBlock));
+            FromEditorNode: MathContentAdapter.FromEditorBlock));
         registry.AddInlineContent(new MerdInlineContentContribution(
             "antoniodim.merd.math.inline", "formula", 1, "inlineMath",
             ToEditorNode: MathContentAdapter.ToEditorInline,
-            FromEditorNode: MathContentAdapter.FromEditorInline,
-            ProjectNativeContent: MathContentAdapter.ProjectInline,
-            MaterializeNativeContent: MathContentAdapter.MaterializeInline));
+            FromEditorNode: MathContentAdapter.FromEditorInline));
     }
 
     private static async ValueTask InsertFormulaAsync(IServiceProvider services, CancellationToken cancellationToken)

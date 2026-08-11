@@ -18,7 +18,6 @@ public sealed class PluginAwareProjectRepository(
     public async Task<MerdProject> LoadAsync(string path, CancellationToken cancellationToken = default)
     {
         var project = await inner.LoadAsync(path, cancellationToken).ConfigureAwait(false);
-        PluginContentProjection.ProjectInPlace(project, plugins);
         PluginContentMigration.Apply(
             project,
             plugins,
@@ -36,7 +35,6 @@ public sealed class PluginAwareProjectRepository(
             throw new InvalidDataException(string.Join(Environment.NewLine, validationErrors));
         }
 
-        PluginContentProjection.ProjectInPlace(project, plugins);
         ThrowIfInvalid(project);
         return inner.SaveAsync(path, project, cancellationToken);
     }
@@ -223,9 +221,6 @@ public static class PluginContentMigration
                     break;
                 case ListBlock list:
                     foreach (var item in list.Items) ApplyRuns(document, item.Runs, plugins, reportError);
-                    break;
-                case DefinitionBlock definition:
-                    ApplyBlocks(document, definition.Blocks, plugins, reportError);
                     break;
             }
         }

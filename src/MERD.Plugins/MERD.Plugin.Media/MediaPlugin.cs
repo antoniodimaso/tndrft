@@ -51,15 +51,11 @@ public sealed class CanvasPlugin : IMerdContributionProvider
         registry.AddDocumentBlock(new MerdDocumentBlockContribution(
             "antoniodim.merd.media.image", "image", 1, "merdImage",
             ToEditorNode: ImageContentAdapter.ToEditor,
-            FromEditorNode: ImageContentAdapter.FromEditor,
-            ProjectNativeBlock: ImageContentAdapter.Project,
-            MaterializeNativeBlock: ImageContentAdapter.Materialize));
+            FromEditorNode: ImageContentAdapter.FromEditor));
         registry.AddDocumentBlock(new MerdDocumentBlockContribution(
             "antoniodim.merd.media.canvas", "canvas", 1, "drawingBlock",
             ToEditorNode: CanvasContentAdapter.ToEditor,
-            FromEditorNode: CanvasContentAdapter.FromEditor,
-            ProjectNativeBlock: CanvasContentAdapter.Project,
-            MaterializeNativeBlock: CanvasContentAdapter.Materialize));
+            FromEditorNode: CanvasContentAdapter.FromEditor));
         registry.AddFileDropHandler(new MerdFileDropContribution(
             "antoniodim.merd.media.image.drop",
             [".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp"],

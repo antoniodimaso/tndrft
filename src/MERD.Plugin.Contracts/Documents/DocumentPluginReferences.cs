@@ -53,12 +53,6 @@ public static class DocumentPluginReferences
                 case ListBlock list:
                     foreach (var item in list.Items) CollectRuns(item.Runs, result);
                     break;
-                case DefinitionBlock definition:
-                    for (var index = definition.Blocks.Count - 1; index >= 0; index--)
-                    {
-                        pending.Push(definition.Blocks[index]);
-                    }
-                    break;
             }
         }
     }

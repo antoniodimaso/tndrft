@@ -35,10 +35,8 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
             .ToArray();
         var warnings = new List<DocumentExportWarning>();
 
-        if (blocks.OfType<MathBlock>().Any()
-            || blocks.OfType<PluginBlock>().Any(block => BuiltInPluginContent.Is(block, BuiltInPluginContent.MathPluginId, "formula"))
-            || runs.Any(run => run.IsMath
-                || run.PluginContent is { } inline && string.Equals(inline.PluginId, BuiltInPluginContent.MathPluginId, StringComparison.Ordinal)))
+        if (blocks.OfType<PluginBlock>().Any(block => BuiltInPluginContent.Is(block, BuiltInPluginContent.MathPluginId, "formula"))
+            || runs.Any(run => run.PluginContent is { } inline && string.Equals(inline.PluginId, BuiltInPluginContent.MathPluginId, StringComparison.Ordinal)))
         {
             warnings.Add(new("pdf.math-source", "Equations are exported as LaTeX source."));
         }
@@ -149,89 +147,8 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
                 });
                 break;
 
-            case ImageBlock image when project.FindAsset(image.AssetId) is { } asset:
-                var imageContainer = column.Item();
-                imageContainer = image.Alignment switch
-                {
-                    BlockAlignment.Left => imageContainer.AlignLeft(),
-                    BlockAlignment.Right => imageContainer.AlignRight(),
-                    _ => imageContainer.AlignCenter()
-                };
-                imageContainer
-                    .Width((float)image.WidthMm, Unit.Millimetre)
-                    .Height((float)image.HeightMm, Unit.Millimetre)
-                    .Image(asset.Data.ToArray())
-                    .FitArea();
-                if (!string.IsNullOrWhiteSpace(image.Caption))
-                {
-                    column.Item().AlignCenter().Text(image.Caption).FontSize(9).Italic().FontColor(Colors.Grey.Darken1);
-                }
-                break;
-
-            case MathBlock math:
-                var mathItem = column.Item();
-                mathItem = math.Alignment switch
-                {
-                    BlockAlignment.Left => mathItem.AlignLeft(),
-                    BlockAlignment.Right => mathItem.AlignRight(),
-                    _ => mathItem.AlignCenter()
-                };
-                mathItem
-                    .Border(1)
-                    .BorderColor(Colors.Grey.Lighten2)
-                    .Background(Colors.Grey.Lighten4)
-                    .Padding(8)
-                    .Text($"$${math.Latex}$$")
-                    .FontFamily(PortableFontFamily)
-                    .FontSize(11);
-                if (!string.IsNullOrWhiteSpace(math.Caption))
-                {
-                    column.Item().AlignCenter().Text(math.Caption).FontSize(9).Italic().FontColor(Colors.Grey.Darken1);
-                }
-                break;
-
-            case DrawingBlock drawing:
-                column.Item()
-                    .AlignCenter()
-                    .Width((float)drawing.WidthMm, Unit.Millimetre)
-                    .Height((float)drawing.HeightMm, Unit.Millimetre)
-                    .Svg(SvgDrawingRenderer.Render(drawing));
-                if (!string.IsNullOrWhiteSpace(drawing.Caption))
-                {
-                    column.Item().AlignCenter().Text(drawing.Caption).FontSize(9).Italic().FontColor(Colors.Grey.Darken1);
-                }
-                break;
-
             case HorizontalRuleBlock rule:
                 column.Item().LineHorizontal((float)rule.ThicknessPt).LineColor(ToQuestColor(rule.ColorHex));
-                break;
-
-            case DefinitionBlock definition:
-                column.Item()
-                    .Border(2)
-                    .BorderColor("#7F1D1D")
-                    .Column(definitionColumn =>
-                    {
-                        definitionColumn.Item()
-                            .Background("#F8EAEA")
-                            .BorderBottom(1)
-                            .BorderColor("#7F1D1D")
-                            .Padding(7)
-                            .Text(definition.Term)
-                            .Bold()
-                            .FontColor("#7F1D1D");
-
-                        definitionColumn.Item()
-                            .Padding(9)
-                            .Column(bodyColumn =>
-                            {
-                                bodyColumn.Spacing(3, Unit.Millimetre);
-                                foreach (var nestedBlock in definition.Blocks)
-                                {
-                                    ComposeBlock(bodyColumn, nestedBlock, project);
-                                }
-                            });
-                    });
                 break;
 
             case PluginBlock plugin when BuiltInPluginContent.Is(plugin, BuiltInPluginContent.MathPluginId, "formula"):
@@ -309,15 +226,6 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
                 continue;
             }
 
-            if (run.IsMath)
-            {
-                text.Span($"${run.MathLatex}$")
-                    .FontFamily(PortableFontFamily)
-                    .FontSize((float)run.Style.FontSizePt)
-                    .FontColor(ToQuestColor(run.Style.ForegroundHex));
-                continue;
-            }
-
             var span = text.Span(run.Text)
                 .FontFamily(PortableFontFamily)
                 .FontSize((float)run.Style.FontSizePt)
@@ -332,13 +240,6 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
     private static IEnumerable<DocumentBlock> TraverseBlocks(DocumentBlock block)
     {
         yield return block;
-        if (block is DefinitionBlock definition)
-        {
-            foreach (var child in definition.Blocks.SelectMany(TraverseBlocks))
-            {
-                yield return child;
-            }
-        }
     }
 
     private static void EnsurePortableFonts()

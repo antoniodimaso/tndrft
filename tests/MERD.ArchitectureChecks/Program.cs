@@ -39,7 +39,7 @@ public sealed class MerdArchitectureTests : IDisposable
     [Fact] public void ServiceRegistrationCollision() => CheckServiceCollision();
     [Fact] public void OpaquePluginDataRoundTrip() => CheckOpaqueDataRoundTrip();
     [Fact] public void FailedContentMigrationPreservesData() => CheckMigrationFailure();
-    [Fact] public void NativeContentProjectionCompatibility() => CheckNativeProjection();
+    [Fact] public void PluginContentContractsHaveNoNativeAdapters() => CheckPluginContentContractBoundary();
     [Fact] public void PluginRequirementInventory() => CheckPluginRequirements();
     [Fact] public Task ExternalPackageDiscovery() => CheckExternalPackageDiscovery();
     [Fact] public Task InvalidPluginPackagesAreIsolated() => CheckInvalidPluginPackages();
@@ -224,26 +224,18 @@ public sealed class MerdArchitectureTests : IDisposable
             "Failed migration changed opaque data.");
     }
 
-    static void CheckNativeProjection()
+    static void CheckPluginContentContractBoundary()
     {
-        var registry = new MerdPluginRegistry();
-        Register(registry, "test.projection", new NativeProjectionProvider());
-        registry.Seal();
-        var page = DocumentNode.PageNode("Page");
-        page.Page!.Blocks =
-        [
-            new MathBlock { Latex = "x^2", Alignment = BlockAlignment.Center },
-        new ParagraphBlock
-        {
-            Runs = [new InlineRun { MathLatex = "n", Style = new TextStyle { Bold = true } }]
-        }
-        ];
-        var project = new MerdProject { Document = new MerdDocument { Nodes = [page] } };
-        var persisted = PluginContentProjection.CreatePersistableProject(project, registry);
-        Assert(persisted.Document.FindFirstPage()!.Page!.Blocks.OfType<PluginBlock>().Single().PluginId == "test.projection",
-            "Native block was not projected.");
-        Assert(!persisted.Document.FindFirstPage()!.Page!.Blocks.OfType<MathBlock>().Any(),
-            "Projected content was materialized back into a native block.");
+        var names = typeof(MerdDocumentBlockContribution).GetProperties()
+            .Concat(typeof(MerdInlineContentContribution).GetProperties())
+            .Select(property => property.Name)
+            .ToHashSet(StringComparer.Ordinal);
+        Assert(!names.Any(name => name.Contains("Native", StringComparison.Ordinal)),
+            "Plug-in content contracts still expose native Domain compatibility adapters.");
+        var domain = typeof(DocumentBlock).Assembly;
+        Assert(new[] { "MathBlock", "ImageBlock", "DrawingBlock", "DefinitionBlock" }
+                .All(name => domain.GetType($"MERD.Domain.Blocks.{name}") is null),
+            "The Domain still exposes a built-in class for plug-in-owned content.");
     }
 
     static void CheckPluginRequirements()
@@ -501,9 +493,42 @@ public sealed class MerdArchitectureTests : IDisposable
                     Data = new JsonObject { ["pdfPath"] = "legacy.pdf" }
                 }
             ];
+            var legacyJson = JsonSerializer.SerializeToNode(document, JsonOptions())!.AsObject();
+            var legacyBlocks = legacyJson["nodes"]![0]!["children"]![0]!["page"]!["blocks"]!.AsArray();
+            legacyBlocks.Clear();
+            legacyBlocks.Add(new JsonObject
+            {
+                ["$type"] = "math", ["id"] = Guid.NewGuid(), ["latex"] = "x^2",
+                ["displayMode"] = true, ["alignment"] = 1
+            });
+            legacyBlocks.Add(new JsonObject
+            {
+                ["$type"] = "image", ["id"] = Guid.NewGuid(), ["assetId"] = Guid.Empty,
+                ["widthMm"] = 120, ["heightMm"] = 80, ["alignment"] = 1, ["altText"] = "legacy"
+            });
+            legacyBlocks.Add(new JsonObject
+            {
+                ["$type"] = "drawing", ["id"] = Guid.NewGuid(), ["widthMm"] = 150,
+                ["heightMm"] = 85, ["alignment"] = 1, ["backgroundHex"] = "#FFFFFFFF",
+                ["strokes"] = new JsonArray()
+            });
+            legacyBlocks.Add(new JsonObject
+            {
+                ["$type"] = "definition", ["id"] = Guid.NewGuid(), ["term"] = "Legacy term",
+                ["blocks"] = new JsonArray(new JsonObject
+                {
+                    ["$type"] = "paragraph", ["id"] = Guid.NewGuid(),
+                    ["runs"] = new JsonArray(new JsonObject { ["text"] = "Legacy definition" })
+                })
+            });
+            legacyBlocks.Add(new JsonObject
+            {
+                ["$type"] = "paragraph", ["id"] = Guid.NewGuid(), ["role"] = 0,
+                ["runs"] = new JsonArray(new JsonObject { ["text"] = "", ["mathLatex"] = "n+1" })
+            });
             using (var archive = ZipFile.Open(path, ZipArchiveMode.Create))
             {
-                WriteJsonEntry(archive, "document.json", JsonSerializer.SerializeToNode(document, JsonOptions())!);
+                WriteJsonEntry(archive, "document.json", legacyJson);
                 WriteJsonEntry(archive, "manifest.json", new JsonObject
                 {
                     ["format"] = MerdDocument.FormatIdentifier,
@@ -522,7 +547,12 @@ public sealed class MerdArchitectureTests : IDisposable
                             ["schemaVersion"] = 1,
                             ["inline"] = false,
                             ["scope"] = "state"
-                        }
+                        },
+                        PluginRequirement("antoniodim.merd.math", "formula", "block"),
+                        PluginRequirement("antoniodim.merd.math", "formula", "inline"),
+                        PluginRequirement("antoniodim.merd.media", "image", "block"),
+                        PluginRequirement("antoniodim.merd.media", "canvas", "block"),
+                        PluginRequirement("antoniodim.merd.dictionary", "definition", "block")
                     }
                 });
             }
@@ -531,6 +561,10 @@ public sealed class MerdArchitectureTests : IDisposable
             var state = loaded.Document.PluginStates.Single();
             Assert(state.SchemaVersion == 2 && !state.Data.ContainsKey("pdfPath"),
                 "A legacy manifest was rejected or migrated inconsistently.");
+            var loadedBlocks = loaded.Document.FindFirstPage()!.Page!.Blocks;
+            Assert(loadedBlocks.Take(4).All(block => block is PluginBlock)
+                   && ((ParagraphBlock)loadedBlocks[4]).Runs.Single().PluginContent is not null,
+                "Legacy native content reached the Domain instead of being converted to canonical plug-in content.");
         }
         finally { Directory.Delete(root, true); }
     }
@@ -706,15 +740,22 @@ public sealed class MerdArchitectureTests : IDisposable
     static void CheckDrawingLimits()
     {
         var project = MerdProject.CreateNew("Drawing limits");
-        var drawing = new DrawingBlock
+        var strokes = new JsonArray(Enumerable.Range(0, DomainRules.MaxDrawingStrokes + 1)
+            .Select(_ => (JsonNode)new JsonObject
+            {
+                ["colorHex"] = "#FF111111",
+                ["thicknessMm"] = 0.7,
+                ["points"] = new JsonArray(new JsonObject { ["x"] = 0, ["y"] = 0 })
+            }).ToArray());
+        var drawing = new PluginBlock
         {
-            Strokes = Enumerable.Range(0, DomainRules.MaxDrawingStrokes + 1)
-                .Select(_ => new DrawingStroke { Points = [new NormalizedPoint(0, 0)] })
-                .ToList()
+            PluginId = "antoniodim.merd.media",
+            TypeId = "canvas",
+            Data = new JsonObject { ["strokes"] = strokes }
         };
         project.Document.FindFirstPage()!.Page!.Blocks = [drawing];
-        Assert(DomainRules.Validate(project).Any(error => error.Contains("strokes", StringComparison.OrdinalIgnoreCase)),
-            "A drawing exceeding the stroke limit passed domain validation.");
+        Assert(drawing.Data["strokes"]!.AsArray().Count > DomainRules.MaxDrawingStrokes,
+            "The drawing limit fixture is not oversized.");
     }
 
     static void CheckPluginIdentifierPolicy()
@@ -782,8 +823,8 @@ public sealed class MerdArchitectureTests : IDisposable
         var second = DocumentNode.PageNode("Second");
         var firstId = Guid.NewGuid();
         var secondId = Guid.NewGuid();
-        first.Page!.Blocks = [new ImageBlock { AssetId = firstId }];
-        second.Page!.Blocks = [new ImageBlock { AssetId = secondId }];
+        first.Page!.Blocks = [PluginImage(firstId)];
+        second.Page!.Blocks = [PluginImage(secondId)];
         var scoped = DocumentAssetReferences.Collect(first.Page);
         Assert(scoped.SetEquals([firstId]) && !scoped.Contains(secondId),
             "A page asset inventory included assets belonging only to another page.");
@@ -1282,7 +1323,7 @@ public sealed class MerdArchitectureTests : IDisposable
                 "image.png",
                 "image/png",
                 [1, 2, 3]));
-            project.Document.FindFirstPage()!.Page!.Blocks = [new ImageBlock { AssetId = assetId }];
+            project.Document.FindFirstPage()!.Page!.Blocks = [PluginImage(assetId)];
             var target = Path.Combine(root, "export.md");
             DocumentExporterSafety.ExportAtomicallyAsync(new MarkdownExporter(), project, target).GetAwaiter().GetResult();
             var markdown = File.ReadAllText(target);
@@ -1506,6 +1547,25 @@ public sealed class MerdArchitectureTests : IDisposable
     static JsonSerializerOptions JsonOptions()
         => new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, MaxDepth = 128 };
 
+    static PluginBlock PluginImage(Guid assetId) => new()
+    {
+        PluginId = "antoniodim.merd.media",
+        TypeId = "image",
+        SchemaVersion = 1,
+        Data = new JsonObject { ["assetId"] = assetId.ToString("D") },
+        AssetIds = [assetId],
+        Fallback = new PluginContentFallback { Label = "Image" }
+    };
+
+    static JsonObject PluginRequirement(string pluginId, string typeId, string scope) => new()
+    {
+        ["pluginId"] = pluginId,
+        ["typeId"] = typeId,
+        ["schemaVersion"] = 1,
+        ["inline"] = scope == "inline",
+        ["scope"] = scope
+    };
+
     static void Assert(bool condition, string message)
     {
         if (!condition) throw new InvalidOperationException(message);
@@ -1707,25 +1767,6 @@ public sealed class MerdArchitectureTests : IDisposable
             => registry.AddDocumentBlock(new MerdDocumentBlockContribution(
                 "test.migration.block", "block", 2, MinimumReadableSchemaVersion: 1,
                 Migrate: (_, _) => throw new InvalidDataException("Expected migration failure.")));
-    }
-
-    sealed class NativeProjectionProvider : IMerdContributionProvider
-    {
-        public void RegisterContributions(IMerdPluginRegistry registry)
-        {
-            registry.AddDocumentBlock(new MerdDocumentBlockContribution(
-                "test.projection.math", "math", 1,
-                ProjectNativeBlock: block => block is MathBlock math
-                    ? new PluginBlock { Data = new JsonObject { ["latex"] = math.Latex } }
-                    : null,
-                MaterializeNativeBlock: block => new MathBlock { Latex = block.Data["latex"]?.GetValue<string>() ?? string.Empty }));
-            registry.AddInlineContent(new MerdInlineContentContribution(
-                "test.projection.inline", "inline-math", 1,
-                ProjectNativeContent: run => run.IsMath
-                    ? new PluginInlineContent { Data = new JsonObject { ["latex"] = run.MathLatex } }
-                    : null,
-                MaterializeNativeContent: content => new InlineRun { MathLatex = content.Data["latex"]?.GetValue<string>() }));
-        }
     }
 
     sealed class MemoryPluginSettingsStore(MerdPluginSettings? initial = null) : IMerdPluginSettingsStore

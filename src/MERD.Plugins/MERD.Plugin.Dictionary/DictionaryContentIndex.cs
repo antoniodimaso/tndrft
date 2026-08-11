@@ -73,3 +73,10 @@ internal static class DictionaryContentIndex
 }
 
 internal sealed record DictionaryDefinition(Guid Id, string Term, string PlainText);
+internal sealed record DictionaryEntryReference(
+    Guid BlockId,
+    string Term,
+    string DefinitionText,
+    Guid PageNodeId,
+    string PageTitle,
+    int DocumentOrder);

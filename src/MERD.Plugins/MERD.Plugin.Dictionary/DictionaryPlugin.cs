@@ -75,8 +75,6 @@ public sealed partial class DictionaryPlugin : ObservableObject,
             services => new DictionaryView(services.GetRequiredService<DictionaryPlugin>()), 200));
         registry.AddDocumentBlock(new MerdDocumentBlockContribution(
             PluginId + ".definition", "definition", 1, "definitionBlock",
-            ProjectNativeBlock: DefinitionContentAdapter.Project,
-            MaterializeNativeBlock: DefinitionContentAdapter.Materialize,
             ToEditorNodeWithContext: DefinitionContentAdapter.ToEditor,
             FromEditorNodeWithContext: DefinitionContentAdapter.FromEditor));
     }
