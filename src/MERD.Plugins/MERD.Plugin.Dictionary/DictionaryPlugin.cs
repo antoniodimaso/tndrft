@@ -280,7 +280,7 @@ public sealed partial class DictionaryPlugin : ObservableObject,
                 .Select(definition => new EditorDefinitionSnapshot(
                     definition.Id, definition.Term, definition.PlainText))
                 .ToDictionary(definition => definition.BlockId);
-            if (_liveDefinitions.TryGetValue(pageNode.Page.Id, out var live))
+            if (_liveDefinitions.TryGetValue(page.Id, out var live))
             {
                 foreach (var definition in live)
                     persisted[definition.BlockId] = definition;
