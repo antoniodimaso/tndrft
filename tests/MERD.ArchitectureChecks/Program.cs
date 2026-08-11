@@ -48,6 +48,7 @@ public sealed class MerdArchitectureTests : IDisposable
     [Fact] public Task MissingPluginAndDirectoryRecovery() => CheckPluginDirectoryRecovery();
     [Fact] public void LecternStateMigrationRemovesLocalPaths() => CheckLecternStateMigration();
     [Fact] public void LegacyManifestVersionsRemainLoadableAfterMigration() => CheckLegacyManifestVersionCompatibility();
+    [Fact] public Task StandaloneMigrationCreatesVerifiedBackup() => CheckStandaloneMigration();
     [Fact] public void PackageRoundTripWithoutPlugin() => CheckPackageRoundTrip();
     [Fact] public void PackageWriterLimits() => CheckPackageWriterLimits();
     [Fact] public Task CorruptPackagesAreRejectedDeterministically() => CheckCorruptPackages();
@@ -587,6 +588,42 @@ public sealed class MerdArchitectureTests : IDisposable
                 "Legacy native content reached the Domain instead of being converted to canonical plug-in content.");
         }
         finally { Directory.Delete(root, true); }
+    }
+
+    static async Task CheckStandaloneMigration()
+    {
+        var root = CreateTemporaryDirectory("merd-standalone-migration");
+        var path = Path.Combine(root, "legacy.merd");
+        var project = MerdProject.CreateNew("Migrated document");
+        var page = project.Document.FindFirstPage()!.Page!;
+        page.Blocks =
+        [
+            new PluginBlock
+            {
+                PluginId = "antoniodim.merd.dictionary",
+                TypeId = "definition",
+                Data = new JsonObject
+                {
+                    ["term"] = "Migration",
+                    ["blocks"] = new JsonArray(new JsonObject
+                    {
+                        ["$type"] = "paragraph",
+                        ["runs"] = new JsonArray(new JsonObject { ["text"] = "Verified content" })
+                    })
+                },
+                Fallback = new PluginContentFallback { Label = "Migration", PlainText = "Verified content" }
+            }
+        ];
+        var repository = new MerdPackageRepository();
+        await repository.SaveAsync(path, project);
+
+        var result = await new MerdArchiveMigrator(repository).ConvertAsync(path);
+        Assert(result.Succeeded && File.Exists(path + ".pre-v9.bak"),
+            "The standalone migrator did not create a recoverable backup.");
+        var reopened = await repository.LoadAsync(path);
+        Assert(reopened.Document.Id == project.Document.Id
+               && reopened.Document.FindFirstPage()!.Page!.Blocks.Single().Id == page.Blocks.Single().Id,
+            "The standalone migrator did not preserve document identity.");
     }
 
     static void CheckPackageRoundTrip()
