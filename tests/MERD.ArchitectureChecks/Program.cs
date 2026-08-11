@@ -43,6 +43,7 @@ public sealed class MerdArchitectureTests : IDisposable
     [Fact] public void FailedContentMigrationPreservesData() => CheckMigrationFailure();
     [Fact] public void PluginContentContractsHaveNoNativeAdapters() => CheckPluginContentContractBoundary();
     [Fact] public void PluginSdkHasOnlyTypedHostNeutralCapabilities() => CheckPluginSdkBoundary();
+    [Fact] public void DictionaryIndexUsesCanonicalPluginPayloads() => CheckDictionarySdkIndex();
     [Fact] public void PluginRequirementInventory() => CheckPluginRequirements();
     [Fact] public Task ExternalPackageDiscovery() => CheckExternalPackageDiscovery();
     [Fact] public Task InvalidPluginPackagesAreIsolated() => CheckInvalidPluginPackages();
@@ -614,6 +615,27 @@ public sealed class MerdArchitectureTests : IDisposable
                 "Legacy native content reached the Domain instead of being converted to canonical plug-in content.");
         }
         finally { Directory.Delete(root, true); }
+    }
+
+    static void CheckDictionarySdkIndex()
+    {
+        static PluginContentSnapshot Definition(string term, string text) => new(
+            Guid.NewGuid(), "antoniodim.merd.dictionary", "definition", 1,
+            PluginPayload.FromUtf8(JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                term,
+                blocks = new[] { new { type = "paragraph", runs = new[] { new { text } } } }
+            })), [], Inline: false);
+        var page = new PluginDocumentNodeSnapshot(
+            Guid.NewGuid(), "Dictionary page", PluginDocumentNodeKind.Page, Guid.NewGuid(),
+            [Definition("Alpha", "First definition"), Definition("Beta", "Second definition")], []);
+        var snapshot = new PluginDocumentSnapshot(
+            Guid.NewGuid(), "Dictionary", 1, page.NodeId, [page], []);
+        var entries = MERD.Plugin.Dictionary.DictionaryContentIndex.Build(snapshot);
+        Assert(entries.Count == 2
+               && entries.Any(entry => entry.Term == "Alpha" && entry.DefinitionText == "First definition")
+               && entries.Any(entry => entry.Term == "Beta" && entry.DefinitionText == "Second definition"),
+            "The SDK dictionary index lost definitions wrapped in canonical plug-in payloads.");
     }
 
     static async Task CheckStandaloneMigration()
@@ -1598,7 +1620,8 @@ public sealed class MerdArchitectureTests : IDisposable
         var root = FindRepositoryRoot();
         var sdkOnlyPlugins = new[]
         {
-            "MERD.Plugin.Code", "MERD.Plugin.Math", "MERD.Plugin.Media", "MERD.Plugin.Formats"
+            "MERD.Plugin.Code", "MERD.Plugin.Math", "MERD.Plugin.Media", "MERD.Plugin.Formats",
+            "MERD.Plugin.Dictionary"
         };
         foreach (var name in sdkOnlyPlugins)
         {
@@ -1610,7 +1633,9 @@ public sealed class MerdArchitectureTests : IDisposable
                    && !projectText.Contains("MERD.Plugin.Contracts", StringComparison.Ordinal)
                    && !projectText.Contains("Avalonia", StringComparison.Ordinal),
                 $"SDK-only plug-in still references a host layer: {name}");
-            foreach (var source in Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories))
+            foreach (var source in Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories)
+                         .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+                                        && !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)))
             {
                 var sourceText = File.ReadAllText(source);
                 Assert(!sourceText.Contains("using MERD.Domain", StringComparison.Ordinal)

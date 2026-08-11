@@ -16,6 +16,7 @@ public interface IPluginContributionRegistry
     void AddImporter(PluginImporterContribution contribution);
     void AddExporter(PluginExporterContribution contribution);
     void AddBlock(PluginContentContribution contribution);
+    void AddHostBlock(PluginHostContentContribution contribution);
     void AddInline(PluginContentContribution contribution);
     void AddDocumentState(PluginStateContribution contribution);
     void AddEditorExtension(PluginEditorExtensionContribution contribution);
@@ -88,6 +89,16 @@ public sealed record PluginContentContribution(
     string EditorNodeType,
     Func<PluginContentValue, PluginPayload> ToEditorNode,
     Func<PluginPayload, PluginContentValue> FromEditorNode,
+    int Order = 0,
+    int MinimumReadableSchemaVersion = 1,
+    ImmutableArray<PluginMigrationStep> Migrations = default) : PluginContribution(Id, Order);
+
+public sealed record PluginHostContentContribution(
+    string Id,
+    string TypeId,
+    int CurrentSchemaVersion,
+    string EditorNodeType,
+    string AdapterId,
     int Order = 0,
     int MinimumReadableSchemaVersion = 1,
     ImmutableArray<PluginMigrationStep> Migrations = default) : PluginContribution(Id, Order);

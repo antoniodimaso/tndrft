@@ -418,7 +418,7 @@ public sealed class MerdPluginLoader : IAsyncDisposable
                     catalogPackagePath,
                     manifest.Capabilities,
                     new PackagedContributionProvider(
-                        new SdkContributionProviderAdapter(manifest.Id, sdkContext!, sdkContributions),
+                        new SdkContributionProviderAdapter(manifest.Id, sdkContext!, services, sdkContributions),
                         manifest,
                         packagePath));
             }

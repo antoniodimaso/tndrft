@@ -87,9 +87,18 @@ public sealed class PluginDocumentChangedEventArgs(PluginDocumentChangeSet chang
 public interface IPluginEditorCapability
 {
     bool IsPageSelected { get; }
+    event EventHandler<PluginEditorMessageReceivedEventArgs>? MessageReceived;
     ValueTask<PluginOperationResult> ExecuteAsync(
         PluginEditorRequest request,
         CancellationToken cancellationToken = default);
+}
+
+public sealed class PluginEditorMessageReceivedEventArgs(
+    string messageType,
+    PluginPayload payload) : EventArgs
+{
+    public string MessageType { get; } = messageType;
+    public PluginPayload Payload { get; } = payload;
 }
 
 public abstract record PluginEditorRequest(int ContractVersion = 1);
@@ -125,6 +134,7 @@ public interface IPluginInteractionCapability
     ValueTask<string?> PickFileAsync(PluginFilePickerRequest request, CancellationToken cancellationToken = default);
     ValueTask ShowInfoAsync(string message, string title = "MERD", CancellationToken cancellationToken = default);
     ValueTask<bool> ConfirmAsync(string message, string title = "MERD", CancellationToken cancellationToken = default);
+    ValueTask ShowPanelAsync(string panelId, CancellationToken cancellationToken = default);
 }
 
 public sealed record PluginPromptRequest(

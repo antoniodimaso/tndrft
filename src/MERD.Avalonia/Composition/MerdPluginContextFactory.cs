@@ -6,6 +6,7 @@ using MERD.Domain.Blocks;
 using MERD.Domain.Documents;
 using MERD.Extensibility.Contracts;
 using MERD.Plugin.SDK;
+using MERD.UI.Contracts;
 
 namespace MERD.Avalonia.Composition;
 
@@ -20,6 +21,7 @@ internal sealed class MerdPluginContextFactory(
     Func<IMerdEditorHost> editorHost,
     IMessageService messages,
     IFileDialogService files,
+    IMerdToolPanelService toolPanels,
     IMerdPluginValueSettingsStore settings,
     IErrorHandler errors,
     IDiagnosticLog diagnosticLog,
@@ -31,7 +33,7 @@ internal sealed class MerdPluginContextFactory(
             new DocumentHost(pluginId, session),
             new EditorHost(pluginId, session, editor, editorHost),
             new AssetHost(session, assets),
-            new InteractionHost(messages, files),
+            new InteractionHost(messages, files, toolPanels),
             new SettingsHost(pluginId, settings),
             new Logger(pluginId, errors, diagnosticLog),
             new Clock(clock),
@@ -155,13 +157,49 @@ internal sealed class MerdPluginContextFactory(
         }
     }
 
-    private sealed class EditorHost(
-        string pluginId,
-        DocumentSession session,
-        IMerdEditorPluginChannel editor,
-        Func<IMerdEditorHost> editorHost) : IPluginEditorCapability
+    private sealed class EditorHost : IPluginEditorCapability
     {
-        public bool IsPageSelected => editor.IsAttached && session.CurrentPageNodeId is not null;
+        private readonly string _pluginId;
+        private readonly DocumentSession _session;
+        private readonly IMerdEditorPluginChannel _editor;
+        private readonly Func<IMerdEditorHost> _editorHost;
+
+        private EventHandler<PluginEditorMessageReceivedEventArgs>? _messageReceived;
+        public event EventHandler<PluginEditorMessageReceivedEventArgs>? MessageReceived
+        {
+            add
+            {
+                if (_messageReceived is null) _editor.MessageReceived += OnMessageReceived;
+                _messageReceived += value;
+            }
+            remove
+            {
+                _messageReceived -= value;
+                if (_messageReceived is null) _editor.MessageReceived -= OnMessageReceived;
+            }
+        }
+
+        public EditorHost(
+            string pluginId,
+            DocumentSession session,
+            IMerdEditorPluginChannel editor,
+            Func<IMerdEditorHost> editorHost)
+        {
+            _pluginId = pluginId;
+            _session = session;
+            _editor = editor;
+            _editorHost = editorHost;
+        }
+
+        public bool IsPageSelected => _editor.IsAttached && _session.CurrentPageNodeId is not null;
+
+        private void OnMessageReceived(object? sender, MerdEditorPluginMessageEventArgs message)
+        {
+            if (string.Equals(message.PluginId, _pluginId, StringComparison.Ordinal)
+                && message.Payload is System.Text.Json.Nodes.JsonObject payload)
+                _messageReceived?.Invoke(this, new PluginEditorMessageReceivedEventArgs(
+                    message.MessageType, payload));
+        }
 
         public ValueTask<PluginOperationResult> ExecuteAsync(
             PluginEditorRequest request,
@@ -181,7 +219,7 @@ internal sealed class MerdPluginContextFactory(
                                 {
                                     ["projectAssetId"] = id.ToString("D")
                                 }));
-                    editorHost().InsertContent(
+                    _editorHost().InsertContent(
                         insert.EditorNode.ToJsonObject(),
                         assetBindings,
                         placement: insert.Placement == PluginEditorInsertionPlacement.TopLevelAfterSelection
@@ -189,10 +227,10 @@ internal sealed class MerdPluginContextFactory(
                             : MerdEditorInsertionPlacement.Selection);
                     break;
                 case ExecutePluginEditorActionRequest action:
-                    editorHost().ExecuteEditorCommand(action.ActionId, action.Argument?.ToJsonObject());
+                    _editorHost().ExecuteEditorCommand(action.ActionId, action.Argument?.ToJsonObject());
                     break;
                 case SendPluginEditorMessageRequest message:
-                    editor.Send(pluginId, message.MessageType, message.Payload.ToJsonObject());
+                    _editor.Send(_pluginId, message.MessageType, message.Payload.ToJsonObject());
                     break;
                 default:
                     return ValueTask.FromResult(PluginOperationResult.Failure(
@@ -242,7 +280,8 @@ internal sealed class MerdPluginContextFactory(
 
     private sealed class InteractionHost(
         IMessageService messages,
-        IFileDialogService files) : IPluginInteractionCapability
+        IFileDialogService files,
+        IMerdToolPanelService toolPanels) : IPluginInteractionCapability
     {
         public async ValueTask<string?> PromptAsync(
             PluginPromptRequest request,
@@ -278,6 +317,13 @@ internal sealed class MerdPluginContextFactory(
         {
             cancellationToken.ThrowIfCancellationRequested();
             return await messages.ConfirmAsync(message, title).ConfigureAwait(false);
+        }
+
+        public ValueTask ShowPanelAsync(string panelId, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            toolPanels.Show(panelId);
+            return ValueTask.CompletedTask;
         }
     }
 

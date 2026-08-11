@@ -1,51 +1,75 @@
 using System.Globalization;
 using System.Text;
-using MERD.Domain.Blocks;
-using MERD.Domain.Documents;
+using System.Text.Json;
+using MERD.Plugin.SDK;
 
 namespace MERD.Plugin.Dictionary;
 
-internal static class DictionaryContentIndex
+public static class DictionaryContentIndex
 {
     public const int MaxTermLength = 160;
 
-    public static IReadOnlyList<DictionaryEntryReference> Build(MerdDocument document)
+    public static IReadOnlyList<DictionaryEntryReference> Build(PluginDocumentSnapshot document)
     {
         var result = new List<DictionaryEntryReference>();
         var order = 0;
-        foreach (var node in document.Traverse().Where(node => node.IsPage && node.Page is not null))
+        foreach (var node in Traverse(document.Nodes).Where(node => node.Kind == PluginDocumentNodeKind.Page))
         {
-            foreach (var definition in EnumerateDefinitions(node.Page!.Blocks))
+            foreach (var content in node.PluginContents.Where(IsDefinition))
             {
-                var term = NormalizeDisplayTerm(definition.Term);
+                using var json = JsonDocument.Parse(content.Payload.ToArray());
+                var root = json.RootElement;
+                var term = root.TryGetProperty("term", out var termValue)
+                    ? NormalizeDisplayTerm(termValue.GetString())
+                    : string.Empty;
                 if (term.Length == 0) continue;
                 result.Add(new DictionaryEntryReference(
-                    definition.Id, term, definition.PlainText, node.Id, node.Title, order++));
+                    content.ContentId, term, ExtractPlainText(root), node.NodeId, node.PageContentId,
+                    node.Title, order++));
             }
         }
         return result;
     }
 
-    public static IEnumerable<DictionaryDefinition> EnumerateDefinitions(IEnumerable<DocumentBlock> blocks)
+    private static IEnumerable<PluginDocumentNodeSnapshot> Traverse(
+        IEnumerable<PluginDocumentNodeSnapshot> nodes)
     {
-        foreach (var plugin in blocks.OfType<PluginBlock>().Where(IsDefinition))
+        foreach (var node in nodes)
         {
-            yield return new DictionaryDefinition(
-                plugin.Id,
-                plugin.Data["term"]?.GetValue<string>() ?? plugin.Fallback?.Label ?? string.Empty,
-                plugin.Fallback?.PlainText ?? string.Empty);
+            yield return node;
+            foreach (var child in Traverse(node.Children)) yield return child;
         }
     }
 
-    private static bool IsDefinition(PluginBlock block)
+    private static bool IsDefinition(PluginContentSnapshot content)
+        => !content.Inline
+           && string.Equals(content.PluginId, DictionaryPlugin.PluginId, StringComparison.Ordinal)
+           && string.Equals(content.TypeId, "definition", StringComparison.OrdinalIgnoreCase);
+
+    private static string ExtractPlainText(JsonElement root)
     {
-        var knownPlugin = string.Equals(block.PluginId, "antoniodim.merd.dictionary", StringComparison.Ordinal)
-            || string.Equals(block.PluginId, "merd.dictionary", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(block.PluginId, "dictionary", StringComparison.OrdinalIgnoreCase);
-        var knownType = string.Equals(block.TypeId, "definition", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(block.TypeId, "definitionBlock", StringComparison.OrdinalIgnoreCase);
-        return (knownPlugin && knownType)
-            || (knownPlugin && block.Data.ContainsKey("term"));
+        if (!root.TryGetProperty("blocks", out var blocks)) return string.Empty;
+        var values = new List<string>();
+        CollectText(blocks, values);
+        return string.Join(" ", values.Where(value => value.Length != 0));
+    }
+
+    private static void CollectText(JsonElement element, List<string> values)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Object:
+                foreach (var property in element.EnumerateObject())
+                {
+                    if (property.NameEquals("text") && property.Value.ValueKind == JsonValueKind.String)
+                        values.Add(property.Value.GetString()?.Trim() ?? string.Empty);
+                    else CollectText(property.Value, values);
+                }
+                break;
+            case JsonValueKind.Array:
+                foreach (var item in element.EnumerateArray()) CollectText(item, values);
+                break;
+        }
     }
 
     public static string NormalizeDisplayTerm(string? value)
@@ -55,11 +79,7 @@ internal static class DictionaryContentIndex
         var pendingSpace = false;
         foreach (var character in value.Trim())
         {
-            if (char.IsWhiteSpace(character))
-            {
-                pendingSpace = builder.Length != 0;
-                continue;
-            }
+            if (char.IsWhiteSpace(character)) { pendingSpace = builder.Length != 0; continue; }
             if (pendingSpace) { builder.Append(' '); pendingSpace = false; }
             builder.Append(character);
         }
@@ -81,11 +101,11 @@ internal static class DictionaryContentIndex
     }
 }
 
-internal sealed record DictionaryDefinition(Guid Id, string Term, string PlainText);
-internal sealed record DictionaryEntryReference(
+public sealed record DictionaryEntryReference(
     Guid BlockId,
     string Term,
     string DefinitionText,
     Guid PageNodeId,
+    Guid? PageContentId,
     string PageTitle,
     int DocumentOrder);

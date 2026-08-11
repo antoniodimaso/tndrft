@@ -1,34 +1,32 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using MERD.Plugin.Dictionary.ViewModels;
+using MERD.Plugin.SDK;
 
-namespace MERD.Plugin.Dictionary.Views;
+namespace MERD.Avalonia.PluginAdapters.Dictionary;
 
-public sealed partial class DictionaryView : UserControl
+internal sealed partial class DictionaryView : UserControl, IDisposable
 {
-    private readonly DictionaryPlugin _viewModel;
+    private readonly DictionaryPanelViewModel _viewModel;
 
-    public DictionaryView(DictionaryPlugin viewModel)
+    public DictionaryView(PluginContext context)
     {
-        _viewModel = viewModel;
+        _viewModel = new DictionaryPanelViewModel(context);
         InitializeComponent();
-        DataContext = viewModel;
+        DataContext = _viewModel;
+        DetachedFromVisualTree += (_, _) => _viewModel.Dispose();
     }
-
 
     private void OnLetterClick(object? sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: DictionaryLetterGroupViewModel group })
-        {
             group.IsExpanded = !group.IsExpanded;
-        }
     }
 
     private void OnEntryClick(object? sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: DictionaryEntryViewModel entry })
-        {
             _viewModel.SelectEntryCommand.Execute(entry);
-        }
     }
+
+    public void Dispose() => _viewModel.Dispose();
 }

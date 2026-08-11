@@ -10,14 +10,16 @@ namespace MERD.Extensibility.Registry;
 internal sealed class SdkContributionProviderAdapter(
     string pluginId,
     PluginContext context,
+    IServiceProvider hostServices,
     IPluginContributionProvider provider) : IMerdContributionProvider
 {
     public void RegisterContributions(IMerdPluginRegistry registry)
-        => provider.RegisterContributions(new Registry(pluginId, context, registry));
+        => provider.RegisterContributions(new Registry(pluginId, context, hostServices, registry));
 
     private sealed class Registry(
         string pluginId,
         PluginContext context,
+        IServiceProvider hostServices,
         IMerdPluginRegistry registry) : IPluginContributionRegistry
     {
         public void AddCommand(PluginCommandContribution contribution)
@@ -90,6 +92,11 @@ internal sealed class SdkContributionProviderAdapter(
                 contribution.Order,
                 contribution.MinimumReadableSchemaVersion,
                 Migrate: CreateMigration(contribution)));
+
+        public void AddHostBlock(PluginHostContentContribution contribution)
+            => registry.AddDocumentBlock(hostServices
+                .GetRequiredService<IMerdPluginContentAdapterRegistry>()
+                .CreateBlock(pluginId, contribution));
 
         public void AddInline(PluginContentContribution contribution)
             => registry.AddInlineContent(new MerdInlineContentContribution(

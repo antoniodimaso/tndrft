@@ -74,6 +74,9 @@ public static class MerdApplicationComposition
         pluginServices.Add<IDocumentRecoveryService>(recovery);
         pluginServices.Add(webAssets);
         pluginServices.Add<IMerdPluginFormatAdapterRegistry>(new NativePluginFormatAdapters());
+        var nativePluginUi = new NativePluginUiAdapters();
+        pluginServices.Add<IMerdPluginPanelAdapterRegistry>(nativePluginUi);
+        pluginServices.Add<IMerdPluginContentAdapterRegistry>(nativePluginUi);
 
         var applicationVersion = typeof(App).Assembly.GetName().Version ?? new Version(0, 4, 0);
         var settingsStore = new JsonPluginSettingsStore(paths);
@@ -84,6 +87,7 @@ public static class MerdApplicationComposition
             () => pluginServices.GetRequiredService<IMerdEditorHost>(),
             dialogs,
             dialogs,
+            toolPanels,
             settingsStore,
             errors,
             diagnosticLog,
