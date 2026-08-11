@@ -1621,7 +1621,7 @@ public sealed class MerdArchitectureTests : IDisposable
         var sdkOnlyPlugins = new[]
         {
             "MERD.Plugin.Code", "MERD.Plugin.Math", "MERD.Plugin.Media", "MERD.Plugin.Formats",
-            "MERD.Plugin.Dictionary"
+            "MERD.Plugin.Dictionary", "MERD.Plugin.Navigation"
         };
         foreach (var name in sdkOnlyPlugins)
         {

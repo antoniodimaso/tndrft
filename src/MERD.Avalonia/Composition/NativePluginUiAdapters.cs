@@ -1,12 +1,21 @@
 using MERD.Avalonia.PluginAdapters.Dictionary;
+using MERD.Avalonia.PluginAdapters.Navigation;
+using MERD.Application.Abstractions;
+using MERD.Application.Services;
 using MERD.Extensibility.Contracts;
 using MERD.Extensibility.Contributions;
 using MERD.Plugin.Dictionary;
+using MERD.Plugin.Navigation;
 using MERD.Plugin.SDK;
 
 namespace MERD.Avalonia.Composition;
 
-internal sealed class NativePluginUiAdapters :
+internal sealed class NativePluginUiAdapters(
+    DocumentSession session,
+    DocumentStructureService structure,
+    IDocumentStateCoordinator stateCoordinator,
+    IMerdWorkspaceNavigator navigator,
+    IErrorHandler errors) :
     IMerdPluginPanelAdapterRegistry,
     IMerdPluginContentAdapterRegistry
 {
@@ -14,6 +23,8 @@ internal sealed class NativePluginUiAdapters :
         => (pluginId, panelId) switch
         {
             (DictionaryPlugin.PluginId, "dictionary") => new DictionaryView(context),
+            (NavigationPlugin.PluginId, "navigator") => new DocumentNavigatorView(
+                context, session, structure, stateCoordinator, navigator, errors),
             _ => throw new InvalidOperationException($"Unknown native panel adapter '{pluginId}/{panelId}'.")
         };
 

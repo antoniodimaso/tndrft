@@ -74,7 +74,8 @@ public static class MerdApplicationComposition
         pluginServices.Add<IDocumentRecoveryService>(recovery);
         pluginServices.Add(webAssets);
         pluginServices.Add<IMerdPluginFormatAdapterRegistry>(new NativePluginFormatAdapters());
-        var nativePluginUi = new NativePluginUiAdapters();
+        var nativePluginUi = new NativePluginUiAdapters(
+            session, structure, stateCoordinator, navigator, errors);
         pluginServices.Add<IMerdPluginPanelAdapterRegistry>(nativePluginUi);
         pluginServices.Add<IMerdPluginContentAdapterRegistry>(nativePluginUi);
 

@@ -6,42 +6,48 @@ using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using MERD.Application.Abstractions;
 using MERD.Application.Services;
+using MERD.Extensibility.Contracts;
+using MERD.Plugin.SDK;
 using MERD.UI.Contracts;
-using MERD.Plugin.Navigation.ViewModels;
 
-namespace MERD.Plugin.Navigation.Views;
+namespace MERD.Avalonia.PluginAdapters.Navigation;
 
-public sealed partial class DocumentNavigatorView : UserControl, IToolPanelHeaderActionProvider
+internal sealed partial class DocumentNavigatorView : UserControl, IToolPanelHeaderActionProvider
 {
-    private readonly NavigationPlugin _viewModel;
+    private readonly NavigationPanelViewModel _viewModel;
     private readonly IErrorHandler _errors;
-    private DocumentNodeViewModel? _dragCandidate;
-    private DocumentNodeViewModel? _dragSource;
-    private DocumentNodeViewModel? _dropTarget;
+    private NavigationNodeViewModel? _dragCandidate;
+    private NavigationNodeViewModel? _dragSource;
+    private NavigationNodeViewModel? _dropTarget;
     private TreeViewItem? _dropTargetItem;
     private DocumentNodeMovePlacement _dropPlacement = DocumentNodeMovePlacement.Root;
     private Point _dragStart;
     private bool _canDrop;
 
-    public DocumentNavigatorView(NavigationPlugin viewModel, IErrorHandler errors)
+    public DocumentNavigatorView(
+        PluginContext context,
+        DocumentSession session,
+        DocumentStructureService structure,
+        IDocumentStateCoordinator stateCoordinator,
+        IMerdWorkspaceNavigator navigator,
+        IErrorHandler errors)
     {
-        _viewModel = viewModel;
         _errors = errors;
+        _viewModel = new NavigationPanelViewModel(
+            context, session, structure, stateCoordinator, navigator, errors);
         InitializeComponent();
-        DataContext = viewModel;
+        DataContext = _viewModel;
         DocumentTree.ContextMenu = CreateContextMenu();
         RegisterPointerHandlers();
+        DetachedFromVisualTree += (_, _) => _viewModel.Dispose();
     }
 
     public Control CreateHeaderAction()
     {
         var button = new Button
         {
-            Content = "+",
-            MinWidth = 26,
-            MinHeight = 24,
-            Padding = new Thickness(5, 1),
-            Margin = new Thickness(1),
+            Content = "+", MinWidth = 26, MinHeight = 24,
+            Padding = new Thickness(5, 1), Margin = new Thickness(1),
             Flyout = CreateMenuFlyout()
         };
         button.Classes.Add("tool-panel-command");
@@ -53,99 +59,64 @@ public sealed partial class DocumentNavigatorView : UserControl, IToolPanelHeade
     private ContextMenu CreateContextMenu()
     {
         var menu = new ContextMenu();
-        foreach (var item in CreateNavigationMenuItems(menuFlyout: false))
-        {
-            menu.Items.Add(item);
-        }
+        foreach (var item in CreateNavigationMenuItems(false)) menu.Items.Add(item);
         return menu;
     }
 
     private MenuFlyout CreateMenuFlyout()
     {
         var menu = new MenuFlyout();
-        foreach (var item in CreateNavigationMenuItems(menuFlyout: true))
-        {
-            menu.Items.Add(item);
-        }
+        foreach (var item in CreateNavigationMenuItems(true)) menu.Items.Add(item);
         return menu;
     }
 
-    private Control[] CreateNavigationMenuItems(bool menuFlyout)
-        =>
-        [
-            new MenuItem
-            {
-                Header = "New chapter...",
-                Command = _viewModel.AddChapterCommand
-            },
-            new MenuItem
-            {
-                Header = "New page...",
-                Command = _viewModel.AddPageCommand
-            },
-            menuFlyout ? new MenuItem { Header = "-" } : new Separator(),
-            new MenuItem
-            {
-                Header = "Rename selected...",
-                Command = _viewModel.RenameNodeCommand
-            },
-            new MenuItem
-            {
-                Header = "Delete selected...",
-                Command = _viewModel.DeleteNodeCommand
-            }
-        ];
+    private Control[] CreateNavigationMenuItems(bool flyout) =>
+    [
+        new MenuItem { Header = "New chapter...", Command = _viewModel.AddChapterCommand },
+        new MenuItem { Header = "New page...", Command = _viewModel.AddPageCommand },
+        flyout ? new MenuItem { Header = "-" } : new Separator(),
+        new MenuItem { Header = "Rename selected...", Command = _viewModel.RenameNodeCommand },
+        new MenuItem { Header = "Delete selected...", Command = _viewModel.DeleteNodeCommand }
+    ];
 
     private void RegisterPointerHandlers()
     {
         const RoutingStrategies routes = RoutingStrategies.Bubble;
-        DocumentTree.AddHandler(InputElement.PointerPressedEvent, OnPointerPressed, routes, handledEventsToo: true);
-        DocumentTree.AddHandler(InputElement.PointerMovedEvent, OnPointerMoved, routes, handledEventsToo: true);
-        DocumentTree.AddHandler(InputElement.PointerReleasedEvent, OnPointerReleased, routes, handledEventsToo: true);
-        DocumentTree.AddHandler(InputElement.PointerCaptureLostEvent, OnPointerCaptureLost, RoutingStrategies.Direct, handledEventsToo: true);
+        DocumentTree.AddHandler(InputElement.PointerPressedEvent, OnPointerPressed, routes, true);
+        DocumentTree.AddHandler(InputElement.PointerMovedEvent, OnPointerMoved, routes, true);
+        DocumentTree.AddHandler(InputElement.PointerReleasedEvent, OnPointerReleased, routes, true);
+        DocumentTree.AddHandler(InputElement.PointerCaptureLostEvent, OnPointerCaptureLost, RoutingStrategies.Direct, true);
     }
 
     private async void OnDocumentTreeSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (DocumentTree.SelectedItem is DocumentNodeViewModel node)
-        {
+        if (DocumentTree.SelectedItem is NavigationNodeViewModel node)
             await _errors.RunAsync("navigate to page", () => _viewModel.NavigateAsync(node));
-        }
     }
 
     private void OnPointerPressed(object? sender, PointerPressedEventArgs e)
     {
         var point = e.GetCurrentPoint(DocumentTree);
         var item = FindTreeViewItemAt(e.GetPosition(DocumentTree));
-
         if (point.Properties.IsRightButtonPressed)
         {
             ResetDrag();
-            if (item?.DataContext is DocumentNodeViewModel contextNode)
+            if (item?.DataContext is NavigationNodeViewModel contextNode)
             {
                 DocumentTree.SelectedItem = contextNode;
                 _viewModel.SelectedNode = contextNode;
             }
-            else
-            {
-                ClearNavigationSelection();
-            }
+            else ClearNavigationSelection();
             return;
         }
-
-        if (!point.Properties.IsLeftButtonPressed)
-        {
-            return;
-        }
-
-        if (item?.DataContext is not DocumentNodeViewModel node)
+        if (!point.Properties.IsLeftButtonPressed) return;
+        if (item?.DataContext is not NavigationNodeViewModel node)
         {
             ResetDrag();
             ClearNavigationSelection();
             e.Handled = true;
             return;
         }
-
         _dragCandidate = node;
         _dragStart = e.GetPosition(DocumentTree);
     }
@@ -160,21 +131,14 @@ public sealed partial class DocumentNavigatorView : UserControl, IToolPanelHeade
     private void OnPointerMoved(object? sender, PointerEventArgs e)
     {
         if (_dragCandidate is null) return;
-        if (!e.GetCurrentPoint(DocumentTree).Properties.IsLeftButtonPressed)
-        {
-            ResetDrag();
-            return;
-        }
-
+        if (!e.GetCurrentPoint(DocumentTree).Properties.IsLeftButtonPressed) { ResetDrag(); return; }
         if (_dragSource is null)
         {
-            var position = e.GetPosition(DocumentTree);
-            var delta = position - _dragStart;
+            var delta = e.GetPosition(DocumentTree) - _dragStart;
             if (Math.Abs(delta.X) < 5 && Math.Abs(delta.Y) < 5) return;
             _dragSource = _dragCandidate;
             e.Pointer.Capture(DocumentTree);
         }
-
         UpdateDropTarget(FindTreeViewItemAt(e.GetPosition(DocumentTree)), e);
         e.Handled = true;
     }
@@ -187,7 +151,6 @@ public sealed partial class DocumentNavigatorView : UserControl, IToolPanelHeade
         var canDrop = _canDrop;
         e.Pointer.Capture(null);
         ResetDrag();
-
         if (source is null || !canDrop) return;
         e.Handled = true;
         await _errors.RunAsync("move document item", () => _viewModel.MoveNodeAsync(source, target, placement));
@@ -207,19 +170,12 @@ public sealed partial class DocumentNavigatorView : UserControl, IToolPanelHeade
             _canDrop = false;
             return;
         }
-
         _dropTargetItem = item;
-        _dropTarget = item?.DataContext as DocumentNodeViewModel;
+        _dropTarget = item?.DataContext as NavigationNodeViewModel;
         _dropPlacement = DetermineDropPlacement(item, _dropTarget, e);
         _canDrop = _dragSource is not null && _viewModel.CanMoveNode(_dragSource, _dropTarget, _dropPlacement);
         if (!_canDrop) return;
-
-        if (_dropTargetItem is null)
-        {
-            DocumentTree.Classes.Add("drag-root");
-            return;
-        }
-
+        if (_dropTargetItem is null) { DocumentTree.Classes.Add("drag-root"); return; }
         _dropTargetItem.Classes.Add(_dropPlacement switch
         {
             DocumentNodeMovePlacement.Before => "drag-before",
@@ -229,15 +185,14 @@ public sealed partial class DocumentNavigatorView : UserControl, IToolPanelHeade
         });
     }
 
-    private static DocumentNodeMovePlacement DetermineDropPlacement(TreeViewItem? item, DocumentNodeViewModel? target, PointerEventArgs e)
+    private static DocumentNodeMovePlacement DetermineDropPlacement(
+        TreeViewItem? item, NavigationNodeViewModel? target, PointerEventArgs e)
     {
         if (item is null || target is null) return DocumentNodeMovePlacement.Root;
         var height = Math.Max(item.Bounds.Height, 1);
         var y = e.GetPosition(item).Y;
-        if (target.IsContainer && y >= height * 0.25 && y <= height * 0.75)
-        {
+        if (target.IsContainer && y >= height * .25 && y <= height * .75)
             return DocumentNodeMovePlacement.Inside;
-        }
         return y < height / 2 ? DocumentNodeMovePlacement.Before : DocumentNodeMovePlacement.After;
     }
 
