@@ -1,0 +1,5 @@
+[
+  { "name": "snapshot-medium", "elapsedMilliseconds": 40.0, "allocatedBytes": 4500000 },
+  { "name": "index-medium", "elapsedMilliseconds": 6.0, "allocatedBytes": 700000 },
+  { "name": "save-medium", "elapsedMilliseconds": 2500.0, "allocatedBytes": 30000000 }
+]
