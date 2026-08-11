@@ -86,6 +86,7 @@ public sealed class MerdPackageRepository : IProjectRepository
         // Validate the package against the versions it actually declares before
         // migrations are allowed to rewrite legacy schema versions.
         ValidatePluginRequirements(manifest, document, requireVersionMatch: true);
+        LegacyDictionaryContentMigrator.Migrate(document);
         document = MerdDocumentMigrator.Migrate(document, manifest.Version);
         var project = new MerdProject { Document = document };
 
@@ -412,13 +413,21 @@ public sealed class MerdPackageRepository : IProjectRepository
             return;
         }
 
-        var actual = DocumentPluginReferences.Collect(document)
-            .Where(requirement => manifest.Version >= 5 || requirement.Scope != PluginDataScope.DocumentState)
-            .ToDictionary(
-                requirement => PluginRequirementKey(requirement.PluginId, requirement.TypeId, requirement.Scope),
-                requirement => requirement.SchemaVersion,
-                StringComparer.Ordinal);
-        if (actual.Count != manifest.Plugins.Count)
+        var actual = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var requirement in DocumentPluginReferences.Collect(document)
+                     .Where(requirement => manifest.Version >= 5 || requirement.Scope != PluginDataScope.DocumentState))
+        {
+            var key = PluginRequirementKey(requirement.PluginId, requirement.TypeId, requirement.Scope);
+            if (actual.TryGetValue(key, out var existingVersion)
+                && existingVersion != requirement.SchemaVersion)
+            {
+                throw new InvalidDataException($"The document contains conflicting schema versions for plug-in requirement '{key}'.");
+            }
+
+            actual[key] = requirement.SchemaVersion;
+        }
+
+        if (actual.Count != declared.Count)
         {
             throw new InvalidDataException("The MERD plug-in requirement inventory does not match the document.");
         }
@@ -437,7 +446,20 @@ public sealed class MerdPackageRepository : IProjectRepository
     }
 
     private static string PluginRequirementKey(string pluginId, string typeId, PluginDataScope scope)
-        => $"{pluginId}:{typeId}:{ScopeName(scope)}";
+        => $"{CanonicalPluginId(pluginId)}:{CanonicalTypeId(pluginId, typeId)}:{ScopeName(scope)}";
+
+    private static string CanonicalPluginId(string pluginId)
+        => string.Equals(pluginId, "dictionary", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(pluginId, "merd.dictionary", StringComparison.OrdinalIgnoreCase)
+            ? "antoniodim.merd.dictionary"
+            : pluginId;
+
+    private static string CanonicalTypeId(string pluginId, string typeId)
+        => (string.Equals(pluginId, "dictionary", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(pluginId, "merd.dictionary", StringComparison.OrdinalIgnoreCase))
+            && string.Equals(typeId, "definitionBlock", StringComparison.OrdinalIgnoreCase)
+            ? "definition"
+            : typeId;
 
     private static string ScopeName(PluginDataScope scope)
         => scope switch

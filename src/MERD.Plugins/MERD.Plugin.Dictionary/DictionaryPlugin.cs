@@ -275,12 +275,17 @@ public sealed partial class DictionaryPlugin : ObservableObject,
 
         foreach (var pageNode in pages)
         {
-            var definitions = _liveDefinitions.TryGetValue(pageNode.Page!.Id, out var live)
-                ? live
-                : DictionaryContentIndex.EnumerateDefinitions(pageNode.Page.Blocks)
-                    .Select(definition => new EditorDefinitionSnapshot(
-                        definition.Id, definition.Term, definition.PlainText))
-                    .ToArray();
+            var page = pageNode.Page!;
+            var persisted = DictionaryContentIndex.EnumerateDefinitions(page.Blocks)
+                .Select(definition => new EditorDefinitionSnapshot(
+                    definition.Id, definition.Term, definition.PlainText))
+                .ToDictionary(definition => definition.BlockId);
+            if (_liveDefinitions.TryGetValue(pageNode.Page.Id, out var live))
+            {
+                foreach (var definition in live)
+                    persisted[definition.BlockId] = definition;
+            }
+            var definitions = persisted.Values.ToArray();
             foreach (var definition in definitions)
             {
                 var term = DictionaryContentIndex.NormalizeDisplayTerm(definition.Term);

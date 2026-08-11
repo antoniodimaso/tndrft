@@ -528,6 +528,20 @@ public sealed class MerdArchitectureTests : IDisposable
             });
             legacyBlocks.Add(new JsonObject
             {
+                ["$type"] = "plugin", ["id"] = Guid.NewGuid(),
+                ["pluginId"] = "dictionary", ["typeId"] = "definitionBlock", ["schemaVersion"] = 1,
+                ["data"] = new JsonObject
+                {
+                    ["term"] = "Alias definition",
+                    ["blocks"] = new JsonArray(new JsonObject
+                    {
+                        ["$type"] = "paragraph", ["runs"] = new JsonArray(new JsonObject { ["text"] = "Alias body" })
+                    })
+                },
+                ["assetIds"] = new JsonArray(), ["fallback"] = new JsonObject { ["label"] = "Alias definition" }
+            });
+            legacyBlocks.Add(new JsonObject
+            {
                 ["$type"] = "paragraph", ["id"] = Guid.NewGuid(), ["role"] = 0,
                 ["runs"] = new JsonArray(new JsonObject { ["text"] = "", ["mathLatex"] = "n+1" })
             });
@@ -557,7 +571,7 @@ public sealed class MerdArchitectureTests : IDisposable
                         PluginRequirement("antoniodim.merd.math", "formula", "inline"),
                         PluginRequirement("antoniodim.merd.media", "image", "block"),
                         PluginRequirement("antoniodim.merd.media", "canvas", "block"),
-                        PluginRequirement("antoniodim.merd.dictionary", "definition", "block")
+                        PluginRequirement("dictionary", "definitionBlock", "block")
                     }
                 });
             }
@@ -567,8 +581,9 @@ public sealed class MerdArchitectureTests : IDisposable
             Assert(state.SchemaVersion == 2 && !state.Data.ContainsKey("pdfPath"),
                 "A legacy manifest was rejected or migrated inconsistently.");
             var loadedBlocks = loaded.Document.FindFirstPage()!.Page!.Blocks;
-            Assert(loadedBlocks.Take(4).All(block => block is PluginBlock)
-                   && ((ParagraphBlock)loadedBlocks[4]).Runs.Single().PluginContent is not null,
+            Assert(loadedBlocks.Take(5).All(block => block is PluginBlock)
+                   && ((PluginBlock)loadedBlocks[4]).PluginId == "antoniodim.merd.dictionary"
+                   && ((ParagraphBlock)loadedBlocks[5]).Runs.Single().PluginContent is not null,
                 "Legacy native content reached the Domain instead of being converted to canonical plug-in content.");
         }
         finally { Directory.Delete(root, true); }

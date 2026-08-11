@@ -28,15 +28,24 @@ internal static class DictionaryContentIndex
 
     public static IEnumerable<DictionaryDefinition> EnumerateDefinitions(IEnumerable<DocumentBlock> blocks)
     {
-        foreach (var plugin in blocks.OfType<PluginBlock>().Where(block =>
-                     string.Equals(block.PluginId, "antoniodim.merd.dictionary", StringComparison.Ordinal)
-                     && string.Equals(block.TypeId, "definition", StringComparison.Ordinal)))
+        foreach (var plugin in blocks.OfType<PluginBlock>().Where(IsDefinition))
         {
             yield return new DictionaryDefinition(
                 plugin.Id,
                 plugin.Data["term"]?.GetValue<string>() ?? plugin.Fallback?.Label ?? string.Empty,
                 plugin.Fallback?.PlainText ?? string.Empty);
         }
+    }
+
+    private static bool IsDefinition(PluginBlock block)
+    {
+        var knownPlugin = string.Equals(block.PluginId, "antoniodim.merd.dictionary", StringComparison.Ordinal)
+            || string.Equals(block.PluginId, "merd.dictionary", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(block.PluginId, "dictionary", StringComparison.OrdinalIgnoreCase);
+        var knownType = string.Equals(block.TypeId, "definition", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(block.TypeId, "definitionBlock", StringComparison.OrdinalIgnoreCase);
+        return (knownPlugin && knownType)
+            || (knownPlugin && block.Data.ContainsKey("term"));
     }
 
     public static string NormalizeDisplayTerm(string? value)
