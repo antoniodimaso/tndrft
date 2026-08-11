@@ -39,10 +39,11 @@ internal sealed class MerdPluginContextFactory(
             new Clock(clock),
             CancellationToken.None);
 
-    private sealed class DocumentHost : IPluginDocumentCapability
+    private sealed class DocumentHost : IPluginDocumentCapability, IDisposable
     {
         private readonly string _pluginId;
         private readonly DocumentSession _session;
+        private bool _disposed;
 
         public DocumentHost(string pluginId, DocumentSession session)
         {
@@ -112,6 +113,14 @@ internal sealed class MerdPluginContextFactory(
                 args.Changes.AssetIds, args.Changes.PluginStateKeys,
                 args.Changes.StructureChanged, args.Changes.AffectsEntireDocument)));
 
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            _session.DocumentChanged -= OnDocumentChanged;
+            Changed = null;
+        }
+
         private static PluginDocumentNodeSnapshot ToSnapshot(DocumentNode node)
             => new(
                 node.Id,
@@ -157,12 +166,13 @@ internal sealed class MerdPluginContextFactory(
         }
     }
 
-    private sealed class EditorHost : IPluginEditorCapability
+    private sealed class EditorHost : IPluginEditorCapability, IDisposable
     {
         private readonly string _pluginId;
         private readonly DocumentSession _session;
         private readonly IMerdEditorPluginChannel _editor;
         private readonly Func<IMerdEditorHost> _editorHost;
+        private bool _disposed;
 
         private EventHandler<PluginEditorMessageReceivedEventArgs>? _messageReceived;
         public event EventHandler<PluginEditorMessageReceivedEventArgs>? MessageReceived
@@ -237,6 +247,14 @@ internal sealed class MerdPluginContextFactory(
                         $"Unsupported editor request '{request.GetType().Name}'."));
             }
             return ValueTask.FromResult(PluginOperationResult.Success());
+        }
+
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            _editor.MessageReceived -= OnMessageReceived;
+            _messageReceived = null;
         }
     }
 

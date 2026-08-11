@@ -50,6 +50,7 @@ public sealed class MerdArchitectureTests : IDisposable
     [Fact] public Task InvalidPluginPackagesAreIsolated() => CheckInvalidPluginPackages();
     [Fact] public Task PluginCompatibilityAndDisableSettings() => CheckPluginCompatibilityAndSettings();
     [Fact] public Task PluginInitializationRollback() => CheckPluginInitializationRollback();
+    [Fact] public Task PluginContextCapabilitiesAreDisposedOnce() => CheckPluginContextDisposal();
     [Fact] public Task MissingPluginAndDirectoryRecovery() => CheckPluginDirectoryRecovery();
     [Fact] public void LecternStateMigrationRemovesLocalPaths() => CheckLecternStateMigration();
     [Fact] public void LecternSdkStatePreservesExtensionsAndAssetBindings() => CheckLecternSdkStateBoundary();
@@ -403,6 +404,26 @@ public sealed class MerdArchitectureTests : IDisposable
                 "Initialization failure did not roll back contributions.");
             Assert(errors.Count == 1, "Initialization failure was not logged exactly once.");
             registry.Seal();
+        }
+        finally { DeletePluginTestDirectory(root); }
+    }
+
+    static async Task CheckPluginContextDisposal()
+    {
+        var root = CreateTemporaryDirectory("merd-plugin-context-disposal");
+        try
+        {
+            WriteTestPluginPackage(root, "sdk", "test.sdk-context", typeof(SdkTestPlugin), origin: "native");
+            var tracker = new TrackingPluginCapabilities();
+            var loader = new MerdPluginLoader();
+            using var catalog = await loader.LoadAsync(
+                [new MerdPluginSource(root, MerdPluginOrigin.Native)],
+                new Version(0, 4, 0), new MerdPluginRegistry(), new MerdServiceProvider(),
+                new MemoryPluginSettingsStore(), pluginContextFactory: id => new PluginContext(
+                    id, tracker, tracker, tracker, tracker, tracker, tracker, tracker, CancellationToken.None));
+            await loader.DisposeAsync();
+            Assert(tracker.DisposeCount == 1,
+                "Shared plug-in context capabilities were leaked or disposed more than once.");
         }
         finally { DeletePluginTestDirectory(root); }
     }
@@ -1814,7 +1835,8 @@ public sealed class MerdArchitectureTests : IDisposable
         Type implementationType,
         bool copyAssembly = true,
         string? entryType = null,
-        string minimumMerdVersion = "0.4.0")
+        string minimumMerdVersion = "0.4.0",
+        string origin = "external")
     {
         var package = Path.Combine(root, folder);
         Directory.CreateDirectory(package);
@@ -1829,7 +1851,7 @@ public sealed class MerdArchitectureTests : IDisposable
             author = "architecture-checks",
             version = "1.0.0",
             minimumMerdVersion,
-            origin = "external",
+            origin,
             entryPoint = new { assembly = assemblyName, type = entryType ?? implementationType.FullName },
             capabilities = typeof(IMerdPluginLifecycle).IsAssignableFrom(implementationType)
                 ? TestCapabilities.Lifecycle
@@ -2145,6 +2167,61 @@ public sealed class MerdArchitectureTests : IDisposable
                 if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
             }
             Pending.Clear();
+        }
+    }
+
+    private sealed class TrackingPluginCapabilities :
+        IPluginDocumentCapability,
+        IPluginEditorCapability,
+        IPluginAssetCapability,
+        IPluginInteractionCapability,
+        IPluginSettingsCapability,
+        IPluginLogger,
+        IPluginClock,
+        IDisposable
+    {
+        public int DisposeCount { get; private set; }
+        public bool IsPageSelected => false;
+        public DateTimeOffset UtcNow => DateTimeOffset.UnixEpoch;
+        public event EventHandler<PluginDocumentChangedEventArgs>? Changed;
+        public event EventHandler<PluginEditorMessageReceivedEventArgs>? MessageReceived;
+
+        public ValueTask<PluginDocumentSnapshot> GetSnapshotAsync(CancellationToken cancellationToken = default)
+            => ValueTask.FromResult(new PluginDocumentSnapshot(
+                Guid.NewGuid(), "Test", 0, null, [], []));
+        public ValueTask<PluginOperationResult> ExecuteAsync(PluginDocumentRequest request, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult(PluginOperationResult.Success());
+        public ValueTask<PluginOperationResult> ExecuteAsync(PluginEditorRequest request, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult(PluginOperationResult.Success());
+        public ValueTask<PluginAssetInfo?> FindAsync(Guid assetId, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult<PluginAssetInfo?>(null);
+        public ValueTask<Stream?> OpenReadAsync(Guid assetId, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult<Stream?>(null);
+        public ValueTask<PluginOperationResult<Guid>> ImportAsync(PluginAssetImportRequest request, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult(PluginOperationResult.Failure<Guid>("Not available."));
+        public ValueTask<string?> PromptAsync(PluginPromptRequest request, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult<string?>(null);
+        public ValueTask<string?> PickFileAsync(PluginFilePickerRequest request, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult<string?>(null);
+        public ValueTask ShowInfoAsync(string message, string title = "MERD", CancellationToken cancellationToken = default)
+            => ValueTask.CompletedTask;
+        public ValueTask<bool> ConfirmAsync(string message, string title = "MERD", CancellationToken cancellationToken = default)
+            => ValueTask.FromResult(false);
+        public ValueTask ShowPanelAsync(string panelId, CancellationToken cancellationToken = default)
+            => ValueTask.CompletedTask;
+        public ValueTask<string?> GetAsync(string key, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult<string?>(null);
+        public ValueTask SetAsync(string key, string? value, CancellationToken cancellationToken = default)
+            => ValueTask.CompletedTask;
+        public void Debug(string message) { }
+        public void Info(string message) { }
+        public void Warn(string message) { }
+        public void LogError(Exception exception, string message) { }
+        public void Dispose()
+        {
+            DisposeCount++;
+            Changed = null;
+            MessageReceived = null;
         }
     }
 

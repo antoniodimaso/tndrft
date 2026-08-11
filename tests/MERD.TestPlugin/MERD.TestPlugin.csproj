@@ -6,5 +6,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\MERD.Plugin.Contracts\MERD.Plugin.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\MERD.Plugin.SDK\MERD.Plugin.SDK.csproj" />
   </ItemGroup>
 </Project>

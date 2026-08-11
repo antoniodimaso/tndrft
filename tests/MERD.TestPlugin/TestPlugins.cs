@@ -1,6 +1,7 @@
 using MERD.Extensibility.Contracts;
 using MERD.Extensibility.Contributions;
 using MERD.Extensibility.Registry;
+using MERD.Plugin.SDK;
 
 namespace MERD.TestPlugin;
 
@@ -26,4 +27,9 @@ public sealed class FailingLifecyclePlugin : IMerdContributionProvider, IMerdPlu
 
     public ValueTask ShutdownAsync(CancellationToken cancellationToken = default)
         => ValueTask.CompletedTask;
+}
+
+public sealed class SdkTestPlugin : IPluginContributionProvider
+{
+    public void RegisterContributions(IPluginContributionRegistry registry) { }
 }

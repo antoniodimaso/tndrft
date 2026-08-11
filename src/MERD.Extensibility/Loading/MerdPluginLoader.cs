@@ -27,6 +27,7 @@ public sealed class MerdPluginLoader : IAsyncDisposable
     private readonly List<PluginLoadContext> _contexts = [];
     private readonly List<LoadedLifecycle> _lifecycles = [];
     private readonly List<LoadedSdkLifecycle> _sdkLifecycles = [];
+    private readonly List<LoadedSdkContext> _sdkContexts = [];
     private readonly List<MerdServiceProvider.PluginServiceRegistrationScope> _serviceScopes = [];
     private readonly string _verifiedCacheDirectory;
     private readonly IClock _clock;
@@ -375,6 +376,7 @@ public sealed class MerdPluginLoader : IAsyncDisposable
         }
 
         var context = new PluginLoadContext(assemblyPath);
+        PluginContext? sdkContext = null;
         using var serviceScope = services.BeginPluginScope();
         try
         {
@@ -397,7 +399,7 @@ public sealed class MerdPluginLoader : IAsyncDisposable
             }
 
             ValidateEntrypointCapabilities(instance, manifest);
-            var sdkContext = instance is IPluginContributionProvider or IPluginLifecycle
+            sdkContext = instance is IPluginContributionProvider or IPluginLifecycle
                 ? pluginContextFactory?.Invoke(manifest.Id)
                 : null;
             if (instance is IPluginContributionProvider or IPluginLifecycle && sdkContext is null)
@@ -470,10 +472,12 @@ public sealed class MerdPluginLoader : IAsyncDisposable
 
             serviceScope.Commit();
             _serviceScopes.Add(serviceScope);
+            if (sdkContext is not null) _sdkContexts.Add(new LoadedSdkContext(manifest.Id, sdkContext));
             _contexts.Add(context);
         }
         catch
         {
+            if (sdkContext is not null) await DisposeSdkContextAsync(sdkContext).ConfigureAwait(false);
             await serviceScope.DisposeAsync().ConfigureAwait(false);
             context.Unload();
             throw;
@@ -570,6 +574,31 @@ public sealed class MerdPluginLoader : IAsyncDisposable
             }
         }
         _sdkLifecycles.Clear();
+        foreach (var loaded in _sdkContexts.AsEnumerable().Reverse())
+        {
+            var remaining = shutdownTimeout - stopwatch.Elapsed;
+            if (remaining <= TimeSpan.Zero)
+            {
+                _reportError?.Invoke(
+                    new TimeoutException("The global plug-in context disposal timeout expired."),
+                    "dispose plug-in contexts");
+                break;
+            }
+            try
+            {
+                await DisposeSdkContextAsync(loaded.Context).AsTask().WaitAsync(remaining).ConfigureAwait(false);
+            }
+            catch (TimeoutException exception)
+            {
+                _reportError?.Invoke(exception, $"dispose plug-in context '{loaded.PluginId}'");
+                break;
+            }
+            catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
+            {
+                _reportError?.Invoke(exception, $"dispose plug-in context '{loaded.PluginId}'");
+            }
+        }
+        _sdkContexts.Clear();
         foreach (var scope in _serviceScopes.AsEnumerable().Reverse())
         {
             var remaining = shutdownTimeout - stopwatch.Elapsed;
@@ -598,6 +627,22 @@ public sealed class MerdPluginLoader : IAsyncDisposable
         foreach (var context in _contexts) context.Unload();
         _contexts.Clear();
         GC.SuppressFinalize(this);
+    }
+
+    private static async ValueTask DisposeSdkContextAsync(PluginContext context)
+    {
+        object[] capabilities =
+        [
+            context.Documents, context.Editor, context.Assets, context.Interactions,
+            context.Settings, context.Logger, context.Clock
+        ];
+        foreach (var capability in capabilities.Distinct(ReferenceEqualityComparer.Instance).Reverse())
+        {
+            if (capability is IAsyncDisposable asyncDisposable)
+                await asyncDisposable.DisposeAsync().ConfigureAwait(false);
+            else if (capability is IDisposable disposable)
+                disposable.Dispose();
+        }
     }
 
     private sealed class PackagedContributionProvider(
@@ -653,6 +698,8 @@ public sealed class MerdPluginLoader : IAsyncDisposable
     private sealed record LoadedLifecycle(string PluginId, IMerdPluginLifecycle Lifecycle);
 
     private sealed record LoadedSdkLifecycle(string PluginId, IPluginLifecycle Lifecycle);
+
+    private sealed record LoadedSdkContext(string PluginId, PluginContext Context);
 
     private sealed class UtcClock : IClock
     {
