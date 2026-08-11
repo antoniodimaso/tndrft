@@ -18,11 +18,8 @@ public sealed class PluginAwareProjectRepository(
     public async Task<MerdProject> LoadAsync(string path, CancellationToken cancellationToken = default)
     {
         var project = await inner.LoadAsync(path, cancellationToken).ConfigureAwait(false);
+        PluginContentProjection.ProjectInPlace(project, plugins);
         PluginContentMigration.Apply(
-            project,
-            plugins,
-            (exception, operation) => errors?.Report(exception, operation, notifyUser: false));
-        PluginContentProjection.Materialize(
             project,
             plugins,
             (exception, operation) => errors?.Report(exception, operation, notifyUser: false));

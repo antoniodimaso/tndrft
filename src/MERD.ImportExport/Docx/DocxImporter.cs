@@ -229,7 +229,7 @@ public sealed class DocxImporter : IDocumentImporter, IBackgroundDocumentConvert
                 imagePart.ContentType,
                 data);
             project.Assets.Add(asset.Id, asset);
-            page.Blocks.Add(new ImageBlock { AssetId = asset.Id, AltText = asset.FileName });
+            page.Blocks.Add(BuiltInPluginContent.Image(asset.Id, asset.FileName));
         }
     }
 

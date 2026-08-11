@@ -43,7 +43,8 @@ public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifac
             new("page-layout", "Page layout and pagination are not preserved.")
         };
         var blocks = EnumerateBlocks(project).ToArray();
-        if (blocks.Any(block => block is DrawingBlock))
+        if (blocks.Any(block => block is DrawingBlock
+            || block is PluginBlock plugin && BuiltInPluginContent.Is(plugin, BuiltInPluginContent.MediaPluginId, "canvas")))
             warnings.Add(new("drawings", "Drawings are replaced by a text notice."));
         if (blocks.Any(block => block is PluginBlock)
             || blocks.OfType<ParagraphBlock>().SelectMany(block => block.Runs).Any(run => run.PluginContent is not null)
@@ -179,6 +180,42 @@ public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifac
         string assetDirectory,
         CancellationToken cancellationToken)
     {
+        if (BuiltInPluginContent.Is(plugin, BuiltInPluginContent.MathPluginId, "formula"))
+        {
+            builder.AppendLine("$$").AppendLine(BuiltInPluginContent.Text(plugin, "latex")).AppendLine("$$").AppendLine();
+            return;
+        }
+        if (BuiltInPluginContent.Is(plugin, BuiltInPluginContent.CodePluginId, "code"))
+        {
+            builder.AppendLine("```").AppendLine(BuiltInPluginContent.Text(plugin)).AppendLine("```").AppendLine();
+            return;
+        }
+        if (BuiltInPluginContent.Is(plugin, BuiltInPluginContent.MediaPluginId, "image")
+            && project.FindAsset(BuiltInPluginContent.AssetId(plugin)) is { } image)
+        {
+            Directory.CreateDirectory(assetDirectory);
+            var outputName = $"{image.Id:N}{Path.GetExtension(image.FileName).ToLowerInvariant()}";
+            await File.WriteAllBytesAsync(Path.Combine(assetDirectory, outputName), image.Data, cancellationToken).ConfigureAwait(false);
+            var relative = Path.Combine(assetDirectoryName, outputName).Replace('\\', '/');
+            var alt = plugin.Data["alt"]?.GetValue<string>() ?? plugin.Fallback?.PlainText ?? string.Empty;
+            builder.Append("![").Append(MarkdownEscaping.Text(alt)).Append("](").Append(relative).AppendLine(")").AppendLine();
+            return;
+        }
+        if (BuiltInPluginContent.Is(plugin, BuiltInPluginContent.DictionaryPluginId, "definition"))
+        {
+            var term = plugin.Data["term"]?.GetValue<string>() ?? plugin.Fallback?.Label ?? "Definition";
+            builder.Append("> **").Append(MarkdownEscaping.Text(term)).AppendLine("**");
+            foreach (var line in (plugin.Fallback?.PlainText ?? string.Empty).Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n'))
+                builder.Append("> ").AppendLine(MarkdownEscaping.Text(line));
+            builder.AppendLine();
+            return;
+        }
+        if (BuiltInPluginContent.Is(plugin, BuiltInPluginContent.MediaPluginId, "canvas"))
+        {
+            builder.AppendLine("> [MERD drawing cannot be represented in plain Markdown.]\n");
+            return;
+        }
+
         var fallback = plugin.Fallback;
         if (fallback?.PreviewAssetId is Guid previewId && project.FindAsset(previewId) is { } preview)
         {

@@ -55,7 +55,7 @@ internal static class MarkdownInlineParser
                 if (end > index + 1)
                 {
                     Flush();
-                    result.Add(new InlineRun { MathLatex = text[(index + 1)..end].Trim() });
+                    result.Add(BuiltInPluginContent.InlineMath(text[(index + 1)..end].Trim(), style.Clone()));
                     index = end + 1;
                     continue;
                 }
@@ -106,15 +106,14 @@ internal static class MarkdownInlineParser
         {
             if (run.PluginContent is { } plugin)
             {
+                if (string.Equals(plugin.PluginId, BuiltInPluginContent.MathPluginId, StringComparison.Ordinal)
+                    && string.Equals(plugin.TypeId, "formula", StringComparison.Ordinal))
+                {
+                    var latex = plugin.Data["latex"]?.GetValue<string>() ?? string.Empty;
+                    builder.Append('$').Append(latex.Replace("$", @"\$", StringComparison.Ordinal)).Append('$');
+                    continue;
+                }
                 builder.Append(MarkdownEscaping.Text(plugin.Fallback?.PlainText ?? $"[{plugin.PluginId}:{plugin.TypeId}]"));
-                continue;
-            }
-
-            if (run.IsMath)
-            {
-                builder.Append('$')
-                    .Append(run.MathLatex!.Replace("$", @"\$", StringComparison.Ordinal))
-                    .Append('$');
                 continue;
             }
 

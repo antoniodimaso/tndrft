@@ -19,7 +19,7 @@ public sealed partial class DictionaryEntryViewModel(
     public string PageTitle { get; } = pageTitle;
     public string SourceLabel => $"Defined in: {PageTitle}";
     public int DocumentOrder { get; } = documentOrder;
-    public string GroupKey { get; } = DocumentDictionaryIndex.GetGroupKey(term);
+    public string GroupKey { get; } = DictionaryContentIndex.GetGroupKey(term);
 
     [ObservableProperty] private bool _isSelected;
 }

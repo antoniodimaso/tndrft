@@ -132,22 +132,22 @@ public sealed partial class DictionaryPlugin : ObservableObject,
         var rawTerm = await messages.PromptAsync("Term", string.Empty, "New entry");
         if (rawTerm is null) return;
 
-        var term = DocumentDictionaryIndex.NormalizeDisplayTerm(rawTerm);
+        var term = DictionaryContentIndex.NormalizeDisplayTerm(rawTerm);
         if (term.Length == 0)
         {
             await messages.ShowInfoAsync("Enter a term.");
             return;
         }
-        if (term.Length > DocumentDictionaryIndex.MaxTermLength)
+        if (term.Length > DictionaryContentIndex.MaxTermLength)
         {
-            await messages.ShowInfoAsync($"Terms are limited to {DocumentDictionaryIndex.MaxTermLength} characters.");
+            await messages.ShowInfoAsync($"Terms are limited to {DictionaryContentIndex.MaxTermLength} characters.");
             return;
         }
 
         var document = services.GetRequiredService<DocumentSession>().Snapshot.Project.Document;
-        var normalized = DocumentDictionaryIndex.NormalizeKey(term);
-        var duplicate = DocumentDictionaryIndex.Build(document)
-            .FirstOrDefault(item => DocumentDictionaryIndex.NormalizeKey(item.Term) == normalized);
+        var normalized = DictionaryContentIndex.NormalizeKey(term);
+        var duplicate = DictionaryContentIndex.Build(document)
+            .FirstOrDefault(item => DictionaryContentIndex.NormalizeKey(item.Term) == normalized);
         if (duplicate is not null)
         {
             await messages.ShowInfoAsync($"“{duplicate.Term}” already exists.");
@@ -279,13 +279,13 @@ public sealed partial class DictionaryPlugin : ObservableObject,
         {
             var definitions = _liveDefinitions.TryGetValue(pageNode.Page!.Id, out var live)
                 ? live
-                : DocumentDictionaryIndex.EnumerateDefinitions(pageNode.Page.Blocks)
+                : DictionaryContentIndex.EnumerateDefinitions(pageNode.Page.Blocks)
                     .Select(definition => new EditorDefinitionSnapshot(
                         definition.Id, definition.Term, definition.PlainText))
                     .ToArray();
             foreach (var definition in definitions)
             {
-                var term = DocumentDictionaryIndex.NormalizeDisplayTerm(definition.Term);
+                var term = DictionaryContentIndex.NormalizeDisplayTerm(definition.Term);
                 if (term.Length == 0) continue;
                 result.Add(new DictionaryEntryViewModel(
                     definition.BlockId,
@@ -387,11 +387,11 @@ public sealed partial class DictionaryPlugin : ObservableObject,
     {
         if (!Editor.IsAttached) return;
         var entries = _entries
-            .GroupBy(entry => DocumentDictionaryIndex.NormalizeKey(entry.Term), StringComparer.Ordinal)
+            .GroupBy(entry => DictionaryContentIndex.NormalizeKey(entry.Term), StringComparer.Ordinal)
             .Select(group => group.OrderBy(entry => entry.DocumentOrder).First())
             .ToArray();
         var signature = string.Join("\u001E", entries.Select(entry =>
-            $"{entry.BlockId:D}\u001F{DocumentDictionaryIndex.NormalizeKey(entry.Term)}"));
+            $"{entry.BlockId:D}\u001F{DictionaryContentIndex.NormalizeKey(entry.Term)}"));
         if (!force && signature == _lastEditorSignature) return;
         _lastEditorSignature = signature;
         Editor.Send(PluginId, "setEntries", new JsonObject

@@ -63,7 +63,7 @@ public sealed class MarkdownImporter : IDocumentImporter
         switch (block)
         {
             case MdMathBlock math:
-                context.Blocks.Add(new MERD.Domain.Blocks.MathBlock { Latex = math.Lines.ToString().Trim() });
+                context.Blocks.Add(BuiltInPluginContent.MathBlock(math.Lines.ToString().Trim()));
                 return;
 
             case MdParagraphBlock paragraph when TryGetStandaloneImage(paragraph, out var image):
@@ -110,18 +110,9 @@ public sealed class MarkdownImporter : IDocumentImporter
                 return;
 
             case MdCodeBlock code:
-                context.Blocks.Add(new MerdParagraphBlock
-                {
-                    Role = ParagraphRole.Code,
-                    Runs =
-                    [
-                        new InlineRun
-                        {
-                            Text = code.Lines.ToString().TrimEnd(),
-                            Style = CodeStyle()
-                        }
-                    ]
-                });
+                context.Blocks.Add(BuiltInPluginContent.Code(
+                    code.Lines.ToString().TrimEnd(),
+                    new ParagraphStyle()));
                 return;
 
             case ContainerBlock container:
@@ -158,12 +149,7 @@ public sealed class MarkdownImporter : IDocumentImporter
                 GetMediaType(imagePath),
                 data);
             context.Project.Assets.Add(asset.Id, asset);
-            context.Blocks.Add(new ImageBlock
-            {
-                AssetId = asset.Id,
-                AltText = alt,
-                Caption = alt
-            });
+            context.Blocks.Add(BuiltInPluginContent.Image(asset.Id, alt, alt));
             return;
         }
 
@@ -196,7 +182,7 @@ public sealed class MarkdownImporter : IDocumentImporter
                     AddText(result, code.Content, CodeStyle());
                     break;
                 case MathInline math:
-                    result.Add(new InlineRun { MathLatex = math.Content.ToString().Trim() });
+                    result.Add(BuiltInPluginContent.InlineMath(math.Content.ToString().Trim(), style.Clone()));
                     break;
                 case EmphasisInline emphasis:
                     var emphasized = style.Clone();

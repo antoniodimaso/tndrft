@@ -242,9 +242,8 @@ public sealed class MerdArchitectureTests : IDisposable
         var persisted = PluginContentProjection.CreatePersistableProject(project, registry);
         Assert(persisted.Document.FindFirstPage()!.Page!.Blocks.OfType<PluginBlock>().Single().PluginId == "test.projection",
             "Native block was not projected.");
-        PluginContentProjection.Materialize(persisted, registry);
-        Assert(persisted.Document.FindFirstPage()!.Page!.Blocks.OfType<MathBlock>().Single().Latex == "x^2",
-            "Projected content was not materialized.");
+        Assert(!persisted.Document.FindFirstPage()!.Page!.Blocks.OfType<MathBlock>().Any(),
+            "Projected content was materialized back into a native block.");
     }
 
     static void CheckPluginRequirements()

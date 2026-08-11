@@ -35,7 +35,10 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
             .ToArray();
         var warnings = new List<DocumentExportWarning>();
 
-        if (blocks.OfType<MathBlock>().Any() || runs.Any(run => run.IsMath))
+        if (blocks.OfType<MathBlock>().Any()
+            || blocks.OfType<PluginBlock>().Any(block => BuiltInPluginContent.Is(block, BuiltInPluginContent.MathPluginId, "formula"))
+            || runs.Any(run => run.IsMath
+                || run.PluginContent is { } inline && string.Equals(inline.PluginId, BuiltInPluginContent.MathPluginId, StringComparison.Ordinal)))
         {
             warnings.Add(new("pdf.math-source", "Equations are exported as LaTeX source."));
         }
@@ -231,6 +234,37 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
                     });
                 break;
 
+            case PluginBlock plugin when BuiltInPluginContent.Is(plugin, BuiltInPluginContent.MathPluginId, "formula"):
+                column.Item().AlignCenter()
+                    .Border(1).BorderColor(Colors.Grey.Lighten2).Background(Colors.Grey.Lighten4).Padding(8)
+                    .Text($"$${BuiltInPluginContent.Text(plugin, "latex")}$$")
+                    .FontFamily(PortableFontFamily).FontSize(11);
+                break;
+
+            case PluginBlock plugin when BuiltInPluginContent.Is(plugin, BuiltInPluginContent.MediaPluginId, "image")
+                                               && project.FindAsset(BuiltInPluginContent.AssetId(plugin)) is { } pluginImage:
+                column.Item().AlignCenter().Image(pluginImage.Data.ToArray()).FitArea();
+                if (plugin.Data["caption"]?.GetValue<string>() is { Length: > 0 } pluginCaption)
+                    column.Item().AlignCenter().Text(pluginCaption).FontSize(9).Italic().FontColor(Colors.Grey.Darken1);
+                break;
+
+            case PluginBlock plugin when BuiltInPluginContent.Is(plugin, BuiltInPluginContent.CodePluginId, "code"):
+                column.Item().Background(Colors.Grey.Lighten4).Padding(8)
+                    .Text(BuiltInPluginContent.Text(plugin)).FontFamily(PortableFontFamily);
+                break;
+
+            case PluginBlock plugin when BuiltInPluginContent.Is(plugin, BuiltInPluginContent.DictionaryPluginId, "definition"):
+                column.Item().Border(2).BorderColor("#7F1D1D").Padding(8).Column(content =>
+                {
+                    content.Item().Text(plugin.Data["term"]?.GetValue<string>() ?? plugin.Fallback?.Label ?? "Definition").Bold();
+                    content.Item().Text(plugin.Fallback?.PlainText ?? string.Empty);
+                });
+                break;
+
+            case PluginBlock plugin when BuiltInPluginContent.Is(plugin, BuiltInPluginContent.MediaPluginId, "canvas"):
+                column.Item().Border(1).Padding(8).Text("MERD canvas drawing").Italic();
+                break;
+
             case PluginBlock plugin:
                 if (plugin.Fallback?.PreviewAssetId is Guid previewId
                     && project.FindAsset(previewId) is { } previewAsset
@@ -261,6 +295,15 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
         {
             if (run.PluginContent is { } pluginInline)
             {
+                if (string.Equals(pluginInline.PluginId, BuiltInPluginContent.MathPluginId, StringComparison.Ordinal)
+                    && string.Equals(pluginInline.TypeId, "formula", StringComparison.Ordinal))
+                {
+                    text.Span($"${pluginInline.Data["latex"]?.GetValue<string>() ?? string.Empty}$")
+                        .FontFamily(PortableFontFamily)
+                        .FontSize((float)run.Style.FontSizePt)
+                        .FontColor(ToQuestColor(run.Style.ForegroundHex));
+                    continue;
+                }
                 text.Span(pluginInline.Fallback?.PlainText ?? $"[{pluginInline.PluginId}:{pluginInline.TypeId}]")
                     .FontColor(Colors.Grey.Darken1);
                 continue;

@@ -284,13 +284,6 @@ public sealed class TiptapDocumentMapper : IMerdEditorMappingContext
                 block.Fallback ??= original.Fallback;
                 block.ExtensionData = MergeExtensionData(original.ExtensionData, block.ExtensionData);
             }
-            if (registration.Contribution.MaterializeNativeBlock is { } materialize)
-            {
-                var native = materialize(block)
-                    ?? throw new InvalidDataException("The plug-in block materializer returned no content.");
-                native.Id = block.Id;
-                return native;
-            }
             return block;
         }
         catch (Exception exception)
@@ -391,9 +384,7 @@ public sealed class TiptapDocumentMapper : IMerdEditorMappingContext
                 content.Fallback ??= original.Fallback;
                 content.ExtensionData = MergeExtensionData(original.ExtensionData, content.ExtensionData);
             }
-            run = registration.Contribution.MaterializeNativeContent is { } materialize
-                ? materialize(content)
-                : new InlineRun { PluginContent = content };
+            run = new InlineRun { PluginContent = content };
             return true;
         }
         catch (Exception exception)
