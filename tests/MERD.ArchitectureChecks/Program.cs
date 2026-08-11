@@ -159,7 +159,7 @@ public sealed class MerdArchitectureTests : IDisposable
 
     static void CheckOpaqueDataRoundTrip()
     {
-        DocumentBlock block = new PluginBlock
+        var block = new PluginBlock
         {
             PluginId = "com.example.flowchart",
             TypeId = "flowchart",
@@ -236,6 +236,10 @@ public sealed class MerdArchitectureTests : IDisposable
         Assert(new[] { "MathBlock", "ImageBlock", "DrawingBlock", "DefinitionBlock" }
                 .All(name => domain.GetType($"MERD.Domain.Blocks.{name}") is null),
             "The Domain still exposes a built-in class for plug-in-owned content.");
+        Assert(domain.GetTypes().SelectMany(type => type.GetCustomAttributesData()
+                    .Concat(type.GetProperties().SelectMany(property => property.GetCustomAttributesData())))
+                .All(attribute => attribute.AttributeType.Namespace != "System.Text.Json.Serialization"),
+            "Persistence attributes leaked back into the Domain model.");
     }
 
     static void CheckPluginRequirements()
@@ -432,6 +436,7 @@ public sealed class MerdArchitectureTests : IDisposable
         {
             var document = MerdDocument.CreateNew("Legacy");
             var json = JsonSerializer.SerializeToNode(document, JsonOptions())!.AsObject();
+            json["nodes"]![0]!["children"]![0]!["page"]!["blocks"]![0]!["$type"] = "paragraph";
             json["formatVersion"] = 4;
             json.Remove("pluginStates");
             json["lectern"] = new JsonObject
@@ -779,7 +784,7 @@ public sealed class MerdArchitectureTests : IDisposable
             Reason = "invalid state",
             Data = new JsonObject { ["preserve"] = true }
         });
-        var restored = RoundTrip(document);
+        var restored = ProjectSnapshot.Create(new MerdProject { Document = document }).Document;
         Assert(restored.PluginQuarantine.Count == 1
                && restored.PluginQuarantine[0].Data["preserve"]?.GetValue<bool>() == true,
             "Quarantined plug-in data was not preserved by persistence.");

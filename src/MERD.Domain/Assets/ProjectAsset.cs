@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using System.Text.Json.Serialization;
 
 namespace MERD.Domain.Assets;
 
@@ -26,7 +25,6 @@ public sealed class ProjectAsset : IAssetContent
     public string MediaType { get; }
     public string Sha256 { get; }
 
-    [JsonIgnore]
     public ReadOnlyMemory<byte> Data => _data;
 
     public long Length => _data.LongLength;

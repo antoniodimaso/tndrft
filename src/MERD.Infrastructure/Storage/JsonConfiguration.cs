@@ -12,6 +12,7 @@ internal static class JsonConfiguration
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         ReadCommentHandling = JsonCommentHandling.Skip,
         AllowTrailingCommas = true,
+        AllowOutOfOrderMetadataProperties = true,
         MaxDepth = 128,
         NumberHandling = JsonNumberHandling.Strict
     };

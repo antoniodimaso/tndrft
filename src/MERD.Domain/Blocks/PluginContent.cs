@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.Json.Serialization;
 
 namespace MERD.Domain.Blocks;
 
@@ -14,7 +13,6 @@ public sealed class PluginBlock : DocumentBlock
     public List<Guid> AssetIds { get; set; } = [];
     public PluginContentFallback? Fallback { get; set; }
 
-    [JsonExtensionData]
     public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 }
 
@@ -27,7 +25,6 @@ public sealed class PluginInlineContent
     public List<Guid> AssetIds { get; set; } = [];
     public PluginContentFallback? Fallback { get; set; }
 
-    [JsonExtensionData]
     public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 }
 
@@ -37,6 +34,5 @@ public sealed class PluginContentFallback
     public string? PlainText { get; set; }
     public Guid? PreviewAssetId { get; set; }
 
-    [JsonExtensionData]
     public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 }

@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.Json.Serialization;
 
 namespace MERD.Domain.Documents;
 
@@ -20,7 +19,6 @@ public sealed class MerdDocument
     public Guid? LastActivePageNodeId { get; set; }
     public List<DocumentNode> Nodes { get; set; } = [];
 
-    [JsonExtensionData]
     public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 
     public static MerdDocument CreateNew(string title = "Untitled document")
@@ -62,7 +60,6 @@ public sealed class PluginDocumentState
     public JsonObject Data { get; set; } = [];
     public List<Guid> AssetIds { get; set; } = [];
 
-    [JsonExtensionData]
     public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 }
 
@@ -84,6 +81,5 @@ public sealed class DocumentSettings
     public bool SpellCheckEnabled { get; set; } = true;
     public bool CreateBackupOnSave { get; set; } = true;
 
-    [JsonExtensionData]
     public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 }

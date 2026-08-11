@@ -76,8 +76,9 @@ public sealed class MerdPackageRepository : IProjectRepository
         var documentJson = await DeserializeEntryAsync<JsonObject>(documentEntry, cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidDataException("Invalid MERD document.");
         LegacyContentJsonConverter.Convert(documentJson);
-        var document = documentJson.Deserialize<MerdDocument>(_json)
+        var persistenceDocument = documentJson.Deserialize<PersistenceProjectV9>(_json)
             ?? throw new InvalidDataException("Invalid MERD document.");
+        var document = PersistenceProjectV9Mapper.ToDomain(persistenceDocument);
         if (manifest.DocumentId != Guid.Empty && document.Id != manifest.DocumentId)
         {
             throw new InvalidDataException("The MERD manifest and document identifiers do not match.");
@@ -201,8 +202,6 @@ public sealed class MerdPackageRepository : IProjectRepository
         MerdProject project,
         CancellationToken cancellationToken)
     {
-        project.Document.FormatVersion = MerdDocument.CurrentFormatVersion;
-
         var manifest = new MerdManifest
         {
             Format = MerdDocument.FormatIdentifier,
@@ -240,7 +239,7 @@ public sealed class MerdPackageRepository : IProjectRepository
         }
 
         var documentBytes = SerializeLimited(
-            project.Document,
+            PersistenceProjectV9Mapper.FromDomain(project.Document),
             MaxDocumentEntryBytes,
             "The MERD document exceeds the maximum allowed size.");
         var manifestBytes = SerializeLimited(
