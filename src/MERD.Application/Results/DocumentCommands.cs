@@ -10,4 +10,7 @@ public interface IDocumentCommand<T>
 {
     OperationResult<T> Execute(MerdProject project);
     bool ChangesStructure => false;
+    DocumentChangeSet Changes => ChangesStructure
+        ? DocumentChangeSet.Structure
+        : DocumentChangeSet.Document;
 }

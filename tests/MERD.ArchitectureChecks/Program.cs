@@ -53,6 +53,7 @@ public sealed class MerdArchitectureTests : IDisposable
     [Fact] public Task CorruptPackagesAreRejectedDeterministically() => CheckCorruptPackages();
     [Fact] public void DomainNumericValidation() => CheckDomainNumericValidation();
     [Fact] public void DocumentCommandsRefreshSessionIndex() => CheckDocumentCommandBoundary();
+    [Fact] public void FailedDocumentCommandsAreAtomic() => CheckFailedDocumentCommandRollback();
     [Fact] public void DocumentSnapshotIsDetachedAndReadOnly() => CheckDocumentSnapshotBoundary();
     [Fact] public void DrawingLimitsAreEnforced() => CheckDrawingLimits();
     [Fact] public void LegacyPluginIdentifiersRemainReadableButNotNew() => CheckPluginIdentifierPolicy();
@@ -567,19 +568,30 @@ public sealed class MerdArchitectureTests : IDisposable
                     ]
                 }
             };
+            var sharedBytes = new byte[] { 1, 2, 3, 4, 5 };
+            var firstAsset = ProjectAsset.Create(Guid.NewGuid(), "first.bin", "application/octet-stream", sharedBytes);
+            var secondAsset = ProjectAsset.Create(Guid.NewGuid(), "second.bin", "application/octet-stream", sharedBytes);
+            project.Assets.Add(firstAsset.Id, firstAsset);
+            project.Assets.Add(secondAsset.Id, secondAsset);
             var repository = new MerdPackageRepository();
             repository.SaveAsync(path, project).GetAwaiter().GetResult();
             using (var archive = ZipFile.OpenRead(path))
-            using (var reader = new StreamReader(archive.GetEntry("manifest.json")!.Open()))
             {
+                using var reader = new StreamReader(archive.GetEntry("manifest.json")!.Open());
                 var manifest = JsonNode.Parse(reader.ReadToEnd())!.AsObject();
                 Assert(!manifest.ContainsKey("originalPath"),
                     "The package manifest disclosed the local save path.");
+                Assert(archive.Entries.Count(entry => entry.FullName.StartsWith("blobs/sha256/", StringComparison.Ordinal)) == 1,
+                    "Content-identical logical assets were written as duplicate blobs.");
             }
             var loaded = repository.LoadAsync(path).GetAwaiter().GetResult();
             Assert(JsonNode.DeepEquals(opaque, loaded.Document.FindFirstPage()!.Page!.Blocks.OfType<PluginBlock>().Single().Data)
                 && JsonNode.DeepEquals(opaque, loaded.Document.PluginStates.Single().Data),
                 "Unknown plug-in data changed after package load.");
+            Assert(loaded.Assets.Count == 2
+                && loaded.Assets[firstAsset.Id].Data.Span.SequenceEqual(sharedBytes)
+                && loaded.Assets[secondAsset.Id].Data.Span.SequenceEqual(sharedBytes),
+                "Content-addressed assets did not preserve their logical identifiers.");
             repository.SaveAsync(path, loaded).GetAwaiter().GetResult();
             var reopened = repository.LoadAsync(path).GetAwaiter().GetResult();
             Assert(JsonNode.DeepEquals(opaque, reopened.Document.PluginStates.Single().Data),
@@ -658,6 +670,20 @@ public sealed class MerdArchitectureTests : IDisposable
         Assert(session.Index.TryGetNode(result.Value!.Id, out var indexed)
                && ReferenceEquals(indexed, result.Value),
             "The document index did not contain the command-created node.");
+    }
+
+    static void CheckFailedDocumentCommandRollback()
+    {
+        var session = new DocumentSession();
+        var title = session.Project.Document.Title;
+        var revision = session.ChangeVersion;
+        var result = session.Execute(new MutateThenFailCommand());
+
+        Assert(!result.Succeeded, "A failing document command reported success.");
+        Assert(session.Project.Document.Title == title
+            && session.ChangeVersion == revision
+            && !session.IsDirty,
+            "A failing document command leaked a partial mutation into the active session.");
     }
 
     static void CheckDocumentSnapshotBoundary()
@@ -1503,6 +1529,15 @@ public sealed class MerdArchitectureTests : IDisposable
             var page = DocumentNode.PageNode("Command page");
             chapter.Children.Add(page);
             return OperationResult.Success(page);
+        }
+    }
+
+    private sealed class MutateThenFailCommand : IDocumentCommand<bool>
+    {
+        public OperationResult<bool> Execute(MerdProject project)
+        {
+            project.Document.Title = "This mutation must be discarded";
+            return OperationResult.Failure<bool>("Expected failure.");
         }
     }
 

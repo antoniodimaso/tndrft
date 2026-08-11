@@ -118,6 +118,8 @@ public sealed class AssetService(
 
     private sealed class AddAssetCommand(ProjectAsset asset) : IDocumentCommand<ProjectAsset>
     {
+        public DocumentChangeSet Changes => DocumentChangeSet.ForAsset(asset.Id);
+
         public OperationResult<ProjectAsset> Execute(MERD.Domain.MerdProject project)
         {
             if (project.Assets.TryGetValue(asset.Id, out var existing))

@@ -85,25 +85,30 @@ public sealed class MerdPackageRepository : IProjectRepository
         var project = new MerdProject { Document = document };
 
         var assetIds = new HashSet<Guid>();
-        var assetEntries = new HashSet<string>(StringComparer.Ordinal);
+        var assetEntries = new Dictionary<string, MerdAssetEntry>(StringComparer.Ordinal);
+        var loadedBlobs = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
         foreach (var assetEntry in manifest.Assets)
         {
             cancellationToken.ThrowIfCancellationRequested();
             ValidateAssetEntry(assetEntry, assetIds, assetEntries);
 
-            var entry = GetSafeEntry(archive, assetEntry.Entry);
-            if (entry.Length != assetEntry.Length)
+            if (!loadedBlobs.TryGetValue(assetEntry.Sha256, out var data))
             {
-                throw new InvalidDataException($"Invalid ZIP length for asset '{assetEntry.FileName}'.");
-            }
+                var entry = GetSafeEntry(archive, assetEntry.Entry);
+                if (entry.Length != assetEntry.Length)
+                {
+                    throw new InvalidDataException($"Invalid ZIP length for asset '{assetEntry.FileName}'.");
+                }
 
-            await using var assetStream = entry.Open();
-            var data = GC.AllocateUninitializedArray<byte>(checked((int)assetEntry.Length));
-            await assetStream.ReadExactlyAsync(data, cancellationToken).ConfigureAwait(false);
-            var hash = Convert.ToHexString(SHA256.HashData(data));
-            if (!string.Equals(hash, assetEntry.Sha256, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new InvalidDataException($"Invalid checksum for asset '{assetEntry.FileName}'.");
+                await using var assetStream = entry.Open();
+                data = GC.AllocateUninitializedArray<byte>(checked((int)assetEntry.Length));
+                await assetStream.ReadExactlyAsync(data, cancellationToken).ConfigureAwait(false);
+                var hash = Convert.ToHexString(SHA256.HashData(data));
+                if (!string.Equals(hash, assetEntry.Sha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidDataException($"Invalid checksum for asset '{assetEntry.FileName}'.");
+                }
+                loadedBlobs.Add(assetEntry.Sha256, data);
             }
 
             project.Assets.Add(assetEntry.Id, ProjectAsset.FromOwnedBytes(
@@ -217,9 +222,8 @@ public sealed class MerdPackageRepository : IProjectRepository
         foreach (var asset in project.Assets.Values.OrderBy(asset => asset.Id))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var extension = SanitizeExtension(Path.GetExtension(asset.FileName));
-            var entryName = $"assets/{asset.Id:N}{extension}";
             var hash = asset.Sha256;
+            var entryName = $"blobs/sha256/{hash[..2].ToLowerInvariant()}/{hash.ToLowerInvariant()}";
             manifest.Assets.Add(new MerdAssetEntry
             {
                 Id = asset.Id,
@@ -244,7 +248,9 @@ public sealed class MerdPackageRepository : IProjectRepository
         await using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 64 * 1024, FileOptions.Asynchronous | FileOptions.WriteThrough);
         using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
         {
-            foreach (var assetEntry in manifest.Assets)
+            foreach (var assetEntry in manifest.Assets
+                         .GroupBy(asset => asset.Sha256, StringComparer.OrdinalIgnoreCase)
+                         .Select(group => group.First()))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 await WriteEntryAsync(
@@ -337,21 +343,25 @@ public sealed class MerdPackageRepository : IProjectRepository
     private static void ValidateAssetEntry(
         MerdAssetEntry asset,
         HashSet<Guid> assetIds,
-        HashSet<string> entries)
+        Dictionary<string, MerdAssetEntry> entries)
     {
         if (asset.Id == Guid.Empty || !assetIds.Add(asset.Id))
         {
             throw new InvalidDataException($"Duplicate or invalid asset identifier: {asset.Id}");
         }
         ValidateInternalPath(asset.Entry);
-        if (!asset.Entry.StartsWith("assets/", StringComparison.Ordinal))
+        if (!asset.Entry.StartsWith("assets/", StringComparison.Ordinal)
+            && !asset.Entry.StartsWith("blobs/sha256/", StringComparison.Ordinal))
         {
             throw new InvalidDataException($"Asset entry is outside the assets directory: {asset.Entry}");
         }
-        if (!entries.Add(asset.Entry))
+        if (entries.TryGetValue(asset.Entry, out var existingEntry)
+            && (!string.Equals(existingEntry.Sha256, asset.Sha256, StringComparison.OrdinalIgnoreCase)
+                || existingEntry.Length != asset.Length))
         {
-            throw new InvalidDataException($"Duplicate asset package entry: {asset.Entry}");
+            throw new InvalidDataException($"Conflicting asset package entry: {asset.Entry}");
         }
+        entries.TryAdd(asset.Entry, asset);
         if (asset.Length is < 0 or > DomainRules.MaxAssetBytes)
         {
             throw new InvalidDataException($"Invalid asset length: {asset.FileName}");

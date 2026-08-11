@@ -16,6 +16,10 @@
       var dictionaryEntries = []
       var entriesByKey = new Map()
       var matchers = []
+      var highlightingEnabled = true
+      var highlightLimitReached = false
+      var MAX_HIGHLIGHT_TERMS = 5000
+      var MAX_PAGE_DECORATIONS = 10000
       var editorView = null
       var rebuildTimer
       var syncTimer
@@ -167,6 +171,12 @@
         dictionaryEntries = entries
         entriesByKey = new Map(entries.map(function (entry) { return [normalizeKey(entry.term), entry] }))
         matchers = []
+        highlightingEnabled = entries.length <= MAX_HIGHLIGHT_TERMS
+        highlightLimitReached = false
+        window.dispatchEvent(new CustomEvent('merd:dictionary-highlight-status', {
+          detail: { enabled: highlightingEnabled, reason: highlightingEnabled ? null : 'too-many-terms' }
+        }))
+        if (!highlightingEnabled) return
         var alternatives = entries
           .filter(function (entry) { return entry.blockId && entry.term.trim() })
           .sort(function (left, right) { return right.term.length - left.term.length })
@@ -188,11 +198,28 @@
         flush()
       }
 
-      function buildDecorations(doc) {
-        if (!matchers.length) return DecorationSet.empty
-        var decorations = []
+      function collectTextblocks(doc, ranges) {
+        var result = []
+        var seen = new Set()
         doc.descendants(function (node, position) {
           if (!node.isTextblock) return true
+          var from = position + 1
+          var to = from + node.content.size
+          if (ranges && !ranges.some(function (range) { return range.from <= to && range.to >= from })) return false
+          if (!seen.has(position)) {
+            seen.add(position)
+            result.push({ node: node, position: position, from: from, to: to })
+          }
+          return false
+        })
+        return result
+      }
+
+      function scanTextblocks(doc, textblocks, maximum) {
+        var decorations = []
+        textblocks.some(function (textblock) {
+          var node = textblock.node
+          var position = textblock.position
           var containingDefinition = containingDefinitionId(doc, position)
           var text = ''
           var segments = []
@@ -223,6 +250,7 @@
           })
           var occupiedUntil = -1
           candidates.forEach(function (candidate) {
+            if (decorations.length >= maximum) return
             if (candidate.start < occupiedUntil) return
             var from = mapTextOffset(segments, candidate.start, false)
             var to = mapTextOffset(segments, candidate.end, true)
@@ -233,10 +261,55 @@
               'data-dictionary-entry-id': candidate.entry.blockId,
               title: 'Open dictionary entry: ' + candidate.entry.term
             }))
+            if (decorations.length >= maximum) return
           })
-          return false
+          return decorations.length >= maximum
         })
+        return decorations
+      }
+
+      function reportDecorationLimit(reached) {
+        if (highlightLimitReached === reached) return
+        highlightLimitReached = reached
+        window.dispatchEvent(new CustomEvent('merd:dictionary-highlight-status', {
+          detail: { enabled: highlightingEnabled, reason: reached ? 'too-many-occurrences' : null }
+        }))
+      }
+
+      function buildDecorations(doc) {
+        if (!highlightingEnabled || !matchers.length) return DecorationSet.empty
+        var decorations = scanTextblocks(doc, collectTextblocks(doc), MAX_PAGE_DECORATIONS)
+        reportDecorationLimit(decorations.length >= MAX_PAGE_DECORATIONS)
         return DecorationSet.create(doc, decorations)
+      }
+
+      function changedRanges(transaction) {
+        var ranges = []
+        transaction.mapping.maps.forEach(function (stepMap) {
+          stepMap.forEach(function (_, __, newStart, newEnd) {
+            ranges.push({
+              from: Math.max(0, transaction.mapping.map(newStart, -1) - 1),
+              to: Math.min(transaction.doc.content.size, transaction.mapping.map(newEnd, 1) + 1)
+            })
+          })
+        })
+        return ranges
+      }
+
+      function updateChangedDecorations(transaction, current) {
+        if (!highlightingEnabled || !matchers.length) return DecorationSet.empty
+        var mapped = current.map(transaction.mapping, transaction.doc)
+        var textblocks = collectTextblocks(transaction.doc, changedRanges(transaction))
+        if (!textblocks.length) return mapped
+        var removed = []
+        textblocks.forEach(function (block) {
+          removed = removed.concat(mapped.find(block.from, block.to))
+        })
+        var next = mapped.remove(removed)
+        var available = Math.max(0, MAX_PAGE_DECORATIONS - next.find().length)
+        var added = scanTextblocks(transaction.doc, textblocks, available)
+        reportDecorationLimit(available === 0 || added.length >= available)
+        return added.length ? next.add(transaction.doc, added) : next
       }
 
       function parseEntries(data) {
@@ -330,7 +403,7 @@
               apply: function (transaction, current) {
                 var meta = transaction.getMeta(dictionaryPluginKey)
                 if (meta && meta.rebuild) return buildDecorations(transaction.doc)
-                return transaction.docChanged ? current.map(transaction.mapping, transaction.doc) : current
+                return transaction.docChanged ? updateChangedDecorations(transaction, current) : current
               }
             },
             props: {

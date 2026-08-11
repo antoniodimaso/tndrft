@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Collections.Frozen;
 using MERD.Domain;
 using MERD.Domain.Documents;
+using MERD.Application.Results;
 
 namespace MERD.Application.Services;
 
@@ -71,5 +72,18 @@ public sealed class DocumentIndex
         }
 
         return new DocumentIndex(nodes, parents, pages, assetReferences);
+    }
+
+    /// <summary>
+    /// Produces the index for a new revision. While the aggregate is represented
+    /// by mutable classes commands are isolated through cloning, therefore node
+    /// references must be refreshed. The change set keeps this API stable for the
+    /// immutable model, where page-local tables can be structurally shared.
+    /// </summary>
+    public DocumentIndex Update(MerdProject project, DocumentChangeSet changes)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(changes);
+        return Build(project);
     }
 }

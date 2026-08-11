@@ -1,6 +1,7 @@
 using MERD.Application.Abstractions;
 using MERD.Application.Results;
 using MERD.Domain;
+using MERD.Domain.Validation;
 
 namespace MERD.Application.Services;
 
@@ -23,6 +24,7 @@ public sealed class DocumentSession
     public event EventHandler? StateChanged;
     public event EventHandler? ProjectChanged;
     public event EventHandler? StructureChanged;
+    public event EventHandler<DocumentChangedEventArgs>? DocumentChanged;
 
     public DocumentSession(IClock? clock = null)
     {
@@ -105,23 +107,53 @@ public sealed class DocumentSession
         StructureChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    public OperationResult<T> Execute<T>(IDocumentCommand<T> command)
+    public OperationResult<T> Execute<T>(IDocumentCommand<T> command, long? expectedRevision = null)
     {
         ArgumentNullException.ThrowIfNull(command);
-        var result = command.Execute(_project);
+        if (expectedRevision is { } revision && revision != _changeVersion)
+        {
+            return OperationResult.Failure<T>(
+                $"The document changed from revision {revision} to {_changeVersion} before the command could be applied.",
+                new OperationError(
+                    "document.revision-conflict",
+                    "The document changed before the operation could be applied.",
+                    "execute",
+                    nameof(DocumentSession),
+                    DocumentId: _project.Document.Id,
+                    Severity: OperationErrorSeverity.Warning));
+        }
+
+        // The current Domain model is still mutable. Execute against an isolated
+        // candidate so a failed command can never leak a partial mutation into
+        // the active session. Once the aggregate is immutable this clone becomes
+        // an O(1) reference transition without changing the command contract.
+        var candidate = ProjectSnapshot.Create(_project);
+        var result = command.Execute(candidate);
         if (!result.Succeeded)
         {
             return result;
         }
 
-        if (command.ChangesStructure)
+        var validationErrors = DomainRules.Validate(candidate);
+        if (validationErrors.Count != 0)
         {
-            MarkStructureChanged();
+            return OperationResult.Failure<T>(
+                string.Join(Environment.NewLine, validationErrors),
+                new OperationError(
+                    "document.invalid-command-result",
+                    "The operation produced an invalid document.",
+                    "validate",
+                    nameof(DocumentSession),
+                    DocumentId: _project.Document.Id));
         }
-        else
-        {
-            MarkDirty();
-        }
+
+        var previousRevision = _changeVersion;
+        _project = candidate;
+        _index = command.ChangesStructure ? DocumentIndex.Build(candidate) : _index.Update(candidate, command.Changes);
+        MarkDirty();
+        ProjectChanged?.Invoke(this, EventArgs.Empty);
+        if (command.ChangesStructure) StructureChanged?.Invoke(this, EventArgs.Empty);
+        DocumentChanged?.Invoke(this, new DocumentChangedEventArgs(previousRevision, _changeVersion, command.Changes));
         return result;
     }
 
