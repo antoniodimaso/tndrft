@@ -1148,7 +1148,10 @@ public sealed class MerdArchitectureTests : IDisposable
             && editor.Contains("content: 'paragraph'", StringComparison.Ordinal),
             "The editor still allows block content inside MERD list items.");
 
-        var gateway = File.ReadAllText(Path.Combine(root, "src", "MERD.Avalonia", "Editor", "NativeWebEditorGateway.cs"));
+        var gateway = string.Join(Environment.NewLine, Directory.EnumerateFiles(
+                Path.Combine(root, "src", "MERD.Avalonia", "Editor"),
+                "NativeWebEditor*.cs")
+            .Select(File.ReadAllText));
         Assert(gateway.Contains("FailSnapshot(payload, exception)", StringComparison.Ordinal)
             && gateway.Contains("completion.TrySetException(exception)", StringComparison.Ordinal),
             "A rejected editor snapshot can still leave FlushAsync waiting for a timeout.");
@@ -1470,7 +1473,10 @@ public sealed class MerdArchitectureTests : IDisposable
         var editor = File.ReadAllText(Path.Combine(editorRoot, "editor.ts"))
             .Replace("codeBlock: false", string.Empty, StringComparison.Ordinal);
         var styles = File.ReadAllText(Path.Combine(editorRoot, "styles.css"));
-        var mapper = File.ReadAllText(Path.Combine(root, "src", "MERD.Avalonia", "Editor", "TiptapDocumentMapper.cs"));
+        var mapperFiles = Directory.EnumerateFiles(
+            Path.Combine(root, "src", "MERD.Avalonia", "Editor"),
+            "Tiptap*Mapper.cs");
+        var mapper = string.Join(Environment.NewLine, mapperFiles.Select(File.ReadAllText));
         var presentation = File.ReadAllText(Path.Combine(root, "src", "MERD.Presentation", "ViewModels", "MainWindowViewModel.cs"));
         string[] plugInTokens =
         [
@@ -1493,6 +1499,14 @@ public sealed class MerdArchitectureTests : IDisposable
             Assert(!styles.Contains(selector, StringComparison.Ordinal),
                 $"Core editor stylesheet owns plug-in selector '{selector}'.");
         }
+
+        var editorRootFiles = Path.Combine(root, "src", "MERD.Avalonia", "Editor");
+        Assert(File.ReadLines(Path.Combine(editorRootFiles, "NativeWebEditorGateway.cs")).Count() < 700
+               && File.Exists(Path.Combine(editorRootFiles, "NativeWebEditorMessageRouter.cs"))
+               && File.Exists(Path.Combine(editorRootFiles, "NativeWebEditorTransferCoordinator.cs"))
+               && File.ReadLines(Path.Combine(editorRootFiles, "TiptapDocumentMapper.cs")).Count() < 550
+               && File.Exists(Path.Combine(editorRootFiles, "TiptapPluginContentMapper.cs")),
+            "Editor transport, routing, transfer, structural mapping, and plug-in mapping responsibilities were recombined.");
 
         foreach (var manifestPath in Directory.EnumerateFiles(
                      Path.Combine(root, "src", "MERD.Plugins"), "plugin.json", SearchOption.AllDirectories))
@@ -1650,6 +1664,7 @@ public sealed class MerdArchitectureTests : IDisposable
             chapter.Children.Add(page);
             return OperationResult.Success(page);
         }
+
     }
 
     private sealed class MutateThenFailCommand : IDocumentCommand<bool>

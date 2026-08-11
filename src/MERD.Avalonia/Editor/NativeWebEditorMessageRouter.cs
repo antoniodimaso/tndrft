@@ -1,0 +1,301 @@
+
+using System.Collections.Concurrent;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Avalonia.Controls;
+using Avalonia.Threading;
+using MERD.Application.Abstractions;
+using MERD.Application.Services;
+using MERD.Avalonia.Services;
+using MERD.Domain;
+using MERD.Domain.Assets;
+using MERD.Domain.Blocks;
+using MERD.Domain.Documents;
+using MERD.Domain.Validation;
+using MERD.Editor.Contracts;
+using MERD.Extensibility.Contracts;
+using MERD.Presentation.Abstractions;
+
+namespace MERD.Avalonia.Editor;
+
+public sealed partial class NativeWebEditorGateway
+{
+    private void OnWebMessageReceived(object? sender, WebMessageReceivedEventArgs e)
+    {
+        if (!_trustedNavigation)
+        {
+            errors.Report(
+                new InvalidDataException("A message from an untrusted editor navigation was rejected."),
+                "process editor message",
+                notifyUser: false);
+            return;
+        }
+        var body = e.Body;
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            errors.Report(new InvalidDataException("The embedded editor sent an empty message."), "process editor message");
+            return;
+        }
+        if (body.Length > EditorProtocol.MaxMessageCharacters)
+        {
+            errors.Report(
+                new InvalidDataException("The embedded editor message exceeds the allowed size."),
+                "process editor message");
+            return;
+        }
+
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            ProcessWebMessage(body);
+        }
+        else
+        {
+            Dispatcher.UIThread.Post(() => ProcessWebMessage(body));
+        }
+    }
+
+    private void ProcessWebMessage(string body)
+    {
+        try
+        {
+            var envelope = JsonSerializer.Deserialize<EditorEnvelope>(body, JsonOptions)
+                ?? throw new InvalidDataException("The editor sent an empty message.");
+            if (envelope.Version != EditorProtocol.CurrentVersion)
+            {
+                throw new InvalidDataException(
+                    $"Unsupported editor protocol version {envelope.Version}; expected {EditorProtocol.CurrentVersion}.");
+            }
+
+            switch (envelope.Type)
+            {
+                case EditorMessageTypes.Ready:
+                    _ready = true;
+                    Forget(InitializeReadyEditorAsync(), "initialize editor content");
+                    break;
+
+                case EditorMessageTypes.ContentChanged:
+                    ApplyContentChanged(envelope.Payload);
+                    break;
+
+                case EditorMessageTypes.BeginSnapshotTransfer:
+                    _snapshotTransfers.Begin(envelope.Payload);
+                    break;
+
+                case EditorMessageTypes.AppendSnapshotChunk:
+                    _snapshotTransfers.Append(envelope.Payload);
+                    break;
+
+                case EditorMessageTypes.CommitSnapshotTransfer:
+                    ApplyContentChanged(_snapshotTransfers.Commit(envelope.Payload));
+                    break;
+
+                case EditorMessageTypes.Dirty:
+                    if (IsCurrentPage(envelope.Payload))
+                    {
+                        ContentChanged?.Invoke(this, EventArgs.Empty);
+                        ApplyStatus((envelope.Payload as JsonObject)?["status"]);
+                    }
+                    break;
+
+                case EditorMessageTypes.StatusChanged:
+                    ApplyStatus(envelope.Payload);
+                    break;
+
+                case EditorMessageTypes.IncrementalUpdateApplied:
+                    // The JavaScript side acknowledges an incremental update;
+                    // the authoritative state remains in the desktop session.
+                    break;
+
+                case EditorMessageTypes.Acknowledged:
+                    ApplyAcknowledgement(envelope.Payload);
+                    break;
+
+                case EditorMessageTypes.PluginMessage:
+                    ApplyPluginMessage(envelope.Payload);
+                    break;
+
+                case EditorMessageTypes.Error:
+                    var errorPayload = envelope.Payload as JsonObject;
+                    var message = errorPayload?["message"]?.GetValue<string>() ?? "Unknown Tiptap error.";
+                    var stack = errorPayload?["stack"]?.GetValue<string>();
+                    var pluginId = errorPayload?["pluginId"]?.GetValue<string>();
+                    errors.Report(
+                        new InvalidOperationException(string.IsNullOrWhiteSpace(stack) ? message : $"{message}{Environment.NewLine}{stack}"),
+                        string.IsNullOrWhiteSpace(pluginId) ? "Tiptap editor" : $"Tiptap plug-in '{pluginId}'");
+                    break;
+
+                default:
+                    throw new InvalidDataException($"Unsupported editor message type '{envelope.Type}'.");
+            }
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidDataException or InvalidOperationException or FormatException)
+        {
+            errors.Report(exception, "process editor message");
+
+        }
+    }
+
+    private bool ApplyContent(JsonNode? payload)
+    {
+        if (_currentPage is null || payload is not JsonObject objectPayload)
+        {
+            return false;
+        }
+
+        var pageIdText = objectPayload["pageId"]?.GetValue<string>();
+        if (!Guid.TryParse(pageIdText, out var pageId) || pageId != _currentPage.Id)
+        {
+            // A delayed message from a previously displayed page must never overwrite
+            // the page that is currently selected in the desktop shell.
+            return false;
+        }
+
+        mapper.ApplyTiptapDocument(objectPayload["document"], _currentPage);
+        if (_currentProject is not null)
+        {
+            DocumentAssetReferences.RemoveUnreferenced(_currentProject);
+        }
+        SnapshotCommitted?.Invoke(this, new EditorPageSnapshotEventArgs(_currentPage.Id, _currentPage));
+        return true;
+    }
+
+    private void ApplyContentChanged(JsonNode? payload)
+    {
+        try
+        {
+            if (ApplyContent(payload))
+            {
+                ApplyStatus((payload as JsonObject)?["status"]);
+                CompleteSnapshot(payload);
+            }
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidDataException or InvalidOperationException or FormatException)
+        {
+            // A malformed snapshot must fail its waiter immediately. Leaving
+            // it pending makes FlushAsync time out and unnecessarily reload
+            // the entire WebView, which strands the rest of the desktop UI.
+            FailSnapshot(payload, exception);
+            throw;
+        }
+    }
+
+    private bool IsCurrentPage(JsonNode? payload)
+    {
+        if (_currentPage is null || payload is not JsonObject objectPayload)
+        {
+            return false;
+        }
+
+        return Guid.TryParse(objectPayload["pageId"]?.GetValue<string>(), out var pageId)
+            && pageId == _currentPage.Id;
+    }
+
+    private void ApplyPluginMessage(JsonNode? payload)
+    {
+        if (payload is not JsonObject value)
+        {
+            throw new InvalidDataException("The editor sent an invalid plug-in message.");
+        }
+
+        var pluginId = value["pluginId"]?.GetValue<string>();
+        var messageType = value["messageType"]?.GetValue<string>();
+        if (string.IsNullOrWhiteSpace(pluginId) || string.IsNullOrWhiteSpace(messageType))
+        {
+            throw new InvalidDataException("The editor sent an incomplete plug-in message.");
+        }
+
+        MessageReceived?.Invoke(this, new MerdEditorPluginMessageEventArgs(
+            pluginId,
+            messageType,
+            value["data"]?.DeepClone()));
+    }
+
+    private void ApplyStatus(JsonNode? payload)
+    {
+        if (payload is null) return;
+        try
+        {
+            if (payload is JsonObject statusPayload && statusPayload.TryGetPropertyValue("pageId", out var pageIdNode))
+            {
+                var pageIdText = pageIdNode?.GetValue<string>();
+                if (_currentPage is null)
+                {
+                    if (!string.IsNullOrWhiteSpace(pageIdText)) return;
+                }
+                else if (!Guid.TryParse(pageIdText, out var pageId) || pageId != _currentPage.Id)
+                {
+                    return;
+                }
+            }
+
+            var status = payload.Deserialize<EditorStatus>(JsonOptions);
+            if (status is null) return;
+            var zoom = (payload as JsonObject)?["zoomFactor"]?.GetValue<double?>() ?? 1d;
+            StatusChanged?.Invoke(this, new EditorStatusChangedEventArgs(
+                status.WordCount,
+                status.CharacterCount,
+                zoom,
+                status.CanUndo,
+                status.CanRedo,
+                status.Bold,
+                status.Italic,
+                status.Underline,
+                status.Strike,
+                status.ParagraphRole,
+                status.Alignment,
+                status.FontFamily,
+                status.FontSize,
+                status.Foreground,
+                status.Highlight));
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException or FormatException)
+        {
+            errors.Report(exception, "read editor status", notifyUser: false);
+        }
+    }
+
+    private void CompleteSnapshot(JsonNode? payload)
+    {
+        var requestId = SnapshotRequestId(payload);
+        if (requestId is not null && _snapshotRequests.TryRemove(requestId, out var completion))
+        {
+            completion.TrySetResult(true);
+        }
+    }
+
+    private void ApplyAcknowledgement(JsonNode? payload)
+    {
+        if (payload is not JsonObject value
+            || value["messageId"]?.GetValue<string>() is not { Length: > 0 } messageId
+            || !_acknowledgements.TryGetValue(messageId, out var completion))
+        {
+            throw new InvalidDataException("The editor sent an invalid message acknowledgement.");
+        }
+
+        var accepted = value["accepted"]?.GetValue<bool>() ?? false;
+        var error = value["error"]?.GetValue<string>();
+        completion.TrySetResult(new EditorAcknowledgement(messageId, accepted, error));
+    }
+
+    private void FailSnapshot(JsonNode? payload, Exception exception)
+    {
+        var requestId = SnapshotRequestId(payload);
+        if (requestId is not null && _snapshotRequests.TryRemove(requestId, out var completion))
+        {
+            completion.TrySetException(exception);
+        }
+    }
+
+    private static string? SnapshotRequestId(JsonNode? payload)
+    {
+        if ((payload as JsonObject)?["requestId"] is JsonValue value
+            && value.TryGetValue<string>(out var requestId)
+            && !string.IsNullOrWhiteSpace(requestId))
+        {
+            return requestId;
+        }
+        return null;
+    }
+
+}
+
