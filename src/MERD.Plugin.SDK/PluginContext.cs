@@ -1,38 +1,114 @@
+using System.Collections.Immutable;
+
 namespace MERD.Plugin.SDK;
 
-/// <summary>
-/// Stable, capability-oriented context exposed to new plug-ins. It deliberately
-/// contains no Domain, Application or UI implementation types.
-/// </summary>
+/// <summary>Stable, host-neutral capabilities granted to one trusted in-process plug-in.</summary>
 public sealed record PluginContext(
     string PluginId,
-    IPluginDocumentHost Documents,
-    IPluginEditorHost Editor,
-    IPluginAssetHost Assets,
-    IPluginSettings Settings,
+    IPluginDocumentCapability Documents,
+    IPluginEditorCapability Editor,
+    IPluginAssetCapability Assets,
+    IPluginSettingsCapability Settings,
     IPluginLogger Logger,
     IPluginClock Clock,
     CancellationToken ShutdownToken);
 
-public interface IPluginDocumentHost
+public interface IPluginDocumentCapability
 {
-    Guid? CurrentPageId { get; }
-    ValueTask<PluginOperationResult> ExecuteAsync(PluginCommand command, CancellationToken cancellationToken = default);
+    ValueTask<PluginDocumentSnapshot> GetSnapshotAsync(CancellationToken cancellationToken = default);
+    ValueTask<PluginOperationResult> ExecuteAsync(
+        PluginDocumentRequest request,
+        CancellationToken cancellationToken = default);
+    event EventHandler<PluginDocumentChangedEventArgs>? Changed;
 }
 
-public interface IPluginEditorHost
+public abstract record PluginDocumentRequest(int ContractVersion = 1);
+public sealed record SelectPluginPageRequest(Guid PageNodeId, long ExpectedRevision, int ContractVersion = 1)
+    : PluginDocumentRequest(ContractVersion);
+public sealed record UpsertPluginStateRequest(
+    string TypeId,
+    int SchemaVersion,
+    PluginPayload Payload,
+    ImmutableArray<Guid> AssetIds,
+    long ExpectedRevision,
+    int ContractVersion = 1) : PluginDocumentRequest(ContractVersion);
+
+public sealed record PluginDocumentSnapshot(
+    Guid DocumentId,
+    string Title,
+    long Revision,
+    Guid? CurrentPageNodeId,
+    ImmutableArray<PluginDocumentNodeSnapshot> Nodes,
+    ImmutableArray<PluginDocumentStateSnapshot> States);
+
+public sealed record PluginDocumentNodeSnapshot(
+    Guid NodeId,
+    string Title,
+    PluginDocumentNodeKind Kind,
+    Guid? PageContentId,
+    ImmutableArray<PluginContentSnapshot> PluginContents,
+    ImmutableArray<PluginDocumentNodeSnapshot> Children);
+
+public enum PluginDocumentNodeKind { Section, Page }
+
+public sealed record PluginContentSnapshot(
+    Guid ContentId,
+    string PluginId,
+    string TypeId,
+    int SchemaVersion,
+    PluginPayload Payload,
+    ImmutableArray<Guid> AssetIds,
+    bool Inline);
+
+public sealed record PluginDocumentStateSnapshot(
+    string PluginId,
+    string TypeId,
+    int SchemaVersion,
+    PluginPayload Payload,
+    ImmutableArray<Guid> AssetIds);
+
+public sealed record PluginDocumentChangeSet(
+    long PreviousRevision,
+    long Revision,
+    ImmutableHashSet<Guid> NodeIds,
+    ImmutableHashSet<Guid> PageIds,
+    ImmutableHashSet<Guid> ContentIds,
+    ImmutableHashSet<Guid> AssetIds,
+    ImmutableHashSet<string> PluginStateKeys,
+    bool StructureChanged,
+    bool AffectsEntireDocument);
+
+public sealed class PluginDocumentChangedEventArgs(PluginDocumentChangeSet changes) : EventArgs
+{
+    public PluginDocumentChangeSet Changes { get; } = changes;
+}
+
+public interface IPluginEditorCapability
 {
     bool IsPageSelected { get; }
-    ValueTask<PluginOperationResult> SendAsync(PluginEditorCommand command, CancellationToken cancellationToken = default);
+    ValueTask<PluginOperationResult> ExecuteAsync(
+        PluginEditorRequest request,
+        CancellationToken cancellationToken = default);
 }
 
-public interface IPluginAssetHost
+public abstract record PluginEditorRequest(int ContractVersion = 1);
+public sealed record SendPluginEditorMessageRequest(
+    string MessageType,
+    PluginPayload Payload,
+    int ContractVersion = 1) : PluginEditorRequest(ContractVersion);
+
+public interface IPluginAssetCapability
 {
     ValueTask<PluginAssetInfo?> FindAsync(Guid assetId, CancellationToken cancellationToken = default);
-    ValueTask<PluginOperationResult<Guid>> ImportAsync(string path, CancellationToken cancellationToken = default);
+    ValueTask<Stream?> OpenReadAsync(Guid assetId, CancellationToken cancellationToken = default);
+    ValueTask<PluginOperationResult<Guid>> ImportAsync(
+        PluginAssetImportRequest request,
+        CancellationToken cancellationToken = default);
 }
 
-public interface IPluginSettings
+public sealed record PluginAssetImportRequest(string Path, int ContractVersion = 1);
+
+public interface IPluginSettingsCapability
 {
     ValueTask<string?> GetAsync(string key, CancellationToken cancellationToken = default);
     ValueTask SetAsync(string key, string? value, CancellationToken cancellationToken = default);
@@ -46,14 +122,13 @@ public interface IPluginLogger
     void LogError(Exception exception, string message);
 }
 
-public interface IPluginClock
+public interface IPluginClock { DateTimeOffset UtcNow { get; } }
+
+public interface IPluginLifecycle
 {
-    DateTimeOffset UtcNow { get; }
+    ValueTask InitializeAsync(PluginContext context, CancellationToken cancellationToken = default);
+    ValueTask ShutdownAsync(CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
 }
-
-public sealed record PluginCommand(string Name, IReadOnlyDictionary<string, string?> Arguments);
-
-public sealed record PluginEditorCommand(string Name, IReadOnlyDictionary<string, string?> Arguments);
 
 public sealed record PluginAssetInfo(Guid Id, string FileName, string MediaType, long Length, string Sha256);
 
@@ -61,7 +136,6 @@ public readonly record struct PluginOperationResult(bool Succeeded, string? Erro
 {
     public static PluginOperationResult Success() => new(true, null);
     public static PluginOperationResult Failure(string error) => new(false, error);
-
     public static PluginOperationResult<T> Success<T>(T value) => new(true, value, null);
     public static PluginOperationResult<T> Failure<T>(string error) => new(false, default, error);
 }

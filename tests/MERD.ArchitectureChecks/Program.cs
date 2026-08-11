@@ -42,6 +42,7 @@ public sealed class MerdArchitectureTests : IDisposable
     [Fact] public void OpaquePluginDataRoundTrip() => CheckOpaqueDataRoundTrip();
     [Fact] public void FailedContentMigrationPreservesData() => CheckMigrationFailure();
     [Fact] public void PluginContentContractsHaveNoNativeAdapters() => CheckPluginContentContractBoundary();
+    [Fact] public void PluginSdkHasOnlyTypedHostNeutralCapabilities() => CheckPluginSdkBoundary();
     [Fact] public void PluginRequirementInventory() => CheckPluginRequirements();
     [Fact] public Task ExternalPackageDiscovery() => CheckExternalPackageDiscovery();
     [Fact] public Task InvalidPluginPackagesAreIsolated() => CheckInvalidPluginPackages();
@@ -482,6 +483,25 @@ public sealed class MerdArchitectureTests : IDisposable
                 "Migrated state changed after save.");
         }
         finally { Directory.Delete(root, true); }
+    }
+
+    static void CheckPluginSdkBoundary()
+    {
+        var root = FindRepositoryRoot();
+        var projectFile = File.ReadAllText(Path.Combine(root, "src", "MERD.Plugin.SDK", "MERD.Plugin.SDK.csproj"));
+        Assert(!projectFile.Contains("ProjectReference", StringComparison.OrdinalIgnoreCase)
+               && !projectFile.Contains("Avalonia", StringComparison.OrdinalIgnoreCase),
+            "The plug-in SDK depends on an application or UI project.");
+
+        var sdk = typeof(PluginContext).Assembly;
+        Assert(sdk.GetReferencedAssemblies().All(reference =>
+                !reference.Name!.StartsWith("MERD.", StringComparison.Ordinal)
+                || reference.Name == "MERD.Plugin.SDK"),
+            "The plug-in SDK references another MERD layer.");
+        Assert(typeof(PluginContext).GetProperties().All(property => property.PropertyType != typeof(IServiceProvider))
+               && typeof(PluginDocumentRequest).IsAbstract
+               && typeof(PluginEditorRequest).IsAbstract,
+            "The plug-in SDK exposed a service locator or untyped command dictionary.");
     }
 
     static void CheckLegacyManifestVersionCompatibility()

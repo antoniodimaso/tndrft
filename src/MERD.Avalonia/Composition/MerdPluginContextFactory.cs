@@ -1,6 +1,9 @@
-using System.Text.Json.Nodes;
+using System.Collections.Immutable;
 using MERD.Application.Abstractions;
+using MERD.Application.Results;
 using MERD.Application.Services;
+using MERD.Domain.Blocks;
+using MERD.Domain.Documents;
 using MERD.Extensibility.Contracts;
 using MERD.Plugin.SDK;
 
@@ -22,7 +25,7 @@ internal sealed class MerdPluginContextFactory(
     public PluginContext Create(string pluginId)
         => new(
             pluginId,
-            new DocumentHost(session),
+            new DocumentHost(pluginId, session),
             new EditorHost(pluginId, session, editor),
             new AssetHost(session, assets),
             new SettingsHost(pluginId, settings),
@@ -30,68 +33,147 @@ internal sealed class MerdPluginContextFactory(
             new Clock(clock),
             CancellationToken.None);
 
-    private sealed class DocumentHost(DocumentSession session) : IPluginDocumentHost
+    private sealed class DocumentHost : IPluginDocumentCapability
     {
-        public Guid? CurrentPageId => session.CurrentPageNodeId;
+        private readonly string _pluginId;
+        private readonly DocumentSession _session;
+
+        public DocumentHost(string pluginId, DocumentSession session)
+        {
+            _pluginId = pluginId;
+            _session = session;
+            _session.DocumentChanged += OnDocumentChanged;
+        }
+
+        public event EventHandler<PluginDocumentChangedEventArgs>? Changed;
+
+        public ValueTask<PluginDocumentSnapshot> GetSnapshotAsync(CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var snapshot = _session.Snapshot;
+            return ValueTask.FromResult(new PluginDocumentSnapshot(
+                snapshot.DocumentId,
+                snapshot.Title,
+                snapshot.Revision,
+                _session.CurrentPageNodeId,
+                snapshot.Document.Nodes.Select(ToSnapshot).ToImmutableArray(),
+                snapshot.Document.PluginStates.Select(state => new PluginDocumentStateSnapshot(
+                    state.PluginId, state.TypeId, state.SchemaVersion, state.Data, state.AssetIds)).ToImmutableArray()));
+        }
 
         public ValueTask<PluginOperationResult> ExecuteAsync(
-            PluginCommand command,
+            PluginDocumentRequest request,
             CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return command.Name switch
+            return request switch
             {
-                "document.mark-dirty" => Complete(session.MarkDirty),
-                "document.select-page" => SelectPage(command),
+                SelectPluginPageRequest select => SelectPage(select),
+                UpsertPluginStateRequest upsert => UpsertState(upsert),
                 _ => ValueTask.FromResult(PluginOperationResult.Failure(
-                    $"Unsupported document command '{command.Name}'."))
+                    $"Unsupported document request '{request.GetType().Name}'."))
             };
         }
 
-        private ValueTask<PluginOperationResult> SelectPage(PluginCommand command)
+        private ValueTask<PluginOperationResult> SelectPage(SelectPluginPageRequest request)
         {
-            if (!command.Arguments.TryGetValue("pageId", out var value)
-                || !Guid.TryParse(value, out var pageId))
+            if (request.ExpectedRevision != _session.ChangeVersion)
             {
                 return ValueTask.FromResult(PluginOperationResult.Failure(
-                    "The document command requires a valid 'pageId'."));
+                    "The document changed before the page selection request was applied."));
             }
-            var result = session.SelectPage(pageId);
+            var result = _session.SelectPage(request.PageNodeId);
             return ValueTask.FromResult(result.Succeeded
                 ? PluginOperationResult.Success()
                 : PluginOperationResult.Failure(result.Error ?? "The page could not be selected."));
         }
 
-        private static ValueTask<PluginOperationResult> Complete(Action action)
+        private ValueTask<PluginOperationResult> UpsertState(UpsertPluginStateRequest request)
         {
-            action();
-            return ValueTask.FromResult(PluginOperationResult.Success());
+            var result = _session.Execute(
+                new UpsertPluginDocumentStateCommand(
+                    _pluginId, request.TypeId, request.SchemaVersion, request.Payload, request.AssetIds),
+                request.ExpectedRevision);
+            return ValueTask.FromResult(result.Succeeded
+                ? PluginOperationResult.Success()
+                : PluginOperationResult.Failure(result.Error ?? "The plug-in state could not be updated."));
+        }
+
+        private void OnDocumentChanged(object? sender, DocumentChangedEventArgs args)
+            => Changed?.Invoke(this, new PluginDocumentChangedEventArgs(new PluginDocumentChangeSet(
+                args.PreviousRevision, args.Revision,
+                args.Changes.NodeIds, args.Changes.PageIds, args.Changes.BlockIds,
+                args.Changes.AssetIds, args.Changes.PluginStateKeys,
+                args.Changes.StructureChanged, args.Changes.AffectsEntireDocument)));
+
+        private static PluginDocumentNodeSnapshot ToSnapshot(DocumentNode node)
+            => new(
+                node.Id,
+                node.Title,
+                node.IsPage ? PluginDocumentNodeKind.Page : PluginDocumentNodeKind.Section,
+                node.Page?.Id,
+                node.Page is null ? [] : CollectPluginContent(node.Page.Blocks),
+                node.Children.Select(ToSnapshot).ToImmutableArray());
+
+        private static ImmutableArray<PluginContentSnapshot> CollectPluginContent(
+            IEnumerable<DocumentBlock> blocks)
+        {
+            var result = ImmutableArray.CreateBuilder<PluginContentSnapshot>();
+            foreach (var block in blocks)
+            {
+                if (block is PluginBlock plugin)
+                {
+                    result.Add(new PluginContentSnapshot(plugin.Id, plugin.PluginId, plugin.TypeId,
+                        plugin.SchemaVersion, plugin.Data, plugin.AssetIds, Inline: false));
+                }
+                else if (block is ParagraphBlock paragraph)
+                {
+                    AddInline(paragraph.Runs, result);
+                }
+                else if (block is ListBlock list)
+                {
+                    foreach (var item in list.Items) AddInline(item.Runs, result);
+                }
+            }
+            return result.ToImmutable();
+        }
+
+        private static void AddInline(
+            IEnumerable<InlineRun> runs,
+            ImmutableArray<PluginContentSnapshot>.Builder result)
+        {
+            foreach (var run in runs)
+            {
+                if (run.PluginContent is not { } plugin) continue;
+                result.Add(new PluginContentSnapshot(run.Id, plugin.PluginId, plugin.TypeId,
+                    plugin.SchemaVersion, plugin.Data, plugin.AssetIds, Inline: true));
+            }
         }
     }
 
     private sealed class EditorHost(
         string pluginId,
         DocumentSession session,
-        IMerdEditorPluginChannel editor) : IPluginEditorHost
+        IMerdEditorPluginChannel editor) : IPluginEditorCapability
     {
         public bool IsPageSelected => editor.IsAttached && session.CurrentPageNodeId is not null;
 
-        public ValueTask<PluginOperationResult> SendAsync(
-            PluginEditorCommand command,
+        public ValueTask<PluginOperationResult> ExecuteAsync(
+            PluginEditorRequest request,
             CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var payload = new JsonObject();
-            foreach (var (key, value) in command.Arguments)
+            if (request is not SendPluginEditorMessageRequest message)
             {
-                payload[key] = value;
+                return ValueTask.FromResult(PluginOperationResult.Failure(
+                    $"Unsupported editor request '{request.GetType().Name}'."));
             }
-            editor.Send(pluginId, command.Name, payload);
+            editor.Send(pluginId, message.MessageType, message.Payload.ToJsonObject());
             return ValueTask.FromResult(PluginOperationResult.Success());
         }
     }
 
-    private sealed class AssetHost(DocumentSession session, AssetService assets) : IPluginAssetHost
+    private sealed class AssetHost(DocumentSession session, AssetService assets) : IPluginAssetCapability
     {
         public ValueTask<PluginAssetInfo?> FindAsync(
             Guid assetId,
@@ -105,12 +187,12 @@ internal sealed class MerdPluginContextFactory(
         }
 
         public async ValueTask<PluginOperationResult<Guid>> ImportAsync(
-            string path,
+            PluginAssetImportRequest request,
             CancellationToken cancellationToken = default)
         {
             try
             {
-                var asset = await assets.AddFileAsync(path, cancellationToken).ConfigureAwait(false);
+                var asset = await assets.AddFileAsync(request.Path, cancellationToken).ConfigureAwait(false);
                 return PluginOperationResult.Success(asset.Id);
             }
             catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
@@ -118,11 +200,20 @@ internal sealed class MerdPluginContextFactory(
                 return PluginOperationResult.Failure<Guid>(exception.Message);
             }
         }
+
+        public async ValueTask<Stream?> OpenReadAsync(
+            Guid assetId,
+            CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var asset = session.Snapshot.Project.FindAsset(assetId);
+            return asset is null ? null : await asset.OpenReadAsync(cancellationToken).ConfigureAwait(false);
+        }
     }
 
     private sealed class SettingsHost(
         string pluginId,
-        IMerdPluginValueSettingsStore settings) : IPluginSettings
+        IMerdPluginValueSettingsStore settings) : IPluginSettingsCapability
     {
         public ValueTask<string?> GetAsync(string key, CancellationToken cancellationToken = default)
             => new(settings.GetValueAsync(pluginId, key, cancellationToken));

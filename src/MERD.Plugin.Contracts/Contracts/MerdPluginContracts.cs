@@ -23,11 +23,7 @@ public interface IMerdPluginLifecycle
 }
 
 /// <summary>Versioned lifecycle contract for plug-ins migrated to PluginContext.</summary>
-public interface IMerdPluginLifecycleV2
-{
-    ValueTask InitializeAsync(PluginContext context, CancellationToken cancellationToken = default);
-    ValueTask ShutdownAsync(CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
-}
+public interface IMerdPluginLifecycleV2 : IPluginLifecycle;
 
 public interface IMerdPluginServiceRegistry
 {
