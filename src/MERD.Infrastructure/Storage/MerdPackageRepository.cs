@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using MERD.Application.Abstractions;
 using MERD.Domain;
 using MERD.Domain.Assets;
@@ -72,7 +73,10 @@ public sealed class MerdPackageRepository : IProjectRepository
         {
             throw new InvalidDataException("MERD document is too large.");
         }
-        var document = await DeserializeEntryAsync<MerdDocument>(documentEntry, cancellationToken).ConfigureAwait(false)
+        var documentJson = await DeserializeEntryAsync<JsonObject>(documentEntry, cancellationToken).ConfigureAwait(false)
+            ?? throw new InvalidDataException("Invalid MERD document.");
+        LegacyContentJsonConverter.Convert(documentJson);
+        var document = documentJson.Deserialize<MerdDocument>(_json)
             ?? throw new InvalidDataException("Invalid MERD document.");
         if (manifest.DocumentId != Guid.Empty && document.Id != manifest.DocumentId)
         {
