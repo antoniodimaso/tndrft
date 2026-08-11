@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><TargetFramework>net10.0</TargetFramework><AssemblyName>MERD.Plugin.Formats</AssemblyName><Version>0.1.1</Version><AssemblyVersion>0.1.1.0</AssemblyVersion><FileVersion>0.1.1.0</FileVersion><InformationalVersion>0.1.1</InformationalVersion></PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\MERD.Plugin.Contracts\MERD.Plugin.Contracts.csproj" />
-    <ProjectReference Include="..\..\MERD.ImportExport\MERD.ImportExport.csproj" />
+    <ProjectReference Include="..\..\MERD.Plugin.SDK\MERD.Plugin.SDK.csproj" />
   </ItemGroup>
 </Project>

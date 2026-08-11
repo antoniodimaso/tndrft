@@ -13,6 +13,8 @@ public interface IPluginContributionRegistry
     void AddMenuItem(PluginMenuItemContribution contribution);
     void AddToolbarItem(PluginToolbarItemContribution contribution);
     void AddPanel(PluginPanelContribution contribution);
+    void AddImporter(PluginImporterContribution contribution);
+    void AddExporter(PluginExporterContribution contribution);
     void AddBlock(PluginContentContribution contribution);
     void AddInline(PluginContentContribution contribution);
     void AddDocumentState(PluginStateContribution contribution);
@@ -55,6 +57,19 @@ public sealed record PluginPanelContribution(
     string Title,
     PluginPanelPlacement DefaultPlacement,
     double DefaultSize,
+    int Order = 0) : PluginContribution(Id, Order);
+
+public sealed record PluginImporterContribution(
+    string Id,
+    string Title,
+    string AdapterId,
+    int Order = 0) : PluginContribution(Id, Order);
+
+public sealed record PluginExporterContribution(
+    string Id,
+    string Title,
+    string DefaultExtension,
+    string AdapterId,
     int Order = 0) : PluginContribution(Id, Order);
 
 public sealed record PluginFallback(string? Label = null, string? PlainText = null);

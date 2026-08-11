@@ -62,6 +62,23 @@ internal sealed class SdkContributionProviderAdapter(
                     .CreateView(pluginId, contribution.Id, context),
                 contribution.Order));
 
+        public void AddImporter(PluginImporterContribution contribution)
+            => registry.AddImporter(new MerdImporterContribution(
+                contribution.Id,
+                contribution.Title,
+                services => services.GetRequiredService<IMerdPluginFormatAdapterRegistry>()
+                    .CreateImporter(pluginId, contribution.AdapterId),
+                contribution.Order));
+
+        public void AddExporter(PluginExporterContribution contribution)
+            => registry.AddExporter(new MerdExporterContribution(
+                contribution.Id,
+                contribution.Title,
+                contribution.DefaultExtension,
+                services => services.GetRequiredService<IMerdPluginFormatAdapterRegistry>()
+                    .CreateExporter(pluginId, contribution.AdapterId),
+                contribution.Order));
+
         public void AddBlock(PluginContentContribution contribution)
             => registry.AddDocumentBlock(new MerdDocumentBlockContribution(
                 contribution.Id,

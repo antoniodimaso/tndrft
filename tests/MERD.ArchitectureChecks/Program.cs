@@ -1596,7 +1596,10 @@ public sealed class MerdArchitectureTests : IDisposable
     static void CheckProjectBoundaries()
     {
         var root = FindRepositoryRoot();
-        var sdkOnlyPlugins = new[] { "MERD.Plugin.Code", "MERD.Plugin.Math", "MERD.Plugin.Media" };
+        var sdkOnlyPlugins = new[]
+        {
+            "MERD.Plugin.Code", "MERD.Plugin.Math", "MERD.Plugin.Media", "MERD.Plugin.Formats"
+        };
         foreach (var name in sdkOnlyPlugins)
         {
             var directory = Path.Combine(root, "src", "MERD.Plugins", name);
