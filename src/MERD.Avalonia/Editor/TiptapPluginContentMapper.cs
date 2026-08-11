@@ -372,8 +372,14 @@ public sealed partial class TiptapDocumentMapper
 
         var result = ToExtensionData(fallback.ExtensionData) ?? [];
         result["label"] = fallback.Label;
-        result["plainText"] = fallback.PlainText;
-        result["previewAssetId"] = fallback.PreviewAssetId?.ToString("D");
+        if (fallback.PlainText is not null)
+        {
+            result["plainText"] = fallback.PlainText;
+        }
+        if (fallback.PreviewAssetId is not null)
+        {
+            result["previewAssetId"] = fallback.PreviewAssetId.Value.ToString("D");
+        }
         return result;
     }
 
@@ -388,9 +394,15 @@ public sealed partial class TiptapDocumentMapper
     }
 
     private static MERD.Plugin.SDK.PluginPayload? ParseExtensionData(JsonObject? extensionData)
-        => extensionData is null || extensionData.Count == 0
-            ? null
-            : extensionData;
+    {
+        if (extensionData is null || extensionData.Count == 0)
+        {
+            return null;
+        }
+
+        return MERD.Plugin.SDK.PluginPayload.FromUtf8(
+            JsonSerializer.SerializeToUtf8Bytes(extensionData));
+    }
 
     private static PluginContentFallback? ParseFallback(JsonObject? fallback)
     {

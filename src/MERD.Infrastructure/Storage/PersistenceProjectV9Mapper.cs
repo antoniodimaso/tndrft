@@ -165,14 +165,14 @@ internal static class PersistenceProjectV9Mapper
     {
         FontFamily = value.FontFamily, FontSizePt = value.FontSizePt, ForegroundHex = value.ForegroundHex,
         HighlightHex = value.HighlightHex, Bold = value.Bold, Italic = value.Italic, Underline = value.Underline,
-        Strikethrough = value.Strikethrough, Superscript = value.Superscript, Subscript = value.Subscript
+        Strikethrough = value.Strikethrough, Code = value.Code, Superscript = value.Superscript, Subscript = value.Subscript
     };
 
     private static PersistenceTextStyleV9 FromDomain(TextStyle value) => new()
     {
         FontFamily = value.FontFamily, FontSizePt = value.FontSizePt, ForegroundHex = value.ForegroundHex,
         HighlightHex = value.HighlightHex, Bold = value.Bold, Italic = value.Italic, Underline = value.Underline,
-        Strikethrough = value.Strikethrough, Superscript = value.Superscript, Subscript = value.Subscript
+        Strikethrough = value.Strikethrough, Code = value.Code, Superscript = value.Superscript, Subscript = value.Subscript
     };
 
     private static ParagraphStyle ToDomain(PersistenceParagraphStyleV9 value) => new()

@@ -6,6 +6,7 @@ using MERD.Application.Abstractions;
 using MERD.Application.Results;
 using MERD.Application.Services;
 using MERD.Avalonia.Editor;
+using MERD.Avalonia.PluginAdapters.Dictionary;
 using MERD.Domain;
 using MERD.Domain.Assets;
 using MERD.Domain.Blocks;
@@ -89,6 +90,7 @@ public sealed class MerdArchitectureTests : IDisposable
     [Fact] public void EditorListsRejectBlockContentWithoutBreakingTheBridge() => CheckEditorListsRejectBlockContent();
     [Fact] public void EditorListIdentifiersRemainStable() => CheckEditorListIdentifiers();
     [Fact] public void EditorInlineIdentifiersRemainStable() => CheckEditorInlineIdentifiers();
+    [Fact] public void DictionaryDefinitionEditorRoundTripRemainsReadable() => CheckDictionaryDefinitionEditorRoundTrip();
     [Fact] public void EditorCommandsUseAValidatedSchema() => CheckEditorCommandSchema();
     [Fact] public void EditorIncrementalUpdatesUseAValidatedSchema() => CheckEditorIncrementalUpdateSchema();
     [Fact] public void EditorQueueAppliesBackpressureAndRecoveryPolicy() => CheckEditorQueuePolicy();
@@ -1421,6 +1423,51 @@ public sealed class MerdArchitectureTests : IDisposable
             "An inline content identifier changed during the editor round-trip.");
     }
 
+    static void CheckDictionaryDefinitionEditorRoundTrip()
+    {
+        var registry = new MerdPluginRegistry();
+        Register(registry, "antoniodim.merd.dictionary", new DictionaryDefinitionProvider());
+        var mapper = new TiptapDocumentMapper(registry);
+        var blockId = Guid.NewGuid();
+        var source = new PluginBlock
+        {
+            Id = blockId,
+            PluginId = "antoniodim.merd.dictionary",
+            TypeId = "definition",
+            SchemaVersion = 1,
+            Data = new JsonObject
+            {
+                ["term"] = "Code term",
+                ["blocks"] = new JsonArray(
+                    new JsonObject
+                    {
+                        ["type"] = "paragraph",
+                        ["id"] = Guid.NewGuid().ToString("D"),
+                        ["runs"] = new JsonArray(
+                            new JsonObject
+                            {
+                                ["id"] = Guid.NewGuid().ToString("D"),
+                                ["text"] = "definition",
+                                ["style"] = new JsonObject { ["code"] = true }
+                            })
+                    })
+            }
+        };
+
+        var page = new PageContent { Blocks = [source] };
+        var editorNode = mapper.ToNode(source);
+        var restored = mapper.ApplyTiptapDocument(EditorDocument(editorNode), page).Blocks.Single();
+
+        Assert(restored is PluginBlock definition
+               && definition.Id == blockId
+               && definition.Data["term"]?.GetValue<string>() == "Code term"
+               && definition.Data["blocks"] is JsonArray blocks
+               && blocks.Count == 1
+               && blocks[0]?["runs"]?[0]?["text"]?.GetValue<string>() == "definition"
+               && blocks[0]?["runs"]?[0]?["style"]?["code"]?.GetValue<bool>() == true,
+            "A Dictionary definition could not survive the editor round-trip.");
+    }
+
     static void CheckEditorCommandSchema()
     {
         var payload = new EditorCommandPayload("format.toggle-bold").ToJson();
@@ -2124,6 +2171,15 @@ public sealed class MerdArchitectureTests : IDisposable
                 $"test.{typeId}", typeId, 1, editorNodeType,
                 block => new JsonObject { ["type"] = editorNodeType, ["attrs"] = block.Data.DeepClone() },
                 node => new PluginBlock { TypeId = typeId, Data = node.DeepClone().AsObject() }));
+    }
+
+    sealed class DictionaryDefinitionProvider : IMerdContributionProvider
+    {
+        public void RegisterContributions(IMerdPluginRegistry registry)
+            => registry.AddDocumentBlock(new MerdDocumentBlockContribution(
+                "antoniodim.merd.dictionary.definition", "definition", 1, "definitionBlock",
+                ToEditorNodeWithContext: DefinitionContentAdapter.ToEditor,
+                FromEditorNodeWithContext: DefinitionContentAdapter.FromEditor));
     }
 
     sealed class FileDropProvider(string id, string extension) : IMerdContributionProvider

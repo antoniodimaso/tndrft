@@ -72,10 +72,11 @@ internal static class MarkdownInlineParser
                         Text = text[(index + 1)..end],
                         Style = new TextStyle
                         {
-                            FontFamily = "Cascadia Mono",
-                            FontSizePt = TextStyle.DefaultFontSizePt,
-                            ForegroundHex = "#FF202020",
-                            HighlightHex = "#FFF0F0F0"
+                        FontFamily = "Cascadia Mono",
+                        FontSizePt = TextStyle.DefaultFontSizePt,
+                        ForegroundHex = "#FF202020",
+                        HighlightHex = "#FFF0F0F0",
+                        Code = true
                         }
                     });
                     index = end + 1;
@@ -118,6 +119,11 @@ internal static class MarkdownInlineParser
             }
 
             var value = MarkdownEscaping.Text(run.Text);
+            if (run.Style.Code)
+            {
+                builder.Append('`').Append(value.Replace("`", "\\`", StringComparison.Ordinal)).Append('`');
+                continue;
+            }
             if (run.Style.Strikethrough)
             {
                 value = $"~~{value}~~";

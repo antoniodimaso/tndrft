@@ -167,6 +167,7 @@ internal sealed class PersistenceTextStyleV9
     public bool Italic { get; set; }
     public bool Underline { get; set; }
     public bool Strikethrough { get; set; }
+    public bool Code { get; set; }
     public bool Superscript { get; set; }
     public bool Subscript { get; set; }
 }

@@ -226,7 +226,8 @@ public sealed class MarkdownImporter : IDocumentImporter
             FontFamily = "Cascadia Mono",
             FontSizePt = TextStyle.DefaultFontSizePt,
             ForegroundHex = "#FF202020",
-            HighlightHex = "#FFF0F0F0"
+            HighlightHex = "#FFF0F0F0",
+            Code = true
         };
 
     private static bool TryGetStandaloneImage(MdParagraphBlock paragraph, out LinkInline image)

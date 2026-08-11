@@ -30,6 +30,7 @@ internal static class TiptapStyleMapper
         if (style.Italic) marks.Add(Mark("italic"));
         if (style.Underline) marks.Add(Mark("underline"));
         if (style.Strikethrough) marks.Add(Mark("strike"));
+        if (style.Code) marks.Add(Mark("code"));
         if (style.Superscript) marks.Add(Mark("superscript"));
         if (style.Subscript) marks.Add(Mark("subscript"));
         marks.Add(new JsonObject
@@ -56,6 +57,7 @@ internal static class TiptapStyleMapper
     public static TextStyle ParseTextStyle(JsonArray? marks)
     {
         var bold = false; var italic = false; var underline = false; var strike = false;
+        var code = false;
         var superscript = false; var subscript = false;
         var fontFamily = TextStyle.DefaultFontFamily; var fontSize = TextStyle.DefaultFontSizePt;
         var foreground = "#FF000000"; string? highlight = null;
@@ -72,6 +74,7 @@ internal static class TiptapStyleMapper
                 case "italic": italic = true; break;
                 case "underline": underline = true; break;
                 case "strike": strike = true; break;
+                case "code": code = true; break;
                 case "superscript": superscript = true; break;
                 case "subscript": subscript = true; break;
                 case "textStyle":
@@ -89,6 +92,7 @@ internal static class TiptapStyleMapper
         return new TextStyle
         {
             Bold = bold, Italic = italic, Underline = underline, Strikethrough = strike,
+            Code = code,
             Superscript = superscript, Subscript = subscript, FontFamily = fontFamily,
             FontSizePt = fontSize, ForegroundHex = foreground, HighlightHex = highlight
         };

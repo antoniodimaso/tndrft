@@ -12,6 +12,7 @@ public sealed class TextStyle
     public bool Italic { get; init; }
     public bool Underline { get; init; }
     public bool Strikethrough { get; init; }
+    public bool Code { get; init; }
     public bool Superscript { get; init; }
     public bool Subscript { get; init; }
     public TextStyle Clone() => new()
@@ -24,6 +25,7 @@ public sealed class TextStyle
         Italic = Italic,
         Underline = Underline,
         Strikethrough = Strikethrough,
+        Code = Code,
         Superscript = Superscript,
         Subscript = Subscript
     };
@@ -31,8 +33,9 @@ public sealed class TextStyle
     public TextStyle WithBold(bool value) => Copy(bold: value);
     public TextStyle WithItalic(bool value) => Copy(italic: value);
     public TextStyle WithStrikethrough(bool value) => Copy(strikethrough: value);
+    public TextStyle WithCode(bool value) => Copy(code: value);
 
-    private TextStyle Copy(bool? bold = null, bool? italic = null, bool? strikethrough = null) => new()
+    private TextStyle Copy(bool? bold = null, bool? italic = null, bool? strikethrough = null, bool? code = null) => new()
     {
         FontFamily = FontFamily,
         FontSizePt = FontSizePt,
@@ -42,6 +45,7 @@ public sealed class TextStyle
         Italic = italic ?? Italic,
         Underline = Underline,
         Strikethrough = strikethrough ?? Strikethrough,
+        Code = code ?? Code,
         Superscript = Superscript,
         Subscript = Subscript
     };
