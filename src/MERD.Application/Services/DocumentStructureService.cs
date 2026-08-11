@@ -1,27 +1,17 @@
+using System.Collections.Immutable;
 using MERD.Application.Results;
 using MERD.Domain;
 using MERD.Domain.Documents;
 
 namespace MERD.Application.Services;
 
-public enum DocumentNodeMovePlacement
-{
-    Before,
-    Inside,
-    After,
-    Root
-}
+public enum DocumentNodeMovePlacement { Before, Inside, After, Root }
 
-/// <summary>
-/// Typed structural operations for the active document. Callers may retain node
-/// objects for presentation, but every mutation is resolved by identifier inside
-/// an isolated DocumentSession command.
-/// </summary>
+/// <summary>Structural operations expressed as atomic immutable document commands.</summary>
 public sealed class DocumentStructureService(DocumentSession session)
 {
     public DocumentNode AddChapter(DocumentNode? parent, string title)
         => Add(parent?.Id, NormalizeTitle(title, "New chapter"), page: false);
-
     public DocumentNode AddPage(DocumentNode? parent, string title)
         => Add(parent?.Id, NormalizeTitle(title, "New page"), page: true);
 
@@ -42,7 +32,7 @@ public sealed class DocumentStructureService(DocumentSession session)
     public bool CanMove(DocumentNode node, DocumentNode? target, DocumentNodeMovePlacement placement)
     {
         ArgumentNullException.ThrowIfNull(node);
-        return CanMove(session.Project, node.Id, target?.Id, placement);
+        return DocumentTreeEditor.Create(session.Snapshot.Project).CanMove(node.Id, target?.Id, placement);
     }
 
     public bool Move(DocumentNode node, DocumentNode? target, DocumentNodeMovePlacement placement)
@@ -56,9 +46,7 @@ public sealed class DocumentStructureService(DocumentSession session)
     {
         ArgumentNullException.ThrowIfNull(child);
         return session.Index.TryGetParent(child.Id, out var parentId) && parentId is { } id
-            && session.Index.TryGetNode(id, out var parent)
-            ? parent
-            : null;
+            && session.Index.TryGetNode(id, out var parent) ? parent : null;
     }
 
     private DocumentNode Add(Guid? parentId, string title, bool page)
@@ -67,80 +55,6 @@ public sealed class DocumentStructureService(DocumentSession session)
         if (!result.Succeeded || result.Value is null)
             throw new InvalidOperationException(result.Error ?? "The document node could not be added.");
         return result.Value;
-    }
-
-    private static DocumentNode ResolveContainer(MerdProject project, Guid? nodeId)
-    {
-        var node = nodeId is { } id ? project.Document.FindNode(id) : null;
-        if (node?.IsContainer == true) return node;
-        if (node is not null)
-        {
-            var parent = FindParent(project, node.Id);
-            if (parent is not null) return parent;
-        }
-        var chapter = project.Document.Nodes.FirstOrDefault(candidate => candidate.Kind == DocumentNodeKind.Chapter);
-        if (chapter is not null) return chapter;
-        chapter = DocumentNode.Chapter("Chapter 1");
-        project.Document.Nodes.Add(chapter);
-        return chapter;
-    }
-
-    private static DocumentNode? FindParent(MerdProject project, Guid childId)
-        => project.Document.Traverse()
-            .Where(node => node.IsContainer)
-            .FirstOrDefault(node => node.Children.Any(child => child.Id == childId));
-
-    private static List<DocumentNode>? FindOwningCollection(MerdProject project, Guid nodeId)
-    {
-        if (project.Document.Nodes.Any(node => node.Id == nodeId)) return project.Document.Nodes;
-        return project.Document.Traverse()
-            .Where(node => node.IsContainer)
-            .Select(node => node.Children)
-            .FirstOrDefault(children => children.Any(child => child.Id == nodeId));
-    }
-
-    private static bool CanMove(
-        MerdProject project,
-        Guid nodeId,
-        Guid? targetId,
-        DocumentNodeMovePlacement placement)
-    {
-        var node = project.Document.FindNode(nodeId);
-        var target = targetId is { } id ? project.Document.FindNode(id) : null;
-        if (node is null || FindOwningCollection(project, nodeId) is null || nodeId == targetId) return false;
-        if (target is not null && Contains(node, target.Id)) return false;
-        return placement switch
-        {
-            DocumentNodeMovePlacement.Root => targetId is null,
-            DocumentNodeMovePlacement.Inside => target?.IsContainer == true,
-            DocumentNodeMovePlacement.Before or DocumentNodeMovePlacement.After =>
-                target is not null && FindOwningCollection(project, target.Id) is not null,
-            _ => false
-        };
-    }
-
-    private static bool Contains(DocumentNode ancestor, Guid candidateId)
-    {
-        var stack = new Stack<DocumentNode>(ancestor.Children);
-        while (stack.TryPop(out var child))
-        {
-            if (child.Id == candidateId) return true;
-            foreach (var descendant in child.Children) stack.Push(descendant);
-        }
-        return false;
-    }
-
-    private static int CountPages(DocumentNode node)
-    {
-        var count = 0;
-        var stack = new Stack<DocumentNode>();
-        stack.Push(node);
-        while (stack.TryPop(out var current))
-        {
-            if (current.IsPage) count++;
-            foreach (var child in current.Children) stack.Push(child);
-        }
-        return count;
     }
 
     private static string NormalizeTitle(string value, string fallback)
@@ -153,95 +67,177 @@ public sealed class DocumentStructureService(DocumentSession session)
     private sealed class AddNodeCommand(Guid? parentId, string title, bool page) : IDocumentCommand<DocumentNode>
     {
         public bool ChangesStructure => true;
-
-        public OperationResult<DocumentNode> Execute(MerdProject project)
+        public DocumentCommandResult<DocumentNode> Execute(MerdProject project)
         {
+            var editor = DocumentTreeEditor.Create(project);
             var node = page ? DocumentNode.PageNode(title) : DocumentNode.Chapter(title);
-            if (!page && parentId is null)
-            {
-                project.Document.Nodes.Add(node);
-            }
-            else
-            {
-                ResolveContainer(project, parentId).Children.Add(node);
-            }
-            return OperationResult.Success(node);
+            editor.Add(parentId, node, page);
+            return DocumentCommandResult<DocumentNode>.Success(editor.Apply(project), node);
         }
     }
 
     private sealed class RenameNodeCommand(Guid nodeId, string title) : IDocumentCommand<bool>
     {
         public bool ChangesStructure => true;
-
-        public OperationResult<bool> Execute(MerdProject project)
+        public DocumentCommandResult<bool> Execute(MerdProject project)
         {
-            var node = project.Document.FindNode(nodeId);
-            if (node is null) return OperationResult.Failure<bool>("The document node no longer exists.");
-            if (string.Equals(node.Title, title, StringComparison.Ordinal)) return OperationResult.Failure<bool>("The title did not change.");
+            var editor = DocumentTreeEditor.Create(project);
+            if (!editor.TryGet(nodeId, out var node)) return DocumentCommandResult<bool>.Failure(project, "The document node no longer exists.");
+            if (string.Equals(node.Title, title, StringComparison.Ordinal)) return DocumentCommandResult<bool>.Failure(project, "The title did not change.");
             node.Title = title;
-            return OperationResult.Success(true);
+            return DocumentCommandResult<bool>.Success(editor.Apply(project), true);
         }
     }
 
     private sealed class DeleteNodeCommand(Guid nodeId) : IDocumentCommand<bool>
     {
         public bool ChangesStructure => true;
-
-        public OperationResult<bool> Execute(MerdProject project)
+        public DocumentCommandResult<bool> Execute(MerdProject project)
         {
-            var node = project.Document.FindNode(nodeId);
-            if (node is null) return OperationResult.Failure<bool>("The document node no longer exists.");
-            var totalPages = project.Document.Traverse().Count(item => item.IsPage);
-            if (CountPages(node) >= totalPages) return OperationResult.Failure<bool>("The last page cannot be deleted.");
-            var owner = FindOwningCollection(project, nodeId);
-            if (owner is null || !owner.Remove(node)) return OperationResult.Failure<bool>("The document node could not be removed.");
-            DocumentAssetReferences.RemoveUnreferenced(project);
-            return OperationResult.Success(true);
+            var editor = DocumentTreeEditor.Create(project);
+            if (!editor.TryGet(nodeId, out var node)) return DocumentCommandResult<bool>.Failure(project, "The document node no longer exists.");
+            if (node.CountPages() >= editor.PageCount) return DocumentCommandResult<bool>.Failure(project, "The last page cannot be deleted.");
+            if (!editor.Remove(nodeId)) return DocumentCommandResult<bool>.Failure(project, "The document node could not be removed.");
+            return DocumentCommandResult<bool>.Success(DocumentAssetReferences.RemoveUnreferenced(editor.Apply(project)), true);
         }
     }
 
-    private sealed class MoveNodeCommand(
-        Guid nodeId,
-        Guid? targetId,
-        DocumentNodeMovePlacement placement) : IDocumentCommand<bool>
+    private sealed class MoveNodeCommand(Guid nodeId, Guid? targetId, DocumentNodeMovePlacement placement) : IDocumentCommand<bool>
     {
         public bool ChangesStructure => true;
-
-        public OperationResult<bool> Execute(MerdProject project)
+        public DocumentCommandResult<bool> Execute(MerdProject project)
         {
-            if (!CanMove(project, nodeId, targetId, placement))
-                return OperationResult.Failure<bool>("The requested document move is not valid.");
-            var node = project.Document.FindNode(nodeId)!;
-            var target = targetId is { } id ? project.Document.FindNode(id) : null;
-            var source = FindOwningCollection(project, nodeId)!;
-            List<DocumentNode> destination;
-            int destinationIndex;
+            var editor = DocumentTreeEditor.Create(project);
+            if (!editor.CanMove(nodeId, targetId, placement))
+                return DocumentCommandResult<bool>.Failure(project, "The requested document move is not valid.");
+            if (!editor.Move(nodeId, targetId, placement))
+                return DocumentCommandResult<bool>.Failure(project, "The document node is already at that position.");
+            return DocumentCommandResult<bool>.Success(editor.Apply(project), true);
+        }
+    }
+
+    private sealed class DocumentTreeEditor
+    {
+        private readonly List<MutableNode> _roots;
+        private readonly Dictionary<Guid, MutableNode> _nodes;
+        private readonly Dictionary<Guid, List<MutableNode>> _owners;
+
+        private DocumentTreeEditor(List<MutableNode> roots)
+        {
+            _roots = roots;
+            _nodes = new();
+            _owners = new();
+            Index(roots);
+        }
+
+        public int PageCount => _nodes.Values.Count(node => node.Source.IsPage);
+        public static DocumentTreeEditor Create(MerdProject project)
+            => new(project.Document.Nodes.Select(MutableNode.From).ToList());
+        public bool TryGet(Guid id, out MutableNode node) => _nodes.TryGetValue(id, out node!);
+
+        public void Add(Guid? requestedParentId, DocumentNode node, bool page)
+        {
+            var added = MutableNode.From(node);
+            if (!page && requestedParentId is null) _roots.Add(added);
+            else
+            {
+                var container = ResolveContainer(requestedParentId);
+                container.Children.Add(added);
+            }
+            Reindex();
+        }
+
+        public bool Remove(Guid id)
+        {
+            if (!_nodes.TryGetValue(id, out var node) || !_owners.TryGetValue(id, out var owner)) return false;
+            var removed = owner.Remove(node);
+            if (removed) Reindex();
+            return removed;
+        }
+
+        public bool CanMove(Guid id, Guid? targetId, DocumentNodeMovePlacement placement)
+        {
+            if (!_nodes.TryGetValue(id, out var node) || !_owners.ContainsKey(id) || id == targetId) return false;
+            if (targetId is { } target && (!_nodes.TryGetValue(target, out var targetNode) || node.Contains(target))) return false;
+            return placement switch
+            {
+                DocumentNodeMovePlacement.Root => targetId is null,
+                DocumentNodeMovePlacement.Inside => targetId is { } inside && _nodes[inside].Source.IsContainer,
+                DocumentNodeMovePlacement.Before or DocumentNodeMovePlacement.After => targetId is { } sibling && _owners.ContainsKey(sibling),
+                _ => false
+            };
+        }
+
+        public bool Move(Guid id, Guid? targetId, DocumentNodeMovePlacement placement)
+        {
+            var node = _nodes[id];
+            var source = _owners[id];
+            List<MutableNode> destination;
+            var index = 0;
             switch (placement)
             {
                 case DocumentNodeMovePlacement.Root:
-                    destination = project.Document.Nodes;
-                    destinationIndex = destination.Count;
-                    break;
+                    destination = _roots; index = destination.Count; break;
                 case DocumentNodeMovePlacement.Inside:
-                    destination = target!.Children;
-                    destinationIndex = destination.Count;
-                    break;
-                case DocumentNodeMovePlacement.Before:
-                case DocumentNodeMovePlacement.After:
-                    destination = FindOwningCollection(project, target!.Id)!;
-                    destinationIndex = destination.FindIndex(item => item.Id == target.Id);
-                    if (placement == DocumentNodeMovePlacement.After) destinationIndex++;
-                    break;
+                    destination = _nodes[targetId!.Value].Children; index = destination.Count; break;
                 default:
-                    return OperationResult.Failure<bool>("The requested document move is not valid.");
+                    destination = _owners[targetId!.Value];
+                    index = destination.FindIndex(item => item.Source.Id == targetId.Value);
+                    if (placement == DocumentNodeMovePlacement.After) index++;
+                    break;
             }
-            var sourceIndex = source.FindIndex(item => item.Id == nodeId);
-            if (ReferenceEquals(source, destination) && sourceIndex < destinationIndex) destinationIndex--;
-            if (ReferenceEquals(source, destination) && sourceIndex == destinationIndex)
-                return OperationResult.Failure<bool>("The document node is already at that position.");
+            var sourceIndex = source.IndexOf(node);
+            if (ReferenceEquals(source, destination) && sourceIndex < index) index--;
+            if (ReferenceEquals(source, destination) && sourceIndex == index) return false;
             source.RemoveAt(sourceIndex);
-            destination.Insert(Math.Clamp(destinationIndex, 0, destination.Count), node);
-            return OperationResult.Success(true);
+            destination.Insert(Math.Clamp(index, 0, destination.Count), node);
+            Reindex();
+            return true;
         }
+
+        public MerdProject Apply(MerdProject project)
+            => project with { Document = project.Document with { Nodes = _roots.Select(node => node.Freeze()).ToImmutableArray() } };
+
+        private MutableNode ResolveContainer(Guid? requested)
+        {
+            if (requested is { } id && _nodes.TryGetValue(id, out var selected))
+            {
+                if (selected.Source.IsContainer) return selected;
+                if (_owners.TryGetValue(id, out var siblings))
+                {
+                    var parent = _nodes.Values.FirstOrDefault(candidate => ReferenceEquals(candidate.Children, siblings));
+                    if (parent is not null) return parent;
+                }
+            }
+            var chapter = _roots.FirstOrDefault(candidate => candidate.Source.Kind == DocumentNodeKind.Chapter);
+            if (chapter is not null) return chapter;
+            chapter = MutableNode.From(DocumentNode.Chapter("Chapter 1"));
+            _roots.Add(chapter);
+            Reindex();
+            return chapter;
+        }
+
+        private void Reindex() { _nodes.Clear(); _owners.Clear(); Index(_roots); }
+        private void Index(List<MutableNode> children)
+        {
+            foreach (var node in children)
+            {
+                _nodes[node.Source.Id] = node;
+                _owners[node.Source.Id] = children;
+                Index(node.Children);
+            }
+        }
+    }
+
+    private sealed class MutableNode
+    {
+        private MutableNode(DocumentNode source, List<MutableNode> children) { Source = source; Children = children; Title = source.Title; }
+        public DocumentNode Source { get; }
+        public string Title { get; set; }
+        public List<MutableNode> Children { get; }
+        public static MutableNode From(DocumentNode source) => new(source, source.Children.Select(From).ToList());
+        public bool Contains(Guid id) => Children.Any(child => child.Source.Id == id || child.Contains(id));
+        public int CountPages() => (Source.IsPage ? 1 : 0) + Children.Sum(child => child.CountPages());
+        public DocumentNode Freeze() => Source with { Title = Title, Children = Children.Select(child => child.Freeze()).ToImmutableArray() };
     }
 }

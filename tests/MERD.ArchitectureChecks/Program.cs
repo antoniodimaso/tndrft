@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Collections.Immutable;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using MERD.Application.Abstractions;
@@ -24,6 +25,7 @@ using MERD.Infrastructure.Platform;
 using MERD.Infrastructure.Storage;
 using MERD.Presentation.Abstractions;
 using MERD.Presentation.Services;
+using MERD.Plugin.SDK;
 using MERD.TestPlugin;
 using Xunit;
 
@@ -175,14 +177,14 @@ public sealed class MerdArchitectureTests : IDisposable
             {
                 Label = "Flowchart",
                 PlainText = "A -> B",
-                ExtensionData = new Dictionary<string, JsonElement>
+                ExtensionData = new JsonObject
                 {
-                    ["futureFallback"] = JsonSerializer.SerializeToElement(new { mode = "preview" })
+                    ["futureFallback"] = new JsonObject { ["mode"] = "preview" }
                 }
             },
-            ExtensionData = new Dictionary<string, JsonElement>
+            ExtensionData = new JsonObject
             {
-                ["futureMetadata"] = JsonSerializer.SerializeToElement(new { enabled = true })
+                ["futureMetadata"] = new JsonObject { ["enabled"] = true }
             }
         };
         var restored = RoundTrip(block) as PluginBlock;
@@ -215,8 +217,7 @@ public sealed class MerdArchitectureTests : IDisposable
             SchemaVersion = 1,
             Data = new JsonObject { ["preserve"] = 42 }
         };
-        var page = DocumentNode.PageNode("Page");
-        page.Page!.Blocks = [plugin];
+        var page = WithBlocks(DocumentNode.PageNode("Page"), plugin);
         var project = new MerdProject { Document = new MerdDocument { Nodes = [page] } };
         var registry = new MerdPluginRegistry();
         Register(registry, "test.migration", new MigrationProvider());
@@ -246,8 +247,7 @@ public sealed class MerdArchitectureTests : IDisposable
 
     static void CheckPluginRequirements()
     {
-        var page = DocumentNode.PageNode("Page");
-        page.Page!.Blocks =
+        var page = WithBlocks(DocumentNode.PageNode("Page"),
         [
             new PluginBlock { PluginId = "com.example.block", TypeId = "diagram", SchemaVersion = 2 },
         new ParagraphBlock
@@ -260,7 +260,7 @@ public sealed class MerdArchitectureTests : IDisposable
                 }
             }]
         }
-        ];
+        ]);
         var document = new MerdDocument
         {
             Nodes = [page],
@@ -488,10 +488,11 @@ public sealed class MerdArchitectureTests : IDisposable
         var path = Path.Combine(root, "legacy.merd");
         try
         {
-            var document = MerdDocument.CreateNew("Legacy");
-            document.FormatVersion = 5;
-            document.PluginStates =
-            [
+            var document = MerdDocument.CreateNew("Legacy") with
+            {
+                FormatVersion = 5,
+                PluginStates =
+                [
                 new PluginDocumentState
                 {
                     PluginId = "antoniodim.merd.lectern",
@@ -499,7 +500,8 @@ public sealed class MerdArchitectureTests : IDisposable
                     SchemaVersion = 1,
                     Data = new JsonObject { ["pdfPath"] = "legacy.pdf" }
                 }
-            ];
+                ]
+            };
             var legacyJson = JsonSerializer.SerializeToNode(document, JsonOptions())!.AsObject();
             var legacyBlocks = legacyJson["nodes"]![0]!["children"]![0]!["page"]!["blocks"]!.AsArray();
             legacyBlocks.Clear();
@@ -596,8 +598,7 @@ public sealed class MerdArchitectureTests : IDisposable
         var root = CreateTemporaryDirectory("merd-standalone-migration");
         var path = Path.Combine(root, "legacy.merd");
         var project = MerdProject.CreateNew("Migrated document");
-        var page = project.Document.FindFirstPage()!.Page!;
-        page.Blocks =
+        var pageNode = WithBlocks(project.Document.FindFirstPage()!,
         [
             new PluginBlock
             {
@@ -614,7 +615,9 @@ public sealed class MerdArchitectureTests : IDisposable
                 },
                 Fallback = new PluginContentFallback { Label = "Migration", PlainText = "Verified content" }
             }
-        ];
+        ]);
+        project = project with { Document = project.Document with { Nodes = [pageNode] } };
+        var page = pageNode.Page!;
         var repository = new MerdPackageRepository();
         await repository.SaveAsync(path, project);
 
@@ -634,8 +637,7 @@ public sealed class MerdArchitectureTests : IDisposable
         try
         {
             var opaque = new JsonObject { ["future"] = new JsonObject { ["value"] = 42 } };
-            var page = DocumentNode.PageNode("Page");
-            page.Page!.Blocks =
+            var page = WithBlocks(DocumentNode.PageNode("Page"),
             [
                 new PluginBlock
             {
@@ -643,7 +645,7 @@ public sealed class MerdArchitectureTests : IDisposable
                 Data = opaque.DeepClone().AsObject(),
                 Fallback = new PluginContentFallback { Label = "Diagram", PlainText = "A -> B" }
             }
-            ];
+            ]);
             var project = new MerdProject
             {
                 Document = new MerdDocument
@@ -662,8 +664,10 @@ public sealed class MerdArchitectureTests : IDisposable
             var sharedBytes = new byte[] { 1, 2, 3, 4, 5 };
             var firstAsset = ProjectAsset.Create(Guid.NewGuid(), "first.bin", "application/octet-stream", sharedBytes);
             var secondAsset = ProjectAsset.Create(Guid.NewGuid(), "second.bin", "application/octet-stream", sharedBytes);
-            project.Assets.Add(firstAsset.Id, firstAsset);
-            project.Assets.Add(secondAsset.Id, secondAsset);
+            project = project with
+            {
+                Assets = project.Assets.Add(firstAsset.Id, firstAsset).Add(secondAsset.Id, secondAsset)
+            };
             var repository = new MerdPackageRepository();
             repository.SaveAsync(path, project).GetAwaiter().GetResult();
             using (var archive = ZipFile.OpenRead(path))
@@ -697,15 +701,17 @@ public sealed class MerdArchitectureTests : IDisposable
         try
         {
             var project = MerdProject.CreateNew("Limits");
+            var assets = project.Assets.ToBuilder();
             for (var index = 0; index <= DomainRules.MaxAssets; index++)
             {
                 var id = Guid.NewGuid();
-                project.Assets.Add(id, ProjectAsset.Create(
+                assets.Add(id, ProjectAsset.Create(
                     id,
                     $"asset-{index}.bin",
                     "application/octet-stream",
                     []));
             }
+            project = project with { Assets = assets.ToImmutable() };
             AssertThrows<InvalidDataException>(
                 () => new MerdPackageRepository().SaveAsync(Path.Combine(root, "too-many.merd"), project).GetAwaiter().GetResult(),
                 "The writer accepted a project that exceeds the reader's package-entry limits.");
@@ -777,8 +783,16 @@ public sealed class MerdArchitectureTests : IDisposable
     static void CheckDomainNumericValidation()
     {
         var project = MerdProject.CreateNew("Numeric validation");
-        project.Document.FindFirstPage()!.Page!.Settings.WidthMm = double.NaN;
-        project.Document.Settings.DefaultFontSizePt = double.PositiveInfinity;
+        var page = project.Document.FindFirstPage()!;
+        page = page with { Page = page.Page! with { Settings = page.Page.Settings with { WidthMm = double.NaN } } };
+        project = project with
+        {
+            Document = project.Document with
+            {
+                Nodes = [page],
+                Settings = project.Document.Settings with { DefaultFontSizePt = double.PositiveInfinity }
+            }
+        };
         Assert(DomainRules.Validate(project).Count >= 2,
             "Non-finite document measurements passed domain validation.");
     }
@@ -816,17 +830,20 @@ public sealed class MerdArchitectureTests : IDisposable
         var session = new DocumentSession();
         var snapshot = session.Snapshot;
         var originalTitle = snapshot.Title;
-        var originalJson = snapshot.DocumentJson.ToArray();
-        snapshot.Project.Document.Title = "Changed only in the detached snapshot";
-        snapshot.Project.Assets.Add(
-            Guid.NewGuid(),
-            ProjectAsset.Create("snapshot.bin", "application/octet-stream", [1, 2, 3]));
+        var secondRead = session.Snapshot;
+        var changedCopy = snapshot.Project with
+        {
+            Document = snapshot.Project.Document with { Title = "Changed only in a new value" },
+            Assets = snapshot.Project.Assets.Add(
+                Guid.NewGuid(),
+                ProjectAsset.Create("snapshot.bin", "application/octet-stream", [1, 2, 3]))
+        };
 
-        session.MarkDirty();
-        Assert(session.Snapshot.Title == originalTitle, "A detached snapshot changed the live aggregate.");
-        Assert(snapshot.DocumentJson.Span.SequenceEqual(originalJson),
-            "A document snapshot exposed mutable document storage.");
-        Assert(snapshot.Assets.Count == 0, "A document snapshot exposed the live asset dictionary.");
+        Assert(session.Snapshot.Title == originalTitle && changedCopy.Document.Title != originalTitle,
+            "Creating a modified immutable value changed the live aggregate.");
+        Assert(ReferenceEquals(snapshot.Project, secondRead.Project),
+            "An unchanged immutable snapshot was needlessly deep-cloned.");
+        Assert(snapshot.Assets.Count == 0, "A document snapshot exposed mutable asset state.");
     }
 
     static void CheckDrawingLimits()
@@ -845,7 +862,7 @@ public sealed class MerdArchitectureTests : IDisposable
             TypeId = "canvas",
             Data = new JsonObject { ["strokes"] = strokes }
         };
-        project.Document.FindFirstPage()!.Page!.Blocks = [drawing];
+        project = WithFirstPageBlocks(project, drawing);
         Assert(drawing.Data["strokes"]!.AsArray().Count > DomainRules.MaxDrawingStrokes,
             "The drawing limit fixture is not oversized.");
     }
@@ -861,18 +878,20 @@ public sealed class MerdArchitectureTests : IDisposable
 
     static void CheckPluginQuarantineRoundTrip()
     {
-        var document = MerdDocument.CreateNew("Quarantine");
-        document.PluginQuarantine.Add(new PluginQuarantineEntry
+        var document = MerdDocument.CreateNew("Quarantine") with
         {
+            PluginQuarantine = [new PluginQuarantineEntry
+            {
             Kind = "document-state",
             PluginId = "com.example.plugin",
             TypeId = "state",
             SchemaVersion = 2,
             Reason = "invalid state",
             Data = new JsonObject { ["preserve"] = true }
-        });
-        var restored = ProjectSnapshot.Create(new MerdProject { Document = document }).Document;
-        Assert(restored.PluginQuarantine.Count == 1
+            }]
+        };
+        var restored = DocumentSnapshot.Create(new MerdProject { Document = document }).Document;
+        Assert(restored.PluginQuarantine.Length == 1
                && restored.PluginQuarantine[0].Data["preserve"]?.GetValue<bool>() == true,
             "Quarantined plug-in data was not preserved by persistence.");
     }
@@ -911,20 +930,21 @@ public sealed class MerdArchitectureTests : IDisposable
 
     static void CheckPageScopedAssets()
     {
-        var first = DocumentNode.PageNode("First");
-        var second = DocumentNode.PageNode("Second");
         var firstId = Guid.NewGuid();
         var secondId = Guid.NewGuid();
-        first.Page!.Blocks = [PluginImage(firstId)];
-        second.Page!.Blocks = [PluginImage(secondId)];
-        var scoped = DocumentAssetReferences.Collect(first.Page);
+        var first = WithBlocks(DocumentNode.PageNode("First"), PluginImage(firstId));
+        var second = WithBlocks(DocumentNode.PageNode("Second"), PluginImage(secondId));
+        var scoped = DocumentAssetReferences.Collect(first.Page!);
         Assert(scoped.SetEquals([firstId]) && !scoped.Contains(secondId),
             "A page asset inventory included assets belonging only to another page.");
 
-        var project = MerdProject.CreateNew("Assets");
-        project.Document.Nodes = [first, second];
-        project.Assets.Add(firstId, ProjectAsset.Create(firstId, "first.png", "image/png", [1]));
-        project.Assets.Add(secondId, ProjectAsset.Create(secondId, "second.png", "image/png", [2]));
+        var project = MerdProject.CreateNew("Assets") with
+        {
+            Document = MerdProject.CreateNew("Assets").Document with { Nodes = [first, second] },
+            Assets = System.Collections.Immutable.ImmutableDictionary<Guid, ProjectAsset>.Empty
+                .Add(firstId, ProjectAsset.Create(firstId, "first.png", "image/png", [1]))
+                .Add(secondId, ProjectAsset.Create(secondId, "second.png", "image/png", [2]))
+        };
         var session = new DocumentSession();
         session.Replace(project, null, false);
         Assert(new DocumentStructureService(session).Delete(first)
@@ -958,15 +978,15 @@ public sealed class MerdArchitectureTests : IDisposable
     static void CheckFailedSavePreservesSession()
     {
         var session = new DocumentSession();
-        var project = MerdProject.CreateNew("Original");
         var assetId = Guid.NewGuid();
-        project.Assets.Add(assetId, ProjectAsset.Create(
-            assetId,
-            "unused.bin",
-            "application/octet-stream",
-            [1, 2, 3]));
         var originalModifiedUtc = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
-        project.Document.ModifiedUtc = originalModifiedUtc;
+        var project = MerdProject.CreateNew("Original");
+        project = project with
+        {
+            Document = project.Document with { ModifiedUtc = originalModifiedUtc },
+            Assets = project.Assets.Add(assetId, ProjectAsset.Create(
+                assetId, "unused.bin", "application/octet-stream", [1, 2, 3]))
+        };
         session.Replace(project, path: null, isDirty: true);
 
         var service = new DocumentService(
@@ -1001,7 +1021,7 @@ public sealed class MerdArchitectureTests : IDisposable
         var project = MerdProject.CreateNew("Navigation");
         var first = project.Document.FindFirstPage()!;
         var second = DocumentNode.PageNode("Second");
-        project.Document.Nodes.Add(second);
+        project = project with { Document = project.Document with { Nodes = project.Document.Nodes.Add(second) } };
         var session = new DocumentSession();
         session.Replace(project, path: null, isDirty: false);
         var editor = new RecordingEditorGateway();
@@ -1050,13 +1070,13 @@ public sealed class MerdArchitectureTests : IDisposable
         try
         {
             var session = new DocumentSession();
-            var project = MerdProject.CreateNew("Original");
             var assetId = Guid.NewGuid();
-            project.Assets.Add(assetId, ProjectAsset.Create(
-                assetId,
-                "original.bin",
-                "application/octet-stream",
-                [1, 2, 3]));
+            var project = MerdProject.CreateNew("Original");
+            project = project with
+            {
+                Assets = project.Assets.Add(assetId, ProjectAsset.Create(
+                    assetId, "original.bin", "application/octet-stream", [1, 2, 3]))
+            };
             session.Replace(project, path: null, isDirty: true);
             var coordinator = new ImportExportCoordinator([], [new MutatingExporter()], session);
             var result = coordinator.ExportAsync(Path.Combine(root, "document.mutating")).GetAwaiter().GetResult();
@@ -1075,23 +1095,23 @@ public sealed class MerdArchitectureTests : IDisposable
         var mapper = new TiptapDocumentMapper(registry);
         var assetId = Guid.NewGuid();
         var project = MerdProject.CreateNew("Transfer");
-        project.Assets.Add(assetId, ProjectAsset.Create(
-            assetId,
-            "large.bin",
-            "application/octet-stream",
-            new byte[4 * 1024 * 1024]));
-        var page = project.Document.FindFirstPage()!.Page!;
-        page.Blocks =
+        project = project with
+        {
+            Assets = project.Assets.Add(assetId, ProjectAsset.Create(
+                assetId, "large.bin", "application/octet-stream", new byte[4 * 1024 * 1024]))
+        };
+        project = WithFirstPageBlocks(project,
         [
             new PluginBlock
         {
             PluginId = "test.transfer",
             TypeId = "transfer",
             SchemaVersion = 1,
-            Data = [],
+            Data = PluginPayload.EmptyObject,
             AssetIds = [assetId]
         }
-        ];
+        ]);
+        var page = project.Document.FindFirstPage()!.Page!;
 
         var payload = mapper.CreateLoadPayload(page, project);
         Assert(!payload.ContainsKey("assets") && payload.ToJsonString().Length < 100_000,
@@ -1207,8 +1227,7 @@ public sealed class MerdArchitectureTests : IDisposable
             Items = [new ListItemContent { Id = itemId, Runs = [new InlineRun { Text = "Item" }] }]
         };
         var mapper = new TiptapDocumentMapper(new MerdPluginRegistry());
-        var target = new PageContent();
-        mapper.ApplyTiptapDocument(EditorDocument(mapper.ToNode(source)), target);
+        var target = mapper.ApplyTiptapDocument(EditorDocument(mapper.ToNode(source)), new PageContent());
         Assert(target.Blocks.Single() is ListBlock restored
                && restored.Items.Single().Id == itemId,
             "A list item identifier changed during the editor round-trip.");
@@ -1218,12 +1237,11 @@ public sealed class MerdArchitectureTests : IDisposable
     {
         var mapper = new TiptapDocumentMapper(new MerdPluginRegistry());
         var run = new InlineRun { Text = "Stable inline content" };
-        var page = new PageContent { Blocks = [ParagraphBlock.FromText(string.Empty)] };
-        var paragraph = (ParagraphBlock)page.Blocks[0];
-        paragraph.Runs = [run];
+        var paragraph = ParagraphBlock.FromText(string.Empty) with { Runs = [run] };
+        var page = new PageContent { Blocks = [paragraph] };
         var id = run.Id;
 
-        mapper.ApplyTiptapDocument(EditorDocument(mapper.ToNode(paragraph)), page);
+        page = mapper.ApplyTiptapDocument(EditorDocument(mapper.ToNode(paragraph)), page);
 
         Assert(page.Blocks.Single() is ParagraphBlock restored
                && restored.Runs.Single().Id == id,
@@ -1306,18 +1324,18 @@ public sealed class MerdArchitectureTests : IDisposable
     {
         var sourceBytes = new byte[8 * 1024 * 1024];
         sourceBytes[0] = 1;
-        var project = MerdProject.CreateNew("Snapshot");
         var asset = ProjectAsset.Create("asset.bin", "application/octet-stream", sourceBytes);
-        project.Assets.Add(asset.Id, asset);
+        var project = MerdProject.CreateNew("Snapshot");
+        project = project with { Assets = project.Assets.Add(asset.Id, asset) };
 
-        _ = ProjectSnapshot.Create(project);
+        _ = DocumentSnapshot.Create(project);
         var allocationStart = GC.GetAllocatedBytesForCurrentThread();
-        var snapshot = ProjectSnapshot.Create(project);
+        var snapshot = DocumentSnapshot.Create(project);
         var allocated = GC.GetAllocatedBytesForCurrentThread() - allocationStart;
         Assert(ReferenceEquals(asset, snapshot.Assets[asset.Id]),
             "A snapshot copied immutable asset data instead of sharing it.");
-        Assert(!ReferenceEquals(project.Document, snapshot.Document),
-            "A snapshot did not isolate the mutable document structure.");
+        Assert(ReferenceEquals(project.Document, snapshot.Document),
+            "An immutable snapshot copied the document instead of sharing it.");
         Assert(allocated < sourceBytes.Length / 4,
             $"Snapshot creation allocated {allocated} bytes for an immutable {sourceBytes.Length}-byte asset.");
         sourceBytes[0] = 9;
@@ -1341,13 +1359,19 @@ public sealed class MerdArchitectureTests : IDisposable
         var incidentalId = Guid.NewGuid();
         var explicitId = Guid.NewGuid();
         var project = MerdProject.CreateNew("References");
-        project.Document.PluginStates.Add(new PluginDocumentState
+        project = project with
         {
-            PluginId = "test.state",
-            SchemaVersion = 1,
-            Data = new JsonObject { ["ordinaryText"] = incidentalId.ToString("D") },
-            AssetIds = [explicitId]
-        });
+            Document = project.Document with
+            {
+                PluginStates = [new PluginDocumentState
+                {
+                    PluginId = "test.state",
+                    SchemaVersion = 1,
+                    Data = new JsonObject { ["ordinaryText"] = incidentalId.ToString("D") },
+                    AssetIds = [explicitId]
+                }]
+            }
+        };
 
         var references = DocumentAssetReferences.Collect(project.Document);
         Assert(!references.Contains(incidentalId) && references.Contains(explicitId),
@@ -1389,15 +1413,21 @@ public sealed class MerdArchitectureTests : IDisposable
             var page = project.Document.FindFirstPage()?.Page;
             Assert(page is not null
                    && page.Blocks.OfType<ParagraphBlock>().Any(block => block.Runs.Any(run => run.Style.Bold))
-                   && page.Blocks.OfType<ListBlock>().Single().Items.Count == 2,
+                   && page.Blocks.OfType<ListBlock>().Single().Items.Length == 2,
                 "The CommonMark importer did not preserve basic inline and list structure.");
 
-            project.Document.PluginStates.Add(new PluginDocumentState
+            project = project with
             {
-                PluginId = "test.state",
-                SchemaVersion = 1,
-                Data = new JsonObject()
-            });
+                Document = project.Document with
+                {
+                    PluginStates = project.Document.PluginStates.Add(new PluginDocumentState
+                    {
+                        PluginId = "test.state",
+                        SchemaVersion = 1,
+                        Data = new JsonObject()
+                    })
+                }
+            };
             var warnings = new MarkdownExporter().Analyze(project);
             Assert(warnings.Any(item => item.Code == "page-layout")
                    && warnings.Any(item => item.Code == "plugin-state"),
@@ -1411,14 +1441,14 @@ public sealed class MerdArchitectureTests : IDisposable
         var root = CreateTemporaryDirectory("merd-export");
         try
         {
-            var project = MerdProject.CreateNew("Export");
             var assetId = Guid.NewGuid();
-            project.Assets.Add(assetId, ProjectAsset.Create(
-                assetId,
-                "image.png",
-                "image/png",
-                [1, 2, 3]));
-            project.Document.FindFirstPage()!.Page!.Blocks = [PluginImage(assetId)];
+            var project = MerdProject.CreateNew("Export");
+            project = project with
+            {
+                Assets = project.Assets.Add(assetId, ProjectAsset.Create(
+                    assetId, "image.png", "image/png", [1, 2, 3]))
+            };
+            project = WithFirstPageBlocks(project, PluginImage(assetId));
             var target = Path.Combine(root, "export.md");
             DocumentExporterSafety.ExportAtomicallyAsync(new MarkdownExporter(), project, target).GetAwaiter().GetResult();
             var markdown = File.ReadAllText(target);
@@ -1443,8 +1473,9 @@ public sealed class MerdArchitectureTests : IDisposable
         try
         {
             var path = Path.Combine(root, "portable.pdf");
-            var project = MerdProject.CreateNew("Portable PDF");
-            project.Document.FindFirstPage()!.Page!.Blocks = [ParagraphBlock.FromText("Portable text")];
+            var project = WithFirstPageBlocks(
+                MerdProject.CreateNew("Portable PDF"),
+                ParagraphBlock.FromText("Portable text"));
             new PdfExporter().ExportAsync(project, path).GetAwaiter().GetResult();
 
             var bytes = File.ReadAllBytes(path);
@@ -1663,6 +1694,28 @@ public sealed class MerdArchitectureTests : IDisposable
         Fallback = new PluginContentFallback { Label = "Image" }
     };
 
+    static DocumentNode WithBlocks(DocumentNode pageNode, params DocumentBlock[] blocks)
+        => pageNode with { Page = pageNode.Page! with { Blocks = [.. blocks] } };
+
+    static MerdProject WithFirstPageBlocks(MerdProject project, params DocumentBlock[] blocks)
+    {
+        var replaced = false;
+        DocumentNode Replace(DocumentNode node)
+        {
+            if (!replaced && node.Page is not null)
+            {
+                replaced = true;
+                return WithBlocks(node, blocks);
+            }
+
+            if (node.Children.IsDefaultOrEmpty) return node;
+            var children = node.Children.Select(Replace).ToImmutableArray();
+            return children.SequenceEqual(node.Children) ? node : node with { Children = children };
+        }
+
+        return project with { Document = project.Document with { Nodes = project.Document.Nodes.Select(Replace).ToImmutableArray() } };
+    }
+
     static JsonObject PluginRequirement(string pluginId, string typeId, string scope) => new()
     {
         ["pluginId"] = pluginId,
@@ -1688,26 +1741,28 @@ public sealed class MerdArchitectureTests : IDisposable
     {
         public bool ChangesStructure => true;
 
-        public OperationResult<DocumentNode> Execute(MerdProject project)
+        public DocumentCommandResult<DocumentNode> Execute(MerdProject project)
         {
             var chapter = project.Document.Nodes.FirstOrDefault(node => node.IsContainer);
             if (chapter is null)
             {
-                return OperationResult.Failure<DocumentNode>("No chapter is available.");
+                return DocumentCommandResult<DocumentNode>.Failure(project, "No chapter is available.");
             }
             var page = DocumentNode.PageNode("Command page");
-            chapter.Children.Add(page);
-            return OperationResult.Success(page);
+            var index = project.Document.Nodes.IndexOf(chapter);
+            var updated = chapter with { Children = chapter.Children.Add(page) };
+            var candidate = project with { Document = project.Document with { Nodes = project.Document.Nodes.SetItem(index, updated) } };
+            return DocumentCommandResult<DocumentNode>.Success(candidate, page);
         }
 
     }
 
     private sealed class MutateThenFailCommand : IDocumentCommand<bool>
     {
-        public OperationResult<bool> Execute(MerdProject project)
+        public DocumentCommandResult<bool> Execute(MerdProject project)
         {
-            project.Document.Title = "This mutation must be discarded";
-            return OperationResult.Failure<bool>("Expected failure.");
+            var candidate = project with { Document = project.Document with { Title = "This mutation must be discarded" } };
+            return DocumentCommandResult<bool>.Failure(candidate, "Expected failure.");
         }
     }
 
@@ -1717,9 +1772,14 @@ public sealed class MerdArchitectureTests : IDisposable
 
         public Task<MerdProject> ImportAsync(string path, CancellationToken cancellationToken = default)
         {
-            var project = MerdProject.CreateNew("Invalid");
-            project.Document.FindFirstPage()!.Page!.Settings.WidthMm = double.NaN;
-            return Task.FromResult(project);
+            var page = DocumentNode.PageNode("Invalid") with
+            {
+                Page = new PageContent { Settings = new PageSettings { WidthMm = double.NaN } }
+            };
+            return Task.FromResult(new MerdProject
+            {
+                Document = new MerdDocument { Title = "Invalid", Nodes = [DocumentNode.Chapter("Chapter") with { Children = [page] }] }
+            });
         }
     }
 
@@ -1741,8 +1801,11 @@ public sealed class MerdArchitectureTests : IDisposable
 
         public Task SaveAsync(string path, MerdProject project, CancellationToken cancellationToken = default)
         {
-            project.Document.Title = "Mutated snapshot";
-            project.Assets.Clear();
+            project = project with
+            {
+                Document = project.Document with { Title = "Mutated local value" },
+                Assets = project.Assets.Clear()
+            };
             throw new IOException("Expected persistence failure.");
         }
     }
@@ -1765,7 +1828,7 @@ public sealed class MerdArchitectureTests : IDisposable
 
         public Task ExportAsync(MerdProject project, string path, CancellationToken cancellationToken = default)
         {
-            project.Document.Title = "Mutated snapshot";
+            project = project with { Document = project.Document with { Title = "Mutated local value" } };
             File.WriteAllText(path, "exported");
             return Task.CompletedTask;
         }

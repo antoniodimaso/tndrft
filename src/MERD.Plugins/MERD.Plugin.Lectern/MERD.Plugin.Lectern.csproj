@@ -5,6 +5,7 @@
     <ProjectReference Include="..\..\MERD.Domain\MERD.Domain.csproj" />
     <ProjectReference Include="..\..\MERD.Plugin.Contracts\MERD.Plugin.Contracts.csproj" />
     <ProjectReference Include="..\..\MERD.UI.Contracts\MERD.UI.Contracts.csproj" />
+    <ProjectReference Include="..\..\MERD.Plugin.SDK\MERD.Plugin.SDK.csproj" />
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Controls.WebView" />
   </ItemGroup>

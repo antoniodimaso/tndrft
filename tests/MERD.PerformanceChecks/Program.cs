@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Collections.Immutable;
 using System.Text.Json;
 using MERD.Application.Results;
 using MERD.Application.Services;
@@ -63,16 +64,23 @@ static Metric Measure(string name, int iterations, Action action)
 
 static MerdProject CreateProject(int pageCount, int paragraphsPerPage)
 {
-    var chapter = DocumentNode.Chapter("Benchmark");
+    var pages = System.Collections.Immutable.ImmutableArray.CreateBuilder<DocumentNode>(pageCount);
     for (var pageIndex = 0; pageIndex < pageCount; pageIndex++)
     {
         var page = DocumentNode.PageNode($"Page {pageIndex + 1}");
-        page.Page!.Blocks = Enumerable.Range(0, paragraphsPerPage)
-            .Select(paragraph => (DocumentBlock)ParagraphBlock.FromText(
-                $"Paragraph {paragraph + 1} on page {pageIndex + 1}: deterministic benchmark content."))
-            .ToList();
-        chapter.Children.Add(page);
+        page = page with
+        {
+            Page = page.Page! with
+            {
+                Blocks = Enumerable.Range(0, paragraphsPerPage)
+                    .Select(paragraph => (DocumentBlock)ParagraphBlock.FromText(
+                        $"Paragraph {paragraph + 1} on page {pageIndex + 1}: deterministic benchmark content."))
+                    .ToImmutableArray()
+            }
+        };
+        pages.Add(page);
     }
+    var chapter = DocumentNode.Chapter("Benchmark") with { Children = pages.ToImmutable() };
     return new MerdProject { Document = new MerdDocument { Title = "Benchmark", Nodes = [chapter] } };
 }
 

@@ -3,43 +3,59 @@ using MERD.Domain.Documents;
 
 namespace MERD.Application.Results;
 
-/// <summary>
-/// A document mutation executed by the session. Commands are the only supported
-/// application boundary for changing the active aggregate.
-/// </summary>
+public sealed record DocumentCommandResult<T>(MerdProject Project, OperationResult<T> Operation)
+{
+    public static DocumentCommandResult<T> Success(MerdProject project, T value)
+        => new(project, OperationResult.Success(value));
+
+    public static DocumentCommandResult<T> Failure(MerdProject project, string error)
+        => new(project, OperationResult.Failure<T>(error));
+}
+
+/// <summary>A pure transformation of one immutable project revision into another.</summary>
 public interface IDocumentCommand<T>
 {
-    OperationResult<T> Execute(MerdProject project);
+    DocumentCommandResult<T> Execute(MerdProject project);
     bool ChangesStructure => false;
-    DocumentChangeSet Changes => ChangesStructure
-        ? DocumentChangeSet.Structure
-        : DocumentChangeSet.Document;
+    DocumentChangeSet Changes => ChangesStructure ? DocumentChangeSet.Structure : DocumentChangeSet.Document;
 }
 
 public sealed class ReplacePageContentCommand(Guid pageContentId, PageContent content) : IDocumentCommand<bool>
 {
     public DocumentChangeSet Changes { get; } = new(
-        new HashSet<Guid>(),
-        new HashSet<Guid> { pageContentId },
-        new HashSet<Guid>(),
-        new HashSet<Guid>(),
-        new HashSet<string>(StringComparer.Ordinal));
+        new HashSet<Guid>(), new HashSet<Guid> { pageContentId }, new HashSet<Guid>(),
+        new HashSet<Guid>(), new HashSet<string>(StringComparer.Ordinal));
 
-    public OperationResult<bool> Execute(MerdProject project)
+    public DocumentCommandResult<bool> Execute(MerdProject project)
     {
-        var owner = project.Document.Traverse().FirstOrDefault(node => node.Page?.Id == pageContentId);
-        if (owner is null) return OperationResult.Failure<bool>("The edited page no longer exists.");
-        owner.Page = Clone(content);
-        DocumentAssetReferences.RemoveUnreferenced(project);
-        return OperationResult.Success(true);
+        if (!TryReplace(project.Document.Nodes, pageContentId, content, out var nodes))
+            return DocumentCommandResult<bool>.Failure(project, "The edited page no longer exists.");
+        var updated = project with { Document = project.Document with { Nodes = nodes } };
+        updated = DocumentAssetReferences.RemoveUnreferenced(updated);
+        return DocumentCommandResult<bool>.Success(updated, true);
     }
 
-    private static PageContent Clone(PageContent source)
+    private static bool TryReplace(
+        System.Collections.Immutable.ImmutableArray<DocumentNode> source,
+        Guid pageId,
+        PageContent content,
+        out System.Collections.Immutable.ImmutableArray<DocumentNode> result)
     {
-        var project = new MerdProject
+        for (var index = 0; index < source.Length; index++)
         {
-            Document = new MerdDocument { Nodes = [new DocumentNode { Kind = DocumentNodeKind.Page, Page = source }] }
-        };
-        return Services.ProjectSnapshot.Create(project).Document.Nodes.Single().Page!;
+            var node = source[index];
+            if (node.Page?.Id == pageId)
+            {
+                result = source.SetItem(index, node with { Page = content });
+                return true;
+            }
+            if (TryReplace(node.Children, pageId, content, out var children))
+            {
+                result = source.SetItem(index, node with { Children = children });
+                return true;
+            }
+        }
+        result = source;
+        return false;
     }
 }

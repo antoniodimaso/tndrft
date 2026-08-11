@@ -87,7 +87,7 @@ public sealed class MerdArchiveMigrator(MerdPackageRepository? repository = null
                 pair.Value.Sha256,
                 converted.Assets[pair.Key].Sha256,
                 StringComparison.OrdinalIgnoreCase))
-            || source.Document.PluginQuarantine.Count != converted.Document.PluginQuarantine.Count)
+            || source.Document.PluginQuarantine.Length != converted.Document.PluginQuarantine.Length)
         {
             throw new InvalidDataException("The converted archive is not semantically equivalent to its source.");
         }
@@ -115,7 +115,7 @@ public sealed class MerdArchiveMigrator(MerdPackageRepository? repository = null
             analysisOnly,
             true,
             backupPath,
-            project.Document.PluginQuarantine.Count,
+            project.Document.PluginQuarantine.Length,
             null);
 
     private static MerdMigrationResult Failure(string path, bool analysisOnly, Exception exception)

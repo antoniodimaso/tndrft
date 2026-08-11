@@ -1,6 +1,9 @@
+using System.Collections.Immutable;
 using System.Text.Json.Nodes;
 using MERD.Domain.Blocks;
 using MERD.Domain.Documents;
+using MERD.Domain.Styling;
+using MERD.Plugin.SDK;
 
 namespace MERD.Infrastructure.Storage;
 
@@ -10,220 +13,132 @@ internal static class MerdDocumentMigrator
     {
         ArgumentNullException.ThrowIfNull(document);
         if (sourceVersion is < 1 or > MerdDocument.CurrentFormatVersion)
-        {
             throw new InvalidDataException($"Unsupported MERD format version {sourceVersion}.");
-        }
 
         for (var version = sourceVersion; version < MerdDocument.CurrentFormatVersion; version++)
         {
             document = version switch
             {
-                1 => MigrateFrom1To2(document),
-                2 => MigrateFrom2To3(document),
-                3 => MigrateFrom3To4(document),
+                1 or 2 or 3 => Normalize(document),
                 4 => MigrateFrom4To5(document),
-                5 => MigrateFrom5To6(document),
-                6 => MigrateFrom6To7(document),
-                7 => MigrateFrom7To8(document),
-                8 => MigrateFrom8To9(document),
+                5 => SanitizeLecternState(document),
+                6 => AddDeclaredLegacyAssetReferences(document),
+                7 => Normalize(document),
+                8 => document,
                 _ => throw new InvalidDataException($"Missing migration from MERD format version {version}.")
             };
         }
-
-        Normalize(document);
-        document.FormatVersion = MerdDocument.CurrentFormatVersion;
-        return document;
-    }
-
-    private static MerdDocument MigrateFrom1To2(MerdDocument document)
-    {
-        document.Settings ??= new DocumentSettings();
-        return document;
-    }
-
-    private static MerdDocument MigrateFrom2To3(MerdDocument document)
-        => document;
-
-    private static MerdDocument MigrateFrom3To4(MerdDocument document)
-    {
-        Normalize(document);
-        return document;
+        return Normalize(document) with { FormatVersion = MerdDocument.CurrentFormatVersion };
     }
 
     private static MerdDocument MigrateFrom4To5(MerdDocument document)
     {
-        document.PluginStates ??= [];
-        if (document.ExtensionData?.Remove("lectern", out var legacyLectern) == true
-            && legacyLectern.ValueKind == System.Text.Json.JsonValueKind.Object)
+        if (document.ExtensionData is null) return document;
+        var extension = document.ExtensionData.ToJsonObject();
+        if (extension.Remove("lectern", out var legacyLectern) && legacyLectern is JsonObject data)
         {
-            var data = JsonNode.Parse(legacyLectern.GetRawText()) as JsonObject ?? [];
-            document.PluginStates.Add(new PluginDocumentState
+            var states = document.PluginStates.Add(new PluginDocumentState
             {
                 PluginId = "antoniodim.merd.lectern",
                 TypeId = "state",
                 SchemaVersion = 1,
                 Data = data
             });
+            return document with { PluginStates = states, ExtensionData = PayloadOrNull(extension) };
         }
         return document;
     }
 
-    private static MerdDocument MigrateFrom5To6(MerdDocument document)
-    {
-        SanitizeLecternState(document);
-        return document;
-    }
-
-    private static MerdDocument MigrateFrom6To7(MerdDocument document)
-    {
-        foreach (var state in document.PluginStates)
+    private static MerdDocument SanitizeLecternState(MerdDocument document)
+        => document with
         {
-            state.AssetIds ??= [];
-            foreach (var id in CollectLegacyAssetIds(state.Data))
+            PluginStates = document.PluginStates.Select(state =>
             {
-                if (!state.AssetIds.Contains(id)) state.AssetIds.Add(id);
-            }
-        }
-        return document;
-    }
+                if (!string.Equals(state.PluginId, "antoniodim.merd.lectern", StringComparison.Ordinal)
+                    || !string.Equals(state.TypeId, "state", StringComparison.Ordinal)) return state;
+                var data = state.Data.ToJsonObject();
+                data.Remove("pdfPath");
+                return state with { Data = data, SchemaVersion = Math.Max(2, state.SchemaVersion) };
+            }).ToImmutableArray()
+        };
 
-    private static MerdDocument MigrateFrom7To8(MerdDocument document)
-    {
-        Normalize(document);
-        return document;
-    }
-
-    private static MerdDocument MigrateFrom8To9(MerdDocument document)
-    {
-        // v9 changes package asset addressing. The logical document shape is
-        // unchanged here; native content is projected by the plug-in boundary
-        // before the converted package is written.
-        return document;
-    }
-
-    private static void Normalize(MerdDocument document)
-    {
-        document.Settings ??= new DocumentSettings();
-        document.PluginStates ??= [];
-        document.PluginStates = document.PluginStates.OfType<PluginDocumentState>().ToList();
-        foreach (var state in document.PluginStates)
+    private static MerdDocument AddDeclaredLegacyAssetReferences(MerdDocument document)
+        => document with
         {
-            state.Data ??= [];
-            state.AssetIds ??= [];
-            state.AssetIds = state.AssetIds.Where(id => id != Guid.Empty).Distinct().Order().ToList();
-            state.SchemaVersion = Math.Max(1, state.SchemaVersion);
-        }
-        SanitizeLecternState(document);
-        document.PluginStates = document.PluginStates
-            .OrderBy(state => state.PluginId, StringComparer.Ordinal)
-            .ThenBy(state => state.TypeId, StringComparer.Ordinal)
-            .ToList();
-        document.Nodes = document.Nodes?.OfType<DocumentNode>().ToList() ?? [];
-        NormalizeNodes(document.Nodes);
-    }
-
-    private static void SanitizeLecternState(MerdDocument document)
-    {
-        foreach (var state in document.PluginStates.Where(state =>
-                     string.Equals(state.PluginId, "antoniodim.merd.lectern", StringComparison.Ordinal)
-                     && string.Equals(state.TypeId, "state", StringComparison.Ordinal)))
-        {
-            state.Data.Remove("pdfPath");
-            if (state.SchemaVersion == 1)
+            PluginStates = document.PluginStates.Select(state =>
             {
-                state.SchemaVersion = 2;
-            }
-        }
-    }
+                var ids = state.AssetIds;
+                if (state.Data["pdfAssetId"]?.GetValue<string>() is { } text
+                    && Guid.TryParse(text, out var id) && id != Guid.Empty && !ids.Contains(id))
+                    ids = ids.Add(id);
+                return state with { AssetIds = ids };
+            }).ToImmutableArray()
+        };
 
-    private static void NormalizeNodes(IEnumerable<DocumentNode> nodes)
-    {
-        foreach (var node in nodes)
+    private static MerdDocument Normalize(MerdDocument document)
+        => SanitizeLecternState(document with
         {
-            node.Children = node.Children?.OfType<DocumentNode>().ToList() ?? [];
-            if (node.Page is { } page)
-            {
-                page.Settings ??= new PageSettings();
-                page.Blocks = page.Blocks?.OfType<DocumentBlock>().ToList() ?? [];
-                NormalizeBlocks(page.Blocks);
-                if (page.Blocks.Count == 0)
+            PluginStates = document.PluginStates
+                .Select(state => state with
                 {
-                    page.Blocks.Add(ParagraphBlock.FromText(string.Empty));
-                }
-            }
-            NormalizeNodes(node.Children);
-        }
-    }
+                    SchemaVersion = Math.Max(1, state.SchemaVersion),
+                    AssetIds = state.AssetIds.Where(id => id != Guid.Empty).Distinct().Order().ToImmutableArray()
+                })
+                .OrderBy(state => state.PluginId, StringComparer.Ordinal)
+                .ThenBy(state => state.TypeId, StringComparer.Ordinal)
+                .ToImmutableArray(),
+            Nodes = document.Nodes.Select(NormalizeNode).ToImmutableArray()
+        });
 
-    private static void NormalizeBlocks(IEnumerable<DocumentBlock> blocks)
-    {
-        foreach (var block in blocks)
+    private static DocumentNode NormalizeNode(DocumentNode node)
+        => node with
         {
-            switch (block)
-            {
-                case ParagraphBlock paragraph:
-                    paragraph.Style ??= new MERD.Domain.Styling.ParagraphStyle();
-                    paragraph.Runs = paragraph.Runs?.OfType<InlineRun>().ToList() ?? [];
-                    if (paragraph.Runs.Count == 0) paragraph.Runs.Add(new InlineRun());
-                    foreach (var run in paragraph.Runs)
-                    {
-                        run.Style ??= new MERD.Domain.Styling.TextStyle();
-                        NormalizeInline(run.PluginContent);
-                    }
-                    break;
-                case ListBlock list:
-                    list.Items = list.Items?.OfType<ListItemContent>().ToList() ?? [];
-                    foreach (var item in list.Items)
-                    {
-                        if (item.Id == Guid.Empty) item.Id = Guid.NewGuid();
-                        item.Style ??= new MERD.Domain.Styling.ParagraphStyle();
-                        item.Runs = item.Runs?.OfType<InlineRun>().ToList() ?? [];
-                        if (item.Runs.Count == 0) item.Runs.Add(new InlineRun());
-                        foreach (var run in item.Runs)
-                        {
-                            run.Style ??= new MERD.Domain.Styling.TextStyle();
-                            NormalizeInline(run.PluginContent);
-                        }
-                    }
-                    break;
-                case PluginBlock plugin:
-                    plugin.Data ??= [];
-                    plugin.AssetIds ??= [];
-                    plugin.SchemaVersion = Math.Max(1, plugin.SchemaVersion);
-                    break;
-            }
-        }
+            Children = node.Children.Select(NormalizeNode).ToImmutableArray(),
+            Page = node.Page is null ? null : NormalizePage(node.Page)
+        };
+
+    private static PageContent NormalizePage(PageContent page)
+    {
+        var blocks = page.Blocks.Select(NormalizeBlock).ToImmutableArray();
+        if (blocks.Length == 0) blocks = [ParagraphBlock.FromText(string.Empty)];
+        return page with { Blocks = blocks };
     }
 
-    private static void NormalizeInline(PluginInlineContent? plugin)
+    private static DocumentBlock NormalizeBlock(DocumentBlock block) => block switch
     {
-        if (plugin is null) return;
-        plugin.Data ??= [];
-        plugin.AssetIds ??= [];
-        plugin.SchemaVersion = Math.Max(1, plugin.SchemaVersion);
-    }
-
-    private static IEnumerable<Guid> CollectLegacyAssetIds(JsonNode? root)
-    {
-        if (root is null) yield break;
-        var pending = new Stack<JsonNode>();
-        pending.Push(root);
-        while (pending.TryPop(out var node))
+        ParagraphBlock paragraph => paragraph with
         {
-            switch (node)
+            Runs = NormalizeRuns(paragraph.Runs)
+        },
+        ListBlock list => list with
+        {
+            Items = list.Items.Select(item => item with
             {
-                case JsonValue value when value.TryGetValue<string>(out var text)
-                    && Guid.TryParse(text, out var id)
-                    && id != Guid.Empty:
-                    yield return id;
-                    break;
-                case JsonObject value:
-                    foreach (var child in value.Select(item => item.Value).OfType<JsonNode>()) pending.Push(child);
-                    break;
-                case JsonArray value:
-                    foreach (var child in value.OfType<JsonNode>()) pending.Push(child);
-                    break;
+                Id = item.Id == Guid.Empty ? Guid.NewGuid() : item.Id,
+                Runs = NormalizeRuns(item.Runs)
+            }).ToImmutableArray()
+        },
+        PluginBlock plugin => plugin with
+        {
+            SchemaVersion = Math.Max(1, plugin.SchemaVersion),
+            AssetIds = plugin.AssetIds.Where(id => id != Guid.Empty).Distinct().ToImmutableArray()
+        },
+        _ => block
+    };
+
+    private static ImmutableArray<InlineRun> NormalizeRuns(ImmutableArray<InlineRun> runs)
+    {
+        if (runs.Length == 0) return [new InlineRun()];
+        return runs.Select(run => run.PluginContent is null ? run : run with
+        {
+            PluginContent = run.PluginContent with
+            {
+                SchemaVersion = Math.Max(1, run.PluginContent.SchemaVersion),
+                AssetIds = run.PluginContent.AssetIds.Where(id => id != Guid.Empty).Distinct().ToImmutableArray()
             }
-        }
+        }).ToImmutableArray();
     }
+
+    private static PluginPayload? PayloadOrNull(JsonObject value)
+        => value.Count == 0 ? null : value;
 }

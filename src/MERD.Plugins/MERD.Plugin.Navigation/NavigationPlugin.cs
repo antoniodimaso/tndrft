@@ -181,12 +181,12 @@ public sealed partial class NavigationPlugin : ObservableObject,
         PruneExpansion();
         UnsubscribeExpansion();
         RootNodes.Clear();
-        for (var index = 0; index < project.Document.Nodes.Count; index++)
+        for (var index = 0; index < project.Document.Nodes.Length; index++)
         {
             var node = project.Document.Nodes[index];
             RootNodes.Add(new DocumentNodeViewModel(
                 node,
-                isLastSibling: index == project.Document.Nodes.Count - 1,
+                isLastSibling: index == project.Document.Nodes.Length - 1,
                 expansionStates: _expansion));
         }
         SubscribeExpansion();

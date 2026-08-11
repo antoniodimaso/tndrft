@@ -55,8 +55,11 @@ internal static class TiptapStyleMapper
 
     public static TextStyle ParseTextStyle(JsonArray? marks)
     {
-        var style = new TextStyle();
-        if (marks is null) return style;
+        var bold = false; var italic = false; var underline = false; var strike = false;
+        var superscript = false; var subscript = false;
+        var fontFamily = TextStyle.DefaultFontFamily; var fontSize = TextStyle.DefaultFontSizePt;
+        var foreground = "#FF000000"; string? highlight = null;
+        if (marks is null) return new TextStyle();
         for (var index = 0; index < marks.Count; index++)
         {
             if (marks[index] is not JsonObject mark)
@@ -65,25 +68,30 @@ internal static class TiptapStyleMapper
             var attrs = mark["attrs"] as JsonObject;
             switch (type)
             {
-                case "bold": style.Bold = true; break;
-                case "italic": style.Italic = true; break;
-                case "underline": style.Underline = true; break;
-                case "strike": style.Strikethrough = true; break;
-                case "superscript": style.Superscript = true; break;
-                case "subscript": style.Subscript = true; break;
+                case "bold": bold = true; break;
+                case "italic": italic = true; break;
+                case "underline": underline = true; break;
+                case "strike": strike = true; break;
+                case "superscript": superscript = true; break;
+                case "subscript": subscript = true; break;
                 case "textStyle":
-                    style.FontFamily = attrs?["fontFamily"]?.GetValue<string>() ?? style.FontFamily;
-                    style.FontSizePt = Positive(attrs?["fontSize"]?.GetValue<double?>(), style.FontSizePt);
-                    style.ForegroundHex = ToArgbColor(attrs?["color"]?.GetValue<string>());
+                    fontFamily = attrs?["fontFamily"]?.GetValue<string>() ?? fontFamily;
+                    fontSize = Positive(attrs?["fontSize"]?.GetValue<double?>(), fontSize);
+                    foreground = ToArgbColor(attrs?["color"]?.GetValue<string>());
                     break;
                 case "highlight":
-                    style.HighlightHex = ToArgbColor(attrs?["color"]?.GetValue<string>());
+                    highlight = ToArgbColor(attrs?["color"]?.GetValue<string>());
                     break;
                 default:
                     throw new InvalidDataException($"Unsupported editor text mark '{type ?? "<missing>"}'.");
             }
         }
-        return style;
+        return new TextStyle
+        {
+            Bold = bold, Italic = italic, Underline = underline, Strikethrough = strike,
+            Superscript = superscript, Subscript = subscript, FontFamily = fontFamily,
+            FontSizePt = fontSize, ForegroundHex = foreground, HighlightHex = highlight
+        };
     }
 
     public static ParagraphStyle ParseParagraphStyle(JsonObject? attrs) => new()

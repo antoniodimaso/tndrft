@@ -26,16 +26,14 @@ public static class DocumentAssetReferences
         return result;
     }
 
-    public static int RemoveUnreferenced(MerdProject project)
+    public static MerdProject RemoveUnreferenced(MerdProject project)
     {
         ArgumentNullException.ThrowIfNull(project);
         var referenced = Collect(project.Document);
         var unused = project.Assets.Keys.Where(id => !referenced.Contains(id)).ToArray();
-        foreach (var id in unused)
-        {
-            project.Assets.Remove(id);
-        }
-        return unused.Length;
+        return unused.Length == 0
+            ? project
+            : project with { Assets = project.Assets.RemoveRange(unused) };
     }
 
     private static void CollectBlocks(IEnumerable<DocumentBlock> blocks, HashSet<Guid> result)

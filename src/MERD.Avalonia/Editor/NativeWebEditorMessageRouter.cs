@@ -150,7 +150,7 @@ public sealed partial class NativeWebEditorGateway
             return false;
         }
 
-        mapper.ApplyTiptapDocument(objectPayload["document"], _currentPage);
+        _currentPage = mapper.ApplyTiptapDocument(objectPayload["document"], _currentPage);
         if (_currentProject is not null)
         {
             DocumentAssetReferences.RemoveUnreferenced(_currentProject);
@@ -298,4 +298,3 @@ public sealed partial class NativeWebEditorGateway
     }
 
 }
-

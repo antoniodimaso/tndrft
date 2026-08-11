@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Collections.Immutable;
 using DocumentFormat.OpenXml.Packaging;
 using MERD.Application.Abstractions;
 using MERD.Domain;
@@ -25,20 +26,13 @@ public sealed class DocxImporter : IDocumentImporter, IBackgroundDocumentConvert
         var wordDocument = mainPart.Document ?? throw new InvalidDataException("The Word document has no document root.");
         var body = wordDocument.Body ?? throw new InvalidDataException("The Word document has no body.");
 
-        var project = new MerdProject
-        {
-            Document = new MerdDocument
-            {
-                Title = ImportSafety.DocumentTitleFromPath(path),
-                Nodes = []
-            }
-        };
-
-        var currentChapter = DocumentNode.Chapter(project.Document.Title);
-        var currentPage = DocumentNode.PageNode("Document");
-        currentPage.Page!.Blocks.Clear();
+        var title = ImportSafety.DocumentTitleFromPath(path);
+        var roots = new List<MutableNode>();
+        var assets = ImmutableDictionary.CreateBuilder<Guid, ProjectAsset>();
+        var currentChapter = MutableNode.Chapter(title);
+        var currentPage = MutableNode.Page("Document");
         currentChapter.Children.Add(currentPage);
-        project.Document.Nodes.Add(currentChapter);
+        roots.Add(currentChapter);
 
         foreach (var element in body.ChildElements)
         {
@@ -50,71 +44,66 @@ public sealed class DocxImporter : IDocumentImporter, IBackgroundDocumentConvert
                     var text = paragraph.InnerText.Trim();
                     if (IsHeading(styleId, 1) && text.Length != 0)
                     {
-                        currentChapter = DocumentNode.Chapter(text);
-                        currentPage = DocumentNode.PageNode(text);
-                        currentPage.Page!.Blocks.Clear();
+                        currentChapter = MutableNode.Chapter(text);
+                        currentPage = MutableNode.Page(text);
                         currentChapter.Children.Add(currentPage);
-                        project.Document.Nodes.Add(currentChapter);
+                        roots.Add(currentChapter);
                     }
                     else if (IsHeading(styleId, 2) && text.Length != 0)
                     {
-                        var section = DocumentNode.Chapter(text);
-                        currentPage = DocumentNode.PageNode(text);
-                        currentPage.Page!.Blocks.Clear();
+                        var section = MutableNode.Chapter(text);
+                        currentPage = MutableNode.Page(text);
                         section.Children.Add(currentPage);
                         currentChapter.Children.Add(section);
                     }
                     else
                     {
                         var block = ConvertParagraph(paragraph, styleId);
-                        currentPage.Page!.Blocks.Add(block);
-                        ImportImages(paragraph, mainPart, project, currentPage.Page, cancellationToken);
+                        currentPage.Blocks.Add(block);
+                        ImportImages(paragraph, mainPart, assets, currentPage.Blocks, cancellationToken);
                     }
                     break;
                 case W.Table table:
                     foreach (var row in table.Elements<W.TableRow>())
                     {
                         var cells = row.Elements<W.TableCell>().Select(cell => cell.InnerText.Trim());
-                        currentPage.Page!.Blocks.Add(ParagraphBlock.FromText(string.Join("\t", cells)));
+                        currentPage.Blocks.Add(ParagraphBlock.FromText(string.Join("\t", cells)));
                     }
                     break;
             }
         }
 
-        RemoveEmptyPlaceholderRoots(project.Document);
-        foreach (var page in project.Document.Traverse().Where(node => node.IsPage).Select(node => node.Page!))
+        RemoveEmptyPlaceholderRoots(roots, title);
+        var project = new MerdProject
         {
-            if (page.Blocks.Count == 0)
-            {
-                page.Blocks.Add(ParagraphBlock.FromText(string.Empty));
-            }
-        }
-
+            Document = new MerdDocument { Title = title, Nodes = roots.Select(node => node.Freeze()).ToImmutableArray() },
+            Assets = assets.ToImmutable()
+        };
         return Task.FromResult(project);
     }
 
 
-    private static void RemoveEmptyPlaceholderRoots(MerdDocument document)
+    private static void RemoveEmptyPlaceholderRoots(List<MutableNode> roots, string title)
     {
-        if (document.Nodes.Count <= 1)
+        if (roots.Count <= 1)
         {
             return;
         }
 
-        document.Nodes.RemoveAll(node => IsEmpty(node));
-        if (document.Nodes.Count == 0)
+        roots.RemoveAll(node => IsEmpty(node));
+        if (roots.Count == 0)
         {
-            var chapter = DocumentNode.Chapter(document.Title);
-            chapter.Children.Add(DocumentNode.PageNode("Document"));
-            document.Nodes.Add(chapter);
+            var chapter = MutableNode.Chapter(title);
+            chapter.Children.Add(MutableNode.Page("Document"));
+            roots.Add(chapter);
         }
     }
 
-    private static bool IsEmpty(DocumentNode node)
+    private static bool IsEmpty(MutableNode node)
     {
         if (node.IsPage)
         {
-            return node.Page is null || node.Page.Blocks.Count == 0;
+            return node.Blocks.Count == 0;
         }
 
         return node.Children.Count == 0 || node.Children.All(IsEmpty);
@@ -123,11 +112,7 @@ public sealed class DocxImporter : IDocumentImporter, IBackgroundDocumentConvert
     private static ParagraphBlock ConvertParagraph(W.Paragraph paragraph, string styleId)
     {
         var role = IsHeading(styleId, 3) ? ParagraphRole.Heading2 : ParagraphRole.Normal;
-        var block = new ParagraphBlock
-        {
-            Role = role,
-            Runs = []
-        };
+        var runs = new List<InlineRun>();
 
         foreach (var run in paragraph.Elements<W.Run>())
         {
@@ -151,7 +136,7 @@ public sealed class DocxImporter : IDocumentImporter, IBackgroundDocumentConvert
                 ? halfPoints / 2d
                 : TextStyle.DefaultFontSizePt;
 
-            block.Runs.Add(new InlineRun
+            runs.Add(new InlineRun
             {
                 Text = text,
                 Style = new TextStyle
@@ -167,13 +152,10 @@ public sealed class DocxImporter : IDocumentImporter, IBackgroundDocumentConvert
             });
         }
 
-        if (block.Runs.Count == 0)
-        {
-            block.Runs.Add(new InlineRun());
-        }
+        if (runs.Count == 0) runs.Add(new InlineRun());
 
         var justification = paragraph.ParagraphProperties?.Justification?.Val?.Value;
-        block.Style.Alignment = justification is null
+        var alignment = justification is null
             ? ParagraphAlignment.Left
             : justification.Value == W.JustificationValues.Center
                 ? ParagraphAlignment.Center
@@ -183,7 +165,12 @@ public sealed class DocxImporter : IDocumentImporter, IBackgroundDocumentConvert
                         ? ParagraphAlignment.Justify
                         : ParagraphAlignment.Left;
 
-        return block;
+        return new ParagraphBlock
+        {
+            Role = role,
+            Runs = runs.ToImmutableArray(),
+            Style = new ParagraphStyle { Alignment = alignment }
+        };
     }
 
 
@@ -196,8 +183,8 @@ public sealed class DocxImporter : IDocumentImporter, IBackgroundDocumentConvert
     private static void ImportImages(
         W.Paragraph paragraph,
         MainDocumentPart mainPart,
-        MerdProject project,
-        PageContent page,
+        ImmutableDictionary<Guid, ProjectAsset>.Builder assets,
+        List<DocumentBlock> blocks,
         CancellationToken cancellationToken)
     {
         foreach (var blip in paragraph.Descendants<A.Blip>())
@@ -225,11 +212,11 @@ public sealed class DocxImporter : IDocumentImporter, IBackgroundDocumentConvert
             };
             var asset = ProjectAsset.FromOwnedBytes(
                 Guid.NewGuid(),
-                $"word-image-{project.Assets.Count + 1}{extension}",
+                $"word-image-{assets.Count + 1}{extension}",
                 imagePart.ContentType,
                 data);
-            project.Assets.Add(asset.Id, asset);
-            page.Blocks.Add(BuiltInPluginContent.Image(asset.Id, asset.FileName));
+            assets.Add(asset.Id, asset);
+            blocks.Add(BuiltInPluginContent.Image(asset.Id, asset.FileName));
         }
     }
 
@@ -246,5 +233,24 @@ public sealed class DocxImporter : IDocumentImporter, IBackgroundDocumentConvert
 
         var hex = value.TrimStart('#');
         return hex.Length == 6 ? "#FF" + hex.ToUpperInvariant() : "#FF000000";
+    }
+
+    private sealed class MutableNode
+    {
+        private MutableNode(DocumentNode source) { Source = source; }
+        public DocumentNode Source { get; }
+        public bool IsPage => Source.IsPage;
+        public List<MutableNode> Children { get; } = [];
+        public List<DocumentBlock> Blocks { get; } = [];
+        public static MutableNode Chapter(string title) => new(DocumentNode.Chapter(title));
+        public static MutableNode Page(string title) => new(DocumentNode.PageNode(title));
+        public DocumentNode Freeze() => Source with
+        {
+            Children = Children.Select(child => child.Freeze()).ToImmutableArray(),
+            Page = IsPage ? Source.Page! with
+            {
+                Blocks = (Blocks.Count == 0 ? [ParagraphBlock.FromText(string.Empty)] : Blocks).ToImmutableArray()
+            } : null
+        };
     }
 }

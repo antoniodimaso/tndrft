@@ -1,6 +1,7 @@
 
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Collections.Immutable;
 using MERD.Application.Abstractions;
 using MERD.Domain;
 using MERD.Domain.Blocks;
@@ -65,7 +66,7 @@ public sealed partial class TiptapDocumentMapper : IMerdEditorMappingContext
         };
     }
 
-    public void ApplyTiptapDocument(JsonNode? document, PageContent target)
+    public PageContent ApplyTiptapDocument(JsonNode? document, PageContent target)
     {
         if (document is not JsonObject root || root["type"]?.GetValue<string>() != "doc")
         {
@@ -94,47 +95,47 @@ public sealed partial class TiptapDocumentMapper : IMerdEditorMappingContext
             blocks.Add(block);
         }
 
-        PreserveInlineIdentifiers(target.Blocks, blocks);
-        target.Blocks.Clear();
-        target.Blocks.AddRange(blocks.Count == 0 ? [ParagraphBlock.FromText(string.Empty)] : blocks);
+        var updated = blocks.Count == 0 ? [ParagraphBlock.FromText(string.Empty)] : blocks;
+        var preserved = PreserveInlineIdentifiers(target.Blocks, updated);
+        return target with { Blocks = preserved };
     }
 
-    private static void PreserveInlineIdentifiers(
+    private static ImmutableArray<DocumentBlock> PreserveInlineIdentifiers(
         IReadOnlyList<DocumentBlock> previous,
         IReadOnlyList<DocumentBlock> updated)
     {
         var previousById = previous.ToDictionary(block => block.Id);
+        var result = ImmutableArray.CreateBuilder<DocumentBlock>(updated.Count);
         foreach (var block in updated)
         {
-            if (!previousById.TryGetValue(block.Id, out var original)) continue;
-            PreserveInlineIdentifiers(original, block);
+            result.Add(previousById.TryGetValue(block.Id, out var original)
+                ? PreserveInlineIdentifiers(original, block)
+                : block);
         }
+        return result.ToImmutable();
     }
 
-    private static void PreserveInlineIdentifiers(DocumentBlock original, DocumentBlock updated)
+    private static DocumentBlock PreserveInlineIdentifiers(DocumentBlock original, DocumentBlock updated)
     {
         switch (original, updated)
         {
             case (ParagraphBlock oldParagraph, ParagraphBlock newParagraph):
-                PreserveRunIdentifiers(oldParagraph.Runs, newParagraph.Runs);
-                break;
+                return newParagraph with { Runs = PreserveRunIdentifiers(oldParagraph.Runs, newParagraph.Runs) };
             case (ListBlock oldList, ListBlock newList):
-                for (var index = 0; index < Math.Min(oldList.Items.Count, newList.Items.Count); index++)
-                {
-                    PreserveRunIdentifiers(oldList.Items[index].Runs, newList.Items[index].Runs);
-                }
-                break;
+                var items = newList.Items.Select((item, index) => index < oldList.Items.Length
+                    ? item with { Runs = PreserveRunIdentifiers(oldList.Items[index].Runs, item.Runs) }
+                    : item).ToImmutableArray();
+                return newList with { Items = items };
         }
+        return updated;
     }
 
-    private static void PreserveRunIdentifiers(
+    private static ImmutableArray<InlineRun> PreserveRunIdentifiers(
         IReadOnlyList<InlineRun> previous,
         IReadOnlyList<InlineRun> updated)
     {
-        for (var index = 0; index < Math.Min(previous.Count, updated.Count); index++)
-        {
-            updated[index].Id = previous[index].Id;
-        }
+        return updated.Select((run, index) => index < previous.Count ? run with { Id = previous[index].Id } : run)
+            .ToImmutableArray();
     }
 
     public JsonObject ToNode(DocumentBlock block)
@@ -295,12 +296,7 @@ public sealed partial class TiptapDocumentMapper : IMerdEditorMappingContext
     private ListBlock FromListNode(JsonObject node)
     {
         var attrs = node["attrs"] as JsonObject;
-        var list = new ListBlock
-        {
-            Id = ParseGuid(attrs?["blockId"]),
-            Ordered = node["type"]?.GetValue<string>() == "orderedList",
-            StartIndex = Math.Max(1, attrs?["start"]?.GetValue<int?>() ?? 1)
-        };
+        var result = new List<ListItemContent>();
 
         if (node["content"] is not JsonArray items)
         {
@@ -318,14 +314,20 @@ public sealed partial class TiptapDocumentMapper : IMerdEditorMappingContext
             {
                 throw new InvalidDataException($"Editor list item {index + 1} has unsupported content.");
             }
-            list.Items.Add(new ListItemContent
+            result.Add(new ListItemContent
             {
                 Id = ParseGuid((paragraph["attrs"] as JsonObject)?["blockId"]),
                 Runs = ParseRuns(paragraph["content"] as JsonArray),
                 Style = ParseParagraphStyle(paragraph["attrs"] as JsonObject)
             });
         }
-        return list;
+        return new ListBlock
+        {
+            Id = ParseGuid(attrs?["blockId"]),
+            Ordered = node["type"]?.GetValue<string>() == "orderedList",
+            StartIndex = Math.Max(1, attrs?["start"]?.GetValue<int?>() ?? 1),
+            Items = result.ToImmutableArray()
+        };
     }
 
     private static HorizontalRuleBlock FromRuleNode(JsonObject node)
@@ -343,11 +345,10 @@ public sealed partial class TiptapDocumentMapper : IMerdEditorMappingContext
     {
         var nested = (node["content"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault();
         var paragraph = nested is null ? ParagraphBlock.FromText(string.Empty) : FromParagraphNode(nested);
-        paragraph.Role = ParagraphRole.Quote;
-        return paragraph;
+        return paragraph with { Role = ParagraphRole.Quote };
     }
 
-    private List<InlineRun> ParseRuns(JsonArray? content)
+    private ImmutableArray<InlineRun> ParseRuns(JsonArray? content)
     {
         var runs = new List<InlineRun>();
         if (content is not null)
@@ -389,7 +390,7 @@ public sealed partial class TiptapDocumentMapper : IMerdEditorMappingContext
         {
             runs.Add(new InlineRun());
         }
-        return runs;
+        return runs.ToImmutableArray();
     }
 
     private static Guid ParseGuid(JsonNode? node)
@@ -457,5 +458,4 @@ public sealed partial class TiptapDocumentMapper : IMerdEditorMappingContext
     };
 
 }
-
 

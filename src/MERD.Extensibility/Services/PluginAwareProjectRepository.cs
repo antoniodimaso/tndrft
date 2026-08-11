@@ -1,10 +1,10 @@
+using System.Collections.Immutable;
 using System.Text.Json.Nodes;
 using MERD.Application.Abstractions;
 using MERD.Domain;
 using MERD.Domain.Blocks;
 using MERD.Domain.Documents;
 using MERD.Domain.Validation;
-using MERD.Extensibility;
 using MERD.Extensibility.Contributions;
 using MERD.Extensibility.Registry;
 
@@ -18,23 +18,15 @@ public sealed class PluginAwareProjectRepository(
     public async Task<MerdProject> LoadAsync(string path, CancellationToken cancellationToken = default)
     {
         var project = await inner.LoadAsync(path, cancellationToken).ConfigureAwait(false);
-        PluginContentMigration.Apply(
-            project,
-            plugins,
+        project = PluginContentMigration.Apply(project, plugins,
             (exception, operation) => errors?.Report(exception, operation, notifyUser: false));
+        project = ValidateRegisteredDocumentStates(project, plugins, errors);
         ThrowIfInvalid(project);
-        ValidateRegisteredDocumentStates(project, plugins, errors);
         return project;
     }
 
     public Task SaveAsync(string path, MerdProject project, CancellationToken cancellationToken = default)
     {
-        var validationErrors = DomainRules.Validate(project);
-        if (validationErrors.Count != 0)
-        {
-            throw new InvalidDataException(string.Join(Environment.NewLine, validationErrors));
-        }
-
         ThrowIfInvalid(project);
         return inner.SaveAsync(path, project, cancellationToken);
     }
@@ -42,308 +34,182 @@ public sealed class PluginAwareProjectRepository(
     private static void ThrowIfInvalid(MerdProject project)
     {
         var validationErrors = DomainRules.Validate(project);
-        if (validationErrors.Count != 0)
-        {
-            throw new InvalidDataException(string.Join(Environment.NewLine, validationErrors));
-        }
+        if (validationErrors.Count != 0) throw new InvalidDataException(string.Join(Environment.NewLine, validationErrors));
     }
 
-    private static void ValidateRegisteredDocumentStates(
-        MerdProject project,
-        IReadOnlyMerdPluginRegistry plugins,
-        IErrorHandler? errors)
+    private static MerdProject ValidateRegisteredDocumentStates(
+        MerdProject project, IReadOnlyMerdPluginRegistry plugins, IErrorHandler? errors)
     {
+        var quarantine = project.Document.PluginQuarantine.ToBuilder();
         foreach (var state in project.Document.PluginStates)
         {
-            if (!plugins.TryGetDocumentState(state.PluginId, state.TypeId, out var registration)
-                || registration is null)
-            {
-                continue;
-            }
-
-            if (state.SchemaVersion != registration.Contribution.CurrentSchemaVersion)
-            {
-                Quarantine(
-                    project.Document,
-                    "document-state",
-                    state.PluginId,
-                    state.TypeId,
-                    state.SchemaVersion,
-                    state.Data,
-                    $"Unsupported document-state schema {state.SchemaVersion}.");
-                errors?.Report(
-                    new InvalidDataException($"Unsupported document-state schema {state.SchemaVersion}."),
-                    $"validate plug-in state '{state.PluginId}:{state.TypeId}'",
-                    notifyUser: false);
-                continue;
-            }
+            if (!plugins.TryGetDocumentState(state.PluginId, state.TypeId, out var registration) || registration is null) continue;
             IReadOnlyList<string> issues;
-            try
+            if (state.SchemaVersion != registration.Contribution.CurrentSchemaVersion)
+                issues = [$"Unsupported document-state schema {state.SchemaVersion}."];
+            else
             {
-                issues = registration.Contribution.ValidateState?.Invoke(state) ?? [];
-            }
-            catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
-            {
-                issues = [$"Plug-in validation failed: {exception.Message}"];
+                try { issues = registration.Contribution.ValidateState?.Invoke(state) ?? []; }
+                catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
+                { issues = [$"Plug-in validation failed: {exception.Message}"]; }
             }
             foreach (var issue in issues)
             {
-                Quarantine(
-                    project.Document,
-                    "document-state",
-                    state.PluginId,
-                    state.TypeId,
-                    state.SchemaVersion,
-                    state.Data,
-                    issue);
-                errors?.Report(
-                    new InvalidDataException(issue),
-                    $"validate plug-in state '{state.PluginId}:{state.TypeId}'",
-                    notifyUser: false);
+                AddQuarantine(quarantine, "document-state", state.PluginId, state.TypeId, state.SchemaVersion, state.Data.ToJsonObject(), issue);
+                errors?.Report(new InvalidDataException(issue), $"validate plug-in state '{state.PluginId}:{state.TypeId}'", notifyUser: false);
             }
         }
+        return project with { Document = project.Document with { PluginQuarantine = quarantine.ToImmutable() } };
     }
 
-    private static void Quarantine(
-        MerdDocument document,
-        string kind,
-        string pluginId,
-        string typeId,
-        int schemaVersion,
-        JsonObject data,
-        string reason)
+    internal static void AddQuarantine(
+        ImmutableArray<PluginQuarantineEntry>.Builder entries, string kind, string pluginId,
+        string typeId, int schemaVersion, JsonObject data, string reason)
     {
-        if (document.PluginQuarantine.Any(item =>
-                item.Kind == kind
-                && item.PluginId == pluginId
-                && item.TypeId == typeId
-                && item.SchemaVersion == schemaVersion
-                && item.Reason == reason))
+        if (entries.Any(item => item.Kind == kind && item.PluginId == pluginId && item.TypeId == typeId
+            && item.SchemaVersion == schemaVersion && item.Reason == reason)) return;
+        entries.Add(new PluginQuarantineEntry
         {
-            return;
-        }
-        document.PluginQuarantine.Add(new PluginQuarantineEntry
-        {
-            Kind = kind,
-            PluginId = pluginId,
-            TypeId = typeId,
-            SchemaVersion = schemaVersion,
-            Reason = reason,
-            Data = data.DeepClone() as JsonObject ?? []
+            Kind = kind, PluginId = pluginId, TypeId = typeId,
+            SchemaVersion = schemaVersion, Reason = reason, Data = data
         });
     }
 }
 
 public static class PluginContentMigration
 {
-    public static void Apply(
-        MerdProject project,
-        IReadOnlyMerdPluginRegistry plugins,
+    public static MerdProject Apply(
+        MerdProject project, IReadOnlyMerdPluginRegistry plugins,
         Action<Exception, string>? reportError = null)
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(plugins);
-        ApplyStates(project, plugins, reportError);
-        foreach (var page in project.Document.Traverse().Where(node => node.Page is not null).Select(node => node.Page!))
+        var quarantine = project.Document.PluginQuarantine.ToBuilder();
+        var states = project.Document.PluginStates
+            .Select(state => MigrateState(state, plugins, quarantine, reportError))
+            .ToImmutableArray();
+        var nodes = project.Document.Nodes
+            .Select(node => MigrateNode(node, plugins, quarantine, reportError))
+            .ToImmutableArray();
+        return project with
         {
-            ApplyBlocks(project.Document, page.Blocks, plugins, reportError);
-        }
+            Document = project.Document with
+            {
+                PluginStates = states,
+                Nodes = nodes,
+                PluginQuarantine = quarantine.ToImmutable()
+            }
+        };
     }
 
-    private static void ApplyStates(
-        MerdProject project,
-        IReadOnlyMerdPluginRegistry plugins,
-        Action<Exception, string>? reportError)
+    private static PluginDocumentState MigrateState(
+        PluginDocumentState state, IReadOnlyMerdPluginRegistry plugins,
+        ImmutableArray<PluginQuarantineEntry>.Builder quarantine, Action<Exception, string>? reportError)
     {
-        foreach (var state in project.Document.PluginStates)
-        {
-            if (!plugins.TryGetDocumentState(state.PluginId, state.TypeId, out var registration)
-                || registration is null
-                || state.SchemaVersion >= registration.Contribution.CurrentSchemaVersion
-                || state.SchemaVersion < registration.Contribution.MinimumReadableSchemaVersion)
-            {
-                continue;
-            }
-
-            var original = state.Data.DeepClone() as JsonObject ?? [];
-            var originalVersion = state.SchemaVersion;
-            try
-            {
-                var current = original.DeepClone() as JsonObject ?? [];
-                var migrations = registration.Contribution.Migrations ?? [];
-                while (state.SchemaVersion < registration.Contribution.CurrentSchemaVersion)
-                {
-                    var step = migrations.Single(item => item.FromVersion == state.SchemaVersion);
-                    current = step.Apply(current)
-                        ?? throw new InvalidDataException("Plug-in state migration returned no data.");
-                    state.SchemaVersion++;
-                }
-                state.Data = current;
-            }
-            catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
-            {
-                state.Data = original;
-                state.SchemaVersion = originalVersion;
-                Quarantine(
-                    project.Document,
-                    "document-state-migration",
-                    state.PluginId,
-                    state.TypeId,
-                    originalVersion,
-                    original,
-                    exception.Message);
-                reportError?.Invoke(
-                    exception,
-                    $"migrate plug-in state '{state.PluginId}:{state.TypeId}' from schema {originalVersion}");
-            }
-        }
-    }
-
-    private static void ApplyBlocks(
-        MerdDocument document,
-        IEnumerable<DocumentBlock> blocks,
-        IReadOnlyMerdPluginRegistry plugins,
-        Action<Exception, string>? reportError)
-    {
-        foreach (var block in blocks)
-        {
-            switch (block)
-            {
-                case PluginBlock plugin:
-                    if (plugins.TryGetDocumentBlock(plugin.PluginId, plugin.TypeId, out var registration)
-                        && registration is not null)
-                    {
-                        TryMigrate(document, plugin, registration.Contribution, reportError);
-                    }
-                    break;
-                case ParagraphBlock paragraph:
-                    ApplyRuns(document, paragraph.Runs, plugins, reportError);
-                    break;
-                case ListBlock list:
-                    foreach (var item in list.Items) ApplyRuns(document, item.Runs, plugins, reportError);
-                    break;
-            }
-        }
-    }
-
-    private static void ApplyRuns(
-        MerdDocument document,
-        IEnumerable<InlineRun> runs,
-        IReadOnlyMerdPluginRegistry plugins,
-        Action<Exception, string>? reportError)
-    {
-        foreach (var run in runs)
-        {
-            if (run.PluginContent is not { } plugin
-                || !plugins.TryGetInlineContent(plugin.PluginId, plugin.TypeId, out var registration)
-                || registration is null)
-            {
-                continue;
-            }
-            TryMigrate(document, plugin, registration.Contribution, reportError);
-        }
-    }
-
-    private static void TryMigrate(
-        MerdDocument document,
-        PluginBlock block,
-        MerdDocumentBlockContribution contribution,
-        Action<Exception, string>? reportError)
-    {
-        if (block.SchemaVersion >= contribution.CurrentSchemaVersion
-            || block.SchemaVersion < contribution.MinimumReadableSchemaVersion
-            || contribution.Migrate is null)
-        {
-            return;
-        }
-
-        var original = block.Data.DeepClone() as JsonObject ?? [];
+        if (!plugins.TryGetDocumentState(state.PluginId, state.TypeId, out var registration)
+            || registration is null || state.SchemaVersion >= registration.Contribution.CurrentSchemaVersion
+            || state.SchemaVersion < registration.Contribution.MinimumReadableSchemaVersion) return state;
+        var original = state.Data.ToJsonObject();
         try
         {
-            var migrated = contribution.Migrate(block.SchemaVersion, original.DeepClone() as JsonObject ?? []);
-            block.Data = migrated ?? throw new InvalidDataException("Plug-in migration returned no data.");
-            block.SchemaVersion = contribution.CurrentSchemaVersion;
+            var current = original.DeepClone().AsObject();
+            var version = state.SchemaVersion;
+            var migrations = registration.Contribution.Migrations ?? [];
+            while (version < registration.Contribution.CurrentSchemaVersion)
+            {
+                var step = migrations.Single(item => item.FromVersion == version);
+                current = step.Apply(current) ?? throw new InvalidDataException("Plug-in state migration returned no data.");
+                version++;
+            }
+            return state with { Data = current, SchemaVersion = version };
         }
         catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
         {
-            block.Data = original;
-            Quarantine(
-                document,
-                "block-migration",
-                block.PluginId,
-                block.TypeId,
-                block.SchemaVersion,
-                original,
-                exception.Message);
-            reportError?.Invoke(
-                exception,
-                $"migrate plug-in block '{block.PluginId}:{block.TypeId}' from schema {block.SchemaVersion}");
+            PluginAwareProjectRepository.AddQuarantine(quarantine, "document-state-migration", state.PluginId,
+                state.TypeId, state.SchemaVersion, original, exception.Message);
+            reportError?.Invoke(exception, $"migrate plug-in state '{state.PluginId}:{state.TypeId}' from schema {state.SchemaVersion}");
+            return state;
         }
     }
 
-    private static void TryMigrate(
-        MerdDocument document,
-        PluginInlineContent content,
-        MerdInlineContentContribution contribution,
-        Action<Exception, string>? reportError)
-    {
-        if (content.SchemaVersion >= contribution.CurrentSchemaVersion
-            || content.SchemaVersion < contribution.MinimumReadableSchemaVersion
-            || contribution.Migrate is null)
+    private static DocumentNode MigrateNode(
+        DocumentNode node, IReadOnlyMerdPluginRegistry plugins,
+        ImmutableArray<PluginQuarantineEntry>.Builder quarantine, Action<Exception, string>? reportError)
+        => node with
         {
-            return;
-        }
+            Children = node.Children.Select(child => MigrateNode(child, plugins, quarantine, reportError)).ToImmutableArray(),
+            Page = node.Page is null ? null : node.Page with
+            {
+                Blocks = node.Page.Blocks.Select(block => MigrateBlock(block, plugins, quarantine, reportError)).ToImmutableArray()
+            }
+        };
 
-        var original = content.Data.DeepClone() as JsonObject ?? [];
+    private static DocumentBlock MigrateBlock(
+        DocumentBlock block, IReadOnlyMerdPluginRegistry plugins,
+        ImmutableArray<PluginQuarantineEntry>.Builder quarantine, Action<Exception, string>? reportError)
+        => block switch
+        {
+            PluginBlock plugin => MigratePluginBlock(plugin, plugins, quarantine, reportError),
+            ParagraphBlock paragraph => paragraph with { Runs = MigrateRuns(paragraph.Runs, plugins, quarantine, reportError) },
+            ListBlock list => list with
+            {
+                Items = list.Items.Select(item => item with
+                { Runs = MigrateRuns(item.Runs, plugins, quarantine, reportError) }).ToImmutableArray()
+            },
+            _ => block
+        };
+
+    private static ImmutableArray<InlineRun> MigrateRuns(
+        ImmutableArray<InlineRun> runs, IReadOnlyMerdPluginRegistry plugins,
+        ImmutableArray<PluginQuarantineEntry>.Builder quarantine, Action<Exception, string>? reportError)
+        => runs.Select(run => run.PluginContent is null ? run : run with
+        { PluginContent = MigrateInline(run.PluginContent, plugins, quarantine, reportError) }).ToImmutableArray();
+
+    private static PluginBlock MigratePluginBlock(
+        PluginBlock block, IReadOnlyMerdPluginRegistry plugins,
+        ImmutableArray<PluginQuarantineEntry>.Builder quarantine, Action<Exception, string>? reportError)
+    {
+        if (!plugins.TryGetDocumentBlock(block.PluginId, block.TypeId, out var registration) || registration is null
+            || block.SchemaVersion >= registration.Contribution.CurrentSchemaVersion
+            || block.SchemaVersion < registration.Contribution.MinimumReadableSchemaVersion
+            || registration.Contribution.Migrate is null) return block;
+        var original = block.Data.ToJsonObject();
         try
         {
-            var migrated = contribution.Migrate(content.SchemaVersion, original.DeepClone() as JsonObject ?? []);
-            content.Data = migrated ?? throw new InvalidDataException("Plug-in migration returned no data.");
-            content.SchemaVersion = contribution.CurrentSchemaVersion;
+            var migrated = registration.Contribution.Migrate(block.SchemaVersion, original.DeepClone().AsObject())
+                ?? throw new InvalidDataException("Plug-in migration returned no data.");
+            return block with { Data = migrated, SchemaVersion = registration.Contribution.CurrentSchemaVersion };
         }
         catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
         {
-            content.Data = original;
-            Quarantine(
-                document,
-                "inline-migration",
-                content.PluginId,
-                content.TypeId,
-                content.SchemaVersion,
-                original,
-                exception.Message);
-            reportError?.Invoke(
-                exception,
-                $"migrate plug-in inline content '{content.PluginId}:{content.TypeId}' from schema {content.SchemaVersion}");
+            PluginAwareProjectRepository.AddQuarantine(quarantine, "block-migration", block.PluginId,
+                block.TypeId, block.SchemaVersion, original, exception.Message);
+            reportError?.Invoke(exception, $"migrate plug-in block '{block.PluginId}:{block.TypeId}' from schema {block.SchemaVersion}");
+            return block;
         }
     }
 
-    private static void Quarantine(
-        MerdDocument document,
-        string kind,
-        string pluginId,
-        string typeId,
-        int schemaVersion,
-        JsonObject data,
-        string reason)
+    private static PluginInlineContent MigrateInline(
+        PluginInlineContent content, IReadOnlyMerdPluginRegistry plugins,
+        ImmutableArray<PluginQuarantineEntry>.Builder quarantine, Action<Exception, string>? reportError)
     {
-        if (document.PluginQuarantine.Any(item =>
-                item.Kind == kind
-                && item.PluginId == pluginId
-                && item.TypeId == typeId
-                && item.SchemaVersion == schemaVersion
-                && item.Reason == reason))
+        if (!plugins.TryGetInlineContent(content.PluginId, content.TypeId, out var registration) || registration is null
+            || content.SchemaVersion >= registration.Contribution.CurrentSchemaVersion
+            || content.SchemaVersion < registration.Contribution.MinimumReadableSchemaVersion
+            || registration.Contribution.Migrate is null) return content;
+        var original = content.Data.ToJsonObject();
+        try
         {
-            return;
+            var migrated = registration.Contribution.Migrate(content.SchemaVersion, original.DeepClone().AsObject())
+                ?? throw new InvalidDataException("Plug-in migration returned no data.");
+            return content with { Data = migrated, SchemaVersion = registration.Contribution.CurrentSchemaVersion };
         }
-        document.PluginQuarantine.Add(new PluginQuarantineEntry
+        catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
         {
-            Kind = kind,
-            PluginId = pluginId,
-            TypeId = typeId,
-            SchemaVersion = schemaVersion,
-            Reason = reason,
-            Data = data.DeepClone() as JsonObject ?? []
-        });
+            PluginAwareProjectRepository.AddQuarantine(quarantine, "inline-migration", content.PluginId,
+                content.TypeId, content.SchemaVersion, original, exception.Message);
+            reportError?.Invoke(exception, $"migrate plug-in inline content '{content.PluginId}:{content.TypeId}' from schema {content.SchemaVersion}");
+            return content;
+        }
     }
 }

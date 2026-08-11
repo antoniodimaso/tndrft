@@ -1,12 +1,13 @@
+using System.Collections.Immutable;
 using MERD.Domain.Assets;
 using MERD.Domain.Documents;
 
 namespace MERD.Domain;
 
-public sealed class MerdProject
+public sealed record MerdProject
 {
-    public MerdDocument Document { get; set; } = MerdDocument.CreateNew();
-    public Dictionary<Guid, ProjectAsset> Assets { get; } = [];
+    public MerdDocument Document { get; init; } = MerdDocument.CreateNew();
+    public ImmutableDictionary<Guid, ProjectAsset> Assets { get; init; } = ImmutableDictionary<Guid, ProjectAsset>.Empty;
 
     public static MerdProject CreateNew(string title = "Untitled document") => new()
     {

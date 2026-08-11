@@ -78,9 +78,8 @@ public sealed class DesktopDocumentRecoveryCoordinator : IDisposable
                 await _stateCoordinator.FlushAsync(token).ConfigureAwait(true);
                 var recoveryChangeVersion = _session.ChangeVersion;
                 if (recoveryChangeVersion == _lastRecoveryChangeVersion) return;
-                var snapshot = ProjectSnapshot.Create(_session.Snapshot.Project);
-                _session.CaptureCurrentPageForSave(snapshot);
-                DocumentAssetReferences.RemoveUnreferenced(snapshot);
+                var snapshot = _session.CaptureCurrentPageForSave(_session.Snapshot.Project);
+                snapshot = DocumentAssetReferences.RemoveUnreferenced(snapshot);
                 await _recovery.SaveAsync(snapshot, token).ConfigureAwait(true);
                 _lastRecoveryChangeVersion = recoveryChangeVersion;
             }).ConfigureAwait(true);

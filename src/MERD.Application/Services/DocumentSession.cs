@@ -13,7 +13,6 @@ public sealed class DocumentSession
     private DocumentSnapshot? _snapshot;
     private long _changeVersion;
 
-    internal MerdProject Project => _project;
     public DocumentIndex Index => _index;
     public DocumentSnapshot Snapshot => _snapshot ??= DocumentSnapshot.Create(_project, _changeVersion);
     public string? CurrentPath { get; private set; }
@@ -49,16 +48,15 @@ public sealed class DocumentSession
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    public void CaptureCurrentPageForSave(MerdProject target)
+    public MerdProject CaptureCurrentPageForSave(MerdProject target)
     {
         ArgumentNullException.ThrowIfNull(target);
         var currentPage = CurrentPageNodeId is { } pageId
             ? target.Document.FindNode(pageId)
             : null;
 
-        target.Document.LastActivePageNodeId = currentPage?.IsPage == true
-            ? currentPage.Id
-            : target.Document.FindFirstPage()?.Id;
+        var resolvedPageId = currentPage?.IsPage == true ? currentPage.Id : target.Document.FindFirstPage()?.Id;
+        return target with { Document = target.Document with { LastActivePageNodeId = resolvedPageId } };
     }
 
     private static Guid? ResolveSavedPage(MerdProject project)
@@ -74,7 +72,7 @@ public sealed class DocumentSession
 
     public void MarkDirty()
     {
-        _project.Document.ModifiedUtc = _clock.UtcNow;
+        _project = _project with { Document = _project.Document with { ModifiedUtc = _clock.UtcNow } };
         _snapshot = null;
         LastChangedUtc = _clock.UtcNow;
         _changeVersion++;
@@ -126,16 +124,14 @@ public sealed class DocumentSession
                     Severity: OperationErrorSeverity.Warning));
         }
 
-        // The current Domain model is still mutable. Execute against an isolated
-        // candidate so a failed command can never leak a partial mutation into
-        // the active session. Once the aggregate is immutable this clone becomes
-        // an O(1) reference transition without changing the command contract.
-        var candidate = ProjectSnapshot.Create(_project);
-        var result = command.Execute(candidate);
+        var commandResult = command.Execute(_project);
+        var result = commandResult.Operation;
         if (!result.Succeeded)
         {
             return result;
         }
+
+        var candidate = commandResult.Project;
 
         var validationErrors = DomainRules.Validate(candidate);
         if (validationErrors.Count != 0)
@@ -165,7 +161,7 @@ public sealed class DocumentSession
         if (_changeVersion == savedChangeVersion)
         {
             IsDirty = false;
-            _project.Document.ModifiedUtc = modifiedUtc;
+            _project = _project with { Document = _project.Document with { ModifiedUtc = modifiedUtc } };
             _snapshot = null;
         }
         StateChanged?.Invoke(this, EventArgs.Empty);

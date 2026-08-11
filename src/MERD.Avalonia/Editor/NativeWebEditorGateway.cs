@@ -94,7 +94,7 @@ public sealed partial class NativeWebEditorGateway(IErrorHandler errors, TiptapD
         _generation++;
         _deferredInsertions.Clear();
         _snapshotTransfers.Clear();
-        var detached = ProjectSnapshot.Create(project);
+        var detached = project;
         _currentPage = detached.Document.Traverse()
             .Select(node => node.Page)
             .FirstOrDefault(candidate => candidate?.Id == page.Id)
@@ -617,4 +617,3 @@ public sealed partial class NativeWebEditorGateway(IErrorHandler errors, TiptapD
         MerdEditorInsertionPlacement Placement,
         int Generation);
 }
-

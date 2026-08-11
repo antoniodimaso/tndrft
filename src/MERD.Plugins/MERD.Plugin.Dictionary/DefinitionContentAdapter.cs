@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Collections.Immutable;
 using MERD.Domain.Blocks;
 using MERD.Extensibility.Contributions;
 
@@ -48,9 +49,9 @@ internal static class DefinitionContentAdapter
             if (string.Equals(type, "paragraph", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(type, "text", StringComparison.OrdinalIgnoreCase))
             {
-                var paragraph = new ParagraphBlock { Id = id, Runs = ReadRuns(item["runs"] as JsonArray) };
-                if (paragraph.Runs.Count == 0)
-                    paragraph.Runs.Add(new InlineRun { Text = item["text"]?.GetValue<string>() ?? string.Empty });
+                var runs = ReadRuns(item["runs"] as JsonArray);
+                if (runs.Length == 0) runs = [new InlineRun { Text = item["text"]?.GetValue<string>() ?? string.Empty }];
+                var paragraph = new ParagraphBlock { Id = id, Runs = runs };
                 blocks.Add(paragraph);
             }
             else if (string.Equals(type, "list", StringComparison.OrdinalIgnoreCase))
@@ -69,31 +70,29 @@ internal static class DefinitionContentAdapter
         return blocks;
     }
 
-    private static List<InlineRun> ReadRuns(JsonArray? source)
+    private static ImmutableArray<InlineRun> ReadRuns(JsonArray? source)
         => source?.OfType<JsonObject>().Select(item => new InlineRun
         {
             Id = Guid.TryParse(item["id"]?.GetValue<string>(), out var id) ? id : Guid.NewGuid(),
             Text = item["text"]?.GetValue<string>() ?? string.Empty,
             PluginContent = ReadInlinePlugin(item["pluginContent"] as JsonObject)
-        }).ToList() ?? [];
+        }).ToImmutableArray() ?? [];
 
     private static ListBlock ReadList(JsonObject item, Guid id)
     {
-        var result = new ListBlock
-        {
-            Id = id,
-            Ordered = item["ordered"]?.GetValue<bool>() ?? false,
-            StartIndex = item["startIndex"]?.GetValue<int>() ?? 1
-        };
-        foreach (var raw in (item["items"] as JsonArray)?.OfType<JsonObject>() ?? [])
-        {
-            result.Items.Add(new ListItemContent
+        var items = ((item["items"] as JsonArray)?.OfType<JsonObject>() ?? []).Select(raw =>
+            new ListItemContent
             {
                 Id = Guid.TryParse(raw["id"]?.GetValue<string>(), out var itemId) ? itemId : Guid.NewGuid(),
                 Runs = ReadRuns(raw["runs"] as JsonArray)
-            });
-        }
-        return result;
+            }).ToImmutableArray();
+        return new ListBlock
+        {
+            Id = id,
+            Ordered = item["ordered"]?.GetValue<bool>() ?? false,
+            StartIndex = item["startIndex"]?.GetValue<int>() ?? 1,
+            Items = items
+        };
     }
 
     private static PluginBlock ReadPlugin(JsonObject item, Guid id)

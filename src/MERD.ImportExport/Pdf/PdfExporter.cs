@@ -46,7 +46,7 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
             warnings.Add(new("pdf.plugin-fallback", "Plug-in content is exported using its preview or fallback."));
         }
 
-        if (project.Document.PluginStates.Count > 0)
+        if (project.Document.PluginStates.Length > 0)
         {
             warnings.Add(new("pdf.plugin-state", "Plug-in document state is not included."));
         }
@@ -134,7 +134,7 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
                 column.Item().Column(listColumn =>
                 {
                     listColumn.Spacing(2, Unit.Millimetre);
-                    for (var index = 0; index < list.Items.Count; index++)
+                    for (var index = 0; index < list.Items.Length; index++)
                     {
                         var itemIndex = index;
                         listColumn.Item().Row(row =>

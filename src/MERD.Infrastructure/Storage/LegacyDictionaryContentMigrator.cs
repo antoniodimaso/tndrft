@@ -1,63 +1,46 @@
+using System.Collections.Immutable;
 using System.Text.Json.Nodes;
 using MERD.Domain.Blocks;
 using MERD.Domain.Documents;
 
 namespace MERD.Infrastructure.Storage;
 
-/// <summary>
-/// One-way compatibility bridge for dictionary content written by the short-lived
-/// generic-content format. It is intentionally isolated from the normal domain
-/// model so it can be removed after the user's archives have been converted.
-/// </summary>
 internal static class LegacyDictionaryContentMigrator
 {
     private const string CanonicalPluginId = "antoniodim.merd.dictionary";
     private const string CanonicalTypeId = "definition";
 
-    public static int Migrate(MerdDocument document)
-    {
-        var changed = 0;
-        foreach (var page in document.Traverse().Where(node => node.Page is not null).Select(node => node.Page!))
+    public static MerdDocument Migrate(MerdDocument document)
+        => document with { Nodes = document.Nodes.Select(MigrateNode).ToImmutableArray() };
+
+    private static DocumentNode MigrateNode(DocumentNode node)
+        => node with
         {
-            foreach (var block in page.Blocks.OfType<PluginBlock>())
+            Children = node.Children.Select(MigrateNode).ToImmutableArray(),
+            Page = node.Page is null ? null : node.Page with
             {
-                if (!LooksLikeDefinition(block)) continue;
-                if (!string.Equals(block.PluginId, CanonicalPluginId, StringComparison.Ordinal)
-                    || !string.Equals(block.TypeId, CanonicalTypeId, StringComparison.Ordinal))
-                {
-                    block.PluginId = CanonicalPluginId;
-                    block.TypeId = CanonicalTypeId;
-                    block.SchemaVersion = 1;
-                    changed++;
-                }
-
-                var term = ReadString(block.Data, "term") ?? block.Fallback?.Label;
-                if (!string.IsNullOrWhiteSpace(term) && !string.Equals(block.Data["term"]?.GetValue<string>(), term, StringComparison.Ordinal))
-                {
-                    block.Data["term"] = term;
-                    changed++;
-                }
-
-                if (block.Fallback is null)
-                {
-                    block.Fallback = new PluginContentFallback { Label = term ?? "Definition" };
-                    changed++;
-                }
-                else if (string.IsNullOrWhiteSpace(block.Fallback.Label))
-                {
-                    block.Fallback.Label = term ?? "Definition";
-                    changed++;
-                }
-
-                if (string.IsNullOrWhiteSpace(block.Fallback.PlainText)
-                    && block.Data["blocks"] is JsonArray nestedBlocks)
-                {
-                    block.Fallback.PlainText = PlainText(nestedBlocks);
-                    changed++;
-                }
+                Blocks = node.Page.Blocks.Select(MigrateBlock).ToImmutableArray()
             }
-        }
-        return changed;
+        };
+
+    private static DocumentBlock MigrateBlock(DocumentBlock value)
+    {
+        if (value is not PluginBlock block || !LooksLikeDefinition(block)) return value;
+        var data = block.Data.ToJsonObject();
+        var term = data["term"]?.GetValue<string>() ?? block.Fallback?.Label;
+        if (!string.IsNullOrWhiteSpace(term)) data["term"] = term;
+        var fallback = block.Fallback ?? new PluginContentFallback { Label = term ?? "Definition" };
+        if (string.IsNullOrWhiteSpace(fallback.Label)) fallback = fallback with { Label = term ?? "Definition" };
+        if (string.IsNullOrWhiteSpace(fallback.PlainText) && data["blocks"] is JsonArray blocks)
+            fallback = fallback with { PlainText = PlainText(blocks) };
+        return block with
+        {
+            PluginId = CanonicalPluginId,
+            TypeId = CanonicalTypeId,
+            SchemaVersion = 1,
+            Data = data,
+            Fallback = fallback
+        };
     }
 
     private static bool LooksLikeDefinition(PluginBlock block)
@@ -67,13 +50,8 @@ internal static class LegacyDictionaryContentMigrator
             || string.Equals(block.PluginId, "dictionary", StringComparison.OrdinalIgnoreCase);
         var knownType = string.Equals(block.TypeId, CanonicalTypeId, StringComparison.OrdinalIgnoreCase)
             || string.Equals(block.TypeId, "definitionBlock", StringComparison.OrdinalIgnoreCase);
-        return (knownPlugin && knownType)
-            || (knownPlugin && block.Data.ContainsKey("term"))
-            || (knownType && block.Data.ContainsKey("term"));
+        return (knownPlugin && knownType) || ((knownPlugin || knownType) && block.Data.ContainsKey("term"));
     }
-
-    private static string? ReadString(JsonObject data, string name)
-        => data[name]?.GetValue<string>();
 
     private static string PlainText(JsonArray blocks)
     {
@@ -83,16 +61,10 @@ internal static class LegacyDictionaryContentMigrator
             if (item["runs"] is JsonArray runs)
             {
                 var text = string.Concat(runs.OfType<JsonObject>().Select(run =>
-                    run["text"]?.GetValue<string>()
-                    ?? run["pluginContent"]?["fallback"]?["plainText"]?.GetValue<string>()
-                    ?? string.Empty));
+                    run["text"]?.GetValue<string>() ?? run["pluginContent"]?["fallback"]?["plainText"]?.GetValue<string>() ?? string.Empty));
                 if (!string.IsNullOrWhiteSpace(text)) lines.Add(text);
             }
-            else if (item["fallback"]?["plainText"]?.GetValue<string>() is { } fallback
-                     && !string.IsNullOrWhiteSpace(fallback))
-            {
-                lines.Add(fallback);
-            }
+            else if (item["fallback"]?["plainText"]?.GetValue<string>() is { } fallback && !string.IsNullOrWhiteSpace(fallback)) lines.Add(fallback);
         }
         return string.Join(Environment.NewLine, lines);
     }

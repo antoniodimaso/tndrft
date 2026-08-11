@@ -1,13 +1,12 @@
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using MERD.Domain.Blocks;
 using MERD.Domain.Documents;
+using MERD.Plugin.SDK;
 
 namespace MERD.Domain.Validation;
 
 public static partial class DomainRules
 {
-    private static readonly JsonSerializerOptions PluginDataJson = new() { MaxDepth = 128 };
     public const int MaxTitleLength = 240;
     public const long MaxAssetBytes = 100L * 1024L * 1024L;
     public const long MaxProjectAssetBytes = 256L * 1024L * 1024L;
@@ -59,7 +58,7 @@ public static partial class DomainRules
                 errors.Add($"The document hierarchy exceeds the maximum depth of {MaxNodeDepth}.");
                 break;
             }
-            for (var index = item.Node.Children.Count - 1; index >= 0; index--)
+            for (var index = item.Node.Children.Length - 1; index >= 0; index--)
             {
                 hierarchy.Push((item.Node.Children[index], item.Depth + 1));
             }
@@ -89,7 +88,7 @@ public static partial class DomainRules
                     errors.Add($"Page '{node.Title}' does not contain page data.");
                 }
 
-                if (node.Children.Count != 0)
+                if (node.Children.Length != 0)
                 {
                     errors.Add($"Page '{node.Title}' cannot contain child nodes.");
                 }
@@ -269,8 +268,8 @@ public static partial class DomainRules
         string pluginId,
         string typeId,
         int schemaVersion,
-        System.Text.Json.Nodes.JsonObject? data,
-        IEnumerable<Guid>? assetIds,
+        PluginPayload data,
+        IEnumerable<Guid> assetIds,
         PluginContentFallback? fallback,
         MerdProject project,
         List<string> errors)
@@ -284,22 +283,9 @@ public static partial class DomainRules
         {
             errors.Add("Plug-in content has an invalid schema version.");
         }
-        if (data is null)
-        {
-            errors.Add("Plug-in content has no data object.");
-        }
-        else if (!TryGetPluginDataLength(data, out var dataLength))
-        {
-            errors.Add("Plug-in content contains invalid or excessively nested JSON data.");
-        }
-        else if (dataLength > MaxPluginDataBytes)
+        if (data.Length > MaxPluginDataBytes)
         {
             errors.Add($"Plug-in content exceeds the {MaxPluginDataBytes}-byte data limit.");
-        }
-        if (assetIds is null)
-        {
-            errors.Add("Plug-in content has no asset reference collection.");
-            assetIds = [];
         }
         if (fallback is not null
             && (string.IsNullOrWhiteSpace(fallback.Label) || fallback.Label.Length > MaxTitleLength
@@ -333,8 +319,7 @@ public static partial class DomainRules
             if (!PluginIdentifierRegex().IsMatch(state.PluginId ?? string.Empty)
                 || !PluginIdentifierRegex().IsMatch(state.TypeId ?? string.Empty)
                 || state.SchemaVersion < 1
-                || state.Data is null
-                || state.AssetIds is null)
+                || state.Data is null)
             {
                 errors.Add("Plug-in document state has invalid metadata or data.");
                 continue;
@@ -343,18 +328,14 @@ public static partial class DomainRules
             {
                 errors.Add($"Duplicate plug-in document state: {state.PluginId}:{state.TypeId}.");
             }
-            if (!TryGetPluginDataLength(state.Data, out var dataLength))
-            {
-                errors.Add($"Plug-in document state '{state.PluginId}:{state.TypeId}' contains invalid JSON data.");
-            }
-            else if (dataLength > MaxPluginDataBytes)
+            if (state.Data.Length > MaxPluginDataBytes)
             {
                 errors.Add($"Plug-in document state '{state.PluginId}:{state.TypeId}' exceeds the data limit.");
             }
-            if (state.AssetIds is not null)
+            if (!state.AssetIds.IsDefault)
             {
                 if (state.AssetIds.Any(id => id == Guid.Empty)
-                    || state.AssetIds.Distinct().Count() != state.AssetIds.Count)
+                    || state.AssetIds.Distinct().Count() != state.AssetIds.Length)
                 {
                     errors.Add($"Plug-in document state '{state.PluginId}:{state.TypeId}' has invalid asset references.");
                 }
@@ -384,20 +365,6 @@ public static partial class DomainRules
 
     private static bool IsFiniteBetween(double value, double minimum, double maximum)
         => double.IsFinite(value) && value >= minimum && value <= maximum;
-
-    private static bool TryGetPluginDataLength(System.Text.Json.Nodes.JsonObject data, out int length)
-    {
-        try
-        {
-            length = JsonSerializer.SerializeToUtf8Bytes(data, PluginDataJson).Length;
-            return true;
-        }
-        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
-        {
-            length = 0;
-            return false;
-        }
-    }
 
     private static bool IsColor(string value) => ColorRegex().IsMatch(value);
 

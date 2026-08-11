@@ -4,4 +4,7 @@
     <RootNamespace>MERD.Domain</RootNamespace>
     <AssemblyName>MERD.Domain</AssemblyName>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\MERD.Plugin.SDK\MERD.Plugin.SDK.csproj" />
+  </ItemGroup>
 </Project>

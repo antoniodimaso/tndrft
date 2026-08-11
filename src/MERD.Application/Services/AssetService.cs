@@ -41,8 +41,8 @@ public sealed class AssetService(
         var hash = Convert.ToHexString(SHA256.HashData(content.Data));
         var inventory = await _dispatcher.InvokeAsync(() =>
         {
-            var existing = session.Project.Assets.Values.FirstOrDefault(asset => asset.Sha256 == hash);
-            var currentBytes = session.Project.Assets.Values.Aggregate(
+            var existing = session.Snapshot.Assets.Values.FirstOrDefault(asset => asset.Sha256 == hash);
+            var currentBytes = session.Snapshot.Assets.Values.Aggregate(
                 0L,
                 static (total, asset) => checked(total + asset.Data.Length));
             return (Existing: existing, CurrentBytes: currentBytes);
@@ -64,7 +64,7 @@ public sealed class AssetService(
     {
         ArgumentNullException.ThrowIfNull(asset);
         ValidatePrepared(asset);
-        if (session.Project.Assets.TryGetValue(asset.Id, out var existingById))
+        if (session.Snapshot.Assets.TryGetValue(asset.Id, out var existingById))
         {
             if (!string.Equals(existingById.Sha256, asset.Sha256, StringComparison.OrdinalIgnoreCase))
             {
@@ -72,14 +72,14 @@ public sealed class AssetService(
             }
             return existingById;
         }
-        var existingByHash = session.Project.Assets.Values.FirstOrDefault(candidate =>
+        var existingByHash = session.Snapshot.Assets.Values.FirstOrDefault(candidate =>
             string.Equals(candidate.Sha256, asset.Sha256, StringComparison.OrdinalIgnoreCase));
         if (existingByHash is not null)
         {
             return existingByHash;
         }
 
-        var currentBytes = session.Project.Assets.Values.Aggregate(
+        var currentBytes = session.Snapshot.Assets.Values.Aggregate(
             0L,
             static (total, candidate) => checked(total + candidate.Data.Length));
         if (currentBytes > DomainRules.MaxProjectAssetBytes - asset.Data.Length)
@@ -120,16 +120,16 @@ public sealed class AssetService(
     {
         public DocumentChangeSet Changes => DocumentChangeSet.ForAsset(asset.Id);
 
-        public OperationResult<ProjectAsset> Execute(MERD.Domain.MerdProject project)
+        public DocumentCommandResult<ProjectAsset> Execute(MERD.Domain.MerdProject project)
         {
             if (project.Assets.TryGetValue(asset.Id, out var existing))
             {
                 return string.Equals(existing.Sha256, asset.Sha256, StringComparison.OrdinalIgnoreCase)
-                    ? OperationResult.Success(existing)
-                    : OperationResult.Failure<ProjectAsset>("The asset identifier is already used by different content.");
+                    ? DocumentCommandResult<ProjectAsset>.Success(project, existing)
+                    : DocumentCommandResult<ProjectAsset>.Failure(project, "The asset identifier is already used by different content.");
             }
-            project.Assets.Add(asset.Id, asset);
-            return OperationResult.Success(asset);
+            return DocumentCommandResult<ProjectAsset>.Success(
+                project with { Assets = project.Assets.Add(asset.Id, asset) }, asset);
         }
     }
 }

@@ -19,7 +19,7 @@ public sealed partial class DocumentNodeViewModel : ObservableObject
         if (expansionStates?.TryGetValue(model.Id, out var isExpanded) == true) _isExpanded = isExpanded;
         Children = new ObservableCollection<DocumentNodeViewModel>(
             model.Children.Select((child, index) => new DocumentNodeViewModel(
-                child, this, index == model.Children.Count - 1, expansionStates)));
+                child, this, index == model.Children.Length - 1, expansionStates)));
     }
 
     public DocumentNode Model { get; }

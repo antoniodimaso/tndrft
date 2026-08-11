@@ -4,18 +4,16 @@ public sealed class TextStyle
 {
     public const string DefaultFontFamily = "Segoe UI";
     public const double DefaultFontSizePt = 11d;
-
-    public string FontFamily { get; set; } = DefaultFontFamily;
-    public double FontSizePt { get; set; } = DefaultFontSizePt;
-    public string ForegroundHex { get; set; } = "#FF000000";
-    public string? HighlightHex { get; set; }
-    public bool Bold { get; set; }
-    public bool Italic { get; set; }
-    public bool Underline { get; set; }
-    public bool Strikethrough { get; set; }
-    public bool Superscript { get; set; }
-    public bool Subscript { get; set; }
-
+    public string FontFamily { get; init; } = DefaultFontFamily;
+    public double FontSizePt { get; init; } = DefaultFontSizePt;
+    public string ForegroundHex { get; init; } = "#FF000000";
+    public string? HighlightHex { get; init; }
+    public bool Bold { get; init; }
+    public bool Italic { get; init; }
+    public bool Underline { get; init; }
+    public bool Strikethrough { get; init; }
+    public bool Superscript { get; init; }
+    public bool Subscript { get; init; }
     public TextStyle Clone() => new()
     {
         FontFamily = FontFamily,
@@ -29,35 +27,36 @@ public sealed class TextStyle
         Superscript = Superscript,
         Subscript = Subscript
     };
+
+    public TextStyle WithBold(bool value) => Copy(bold: value);
+    public TextStyle WithItalic(bool value) => Copy(italic: value);
+    public TextStyle WithStrikethrough(bool value) => Copy(strikethrough: value);
+
+    private TextStyle Copy(bool? bold = null, bool? italic = null, bool? strikethrough = null) => new()
+    {
+        FontFamily = FontFamily,
+        FontSizePt = FontSizePt,
+        ForegroundHex = ForegroundHex,
+        HighlightHex = HighlightHex,
+        Bold = bold ?? Bold,
+        Italic = italic ?? Italic,
+        Underline = Underline,
+        Strikethrough = strikethrough ?? Strikethrough,
+        Superscript = Superscript,
+        Subscript = Subscript
+    };
 }
 
-public sealed class ParagraphStyle
+public sealed record ParagraphStyle
 {
-    public ParagraphAlignment Alignment { get; set; } = ParagraphAlignment.Left;
-    public double SpaceBeforePt { get; set; }
-    public double SpaceAfterPt { get; set; } = 6d;
-    public double LineSpacing { get; set; } = 1.15d;
-    public double FirstLineIndentMm { get; set; }
-    public double LeftIndentMm { get; set; }
-    public double RightIndentMm { get; set; }
+    public ParagraphAlignment Alignment { get; init; } = ParagraphAlignment.Left;
+    public double SpaceBeforePt { get; init; }
+    public double SpaceAfterPt { get; init; } = 6d;
+    public double LineSpacing { get; init; } = 1.15d;
+    public double FirstLineIndentMm { get; init; }
+    public double LeftIndentMm { get; init; }
+    public double RightIndentMm { get; init; }
 }
 
-public enum ParagraphAlignment
-{
-    Left,
-    Center,
-    Right,
-    Justify
-}
-
-public enum ParagraphRole
-{
-    Normal,
-    Title,
-    Heading1,
-    Heading2,
-    Heading3,
-    Quote,
-    Code,
-    Caption
-}
+public enum ParagraphAlignment { Left, Center, Right, Justify }
+public enum ParagraphRole { Normal, Title, Heading1, Heading2, Heading3, Quote, Code, Caption }

@@ -20,9 +20,9 @@ public sealed class DocumentService(
 
     public MerdProject New(string title = "Untitled document")
     {
-        var project = MerdProject.CreateNew(title);
-        project.Document.CreatedUtc = clock.UtcNow;
-        project.Document.ModifiedUtc = clock.UtcNow;
+        var now = clock.UtcNow;
+        var created = MerdProject.CreateNew(title);
+        var project = created with { Document = created.Document with { CreatedUtc = now, ModifiedUtc = now } };
         session.Replace(project, null, false);
         return project;
     }
@@ -74,10 +74,9 @@ public sealed class DocumentService(
                 {
                     var savedChangeVersion = session.ChangeVersion;
                     var documentSnapshot = session.Snapshot;
-                    var snapshot = documentSnapshot.MaterializeForPersistence();
-                    session.CaptureCurrentPageForSave(snapshot);
-                    DocumentAssetReferences.RemoveUnreferenced(snapshot);
-                    snapshot.Document.ModifiedUtc = modifiedUtc;
+                    var snapshot = session.CaptureCurrentPageForSave(documentSnapshot.MaterializeForPersistence());
+                    snapshot = DocumentAssetReferences.RemoveUnreferenced(snapshot);
+                    snapshot = snapshot with { Document = snapshot.Document with { ModifiedUtc = modifiedUtc } };
                     return (SavedChangeVersion: savedChangeVersion, Snapshot: snapshot);
                 }, token).ConfigureAwait(false);
 

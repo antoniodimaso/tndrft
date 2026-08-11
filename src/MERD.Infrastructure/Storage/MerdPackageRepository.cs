@@ -86,11 +86,12 @@ public sealed class MerdPackageRepository : IProjectRepository
         // Validate the package against the versions it actually declares before
         // migrations are allowed to rewrite legacy schema versions.
         ValidatePluginRequirements(manifest, document, requireVersionMatch: true);
-        LegacyDictionaryContentMigrator.Migrate(document);
+        document = LegacyDictionaryContentMigrator.Migrate(document);
         document = MerdDocumentMigrator.Migrate(document, manifest.Version);
         var project = new MerdProject { Document = document };
 
         var assetIds = new HashSet<Guid>();
+        var projectAssets = project.Assets.ToBuilder();
         var assetEntries = new Dictionary<string, MerdAssetEntry>(StringComparer.Ordinal);
         var loadedBlobs = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
         foreach (var assetEntry in manifest.Assets)
@@ -117,12 +118,14 @@ public sealed class MerdPackageRepository : IProjectRepository
                 loadedBlobs.Add(assetEntry.Sha256, data);
             }
 
-            project.Assets.Add(assetEntry.Id, ProjectAsset.FromOwnedBytes(
+            projectAssets.Add(assetEntry.Id, ProjectAsset.FromOwnedBytes(
                 assetEntry.Id,
                 assetEntry.FileName,
                 assetEntry.MediaType,
                 data));
         }
+
+        project = project with { Assets = projectAssets.ToImmutable() };
 
         // Migrations may legitimately advance a plug-in schema version. The
         // manifest describes the source package, so validate the final document

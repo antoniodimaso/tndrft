@@ -28,7 +28,7 @@ internal static class MarkdownInlineParser
             if (Matches(text, index, "**") || Matches(text, index, "__"))
             {
                 Flush();
-                style.Bold = !style.Bold;
+                style = style.WithBold(!style.Bold);
                 index += 2;
                 continue;
             }
@@ -36,7 +36,7 @@ internal static class MarkdownInlineParser
             if (text[index] is '*' or '_')
             {
                 Flush();
-                style.Italic = !style.Italic;
+                style = style.WithItalic(!style.Italic);
                 index++;
                 continue;
             }
@@ -44,7 +44,7 @@ internal static class MarkdownInlineParser
             if (Matches(text, index, "~~"))
             {
                 Flush();
-                style.Strikethrough = !style.Strikethrough;
+                style = style.WithStrikethrough(!style.Strikethrough);
                 index += 2;
                 continue;
             }

@@ -1,6 +1,7 @@
 
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Collections.Immutable;
 using MERD.Application.Abstractions;
 using MERD.Domain;
 using MERD.Domain.Blocks;
@@ -95,16 +96,22 @@ public sealed partial class TiptapDocumentMapper
                 ? contextualMapper(node, this)
                 : registration.Contribution.FromEditorNode!(node)
                 ?? throw new InvalidDataException("The plug-in block mapper returned no content.");
-            block.Id = original?.Id ?? block.Id;
-            block.PluginId = registration.Owner.Id;
-            block.TypeId = registration.Contribution.TypeId;
-            block.SchemaVersion = Math.Max(original?.SchemaVersion ?? 1, block.SchemaVersion);
+            block = block with
+            {
+                Id = original?.Id ?? block.Id,
+                PluginId = registration.Owner.Id,
+                TypeId = registration.Contribution.TypeId,
+                SchemaVersion = Math.Max(original?.SchemaVersion ?? 1, block.SchemaVersion)
+            };
             if (original is not null)
             {
-                block.Data = MergeOpaqueData(original.Data, block.Data);
-                block.AssetIds = original.AssetIds.Concat(block.AssetIds).Where(id => id != Guid.Empty).Distinct().ToList();
-                block.Fallback ??= original.Fallback;
-                block.ExtensionData = MergeExtensionData(original.ExtensionData, block.ExtensionData);
+                block = block with
+                {
+                    Data = MergeOpaqueData(original.Data.ToJsonObject(), block.Data.ToJsonObject()),
+                    AssetIds = original.AssetIds.Concat(block.AssetIds).Where(id => id != Guid.Empty).Distinct().ToImmutableArray(),
+                    Fallback = block.Fallback ?? original.Fallback,
+                    ExtensionData = MergeExtensionData(original.ExtensionData, block.ExtensionData)
+                };
             }
             return block;
         }
@@ -196,15 +203,21 @@ public sealed partial class TiptapDocumentMapper
                 ? contextualMapper(node, this)
                 : registration.Contribution.FromEditorNode!(node)
                 ?? throw new InvalidDataException("The plug-in inline mapper returned no content.");
-            content.PluginId = registration.Owner.Id;
-            content.TypeId = registration.Contribution.TypeId;
-            content.SchemaVersion = Math.Max(original?.SchemaVersion ?? 1, content.SchemaVersion);
+            content = content with
+            {
+                PluginId = registration.Owner.Id,
+                TypeId = registration.Contribution.TypeId,
+                SchemaVersion = Math.Max(original?.SchemaVersion ?? 1, content.SchemaVersion)
+            };
             if (original is not null)
             {
-                content.Data = MergeOpaqueData(original.Data, content.Data);
-                content.AssetIds = original.AssetIds.Concat(content.AssetIds).Where(id => id != Guid.Empty).Distinct().ToList();
-                content.Fallback ??= original.Fallback;
-                content.ExtensionData = MergeExtensionData(original.ExtensionData, content.ExtensionData);
+                content = content with
+                {
+                    Data = MergeOpaqueData(original.Data.ToJsonObject(), content.Data.ToJsonObject()),
+                    AssetIds = original.AssetIds.Concat(content.AssetIds).Where(id => id != Guid.Empty).Distinct().ToImmutableArray(),
+                    Fallback = content.Fallback ?? original.Fallback,
+                    ExtensionData = MergeExtensionData(original.ExtensionData, content.ExtensionData)
+                };
             }
             run = new InlineRun { PluginContent = content };
             return true;
@@ -294,26 +307,24 @@ public sealed partial class TiptapDocumentMapper
         }
     }
 
-    private static Dictionary<string, JsonElement>? MergeExtensionData(
-        Dictionary<string, JsonElement>? original,
-        Dictionary<string, JsonElement>? updated)
+    private static MERD.Plugin.SDK.PluginPayload? MergeExtensionData(
+        MERD.Plugin.SDK.PluginPayload? original,
+        MERD.Plugin.SDK.PluginPayload? updated)
     {
-        if ((original is null || original.Count == 0) && (updated is null || updated.Count == 0))
+        if ((original is null || original.Length == 0) && (updated is null || updated.Length == 0))
         {
             return null;
         }
 
-        var result = original is null
-            ? new Dictionary<string, JsonElement>(StringComparer.Ordinal)
-            : new Dictionary<string, JsonElement>(original, StringComparer.Ordinal);
+        var result = original?.ToJsonObject() ?? [];
         if (updated is not null)
         {
-            foreach (var (key, value) in updated)
+            foreach (var (key, value) in updated.ToJsonObject())
             {
-                result[key] = value;
+                result[key] = value?.DeepClone();
             }
         }
-        return result;
+        return result.Count == 0 ? null : result;
     }
 
     private static void ValidateMappedNode(JsonObject node, string? expectedNodeType, string contributionId)
@@ -340,7 +351,7 @@ public sealed partial class TiptapDocumentMapper
         return result;
     }
 
-    private static List<Guid> ParseGuidArray(JsonArray? values)
+    private static ImmutableArray<Guid> ParseGuidArray(JsonArray? values)
     {
         if (values is null) return [];
         var result = new List<Guid>(values.Count);
@@ -349,7 +360,7 @@ public sealed partial class TiptapDocumentMapper
             var id = ParseGuid(value);
             if (!result.Contains(id)) result.Add(id);
         }
-        return result;
+        return result.ToImmutableArray();
     }
 
     private static JsonObject? ToFallback(PluginContentFallback? fallback)
@@ -366,25 +377,20 @@ public sealed partial class TiptapDocumentMapper
         return result;
     }
 
-    private static JsonObject? ToExtensionData(Dictionary<string, JsonElement>? extensionData)
+    private static JsonObject? ToExtensionData(MERD.Plugin.SDK.PluginPayload? extensionData)
     {
-        if (extensionData is null || extensionData.Count == 0)
+        if (extensionData is null || extensionData.Length == 0)
         {
             return null;
         }
 
-        var result = new JsonObject();
-        foreach (var (key, value) in extensionData)
-        {
-            result[key] = JsonNode.Parse(value.GetRawText());
-        }
-        return result;
+        return extensionData.ToJsonObject();
     }
 
-    private static Dictionary<string, JsonElement>? ParseExtensionData(JsonObject? extensionData)
+    private static MERD.Plugin.SDK.PluginPayload? ParseExtensionData(JsonObject? extensionData)
         => extensionData is null || extensionData.Count == 0
             ? null
-            : JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(extensionData.ToJsonString());
+            : extensionData;
 
     private static PluginContentFallback? ParseFallback(JsonObject? fallback)
     {
@@ -407,4 +413,3 @@ public sealed partial class TiptapDocumentMapper
     }
 
 }
-

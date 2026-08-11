@@ -2,6 +2,7 @@ using Markdig;
 using Markdig.Extensions.Mathematics;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
+using System.Collections.Immutable;
 using MERD.Application.Abstractions;
 using MERD.Domain;
 using MERD.Domain.Assets;
@@ -47,11 +48,7 @@ public sealed class MarkdownImporter : IDocumentImporter
         }
 
         context.RemoveEmptyPlaceholderRoots();
-        foreach (var page in context.Project.Document.Traverse().Where(node => node.IsPage).Select(node => node.Page!))
-        {
-            if (page.Blocks.Count == 0) page.Blocks.Add(MerdParagraphBlock.FromText(string.Empty));
-        }
-        return context.Project;
+        return context.Build();
     }
 
     private static async Task AddBlockAsync(
@@ -74,7 +71,7 @@ public sealed class MarkdownImporter : IDocumentImporter
                 context.Blocks.Add(new MerdParagraphBlock
                 {
                     Role = quote ? ParagraphRole.Quote : ParagraphRole.Normal,
-                    Runs = ConvertInlines(paragraph.Inline)
+                    Runs = ConvertInlines(paragraph.Inline).ToImmutableArray()
                 });
                 return;
 
@@ -88,13 +85,13 @@ public sealed class MarkdownImporter : IDocumentImporter
                         if (runs.Count != 0) runs.Add(new InlineRun { Text = Environment.NewLine });
                         runs.AddRange(ConvertInlines(paragraph.Inline));
                     }
-                    items.Add(new ListItemContent { Runs = runs.Count == 0 ? [new InlineRun()] : runs });
+                    items.Add(new ListItemContent { Runs = runs.Count == 0 ? [new InlineRun()] : runs.ToImmutableArray() });
                 }
                 context.Blocks.Add(new MERD.Domain.Blocks.ListBlock
                 {
                     Ordered = list.IsOrdered,
                     StartIndex = int.TryParse(list.OrderedStart, out var start) ? Math.Max(1, start) : 1,
-                    Items = items
+                    Items = items.ToImmutableArray()
                 });
                 return;
 
@@ -148,7 +145,7 @@ public sealed class MarkdownImporter : IDocumentImporter
                 Path.GetFileName(imagePath),
                 GetMediaType(imagePath),
                 data);
-            context.Project.Assets.Add(asset.Id, asset);
+            context.AddAsset(asset);
             context.Blocks.Add(BuiltInPluginContent.Image(asset.Id, alt, alt));
             return;
         }
@@ -186,9 +183,9 @@ public sealed class MarkdownImporter : IDocumentImporter
                     break;
                 case EmphasisInline emphasis:
                     var emphasized = style.Clone();
-                    if (emphasis.DelimiterChar == '~') emphasized.Strikethrough = true;
-                    else if (emphasis.DelimiterCount >= 2) emphasized.Bold = true;
-                    else emphasized.Italic = true;
+                    if (emphasis.DelimiterChar == '~') emphasized = emphasized.WithStrikethrough(true);
+                    else if (emphasis.DelimiterCount >= 2) emphasized = emphasized.WithBold(true);
+                    else emphasized = emphasized.WithItalic(true);
                     AppendInlines(emphasis.FirstChild, emphasized, result);
                     break;
                 case LinkInline link when link.IsImage:
@@ -300,25 +297,31 @@ public sealed class MarkdownImporter : IDocumentImporter
 
     private sealed class ImportContext
     {
+        private readonly List<MutableNode> _roots = [];
+        private readonly Dictionary<Guid, ProjectAsset> _assets = [];
+
         public ImportContext(string title, string baseDirectory)
         {
             BaseDirectory = baseDirectory;
-            Project = new MerdProject
-            {
-                Document = new MerdDocument { Title = title, Nodes = [] }
-            };
-            CurrentChapter = DocumentNode.Chapter(title);
-            CurrentPage = DocumentNode.PageNode("Document");
-            CurrentPage.Page!.Blocks.Clear();
+            Title = title;
+            CurrentChapter = MutableNode.Chapter(title);
+            CurrentPage = MutableNode.Page("Document");
             CurrentChapter.Children.Add(CurrentPage);
-            Project.Document.Nodes.Add(CurrentChapter);
+            _roots.Add(CurrentChapter);
         }
 
         public string BaseDirectory { get; }
-        public MerdProject Project { get; }
-        public DocumentNode CurrentChapter { get; private set; }
-        public DocumentNode CurrentPage { get; private set; }
-        public List<DocumentBlock> Blocks => CurrentPage.Page!.Blocks;
+        public string Title { get; }
+        public MutableNode CurrentChapter { get; private set; }
+        public MutableNode CurrentPage { get; private set; }
+        public List<DocumentBlock> Blocks => CurrentPage.Blocks;
+        public void AddAsset(ProjectAsset asset) => _assets.Add(asset.Id, asset);
+
+        public MerdProject Build() => new()
+        {
+            Document = new MerdDocument { Title = Title, Nodes = _roots.Select(node => node.Freeze()).ToImmutableArray() },
+            Assets = _assets.ToImmutableDictionary()
+        };
 
         public void ApplyHeading(int level, string title)
         {
@@ -326,17 +329,15 @@ public sealed class MarkdownImporter : IDocumentImporter
             if (level == 1)
             {
                 RemoveCurrentPageIfEmpty();
-                CurrentChapter = DocumentNode.Chapter(title);
-                CurrentPage = DocumentNode.PageNode(title);
-                CurrentPage.Page!.Blocks.Clear();
+                CurrentChapter = MutableNode.Chapter(title);
+                CurrentPage = MutableNode.Page(title);
                 CurrentChapter.Children.Add(CurrentPage);
-                Project.Document.Nodes.Add(CurrentChapter);
+                _roots.Add(CurrentChapter);
             }
             else if (level == 2)
             {
                 RemoveCurrentPageIfEmpty();
-                CurrentPage = DocumentNode.PageNode(title);
-                CurrentPage.Page!.Blocks.Clear();
+                CurrentPage = MutableNode.Page(title);
                 CurrentChapter.Children.Add(CurrentPage);
             }
             else
@@ -356,27 +357,44 @@ public sealed class MarkdownImporter : IDocumentImporter
 
         public void RemoveEmptyPlaceholderRoots()
         {
-            if (Project.Document.Nodes.Count > 1)
+            if (_roots.Count > 1)
             {
-                Project.Document.Nodes.RemoveAll(IsEmpty);
+                _roots.RemoveAll(IsEmpty);
             }
-            if (Project.Document.Nodes.Count == 0)
+            if (_roots.Count == 0)
             {
-                var chapter = DocumentNode.Chapter(Project.Document.Title);
-                chapter.Children.Add(DocumentNode.PageNode("Document"));
-                Project.Document.Nodes.Add(chapter);
+                var chapter = MutableNode.Chapter(Title);
+                chapter.Children.Add(MutableNode.Page("Document"));
+                _roots.Add(chapter);
             }
         }
 
-        private static bool IsEmpty(DocumentNode node)
-            => node.IsPage
-                ? node.Page is null || node.Page.Blocks.Count == 0
-                : node.Children.Count == 0 || node.Children.All(IsEmpty);
+        private static bool IsEmpty(MutableNode node)
+            => node.IsPage ? node.Blocks.Count == 0 : node.Children.Count == 0 || node.Children.All(IsEmpty);
 
         private void RemoveCurrentPageIfEmpty()
         {
-            if (CurrentPage.Page?.Blocks.Count != 0) return;
+            if (CurrentPage.Blocks.Count != 0) return;
             CurrentChapter.Children.Remove(CurrentPage);
         }
+    }
+
+    private sealed class MutableNode
+    {
+        private MutableNode(DocumentNode source) { Source = source; }
+        public DocumentNode Source { get; }
+        public bool IsPage => Source.IsPage;
+        public List<MutableNode> Children { get; } = [];
+        public List<DocumentBlock> Blocks { get; } = [];
+        public static MutableNode Chapter(string title) => new(DocumentNode.Chapter(title));
+        public static MutableNode Page(string title) => new(DocumentNode.PageNode(title));
+        public DocumentNode Freeze() => Source with
+        {
+            Children = Children.Select(child => child.Freeze()).ToImmutableArray(),
+            Page = IsPage ? Source.Page! with
+            {
+                Blocks = (Blocks.Count == 0 ? [MerdParagraphBlock.FromText(string.Empty)] : Blocks).ToImmutableArray()
+            } : null
+        };
     }
 }

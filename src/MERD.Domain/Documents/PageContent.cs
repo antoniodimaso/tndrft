@@ -1,26 +1,25 @@
-using System.Text.Json;
+using System.Collections.Immutable;
 using MERD.Domain.Blocks;
+using MERD.Plugin.SDK;
 
 namespace MERD.Domain.Documents;
 
-public sealed class PageContent
+public sealed record PageContent
 {
-    public Guid Id { get; set; } = Guid.NewGuid();
-    public PageSettings Settings { get; set; } = new();
-    public List<DocumentBlock> Blocks { get; set; } = [ParagraphBlock.FromText(string.Empty)];
-
-    public Dictionary<string, JsonElement>? ExtensionData { get; set; }
+    public Guid Id { get; init; } = Guid.NewGuid();
+    public PageSettings Settings { get; init; } = new();
+    public ImmutableArray<DocumentBlock> Blocks { get; init; } = [ParagraphBlock.FromText(string.Empty)];
+    public PluginPayload? ExtensionData { get; init; }
 }
 
-public sealed class PageSettings
+public sealed record PageSettings
 {
-    public double WidthMm { get; set; } = 210d;
-    public double HeightMm { get; set; } = 297d;
-    public double MarginTopMm { get; set; } = 20d;
-    public double MarginRightMm { get; set; } = 20d;
-    public double MarginBottomMm { get; set; } = 20d;
-    public double MarginLeftMm { get; set; } = 20d;
-    public string BackgroundHex { get; set; } = "#FFFFFFFF";
-
-    public Dictionary<string, JsonElement>? ExtensionData { get; set; }
+    public double WidthMm { get; init; } = 210d;
+    public double HeightMm { get; init; } = 297d;
+    public double MarginTopMm { get; init; } = 20d;
+    public double MarginRightMm { get; init; } = 20d;
+    public double MarginBottomMm { get; init; } = 20d;
+    public double MarginLeftMm { get; init; } = 20d;
+    public string BackgroundHex { get; init; } = "#FFFFFFFF";
+    public PluginPayload? ExtensionData { get; init; }
 }

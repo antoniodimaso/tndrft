@@ -1,15 +1,9 @@
 namespace MERD.Domain.Blocks;
 
-public abstract class DocumentBlock
+public abstract record DocumentBlock
 {
-    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid Id { get; init; } = Guid.NewGuid();
     public abstract BlockKind Kind { get; }
 }
 
-public enum BlockKind
-{
-    Paragraph,
-    List,
-    HorizontalRule,
-    Plugin
-}
+public enum BlockKind { Paragraph, List, HorizontalRule, Plugin }

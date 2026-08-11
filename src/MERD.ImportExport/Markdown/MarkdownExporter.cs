@@ -49,7 +49,7 @@ public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifac
             || blocks.OfType<ParagraphBlock>().SelectMany(block => block.Runs).Any(run => run.PluginContent is not null)
             || blocks.OfType<ListBlock>().SelectMany(block => block.Items).SelectMany(item => item.Runs).Any(run => run.PluginContent is not null))
             warnings.Add(new("plugin-content", "Plug-in content is reduced to its fallback representation."));
-        if (project.Document.PluginStates.Count != 0)
+        if (project.Document.PluginStates.Length != 0)
             warnings.Add(new("plugin-state", "Plug-in document state is not included."));
         if (blocks.OfType<ParagraphBlock>().Any(HasUnsupportedFormatting)
             || blocks.OfType<ListBlock>().SelectMany(block => block.Items).SelectMany(item => item.Runs).Any(HasUnsupportedFormatting))
@@ -127,7 +127,7 @@ public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifac
                     builder.Append(prefix).AppendLine(MarkdownInlineParser.ToMarkdown(paragraph.Runs)).AppendLine();
                     break;
                 case ListBlock list:
-                    for (var index = 0; index < list.Items.Count; index++)
+                    for (var index = 0; index < list.Items.Length; index++)
                     {
                         var marker = list.Ordered ? $"{list.StartIndex + index}. " : "- ";
                         builder.Append(marker).AppendLine(MarkdownInlineParser.ToMarkdown(list.Items[index].Runs));

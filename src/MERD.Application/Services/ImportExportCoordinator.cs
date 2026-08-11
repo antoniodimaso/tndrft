@@ -98,7 +98,7 @@ public sealed class ImportExportCoordinator(
             return await _operations.RunAsync(async token =>
             {
                 var snapshot = await _dispatcher.InvokeAsync(
-                    () => ProjectSnapshot.Create(session.Project),
+                    () => session.Snapshot.MaterializeForPersistence(),
                     token).ConfigureAwait(false);
                 var validationErrors = DomainRules.Validate(snapshot);
                 if (validationErrors.Count != 0)
