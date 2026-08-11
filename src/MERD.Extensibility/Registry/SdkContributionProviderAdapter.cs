@@ -123,7 +123,7 @@ internal sealed class SdkContributionProviderAdapter(
                         payload => step.Apply(payload).ToJsonObject())).ToArray(),
                 contribution.Validate is null
                     ? null
-                    : state => contribution.Validate(state.Data),
+                    : state => contribution.Validate(new PluginStateValue(state.Data, state.AssetIds)),
                 contribution.Order));
 
         public void AddEditorExtension(PluginEditorExtensionContribution contribution)

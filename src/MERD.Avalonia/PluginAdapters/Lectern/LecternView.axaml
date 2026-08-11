@@ -1,6 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             x:Class="MERD.Plugin.Lectern.Views.LecternView">
+             x:Class="MERD.Avalonia.PluginAdapters.Lectern.LecternView">
   <Grid RowDefinitions="Auto,*">
     <Border Grid.Row="0"
             Background="{DynamicResource MerdSurfaceBrush}"

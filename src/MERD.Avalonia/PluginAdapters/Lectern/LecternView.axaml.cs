@@ -13,7 +13,7 @@ using MERD.Domain.Validation;
 using MERD.Extensibility.Contracts;
 using MERD.UI.Contracts;
 
-namespace MERD.Plugin.Lectern.Views;
+namespace MERD.Avalonia.PluginAdapters.Lectern;
 
 public sealed partial class LecternView : UserControl, IToolPanelHeaderActionProvider, IToolPanelReparentingAware,
     IToolPanelVisibilityAware, IMerdStateFlushParticipant, IMerdThemeParticipant, IDisposable
@@ -32,7 +32,7 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
     private readonly IErrorHandler _errors;
     private readonly Uri _viewerUri;
     private readonly SemaphoreSlim _scriptLock = new(1, 1);
-    private LecternState _state;
+    private LecternViewState _state;
     private CancellationTokenSource? _loadCancellation;
     private TaskCompletionSource<bool>? _stateSnapshotCompletion;
     private TaskCompletionSource<bool>? _viewerLoadCompletion;
@@ -171,7 +171,7 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
 
         var state = CurrentState();
         var previousAssetId = state.PdfAssetId;
-        var candidate = new LecternState
+        var candidate = new LecternViewState
         {
             PdfAssetId = preparedAsset.Id,
             PdfFileName = preparedAsset.FileName,
@@ -260,7 +260,7 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
         }
     }
 
-    private void UpdateChrome(LecternState state)
+    private void UpdateChrome(LecternViewState state)
     {
         PdfNameText.Text = string.IsNullOrWhiteSpace(state.PdfFileName) ? "No PDF open" : state.PdfFileName;
         SetZoomSelection(state.ZoomPercent);
@@ -270,7 +270,7 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
     private void UpdatePageStatus(int pageNumber)
         => PageStatusText.Text = _pageCount > 0 ? $"Page {Math.Clamp(pageNumber, 1, _pageCount)} / {_pageCount}" : string.Empty;
 
-    private LecternState CurrentState()
+    private LecternViewState CurrentState()
         => _state;
 
     private void PersistState()
@@ -425,4 +425,3 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
         _scriptLock.Dispose();
     }
 }
-

@@ -111,8 +111,10 @@ public sealed record PluginStateContribution(
     int CurrentSchemaVersion,
     int MinimumReadableSchemaVersion = 1,
     ImmutableArray<PluginMigrationStep> Migrations = default,
-    Func<PluginPayload, ImmutableArray<string>>? Validate = null,
+    Func<PluginStateValue, ImmutableArray<string>>? Validate = null,
     int Order = 0) : PluginContribution(Id, Order);
+
+public sealed record PluginStateValue(PluginPayload Payload, ImmutableArray<Guid> AssetIds);
 
 public sealed record PluginEditorExtensionContribution(
     string Id,

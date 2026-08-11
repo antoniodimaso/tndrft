@@ -1,12 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><TargetFramework>net10.0</TargetFramework><AssemblyName>MERD.Plugin.Lectern</AssemblyName><Version>0.1.1</Version><AssemblyVersion>0.1.1.0</AssemblyVersion><FileVersion>0.1.1.0</FileVersion><InformationalVersion>0.1.1</InformationalVersion></PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\MERD.Application\MERD.Application.csproj" />
-    <ProjectReference Include="..\..\MERD.Domain\MERD.Domain.csproj" />
-    <ProjectReference Include="..\..\MERD.Plugin.Contracts\MERD.Plugin.Contracts.csproj" />
-    <ProjectReference Include="..\..\MERD.UI.Contracts\MERD.UI.Contracts.csproj" />
     <ProjectReference Include="..\..\MERD.Plugin.SDK\MERD.Plugin.SDK.csproj" />
-    <PackageReference Include="Avalonia" />
-    <PackageReference Include="Avalonia.Controls.WebView" />
   </ItemGroup>
 </Project>

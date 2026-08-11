@@ -13,7 +13,7 @@ using MERD.Domain.Validation;
 using MERD.Extensibility.Contracts;
 using MERD.UI.Contracts;
 
-namespace MERD.Plugin.Lectern.Views;
+namespace MERD.Avalonia.PluginAdapters.Lectern;
 
 public sealed partial class LecternView
 {
@@ -303,7 +303,7 @@ public sealed partial class LecternView
         _stateSnapshotCompletion?.TrySetResult(true);
     }
 
-    private async Task LoadPdfAsync(LecternState state, ProjectAsset? preparedAsset = null)
+    private async Task LoadPdfAsync(LecternViewState state, ProjectAsset? preparedAsset = null)
     {
         _loadCancellation?.Cancel();
         _loadCancellation?.Dispose();
@@ -381,4 +381,3 @@ public sealed partial class LecternView
     }
 
 }
-

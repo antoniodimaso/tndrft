@@ -21,6 +21,7 @@
     <ProjectReference Include="..\MERD.Plugin.SDK\MERD.Plugin.SDK.csproj" />
     <ProjectReference Include="..\MERD.Plugins\MERD.Plugin.Dictionary\MERD.Plugin.Dictionary.csproj" />
     <ProjectReference Include="..\MERD.Plugins\MERD.Plugin.Navigation\MERD.Plugin.Navigation.csproj" />
+    <ProjectReference Include="..\MERD.Plugins\MERD.Plugin.Lectern\MERD.Plugin.Lectern.csproj" />
   </ItemGroup>
 
   <ItemGroup>

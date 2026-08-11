@@ -75,7 +75,8 @@ public static class MerdApplicationComposition
         pluginServices.Add(webAssets);
         pluginServices.Add<IMerdPluginFormatAdapterRegistry>(new NativePluginFormatAdapters());
         var nativePluginUi = new NativePluginUiAdapters(
-            session, structure, stateCoordinator, navigator, errors);
+            session, structure, stateCoordinator, navigator, errors,
+            assets, dialogs, webAssets);
         pluginServices.Add<IMerdPluginPanelAdapterRegistry>(nativePluginUi);
         pluginServices.Add<IMerdPluginContentAdapterRegistry>(nativePluginUi);
 

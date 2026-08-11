@@ -1,11 +1,14 @@
 using MERD.Avalonia.PluginAdapters.Dictionary;
 using MERD.Avalonia.PluginAdapters.Navigation;
+using MERD.Avalonia.PluginAdapters.Lectern;
 using MERD.Application.Abstractions;
 using MERD.Application.Services;
 using MERD.Extensibility.Contracts;
 using MERD.Extensibility.Contributions;
 using MERD.Plugin.Dictionary;
 using MERD.Plugin.Navigation;
+using MERD.Plugin.Lectern;
+using MERD.UI.Contracts;
 using MERD.Plugin.SDK;
 
 namespace MERD.Avalonia.Composition;
@@ -15,7 +18,10 @@ internal sealed class NativePluginUiAdapters(
     DocumentStructureService structure,
     IDocumentStateCoordinator stateCoordinator,
     IMerdWorkspaceNavigator navigator,
-    IErrorHandler errors) :
+    IErrorHandler errors,
+    AssetService assets,
+    IFileDialogService files,
+    IEmbeddedWebAssetProvider webAssets) :
     IMerdPluginPanelAdapterRegistry,
     IMerdPluginContentAdapterRegistry
 {
@@ -25,6 +31,8 @@ internal sealed class NativePluginUiAdapters(
             (DictionaryPlugin.PluginId, "dictionary") => new DictionaryView(context),
             (NavigationPlugin.PluginId, "navigator") => new DocumentNavigatorView(
                 context, session, structure, stateCoordinator, navigator, errors),
+            (LecternPlugin.PluginId, "lectern") => new LecternView(
+                session, assets, files, errors, webAssets),
             _ => throw new InvalidOperationException($"Unknown native panel adapter '{pluginId}/{panelId}'.")
         };
 

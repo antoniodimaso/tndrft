@@ -26,6 +26,7 @@ using MERD.Infrastructure.Storage;
 using MERD.Presentation.Abstractions;
 using MERD.Presentation.Services;
 using MERD.Plugin.SDK;
+using MERD.Plugin.Lectern;
 using MERD.TestPlugin;
 using Xunit;
 
@@ -51,6 +52,7 @@ public sealed class MerdArchitectureTests : IDisposable
     [Fact] public Task PluginInitializationRollback() => CheckPluginInitializationRollback();
     [Fact] public Task MissingPluginAndDirectoryRecovery() => CheckPluginDirectoryRecovery();
     [Fact] public void LecternStateMigrationRemovesLocalPaths() => CheckLecternStateMigration();
+    [Fact] public void LecternSdkStatePreservesExtensionsAndAssetBindings() => CheckLecternSdkStateBoundary();
     [Fact] public void LegacyManifestVersionsRemainLoadableAfterMigration() => CheckLegacyManifestVersionCompatibility();
     [Fact] public Task StandaloneMigrationCreatesVerifiedBackup() => CheckStandaloneMigration();
     [Fact] public void PackageRoundTripWithoutPlugin() => CheckPackageRoundTrip();
@@ -485,6 +487,24 @@ public sealed class MerdArchitectureTests : IDisposable
                 "Migrated state changed after save.");
         }
         finally { Directory.Delete(root, true); }
+    }
+
+    static void CheckLecternSdkStateBoundary()
+    {
+        var assetId = Guid.NewGuid();
+        var payload = PluginPayload.FromUtf8(JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            pdfAssetId = assetId.ToString("D"), pdfFileName = "notes.pdf", pageNumber = 4,
+            pageOffsetRatio = 0.4, zoomPercent = 125, future = new { keep = true }
+        }));
+        var state = LecternStateCodec.Decode(payload);
+        var encoded = LecternStateCodec.Encode(state);
+        Assert(encoded["future"]?["keep"]?.GetValue<bool>() == true,
+            "The SDK Lectern codec discarded an unknown state field.");
+        Assert(LecternStateCodec.Validate(new PluginStateValue(encoded, [assetId])).IsDefaultOrEmpty,
+            "A valid Lectern asset binding was rejected.");
+        Assert(!LecternStateCodec.Validate(new PluginStateValue(encoded, [])).IsDefaultOrEmpty,
+            "A mismatched Lectern asset binding was accepted.");
     }
 
     static void CheckPluginSdkBoundary()
@@ -1621,7 +1641,7 @@ public sealed class MerdArchitectureTests : IDisposable
         var sdkOnlyPlugins = new[]
         {
             "MERD.Plugin.Code", "MERD.Plugin.Math", "MERD.Plugin.Media", "MERD.Plugin.Formats",
-            "MERD.Plugin.Dictionary", "MERD.Plugin.Navigation"
+            "MERD.Plugin.Dictionary", "MERD.Plugin.Navigation", "MERD.Plugin.Lectern"
         };
         foreach (var name in sdkOnlyPlugins)
         {
