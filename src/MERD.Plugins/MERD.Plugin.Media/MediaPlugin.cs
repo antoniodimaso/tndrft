@@ -1,116 +1,103 @@
-using System.Text.Json.Nodes;
-using MERD.Application.Abstractions;
-using MERD.Application.Services;
-using MERD.Extensibility.Contracts;
-using MERD.Extensibility.Contributions;
-using MERD.Extensibility.Registry;
+using System.Collections.Immutable;
+using System.Text.Json;
+using MERD.Plugin.SDK;
 
 namespace MERD.Plugin.Media;
 
-// The legacy assembly namespace and contribution identifiers remain stable so existing
-// .merd documents continue to materialize their image and canvas blocks.
-public sealed class CanvasPlugin : IMerdContributionProvider
+public sealed class CanvasPlugin : IPluginContributionProvider
 {
     private const string ImageCommandId = "antoniodim.merd.media.image.insert";
     private const string CanvasCommandId = "antoniodim.merd.media.canvas.insert";
+    private static readonly ImmutableArray<string> ImageExtensions =
+        [".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp"];
 
-    public void RegisterContributions(IMerdPluginRegistry registry)
+    public void RegisterContributions(IPluginContributionRegistry registry)
     {
-        registry.AddCommand(new MerdCommandContribution(
-            ImageCommandId, "Image",
-            InsertImageAsync,
-            services => services.GetRequiredService<IMerdEditorHost>().IsPageSelected, 200));
-        registry.AddCommand(new MerdCommandContribution(
-            CanvasCommandId, "Canvas", (services, _) =>
-            {
-                services.GetRequiredService<IMerdEditorHost>().InsertContent(new JsonObject
-                {
-                    ["type"] = "drawingBlock",
-                    ["attrs"] = new JsonObject
-                    {
-                        ["widthMm"] = 150,
-                        ["heightMm"] = 85,
-                        ["align"] = "center",
-                        ["background"] = "#ffffff",
-                        ["strokes"] = new JsonArray(),
-                        ["caption"] = null
-                    }
-                });
-                return ValueTask.CompletedTask;
-            }, services => services.GetRequiredService<IMerdEditorHost>().IsPageSelected, 300));
-        registry.AddMenuItem(new MerdMenuItemContribution(
-            "antoniodim.merd.media.menu.image", MerdMenuSlots.Insert, "_Image…", ImageCommandId, 200));
-        registry.AddMenuItem(new MerdMenuItemContribution(
-            "antoniodim.merd.media.menu.canvas", MerdMenuSlots.Insert, "_Canvas", CanvasCommandId, 300));
-        registry.AddToolbarItem(new MerdToolbarItemContribution(
-            "antoniodim.merd.media.toolbar.image", MerdToolbarGroups.Insert, ImageCommandId,
-            "Insert image", 200, "avares://MERD.Plugin.Media/Assets/insert-image.png"));
-        registry.AddToolbarItem(new MerdToolbarItemContribution(
-            "antoniodim.merd.media.toolbar.canvas", MerdToolbarGroups.Insert, CanvasCommandId,
-            "Insert canvas", 300, "avares://MERD.Plugin.Media/Assets/canvas.png"));
-        registry.AddDocumentBlock(new MerdDocumentBlockContribution(
+        registry.AddCommand(new PluginCommandContribution(
+            ImageCommandId, "Image", InsertImageAsync,
+            static context => context.Editor.IsPageSelected, 200));
+        registry.AddCommand(new PluginCommandContribution(
+            CanvasCommandId, "Canvas", InsertCanvasAsync,
+            static context => context.Editor.IsPageSelected, 300));
+        registry.AddMenuItem(new PluginMenuItemContribution(
+            "antoniodim.merd.media.menu.image", PluginMenuSlot.Insert, "_Imageâ€¦", ImageCommandId, 200));
+        registry.AddMenuItem(new PluginMenuItemContribution(
+            "antoniodim.merd.media.menu.canvas", PluginMenuSlot.Insert, "_Canvas", CanvasCommandId, 300));
+        registry.AddToolbarItem(new PluginToolbarItemContribution(
+            "antoniodim.merd.media.toolbar.image", "insert", ImageCommandId,
+            "Insert image", 200, Text: "▧"));
+        registry.AddToolbarItem(new PluginToolbarItemContribution(
+            "antoniodim.merd.media.toolbar.canvas", "insert", CanvasCommandId,
+            "Insert canvas", 300, Text: "✎"));
+        registry.AddBlock(new PluginContentContribution(
             "antoniodim.merd.media.image", "image", 1, "merdImage",
-            ToEditorNode: ImageContentAdapter.ToEditor,
-            FromEditorNode: ImageContentAdapter.FromEditor));
-        registry.AddDocumentBlock(new MerdDocumentBlockContribution(
+            ImageContentAdapter.ToEditor, ImageContentAdapter.FromEditor));
+        registry.AddBlock(new PluginContentContribution(
             "antoniodim.merd.media.canvas", "canvas", 1, "drawingBlock",
-            ToEditorNode: CanvasContentAdapter.ToEditor,
-            FromEditorNode: CanvasContentAdapter.FromEditor));
-        registry.AddFileDropHandler(new MerdFileDropContribution(
-            "antoniodim.merd.media.image.drop",
-            [".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp"],
-            InsertDroppedImageAsync,
-            100));
+            CanvasContentAdapter.ToEditor, CanvasContentAdapter.FromEditor));
+        registry.AddFileDropHandler(new PluginFileDropContribution(
+            "antoniodim.merd.media.image.drop", ImageExtensions, InsertDroppedImageAsync, 100));
     }
 
-    private static async ValueTask InsertImageAsync(IServiceProvider services, CancellationToken cancellationToken)
+    private static async ValueTask InsertImageAsync(PluginContext context, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        var path = await services.GetRequiredService<IFileDialogService>().OpenImageAsync(cancellationToken);
-        if (path is null) return;
-
-        await InsertImageFromPathAsync(services, path, cancellationToken);
+        var path = await context.Interactions.PickFileAsync(new PluginFilePickerRequest(
+            "Open image", [new PluginFileFilter("Images", ImageExtensions)]), cancellationToken);
+        if (path is not null) await InsertImageFromPathAsync(context, path, cancellationToken);
     }
 
     private static async ValueTask InsertDroppedImageAsync(
-        IServiceProvider services,
+        PluginContext context,
         string path,
         CancellationToken cancellationToken)
     {
-        if (!services.GetRequiredService<IMerdEditorHost>().IsPageSelected)
+        if (!context.Editor.IsPageSelected)
         {
-            await services.GetRequiredService<IMessageService>()
-                .ShowInfoAsync("Select a page before inserting an image.");
+            await context.Interactions.ShowInfoAsync(
+                "Select a page before inserting an image.", cancellationToken: cancellationToken);
             return;
         }
-        await InsertImageFromPathAsync(services, path, cancellationToken);
+        await InsertImageFromPathAsync(context, path, cancellationToken);
     }
 
     private static async ValueTask InsertImageFromPathAsync(
-        IServiceProvider services,
+        PluginContext context,
         string path,
         CancellationToken cancellationToken)
     {
-        var asset = await services.GetRequiredService<AssetService>().AddFileAsync(path, cancellationToken);
-        var assetId = asset.Id.ToString("D");
-        services.GetRequiredService<IMerdEditorHost>().InsertContent(
-            new JsonObject
+        var imported = await context.Assets.ImportAsync(new PluginAssetImportRequest(path), cancellationToken);
+        if (!imported.Succeeded || imported.Value == Guid.Empty)
+            throw new InvalidOperationException(imported.Error ?? "The image could not be imported.");
+        var assetId = imported.Value;
+        var asset = await context.Assets.FindAsync(assetId, cancellationToken);
+        var node = Payload(new
+        {
+            type = "merdImage",
+            attrs = new
             {
-                ["type"] = "merdImage",
-                ["attrs"] = new JsonObject
-                {
-                    ["assetId"] = assetId,
-                    ["widthMm"] = 120,
-                    ["heightMm"] = 80,
-                    ["align"] = "center",
-                    ["alt"] = Path.GetFileNameWithoutExtension(asset.FileName),
-                    ["caption"] = null,
-                    ["preserveAspectRatio"] = true
-                }
-            },
-            new JsonObject
-            {
-                [assetId] = new JsonObject { ["projectAssetId"] = assetId }
-            });
+                assetId = assetId.ToString("D"), widthMm = 120, heightMm = 80, align = "center",
+                alt = Path.GetFileNameWithoutExtension(asset?.FileName ?? path),
+                caption = (string?)null, preserveAspectRatio = true
+            }
+        });
+        await context.Editor.ExecuteAsync(
+            new InsertPluginContentRequest(node, AssetIds: [assetId]), cancellationToken);
     }
+
+    private static async ValueTask InsertCanvasAsync(PluginContext context, CancellationToken cancellationToken)
+    {
+        var node = Payload(new
+        {
+            type = "drawingBlock",
+            attrs = new
+            {
+                widthMm = 150, heightMm = 85, align = "center", background = "#ffffff",
+                strokes = Array.Empty<object>(), caption = (string?)null
+            }
+        });
+        await context.Editor.ExecuteAsync(new InsertPluginContentRequest(node), cancellationToken);
+    }
+
+    private static PluginPayload Payload<T>(T value)
+        => PluginPayload.FromUtf8(JsonSerializer.SerializeToUtf8Bytes(value));
 }

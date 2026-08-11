@@ -1,50 +1,50 @@
+using System.Collections.Immutable;
 using System.Text.Json.Nodes;
-using MERD.Domain.Blocks;
+using MERD.Plugin.SDK;
 
 namespace MERD.Plugin.Media;
 
 internal static class ImageContentAdapter
 {
-    public static JsonObject ToEditor(PluginBlock block)
-        => new()
+    public static PluginPayload ToEditor(PluginContentValue block)
+    {
+        var data = block.Data.ToJsonObject();
+        return new JsonObject
         {
             ["type"] = "merdImage",
             ["attrs"] = new JsonObject
             {
                 ["blockId"] = block.Id.ToString("D"),
-                ["assetId"] = block.Data["assetId"]?.GetValue<string>() ?? block.AssetIds.FirstOrDefault().ToString("D"),
-                ["widthMm"] = ReadDouble(block.Data, "widthMm", 120),
-                ["heightMm"] = ReadDouble(block.Data, "heightMm", 80),
-                ["align"] = (block.Data["alignment"]?.GetValue<string>() ?? "center").ToLowerInvariant(),
-                ["alt"] = block.Data["alt"]?.GetValue<string>() ?? string.Empty,
-                ["caption"] = block.Data["caption"]?.GetValue<string>(),
-                ["preserveAspectRatio"] = block.Data["preserveAspectRatio"]?.GetValue<bool?>() ?? true
+                ["assetId"] = data["assetId"]?.GetValue<string>() ?? block.AssetIds.FirstOrDefault().ToString("D"),
+                ["widthMm"] = ReadDouble(data, "widthMm", 120),
+                ["heightMm"] = ReadDouble(data, "heightMm", 80),
+                ["align"] = (data["alignment"]?.GetValue<string>() ?? "center").ToLowerInvariant(),
+                ["alt"] = data["alt"]?.GetValue<string>() ?? string.Empty,
+                ["caption"] = data["caption"]?.GetValue<string>(),
+                ["preserveAspectRatio"] = data["preserveAspectRatio"]?.GetValue<bool?>() ?? true
             }
         };
+    }
 
-    public static PluginBlock FromEditor(JsonObject node)
+    public static PluginContentValue FromEditor(PluginPayload editorNode)
     {
+        var node = editorNode.ToJsonObject();
         var attrs = node["attrs"] as JsonObject;
         var assetId = Guid.TryParse(attrs?["assetId"]?.GetValue<string>(), out var parsed) ? parsed : Guid.Empty;
-        return new PluginBlock
+        var id = Guid.TryParse(attrs?["blockId"]?.GetValue<string>(), out var blockId) ? blockId : Guid.NewGuid();
+        var data = new JsonObject
         {
-            Data = new JsonObject
-            {
-                ["assetId"] = assetId.ToString("D"),
-                ["widthMm"] = ReadDouble(attrs, "widthMm", 120),
-                ["heightMm"] = ReadDouble(attrs, "heightMm", 80),
-                ["alignment"] = attrs?["align"]?.GetValue<string>() ?? "center",
-                ["alt"] = attrs?["alt"]?.GetValue<string>() ?? string.Empty,
-                ["caption"] = attrs?["caption"]?.GetValue<string>(),
-                ["preserveAspectRatio"] = attrs?["preserveAspectRatio"]?.GetValue<bool?>() ?? true
-            },
-            AssetIds = assetId == Guid.Empty ? [] : [assetId],
-            Fallback = new PluginContentFallback
-            {
-                Label = "Image",
-                PlainText = attrs?["caption"]?.GetValue<string>() ?? attrs?["alt"]?.GetValue<string>()
-            }
+            ["assetId"] = assetId.ToString("D"),
+            ["widthMm"] = ReadDouble(attrs, "widthMm", 120),
+            ["heightMm"] = ReadDouble(attrs, "heightMm", 80),
+            ["alignment"] = attrs?["align"]?.GetValue<string>() ?? "center",
+            ["alt"] = attrs?["alt"]?.GetValue<string>() ?? string.Empty,
+            ["caption"] = attrs?["caption"]?.GetValue<string>(),
+            ["preserveAspectRatio"] = attrs?["preserveAspectRatio"]?.GetValue<bool?>() ?? true
         };
+        return new PluginContentValue(
+            id, data, assetId == Guid.Empty ? [] : [assetId],
+            new PluginFallback("Image", attrs?["caption"]?.GetValue<string>() ?? attrs?["alt"]?.GetValue<string>()));
     }
 
     private static double ReadDouble(JsonObject? data, string property, double fallback)

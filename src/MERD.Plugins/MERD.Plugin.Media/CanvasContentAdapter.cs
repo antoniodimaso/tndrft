@@ -1,6 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using MERD.Domain.Blocks;
+using MERD.Plugin.SDK;
 
 namespace MERD.Plugin.Media;
 
@@ -11,20 +11,21 @@ internal static class CanvasContentAdapter
     private const int MaxPoints = 65_536;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { MaxDepth = 128 };
 
-    public static JsonObject ToEditor(PluginBlock block)
+    public static PluginPayload ToEditor(PluginContentValue block)
     {
-        var strokes = block.Data["strokes"]?.Deserialize<List<DrawingStroke>>(Json) ?? [];
+        var data = block.Data.ToJsonObject();
+        var strokes = ReadStrokes(data["strokes"]);
         return new JsonObject
         {
             ["type"] = "drawingBlock",
             ["attrs"] = new JsonObject
             {
                 ["blockId"] = block.Id.ToString("D"),
-                ["widthMm"] = ReadDouble(block.Data, "widthMm", 150),
-                ["heightMm"] = ReadDouble(block.Data, "heightMm", 85),
-                ["align"] = (block.Data["alignment"]?.GetValue<string>() ?? "center").ToLowerInvariant(),
-                ["background"] = ToCssColor(block.Data["backgroundHex"]?.GetValue<string>()),
-                ["caption"] = block.Data["caption"]?.GetValue<string>(),
+                ["widthMm"] = ReadDouble(data, "widthMm", 150),
+                ["heightMm"] = ReadDouble(data, "heightMm", 85),
+                ["align"] = (data["alignment"]?.GetValue<string>() ?? "center").ToLowerInvariant(),
+                ["background"] = ToCssColor(data["backgroundHex"]?.GetValue<string>()),
+                ["caption"] = data["caption"]?.GetValue<string>(),
                 ["strokes"] = new JsonArray(strokes.Select(stroke => (JsonNode)new JsonObject
                 {
                     ["color"] = ToCssColor(stroke.ColorHex),
@@ -39,8 +40,9 @@ internal static class CanvasContentAdapter
         };
     }
 
-    public static PluginBlock FromEditor(JsonObject node)
+    public static PluginContentValue FromEditor(PluginPayload editorNode)
     {
+        var node = editorNode.ToJsonObject();
         var attrs = node["attrs"] as JsonObject;
         var strokes = new List<DrawingStroke>();
         var strokeNodes = attrs?["strokes"] as JsonArray ?? [];
@@ -72,9 +74,10 @@ internal static class CanvasContentAdapter
                     .ToList() ?? []
             });
         }
-        return new PluginBlock
-        {
-            Data = new JsonObject
+        var id = Guid.TryParse(attrs?["blockId"]?.GetValue<string>(), out var blockId) ? blockId : Guid.NewGuid();
+        return new PluginContentValue(
+            id,
+            new JsonObject
             {
                 ["widthMm"] = ReadDouble(attrs, "widthMm", 150),
                 ["heightMm"] = ReadDouble(attrs, "heightMm", 85),
@@ -83,8 +86,8 @@ internal static class CanvasContentAdapter
                 ["caption"] = attrs?["caption"]?.GetValue<string>(),
                 ["strokes"] = JsonSerializer.SerializeToNode(strokes, Json)
             },
-            Fallback = new PluginContentFallback { Label = "Canvas" }
-        };
+            [],
+            new PluginFallback("Canvas"));
     }
 
     private static List<DrawingStroke> ReadStrokes(JsonNode? node)

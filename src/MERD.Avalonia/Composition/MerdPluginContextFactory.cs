@@ -17,6 +17,9 @@ internal sealed class MerdPluginContextFactory(
     DocumentSession session,
     AssetService assets,
     IMerdEditorPluginChannel editor,
+    Func<IMerdEditorHost> editorHost,
+    IMessageService messages,
+    IFileDialogService files,
     IMerdPluginValueSettingsStore settings,
     IErrorHandler errors,
     IDiagnosticLog diagnosticLog,
@@ -26,8 +29,9 @@ internal sealed class MerdPluginContextFactory(
         => new(
             pluginId,
             new DocumentHost(pluginId, session),
-            new EditorHost(pluginId, session, editor),
+            new EditorHost(pluginId, session, editor, editorHost),
             new AssetHost(session, assets),
+            new InteractionHost(messages, files),
             new SettingsHost(pluginId, settings),
             new Logger(pluginId, errors, diagnosticLog),
             new Clock(clock),
@@ -154,7 +158,8 @@ internal sealed class MerdPluginContextFactory(
     private sealed class EditorHost(
         string pluginId,
         DocumentSession session,
-        IMerdEditorPluginChannel editor) : IPluginEditorCapability
+        IMerdEditorPluginChannel editor,
+        Func<IMerdEditorHost> editorHost) : IPluginEditorCapability
     {
         public bool IsPageSelected => editor.IsAttached && session.CurrentPageNodeId is not null;
 
@@ -163,12 +168,36 @@ internal sealed class MerdPluginContextFactory(
             CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (request is not SendPluginEditorMessageRequest message)
+            switch (request)
             {
-                return ValueTask.FromResult(PluginOperationResult.Failure(
-                    $"Unsupported editor request '{request.GetType().Name}'."));
+                case InsertPluginContentRequest insert:
+                    var assetBindings = insert.AssetIds.IsDefaultOrEmpty
+                        ? null
+                        : new System.Text.Json.Nodes.JsonObject(insert.AssetIds
+                            .Distinct()
+                            .ToDictionary(
+                                id => id.ToString("D"),
+                                id => (System.Text.Json.Nodes.JsonNode?)new System.Text.Json.Nodes.JsonObject
+                                {
+                                    ["projectAssetId"] = id.ToString("D")
+                                }));
+                    editorHost().InsertContent(
+                        insert.EditorNode.ToJsonObject(),
+                        assetBindings,
+                        placement: insert.Placement == PluginEditorInsertionPlacement.TopLevelAfterSelection
+                            ? MerdEditorInsertionPlacement.TopLevelAfterSelection
+                            : MerdEditorInsertionPlacement.Selection);
+                    break;
+                case ExecutePluginEditorActionRequest action:
+                    editorHost().ExecuteEditorCommand(action.ActionId, action.Argument?.ToJsonObject());
+                    break;
+                case SendPluginEditorMessageRequest message:
+                    editor.Send(pluginId, message.MessageType, message.Payload.ToJsonObject());
+                    break;
+                default:
+                    return ValueTask.FromResult(PluginOperationResult.Failure(
+                        $"Unsupported editor request '{request.GetType().Name}'."));
             }
-            editor.Send(pluginId, message.MessageType, message.Payload.ToJsonObject());
             return ValueTask.FromResult(PluginOperationResult.Success());
         }
     }
@@ -208,6 +237,47 @@ internal sealed class MerdPluginContextFactory(
             cancellationToken.ThrowIfCancellationRequested();
             var asset = session.Snapshot.Project.FindAsset(assetId);
             return asset is null ? null : await asset.OpenReadAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private sealed class InteractionHost(
+        IMessageService messages,
+        IFileDialogService files) : IPluginInteractionCapability
+    {
+        public async ValueTask<string?> PromptAsync(
+            PluginPromptRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return request.Multiline
+                ? await messages.PromptMultilineAsync(request.Message, request.InitialValue, request.Title).ConfigureAwait(false)
+                : await messages.PromptAsync(request.Message, request.InitialValue, request.Title).ConfigureAwait(false);
+        }
+
+        public async ValueTask<string?> PickFileAsync(
+            PluginFilePickerRequest request,
+            CancellationToken cancellationToken = default)
+            => await files.OpenFileAsync(
+                request.Title,
+                request.Filters.Select(filter => new FileDialogFilter(filter.Name, filter.Extensions)).ToArray(),
+                cancellationToken).ConfigureAwait(false);
+
+        public async ValueTask ShowInfoAsync(
+            string message,
+            string title = "MERD",
+            CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await messages.ShowInfoAsync(message, title).ConfigureAwait(false);
+        }
+
+        public async ValueTask<bool> ConfirmAsync(
+            string message,
+            string title = "MERD",
+            CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return await messages.ConfirmAsync(message, title).ConfigureAwait(false);
         }
     }
 

@@ -8,6 +8,7 @@ public sealed record PluginContext(
     IPluginDocumentCapability Documents,
     IPluginEditorCapability Editor,
     IPluginAssetCapability Assets,
+    IPluginInteractionCapability Interactions,
     IPluginSettingsCapability Settings,
     IPluginLogger Logger,
     IPluginClock Clock,
@@ -92,6 +93,16 @@ public interface IPluginEditorCapability
 }
 
 public abstract record PluginEditorRequest(int ContractVersion = 1);
+public enum PluginEditorInsertionPlacement { Selection, TopLevelAfterSelection }
+public sealed record InsertPluginContentRequest(
+    PluginPayload EditorNode,
+    PluginEditorInsertionPlacement Placement = PluginEditorInsertionPlacement.Selection,
+    ImmutableArray<Guid> AssetIds = default,
+    int ContractVersion = 1) : PluginEditorRequest(ContractVersion);
+public sealed record ExecutePluginEditorActionRequest(
+    string ActionId,
+    PluginPayload? Argument = null,
+    int ContractVersion = 1) : PluginEditorRequest(ContractVersion);
 public sealed record SendPluginEditorMessageRequest(
     string MessageType,
     PluginPayload Payload,
@@ -107,6 +118,24 @@ public interface IPluginAssetCapability
 }
 
 public sealed record PluginAssetImportRequest(string Path, int ContractVersion = 1);
+
+public interface IPluginInteractionCapability
+{
+    ValueTask<string?> PromptAsync(PluginPromptRequest request, CancellationToken cancellationToken = default);
+    ValueTask<string?> PickFileAsync(PluginFilePickerRequest request, CancellationToken cancellationToken = default);
+    ValueTask ShowInfoAsync(string message, string title = "MERD", CancellationToken cancellationToken = default);
+    ValueTask<bool> ConfirmAsync(string message, string title = "MERD", CancellationToken cancellationToken = default);
+}
+
+public sealed record PluginPromptRequest(
+    string Message,
+    string InitialValue = "",
+    string Title = "MERD",
+    bool Multiline = false);
+public sealed record PluginFileFilter(string Name, ImmutableArray<string> Extensions);
+public sealed record PluginFilePickerRequest(
+    string Title,
+    ImmutableArray<PluginFileFilter> Filters);
 
 public interface IPluginSettingsCapability
 {

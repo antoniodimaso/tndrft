@@ -1,38 +1,36 @@
-using System.Text.Json.Nodes;
-using MERD.Extensibility.Contracts;
-using MERD.Extensibility.Contributions;
-using MERD.Extensibility.Registry;
+using System.Text.Json;
+using MERD.Plugin.SDK;
 
 namespace MERD.Plugin.Code;
 
-public sealed class CodePlugin : IMerdContributionProvider
+public sealed class CodePlugin : IPluginContributionProvider
 {
     private const string CommandId = "antoniodim.merd.code.insert";
 
-    public void RegisterContributions(IMerdPluginRegistry registry)
+    public void RegisterContributions(IPluginContributionRegistry registry)
     {
-        registry.AddCommand(new MerdCommandContribution(
-            CommandId, "Code Block", (services, _) =>
+        registry.AddCommand(new PluginCommandContribution(
+            CommandId,
+            "Code Block",
+            static async (context, cancellationToken) =>
             {
-                services.GetRequiredService<IMerdEditorHost>().InsertContent(new JsonObject
+                var node = PluginPayload.FromUtf8(JsonSerializer.SerializeToUtf8Bytes(new
                 {
-                    ["type"] = "codeBlock",
-                    ["attrs"] = new JsonObject
-                    {
-                        ["blockId"] = Guid.NewGuid().ToString("D"),
-                        ["role"] = "code"
-                    }
-                });
-                return ValueTask.CompletedTask;
-            }, services => services.GetRequiredService<IMerdEditorHost>().IsPageSelected, 600));
-        registry.AddMenuItem(new MerdMenuItemContribution(
-            "antoniodim.merd.code.menu.insert", MerdMenuSlots.Insert, "Code _Block", CommandId, 600, "Ctrl+Alt+C"));
-        registry.AddToolbarItem(new MerdToolbarItemContribution(
-            "antoniodim.merd.code.toolbar.insert", MerdToolbarGroups.Insert, CommandId,
+                    type = "codeBlock",
+                    attrs = new { blockId = Guid.NewGuid().ToString("D"), role = "code" }
+                }));
+                await context.Editor.ExecuteAsync(new InsertPluginContentRequest(node), cancellationToken);
+            },
+            static context => context.Editor.IsPageSelected,
+            600));
+        registry.AddMenuItem(new PluginMenuItemContribution(
+            "antoniodim.merd.code.menu.insert", PluginMenuSlot.Insert,
+            "Code _Block", CommandId, 600, "Ctrl+Alt+C"));
+        registry.AddToolbarItem(new PluginToolbarItemContribution(
+            "antoniodim.merd.code.toolbar.insert", "insert", CommandId,
             "Insert code block", 600, Text: "</>"));
-        registry.AddDocumentBlock(new MerdDocumentBlockContribution(
+        registry.AddBlock(new PluginContentContribution(
             "antoniodim.merd.code.block", "code", 1, "codeBlock",
-            ToEditorNode: CodeContentAdapter.ToEditor,
-            FromEditorNode: CodeContentAdapter.FromEditor));
+            CodeContentAdapter.ToEditor, CodeContentAdapter.FromEditor));
     }
 }

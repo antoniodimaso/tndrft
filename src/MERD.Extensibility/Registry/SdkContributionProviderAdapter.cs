@@ -1,0 +1,174 @@
+using System.Collections.Immutable;
+using MERD.Domain.Blocks;
+using MERD.Domain.Documents;
+using MERD.Extensibility.Contracts;
+using MERD.Extensibility.Contributions;
+using MERD.Plugin.SDK;
+
+namespace MERD.Extensibility.Registry;
+
+internal sealed class SdkContributionProviderAdapter(
+    string pluginId,
+    PluginContext context,
+    IPluginContributionProvider provider) : IMerdContributionProvider
+{
+    public void RegisterContributions(IMerdPluginRegistry registry)
+        => provider.RegisterContributions(new Registry(pluginId, context, registry));
+
+    private sealed class Registry(
+        string pluginId,
+        PluginContext context,
+        IMerdPluginRegistry registry) : IPluginContributionRegistry
+    {
+        public void AddCommand(PluginCommandContribution contribution)
+            => registry.AddCommand(new MerdCommandContribution(
+                contribution.Id,
+                contribution.Title,
+                (_, cancellationToken) => contribution.ExecuteAsync(context, cancellationToken),
+                contribution.CanExecute is null ? null : _ => contribution.CanExecute(context),
+                contribution.Order));
+
+        public void AddMenuItem(PluginMenuItemContribution contribution)
+            => registry.AddMenuItem(new MerdMenuItemContribution(
+                contribution.Id,
+                contribution.Menu switch
+                {
+                    PluginMenuSlot.File => MerdMenuSlots.File,
+                    PluginMenuSlot.Edit => MerdMenuSlots.Edit,
+                    PluginMenuSlot.Insert => MerdMenuSlots.Insert,
+                    PluginMenuSlot.View => MerdMenuSlots.View,
+                    PluginMenuSlot.Plugins => MerdMenuSlots.Plugins,
+                    _ => throw new ArgumentOutOfRangeException(nameof(contribution))
+                },
+                contribution.Label,
+                contribution.CommandId,
+                contribution.Order,
+                contribution.Shortcut,
+                contribution.BeginGroup));
+
+        public void AddToolbarItem(PluginToolbarItemContribution contribution)
+            => registry.AddToolbarItem(new MerdToolbarItemContribution(
+                contribution.Id, contribution.GroupId, contribution.CommandId,
+                contribution.Tooltip, contribution.Order, contribution.Icon,
+                contribution.Text, contribution.BeginGroup));
+
+        public void AddPanel(PluginPanelContribution contribution)
+            => registry.AddPanel(new MerdPanelContribution(
+                contribution.Id,
+                contribution.Title,
+                (MerdPanelPlacement)contribution.DefaultPlacement,
+                contribution.DefaultSize,
+                services => services.GetRequiredService<IMerdPluginPanelAdapterRegistry>()
+                    .CreateView(pluginId, contribution.Id, context),
+                contribution.Order));
+
+        public void AddBlock(PluginContentContribution contribution)
+            => registry.AddDocumentBlock(new MerdDocumentBlockContribution(
+                contribution.Id,
+                contribution.TypeId,
+                contribution.CurrentSchemaVersion,
+                contribution.EditorNodeType,
+                block => contribution.ToEditorNode(ToSdk(block)).ToJsonObject(),
+                node => ToDomainBlock(contribution.FromEditorNode(node)),
+                contribution.Order,
+                contribution.MinimumReadableSchemaVersion,
+                Migrate: CreateMigration(contribution)));
+
+        public void AddInline(PluginContentContribution contribution)
+            => registry.AddInlineContent(new MerdInlineContentContribution(
+                contribution.Id,
+                contribution.TypeId,
+                contribution.CurrentSchemaVersion,
+                contribution.EditorNodeType,
+                content => contribution.ToEditorNode(ToSdk(content)).ToJsonObject(),
+                node => ToDomainInline(contribution.FromEditorNode(node)),
+                contribution.Order,
+                contribution.MinimumReadableSchemaVersion,
+                Migrate: CreateMigration(contribution)));
+
+        public void AddDocumentState(PluginStateContribution contribution)
+            => registry.AddDocumentState(new MerdDocumentStateContribution(
+                contribution.Id,
+                contribution.TypeId,
+                contribution.CurrentSchemaVersion,
+                contribution.MinimumReadableSchemaVersion,
+                contribution.Migrations.IsDefaultOrEmpty
+                    ? null
+                    : contribution.Migrations.Select(step => new MerdJsonMigrationStep(
+                        step.FromVersion,
+                        payload => step.Apply(payload).ToJsonObject())).ToArray(),
+                contribution.Validate is null
+                    ? null
+                    : state => contribution.Validate(state.Data),
+                contribution.Order));
+
+        public void AddEditorExtension(PluginEditorExtensionContribution contribution)
+            => registry.AddEditorExtension(new MerdEditorExtensionContribution(
+                contribution.Id, contribution.ScriptPath, contribution.StylePath, contribution.Order));
+
+        public void AddFileDropHandler(PluginFileDropContribution contribution)
+            => registry.AddFileDropHandler(new MerdFileDropContribution(
+                contribution.Id,
+                contribution.Extensions,
+                (_, path, cancellationToken) => contribution.HandleAsync(context, path, cancellationToken),
+                contribution.Order));
+
+        private static Func<int, System.Text.Json.Nodes.JsonObject, System.Text.Json.Nodes.JsonObject>? CreateMigration(
+            PluginContentContribution contribution)
+            => contribution.Migrations.IsDefaultOrEmpty
+                ? null
+                : (version, payload) => ApplyMigrations(version, payload, contribution.Migrations).ToJsonObject();
+
+        private static PluginPayload ApplyMigrations(
+            int version,
+            PluginPayload payload,
+            ImmutableArray<PluginMigrationStep> migrations)
+        {
+            var current = payload;
+            var next = version;
+            while (true)
+            {
+                var step = migrations.FirstOrDefault(candidate => candidate.FromVersion == next);
+                if (step is null) return current;
+                current = step.Apply(current);
+                next++;
+            }
+        }
+
+        private static PluginContentValue ToSdk(PluginBlock block)
+            => new(block.Id, block.Data, block.AssetIds,
+                block.Fallback is null ? null : new PluginFallback(block.Fallback.Label, block.Fallback.PlainText),
+                block.ExtensionData);
+
+        private static PluginContentValue ToSdk(PluginInlineContent content)
+            => new(Guid.Empty, content.Data, content.AssetIds,
+                content.Fallback is null ? null : new PluginFallback(content.Fallback.Label, content.Fallback.PlainText),
+                content.ExtensionData);
+
+        private static PluginBlock ToDomainBlock(PluginContentValue content)
+            => new()
+            {
+                Id = content.Id == Guid.Empty ? Guid.NewGuid() : content.Id,
+                Data = content.Data,
+                AssetIds = content.AssetIds,
+                Fallback = ToDomainFallback(content.Fallback),
+                ExtensionData = content.ExtensionData
+            };
+
+        private static PluginInlineContent ToDomainInline(PluginContentValue content)
+            => new()
+            {
+                Data = content.Data,
+                AssetIds = content.AssetIds,
+                Fallback = ToDomainFallback(content.Fallback),
+                ExtensionData = content.ExtensionData
+            };
+
+        private static MERD.Domain.Blocks.PluginContentFallback? ToDomainFallback(PluginFallback? fallback)
+            => fallback is null ? null : new MERD.Domain.Blocks.PluginContentFallback
+            {
+                Label = fallback.Label,
+                PlainText = fallback.PlainText
+            };
+    }
+}

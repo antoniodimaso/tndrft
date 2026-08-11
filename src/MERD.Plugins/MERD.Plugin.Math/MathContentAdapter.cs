@@ -1,64 +1,73 @@
-using System.Text.Json.Nodes;
-using MERD.Domain.Blocks;
+using System.Collections.Immutable;
+using System.Text.Json;
+using MERD.Plugin.SDK;
 
 namespace MERD.Plugin.Math;
 
 internal static class MathContentAdapter
 {
-    public static JsonObject ToEditorBlock(PluginBlock block)
-        => new()
-        {
-            ["type"] = "mathBlock",
-            ["attrs"] = new JsonObject
-            {
-                ["blockId"] = block.Id.ToString("D"),
-                ["latex"] = ReadString(block.Data, "latex", block.Fallback?.PlainText ?? string.Empty),
-                ["displayMode"] = block.Data["displayMode"]?.GetValue<bool?>() ?? true,
-                ["align"] = ReadString(block.Data, "alignment", "Center").ToLowerInvariant(),
-                ["caption"] = block.Data["caption"]?.GetValue<string>()
-            }
-        };
-
-    public static PluginBlock FromEditorBlock(JsonObject node)
+    public static PluginPayload ToEditorBlock(PluginContentValue block)
     {
-        var attrs = node["attrs"] as JsonObject;
-        var latex = attrs?["latex"]?.GetValue<string>() ?? string.Empty;
-        return new PluginBlock
+        using var data = JsonDocument.Parse(block.Data.ToArray());
+        var root = data.RootElement;
+        return Payload(new
         {
-            Data = new JsonObject
+            type = "mathBlock",
+            attrs = new
             {
-                ["latex"] = latex,
-                ["displayMode"] = attrs?["displayMode"]?.GetValue<bool?>() ?? true,
-                ["alignment"] = attrs?["align"]?.GetValue<string>() ?? "center",
-                ["caption"] = attrs?["caption"]?.GetValue<string>()
-            },
-            Fallback = new PluginContentFallback { Label = "Math Formula", PlainText = latex }
-        };
+                blockId = block.Id.ToString("D"),
+                latex = String(root, "latex") ?? block.Fallback?.PlainText ?? string.Empty,
+                displayMode = Boolean(root, "displayMode", true),
+                align = (String(root, "alignment") ?? "center").ToLowerInvariant(),
+                caption = String(root, "caption")
+            }
+        });
     }
 
-    public static JsonObject ToEditorInline(PluginInlineContent content)
-        => new()
-        {
-            ["type"] = "inlineMath",
-            ["attrs"] = new JsonObject
-            {
-                ["latex"] = ReadString(content.Data, "latex", TrimFallback(content.Fallback?.PlainText))
-            }
-        };
-
-    public static PluginInlineContent FromEditorInline(JsonObject node)
+    public static PluginContentValue FromEditorBlock(PluginPayload editorNode)
     {
-        var latex = (node["attrs"] as JsonObject)?["latex"]?.GetValue<string>()?.Trim() ?? string.Empty;
-        return new PluginInlineContent
-        {
-            Data = new JsonObject { ["latex"] = latex },
-            Fallback = new PluginContentFallback { Label = "Inline Math", PlainText = $"${latex}$" }
-        };
+        using var node = JsonDocument.Parse(editorNode.ToArray());
+        var attrs = Property(node.RootElement, "attrs");
+        var latex = String(attrs, "latex") ?? string.Empty;
+        var id = Guid.TryParse(String(attrs, "blockId"), out var parsed) ? parsed : Guid.NewGuid();
+        return new PluginContentValue(
+            id,
+            Payload(new
+            {
+                latex,
+                displayMode = Boolean(attrs, "displayMode", true),
+                alignment = String(attrs, "align") ?? "center",
+                caption = String(attrs, "caption")
+            }),
+            ImmutableArray<Guid>.Empty,
+            new PluginFallback("Math Formula", latex));
     }
 
-    private static string ReadString(JsonObject data, string property, string fallback)
-        => data[property]?.GetValue<string>() ?? fallback;
+    public static PluginPayload ToEditorInline(PluginContentValue content)
+    {
+        using var data = JsonDocument.Parse(content.Data.ToArray());
+        var latex = String(data.RootElement, "latex") ?? TrimFallback(content.Fallback?.PlainText);
+        return Payload(new { type = "inlineMath", attrs = new { latex } });
+    }
 
+    public static PluginContentValue FromEditorInline(PluginPayload editorNode)
+    {
+        using var node = JsonDocument.Parse(editorNode.ToArray());
+        var latex = String(Property(node.RootElement, "attrs"), "latex")?.Trim() ?? string.Empty;
+        return new PluginContentValue(Guid.Empty, Payload(new { latex }), ImmutableArray<Guid>.Empty,
+            new PluginFallback("Inline Math", $"${latex}$"));
+    }
+
+    private static PluginPayload Payload<T>(T value)
+        => PluginPayload.FromUtf8(JsonSerializer.SerializeToUtf8Bytes(value));
+
+    private static JsonElement Property(JsonElement element, string name)
+        => element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) ? value : default;
+    private static string? String(JsonElement element, string name)
+        => Property(element, name) is { ValueKind: JsonValueKind.String } value ? value.GetString() : null;
+    private static bool Boolean(JsonElement element, string name, bool fallback)
+        => Property(element, name) is { ValueKind: JsonValueKind.True } ? true
+            : Property(element, name) is { ValueKind: JsonValueKind.False } ? false : fallback;
     private static string TrimFallback(string? value)
     {
         var text = value?.Trim() ?? string.Empty;

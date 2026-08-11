@@ -1548,6 +1548,28 @@ public sealed class MerdArchitectureTests : IDisposable
     static void CheckProjectBoundaries()
     {
         var root = FindRepositoryRoot();
+        var sdkOnlyPlugins = new[] { "MERD.Plugin.Code", "MERD.Plugin.Math", "MERD.Plugin.Media" };
+        foreach (var name in sdkOnlyPlugins)
+        {
+            var directory = Path.Combine(root, "src", "MERD.Plugins", name);
+            var projectText = File.ReadAllText(Path.Combine(directory, name + ".csproj"));
+            Assert(projectText.Contains("MERD.Plugin.SDK", StringComparison.Ordinal)
+                   && !projectText.Contains("MERD.Domain", StringComparison.Ordinal)
+                   && !projectText.Contains("MERD.Application", StringComparison.Ordinal)
+                   && !projectText.Contains("MERD.Plugin.Contracts", StringComparison.Ordinal)
+                   && !projectText.Contains("Avalonia", StringComparison.Ordinal),
+                $"SDK-only plug-in still references a host layer: {name}");
+            foreach (var source in Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories))
+            {
+                var sourceText = File.ReadAllText(source);
+                Assert(!sourceText.Contains("using MERD.Domain", StringComparison.Ordinal)
+                       && !sourceText.Contains("using MERD.Application", StringComparison.Ordinal)
+                       && !sourceText.Contains("using MERD.Extensibility", StringComparison.Ordinal)
+                       && !sourceText.Contains("using Avalonia", StringComparison.Ordinal)
+                       && !sourceText.Contains("IServiceProvider", StringComparison.Ordinal),
+                    $"SDK-only plug-in source escaped its capability boundary: {source}");
+            }
+        }
         var pluginProjects = Directory.EnumerateFiles(Path.Combine(root, "src", "MERD.Plugins"), "*.csproj", SearchOption.AllDirectories);
         foreach (var project in pluginProjects)
         {

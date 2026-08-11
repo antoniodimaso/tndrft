@@ -1,0 +1,101 @@
+using System.Collections.Immutable;
+
+namespace MERD.Plugin.SDK;
+
+public interface IPluginContributionProvider
+{
+    void RegisterContributions(IPluginContributionRegistry registry);
+}
+
+public interface IPluginContributionRegistry
+{
+    void AddCommand(PluginCommandContribution contribution);
+    void AddMenuItem(PluginMenuItemContribution contribution);
+    void AddToolbarItem(PluginToolbarItemContribution contribution);
+    void AddPanel(PluginPanelContribution contribution);
+    void AddBlock(PluginContentContribution contribution);
+    void AddInline(PluginContentContribution contribution);
+    void AddDocumentState(PluginStateContribution contribution);
+    void AddEditorExtension(PluginEditorExtensionContribution contribution);
+    void AddFileDropHandler(PluginFileDropContribution contribution);
+}
+
+public abstract record PluginContribution(string Id, int Order = 0);
+
+public sealed record PluginCommandContribution(
+    string Id,
+    string Title,
+    Func<PluginContext, CancellationToken, ValueTask> ExecuteAsync,
+    Func<PluginContext, bool>? CanExecute = null,
+    int Order = 0) : PluginContribution(Id, Order);
+
+public enum PluginMenuSlot { File, Edit, Insert, View, Plugins }
+public sealed record PluginMenuItemContribution(
+    string Id,
+    PluginMenuSlot Menu,
+    string Label,
+    string CommandId,
+    int Order = 0,
+    string? Shortcut = null,
+    bool BeginGroup = false) : PluginContribution(Id, Order);
+
+public sealed record PluginToolbarItemContribution(
+    string Id,
+    string GroupId,
+    string CommandId,
+    string Tooltip,
+    int Order = 0,
+    string? Icon = null,
+    string? Text = null,
+    bool BeginGroup = false) : PluginContribution(Id, Order);
+
+public enum PluginPanelPlacement { Left, Top, Right, Bottom, Floating, Hidden }
+public sealed record PluginPanelContribution(
+    string Id,
+    string Title,
+    PluginPanelPlacement DefaultPlacement,
+    double DefaultSize,
+    int Order = 0) : PluginContribution(Id, Order);
+
+public sealed record PluginFallback(string? Label = null, string? PlainText = null);
+
+public sealed record PluginContentValue(
+    Guid Id,
+    PluginPayload Data,
+    ImmutableArray<Guid> AssetIds,
+    PluginFallback? Fallback = null,
+    PluginPayload? ExtensionData = null);
+
+public sealed record PluginContentContribution(
+    string Id,
+    string TypeId,
+    int CurrentSchemaVersion,
+    string EditorNodeType,
+    Func<PluginContentValue, PluginPayload> ToEditorNode,
+    Func<PluginPayload, PluginContentValue> FromEditorNode,
+    int Order = 0,
+    int MinimumReadableSchemaVersion = 1,
+    ImmutableArray<PluginMigrationStep> Migrations = default) : PluginContribution(Id, Order);
+
+public sealed record PluginMigrationStep(int FromVersion, Func<PluginPayload, PluginPayload> Apply);
+
+public sealed record PluginStateContribution(
+    string Id,
+    string TypeId,
+    int CurrentSchemaVersion,
+    int MinimumReadableSchemaVersion = 1,
+    ImmutableArray<PluginMigrationStep> Migrations = default,
+    Func<PluginPayload, ImmutableArray<string>>? Validate = null,
+    int Order = 0) : PluginContribution(Id, Order);
+
+public sealed record PluginEditorExtensionContribution(
+    string Id,
+    string ScriptPath,
+    string? StylePath = null,
+    int Order = 0) : PluginContribution(Id, Order);
+
+public sealed record PluginFileDropContribution(
+    string Id,
+    ImmutableArray<string> Extensions,
+    Func<PluginContext, string, CancellationToken, ValueTask> HandleAsync,
+    int Order = 0) : PluginContribution(Id, Order);
