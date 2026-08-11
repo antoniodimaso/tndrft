@@ -106,7 +106,7 @@ public sealed class DocumentIndex
         else pages.Remove(node.Id);
 
         if (node.Page is { } page)
-            assetReferences[node.Id] = DocumentAssetReferences.Collect(page).ToImmutableHashSet();
+            assetReferences[node.Id] = DocumentAssetReferences.CollectImmutable(page);
 
         foreach (var child in node.Children)
             RefreshChangedBranch(child, node.Id, effectivePageId, nodes, parents, pages, assetReferences);
@@ -126,7 +126,7 @@ public sealed class DocumentIndex
         var effectivePageId = node.IsPage ? node.Id : pageId;
         if (effectivePageId is { } value) pages[node.Id] = value;
         if (node.Page is { } page)
-            assetReferences[node.Id] = DocumentAssetReferences.Collect(page).ToImmutableHashSet();
+            assetReferences[node.Id] = DocumentAssetReferences.CollectImmutable(page);
         foreach (var child in node.Children)
             AddBranch(child, node.Id, effectivePageId, nodes, parents, pages, assetReferences);
     }

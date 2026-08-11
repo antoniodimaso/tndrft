@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using MERD.Domain.Blocks;
 namespace MERD.Domain.Documents;
 
@@ -26,6 +27,14 @@ public static class DocumentAssetReferences
         return result;
     }
 
+    public static ImmutableHashSet<Guid> CollectImmutable(PageContent page)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+        var result = ImmutableHashSet.CreateBuilder<Guid>();
+        CollectBlocks(page.Blocks, result);
+        return result.ToImmutable();
+    }
+
     public static MerdProject RemoveUnreferenced(MerdProject project)
     {
         ArgumentNullException.ThrowIfNull(project);
@@ -36,10 +45,9 @@ public static class DocumentAssetReferences
             : project with { Assets = project.Assets.RemoveRange(unused) };
     }
 
-    private static void CollectBlocks(IEnumerable<DocumentBlock> blocks, HashSet<Guid> result)
+    private static void CollectBlocks(IEnumerable<DocumentBlock> blocks, ISet<Guid> result)
     {
-        var pending = new Stack<DocumentBlock>(blocks.Reverse());
-        while (pending.TryPop(out var block))
+        foreach (var block in blocks)
         {
             switch (block)
             {
@@ -59,7 +67,7 @@ public static class DocumentAssetReferences
         }
     }
 
-    private static void CollectRuns(IEnumerable<InlineRun> runs, HashSet<Guid> result)
+    private static void CollectRuns(IEnumerable<InlineRun> runs, ISet<Guid> result)
     {
         foreach (var run in runs)
         {
@@ -73,7 +81,7 @@ public static class DocumentAssetReferences
     private static void AddPluginAssets(
         IEnumerable<Guid> assetIds,
         PluginContentFallback? fallback,
-        HashSet<Guid> result)
+        ISet<Guid> result)
     {
         foreach (var id in assetIds.Where(id => id != Guid.Empty))
         {
