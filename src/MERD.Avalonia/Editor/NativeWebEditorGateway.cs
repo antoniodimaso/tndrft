@@ -1,5 +1,4 @@
 
-using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Avalonia.Controls;
@@ -34,8 +33,7 @@ public sealed partial class NativeWebEditorGateway(IErrorHandler errors, TiptapD
 
     private readonly EditorPendingMessageQueue _pending = new(1_000);
     private readonly Queue<PendingInsertion> _deferredInsertions = new();
-    private readonly ConcurrentDictionary<string, TaskCompletionSource<bool>> _snapshotRequests = new();
-    private readonly ConcurrentDictionary<string, TaskCompletionSource<EditorAcknowledgement>> _acknowledgements = new();
+    private readonly EditorOperationRegistry _operations = new();
     private readonly EditorSnapshotTransferBuffer _snapshotTransfers = new(8, MaxTransferCharacters);
     private readonly SemaphoreSlim _sendLock = new(1, 1);
     private CancellationTokenSource? _pageLoadCancellation;
@@ -135,12 +133,7 @@ public sealed partial class NativeWebEditorGateway(IErrorHandler errors, TiptapD
             return;
         }
 
-        var requestId = Guid.NewGuid().ToString("N");
-        var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (!_snapshotRequests.TryAdd(requestId, completion))
-        {
-            throw new InvalidOperationException("Could not create an editor snapshot request.");
-        }
+        var (requestId, completion) = _operations.BeginSnapshot();
 
         try
         {
@@ -149,7 +142,7 @@ public sealed partial class NativeWebEditorGateway(IErrorHandler errors, TiptapD
             await SendCoreAsync(new EditorEnvelope(
                 EditorMessageTypes.RequestSnapshot,
                 new JsonObject { ["requestId"] = requestId }), cancellationToken: timeout.Token).ConfigureAwait(true);
-            await completion.Task.WaitAsync(timeout.Token).ConfigureAwait(true);
+            await completion.WaitAsync(timeout.Token).ConfigureAwait(true);
         }
         catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
         {
@@ -158,7 +151,7 @@ public sealed partial class NativeWebEditorGateway(IErrorHandler errors, TiptapD
         }
         finally
         {
-            _snapshotRequests.TryRemove(requestId, out _);
+            _operations.RemoveSnapshot(requestId);
         }
     }
 
@@ -286,24 +279,19 @@ public sealed partial class NativeWebEditorGateway(IErrorHandler errors, TiptapD
     {
         ArgumentNullException.ThrowIfNull(message);
         var messageId = Guid.NewGuid().ToString("N");
-        var completion = new TaskCompletionSource<EditorAcknowledgement>(
-            TaskCreationOptions.RunContinuationsAsynchronously);
-        if (!_acknowledgements.TryAdd(messageId, completion))
-        {
-            throw new InvalidOperationException("The editor message identifier was already in use.");
-        }
+        var completion = _operations.BeginAcknowledgement(messageId);
         try
         {
             await SendCoreAsync(
                 message with { MessageId = messageId },
                 _generation,
                 cancellationToken).ConfigureAwait(true);
-            return await completion.Task.WaitAsync(EditorProtocol.OperationTimeout, cancellationToken)
+            return await completion.WaitAsync(EditorProtocol.OperationTimeout, cancellationToken)
                 .ConfigureAwait(true);
         }
         finally
         {
-            _acknowledgements.TryRemove(messageId, out _);
+            _operations.RemoveAcknowledgement(messageId);
         }
     }
 
@@ -525,11 +513,7 @@ public sealed partial class NativeWebEditorGateway(IErrorHandler errors, TiptapD
                     $"{rejectedCount} editor operation(s) could not be replayed after recovery."),
                 "recover editor operations");
         }
-        foreach (var completion in _snapshotRequests.Values)
-        {
-            completion.TrySetException(new TimeoutException("The editor did not respond in time."));
-        }
-        _snapshotRequests.Clear();
+        _operations.FailSnapshots(new TimeoutException("The editor did not respond in time."));
         _snapshotTransfers.Clear();
 
         if (_themePayload is not null)
@@ -594,17 +578,7 @@ public sealed partial class NativeWebEditorGateway(IErrorHandler errors, TiptapD
         DetachWebView();
         _pending.Clear();
         _deferredInsertions.Clear();
-        foreach (var completion in _snapshotRequests.Values)
-        {
-
-            completion.TrySetCanceled();
-        }
-        _snapshotRequests.Clear();
-        foreach (var completion in _acknowledgements.Values)
-        {
-            completion.TrySetCanceled();
-        }
-        _acknowledgements.Clear();
+        _operations.CancelAll();
         _snapshotTransfers.Clear();
         _webView = null;
         _editorUri = null;

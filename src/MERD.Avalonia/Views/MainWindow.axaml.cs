@@ -9,7 +9,6 @@ using MERD.Avalonia.Composition;
 using MERD.Avalonia.Docking;
 using MERD.Avalonia.Editor;
 using MERD.Avalonia.Services;
-using MERD.Domain.Documents;
 using MERD.Extensibility.Contracts;
 using MERD.Extensibility.Loading;
 using MERD.Extensibility.Registry;
@@ -28,19 +27,15 @@ public sealed partial class MainWindow : Window, IDisposable
     private readonly IEmbeddedWebAssetProvider _webAssets;
     private readonly DispatcherTimer _editorThemeTimer;
     private readonly DesktopDocumentRecoveryCoordinator _documentRecovery;
-    private readonly IDocumentRecoveryService _recovery;
     private readonly ToolPanelManager _toolPanels;
     private readonly IReadOnlyMerdPluginRegistry _plugins;
     private readonly IMerdPluginCatalog _pluginCatalog;
-    private readonly MERD.Application.Services.DocumentSession _session;
     private readonly PluginUiCoordinator _pluginUi;
-    private readonly MerdPluginLoader _pluginRuntime;
+    private readonly MainWindowLifecycleCoordinator _lifecycle;
     private readonly DocumentOperationGate _documentOperations;
     private readonly IDocumentStateCoordinator _stateCoordinator;
     private readonly MERD.Presentation.Services.WorkspaceNavigator _navigator;
     private readonly IMerdToolPanelService _toolPanelRequests;
-    private bool _allowClose;
-    private bool _closePromptActive;
     private bool _syncingToolbar = true;
     private bool _colorPickersReady;
     private bool _started;
@@ -57,17 +52,14 @@ public sealed partial class MainWindow : Window, IDisposable
         _errors = dependencies.Errors;
         _editorGateway = dependencies.EditorGateway;
         _webAssets = dependencies.WebAssets;
-        _session = dependencies.Session;
         _plugins = dependencies.Plugins;
         _pluginCatalog = dependencies.PluginCatalog;
-        _pluginRuntime = dependencies.PluginRuntime;
         _documentOperations = dependencies.DocumentOperations;
         _stateCoordinator = dependencies.StateCoordinator;
         _navigator = dependencies.Navigator;
         _toolPanelRequests = dependencies.ToolPanels;
-        _recovery = dependencies.Recovery;
         _documentRecovery = new DesktopDocumentRecoveryCoordinator(
-            _session,
+            dependencies.Session,
             _stateCoordinator,
             dependencies.Recovery,
             _messages,
@@ -99,6 +91,14 @@ public sealed partial class MainWindow : Window, IDisposable
             WorkspaceGrid.RowDefinitions[3],
             WorkspaceGrid.RowDefinitions[4],
             _errors);
+        _lifecycle = new MainWindowLifecycleCoordinator(
+            dependencies.Session,
+            dependencies.Recovery,
+            _errors,
+            _stateCoordinator,
+            _viewModel,
+            _toolPanels.PrepareOwnerClose,
+            dependencies.PluginRuntime);
         _pluginUi = new PluginUiCoordinator(
             new PluginUiHosts(
                 FileMenuItem,
@@ -226,72 +226,13 @@ public sealed partial class MainWindow : Window, IDisposable
     }
 
     private void OnUnhandledUiException(object? sender, DispatcherUnhandledExceptionEventArgs e)
-    {
-        _errors.Report(e.Exception, "handle an unexpected UI error");
-        if (ExceptionPolicy.CanContinueAfterUnhandled(e.Exception))
-        {
-            e.Handled = true;
-            return;
-        }
-        TryEmergencyRecovery();
-    }
-
-    private void TryEmergencyRecovery()
-    {
-        try
-        {
-            var snapshot = _session.CaptureCurrentPageForSave(_session.Snapshot.Project);
-            snapshot = DocumentAssetReferences.RemoveUnreferenced(snapshot);
-            var recoveryTask = Task.Run(() => _recovery.SaveAsync(snapshot));
-            if (!recoveryTask.Wait(TimeSpan.FromSeconds(5)))
-            {
-                _errors.Report(
-                    new TimeoutException("Emergency recovery did not finish within five seconds."),
-                    "write an emergency recovery snapshot",
-                    notifyUser: false);
-            }
-        }
-        catch (Exception exception) when (!ExceptionPolicy.IsFatal(exception))
-        {
-            _errors.Report(exception, "write an emergency recovery snapshot", notifyUser: false);
-        }
-    }
+        => e.Handled = _lifecycle.HandleUnhandledException(e.Exception);
 
     private async void OnClosing(object? sender, WindowClosingEventArgs e)
     {
-        if (_allowClose)
-        {
-            return;
-        }
-
+        if (_lifecycle.CloseAllowed) return;
         e.Cancel = true;
-        if (_closePromptActive)
-        {
-            return;
-        }
-
-        _closePromptActive = true;
-        try
-        {
-            await _stateCoordinator.FlushAsync();
-            if (!await _viewModel.ConfirmPendingChangesAsync())
-            {
-                return;
-            }
-
-            _toolPanels.PrepareOwnerClose();
-            await _pluginRuntime.DisposeAsync();
-            _allowClose = true;
-            Close();
-        }
-        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
-        {
-            _errors.Report(exception, "close MERD");
-        }
-        finally
-        {
-            _closePromptActive = false;
-        }
+        if (await _lifecycle.PrepareCloseAsync()) Close();
     }
 
     private void OnParagraphRoleChanged(object? sender, SelectionChangedEventArgs e)

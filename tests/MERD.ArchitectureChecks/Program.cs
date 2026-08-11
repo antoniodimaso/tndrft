@@ -1377,8 +1377,11 @@ public sealed class MerdArchitectureTests : IDisposable
                 Path.Combine(root, "src", "MERD.Avalonia", "Editor"),
                 "NativeWebEditor*.cs")
             .Select(File.ReadAllText));
+        var operations = File.ReadAllText(Path.Combine(
+            root, "src", "MERD.Avalonia", "Editor", "EditorOperationRegistry.cs"));
         Assert(gateway.Contains("FailSnapshot(payload, exception)", StringComparison.Ordinal)
-            && gateway.Contains("completion.TrySetException(exception)", StringComparison.Ordinal),
+            && gateway.Contains("_operations.FailSnapshot", StringComparison.Ordinal)
+            && operations.Contains("completion.TrySetException(exception)", StringComparison.Ordinal),
             "A rejected editor snapshot can still leave FlushAsync waiting for a timeout.");
     }
 

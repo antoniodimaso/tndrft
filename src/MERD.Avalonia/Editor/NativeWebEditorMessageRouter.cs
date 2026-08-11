@@ -255,19 +255,13 @@ public sealed partial class NativeWebEditorGateway
     }
 
     private void CompleteSnapshot(JsonNode? payload)
-    {
-        var requestId = SnapshotRequestId(payload);
-        if (requestId is not null && _snapshotRequests.TryRemove(requestId, out var completion))
-        {
-            completion.TrySetResult(true);
-        }
-    }
+        => _operations.CompleteSnapshot(SnapshotRequestId(payload));
 
     private void ApplyAcknowledgement(JsonNode? payload)
     {
         if (payload is not JsonObject value
             || value["messageId"]?.GetValue<string>() is not { Length: > 0 } messageId
-            || !_acknowledgements.TryGetValue(messageId, out var completion))
+            || !_operations.TryGetAcknowledgement(messageId, out var completion))
         {
             throw new InvalidDataException("The editor sent an invalid message acknowledgement.");
         }
@@ -278,13 +272,7 @@ public sealed partial class NativeWebEditorGateway
     }
 
     private void FailSnapshot(JsonNode? payload, Exception exception)
-    {
-        var requestId = SnapshotRequestId(payload);
-        if (requestId is not null && _snapshotRequests.TryRemove(requestId, out var completion))
-        {
-            completion.TrySetException(exception);
-        }
-    }
+        => _operations.FailSnapshot(SnapshotRequestId(payload), exception);
 
     private static string? SnapshotRequestId(JsonNode? payload)
     {

@@ -123,7 +123,7 @@ public sealed partial class TiptapDocumentMapper
         }
     }
 
-    private JsonObject ToPluginInlineNode(PluginInlineContent content)
+    internal JsonObject ToPluginInlineNode(PluginInlineContent content)
     {
         if (_plugins.TryGetInlineContent(content.PluginId, content.TypeId, out var registered)
             && registered is not null
@@ -164,7 +164,7 @@ public sealed partial class TiptapDocumentMapper
         };
     }
 
-    private static PluginInlineContent FromPluginInlineNode(JsonObject node)
+    internal static PluginInlineContent FromPluginInlineNode(JsonObject node)
     {
         var attrs = node["attrs"] as JsonObject
             ?? throw new InvalidDataException("The plug-in inline content has no attributes.");
@@ -180,7 +180,7 @@ public sealed partial class TiptapDocumentMapper
         };
     }
 
-    private bool TryFromRegisteredPluginInline(string? nodeType, JsonObject node, out InlineRun? run)
+    internal bool TryFromRegisteredPluginInline(string? nodeType, JsonObject node, out InlineRun? run)
     {
         run = null;
         if (string.IsNullOrWhiteSpace(nodeType))

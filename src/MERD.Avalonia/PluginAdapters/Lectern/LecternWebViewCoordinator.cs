@@ -312,7 +312,7 @@ public sealed partial class LecternView
 
         await EnsureLecternReadyAsync(cancellationToken);
 
-        var asset = preparedAsset ?? (state.PdfAssetId is { } assetId ? _session.Snapshot.Project.FindAsset(assetId) : null);
+        var asset = preparedAsset ?? (state.PdfAssetId is { } assetId ? _document.FindAsset(assetId) : null);
         if (asset is null)
         {
             _loadedAssetId = null;
@@ -322,7 +322,7 @@ public sealed partial class LecternView
             return;
         }
 
-        if (asset.Data.Length <= 0 || asset.Data.Length > MaximumPdfBytes)
+        if (asset.Data.Length <= 0 || asset.Data.Length > DomainRules.MaxAssetBytes)
         {
             throw new InvalidDataException("Lectern supports PDF files between 1 byte and 100 MiB.");
         }

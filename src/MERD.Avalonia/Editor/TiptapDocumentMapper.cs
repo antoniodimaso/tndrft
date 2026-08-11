@@ -21,11 +21,13 @@ public sealed partial class TiptapDocumentMapper : IMerdEditorMappingContext
 {
     private readonly IReadOnlyMerdPluginRegistry _plugins;
     private readonly IErrorHandler? _errors;
+    private readonly TiptapInlineMapper _inline;
 
     public TiptapDocumentMapper(IReadOnlyMerdPluginRegistry plugins, IErrorHandler? errors = null)
     {
         _plugins = plugins;
         _errors = errors;
+        _inline = new TiptapInlineMapper(this);
     }
     public JsonObject CreateLoadPayload(PageContent page, MerdProject project)
     {
@@ -172,7 +174,7 @@ public sealed partial class TiptapDocumentMapper : IMerdEditorMappingContext
             ["attrs"] = ParagraphAttributes(paragraph.Id, role, paragraph.Style, isHeading ? HeadingLevel(paragraph.Role) : null)
         };
 
-        var runs = ToInlineContent(paragraph.Runs);
+        var runs = _inline.ToContent(paragraph.Runs);
         if (runs.Count != 0)
         {
             node["content"] = runs;
@@ -190,7 +192,7 @@ public sealed partial class TiptapDocumentMapper : IMerdEditorMappingContext
                 ["type"] = "paragraph",
                 ["attrs"] = ParagraphAttributes(item.Id, "normal", item.Style, null)
             };
-            var inline = ToInlineContent(item.Runs);
+            var inline = _inline.ToContent(item.Runs);
             if (inline.Count != 0)
             {
                 paragraph["content"] = inline;
@@ -212,52 +214,6 @@ public sealed partial class TiptapDocumentMapper : IMerdEditorMappingContext
             },
             ["content"] = items
         };
-    }
-
-    private JsonArray ToInlineContent(IEnumerable<InlineRun> runs)
-    {
-        var content = new JsonArray();
-        foreach (var run in runs)
-        {
-            if (run.PluginContent is { } pluginContent)
-            {
-                content.Add(ToPluginInlineNode(pluginContent));
-                continue;
-            }
-
-            if (string.IsNullOrEmpty(run.Text))
-            {
-                continue;
-            }
-
-            var marks = ToMarks(run.Style);
-            var segments = run.Text.Replace("\r\n", "\n", StringComparison.Ordinal)
-                .Replace('\r', '\n')
-                .Split('\n');
-
-            for (var index = 0; index < segments.Length; index++)
-            {
-                if (segments[index].Length != 0)
-                {
-                    var textNode = new JsonObject
-                    {
-                        ["type"] = "text",
-                        ["text"] = segments[index]
-                    };
-                    if (marks.Count != 0)
-                    {
-                        textNode["marks"] = marks.DeepClone();
-                    }
-                    content.Add(textNode);
-                }
-
-                if (index < segments.Length - 1)
-                {
-                    content.Add(new JsonObject { ["type"] = "hardBreak" });
-                }
-            }
-        }
-        return content;
     }
 
     public DocumentBlock? FromNode(JsonObject node)
@@ -289,7 +245,7 @@ public sealed partial class TiptapDocumentMapper : IMerdEditorMappingContext
             Id = ParseGuid(attrs?["blockId"]),
             Role = role,
             Style = ParseParagraphStyle(attrs),
-            Runs = ParseRuns(node["content"] as JsonArray)
+            Runs = _inline.Parse(node["content"] as JsonArray)
         };
     }
 
@@ -317,7 +273,7 @@ public sealed partial class TiptapDocumentMapper : IMerdEditorMappingContext
             result.Add(new ListItemContent
             {
                 Id = ParseGuid((paragraph["attrs"] as JsonObject)?["blockId"]),
-                Runs = ParseRuns(paragraph["content"] as JsonArray),
+                Runs = _inline.Parse(paragraph["content"] as JsonArray),
                 Style = ParseParagraphStyle(paragraph["attrs"] as JsonObject)
             });
         }
@@ -346,51 +302,6 @@ public sealed partial class TiptapDocumentMapper : IMerdEditorMappingContext
         var nested = (node["content"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault();
         var paragraph = nested is null ? ParagraphBlock.FromText(string.Empty) : FromParagraphNode(nested);
         return paragraph with { Role = ParagraphRole.Quote };
-    }
-
-    private ImmutableArray<InlineRun> ParseRuns(JsonArray? content)
-    {
-        var runs = new List<InlineRun>();
-        if (content is not null)
-        {
-            for (var index = 0; index < content.Count; index++)
-            {
-                if (content[index] is not JsonObject child)
-                {
-                    throw new InvalidDataException($"Editor inline node {index + 1} is invalid.");
-                }
-                var type = child["type"]?.GetValue<string>();
-                if (type == "hardBreak")
-                {
-                    runs.Add(new InlineRun { Text = Environment.NewLine });
-                    continue;
-                }
-                if (type == "pluginInline")
-                {
-                    runs.Add(new InlineRun { PluginContent = FromPluginInlineNode(child) });
-                    continue;
-                }
-                if (TryFromRegisteredPluginInline(type, child, out var registeredInline))
-                {
-                    runs.Add(registeredInline!);
-                    continue;
-                }
-                if (type != "text")
-                {
-                    throw new InvalidDataException($"Unsupported editor inline type '{type ?? "<missing>"}' at position {index + 1}.");
-                }
-                runs.Add(new InlineRun
-                {
-                    Text = child["text"]?.GetValue<string>() ?? string.Empty,
-                    Style = ParseTextStyle(child["marks"] as JsonArray)
-                });
-            }
-        }
-        if (runs.Count == 0)
-        {
-            runs.Add(new InlineRun());
-        }
-        return runs.ToImmutableArray();
     }
 
     private static Guid ParseGuid(JsonNode? node)
@@ -458,4 +369,3 @@ public sealed partial class TiptapDocumentMapper : IMerdEditorMappingContext
     };
 
 }
-
