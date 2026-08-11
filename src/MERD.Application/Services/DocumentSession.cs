@@ -10,11 +10,12 @@ public sealed class DocumentSession
     private readonly IClock _clock;
     private MerdProject _project = MerdProject.CreateNew();
     private DocumentIndex _index;
+    private DocumentSnapshot? _snapshot;
     private long _changeVersion;
 
-    public MerdProject Project => _project;
+    internal MerdProject Project => _project;
     public DocumentIndex Index => _index;
-    public DocumentSnapshot Snapshot => DocumentSnapshot.Create(_project, _changeVersion);
+    public DocumentSnapshot Snapshot => _snapshot ??= DocumentSnapshot.Create(_project, _changeVersion);
     public string? CurrentPath { get; private set; }
     public bool IsDirty { get; private set; }
     public DateTimeOffset LastChangedUtc { get; private set; }
@@ -37,6 +38,7 @@ public sealed class DocumentSession
     {
         ArgumentNullException.ThrowIfNull(project);
         _project = project;
+        _snapshot = null;
         _index = DocumentIndex.Build(project);
         CurrentPath = path;
         IsDirty = isDirty;
@@ -73,6 +75,7 @@ public sealed class DocumentSession
     public void MarkDirty()
     {
         _project.Document.ModifiedUtc = _clock.UtcNow;
+        _snapshot = null;
         LastChangedUtc = _clock.UtcNow;
         _changeVersion++;
         if (!IsDirty)
@@ -163,6 +166,7 @@ public sealed class DocumentSession
         {
             IsDirty = false;
             _project.Document.ModifiedUtc = modifiedUtc;
+            _snapshot = null;
         }
         StateChanged?.Invoke(this, EventArgs.Empty);
     }

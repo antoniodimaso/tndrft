@@ -118,7 +118,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IMerdEditorH
 
     public async Task InitializeAsync()
     {
-        var pageId = _session.CurrentPageNodeId ?? _session.Project.Document.FindFirstPage()?.Id;
+        var pageId = _session.CurrentPageNodeId ?? _session.Snapshot.Project.Document.FindFirstPage()?.Id;
         await _navigator.NavigateAsync(pageId);
     }
 
@@ -130,7 +130,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IMerdEditorH
         if (choice == UnsavedChangesChoice.Save) return await SaveAsync();
         if (choice == UnsavedChangesChoice.Discard)
         {
-            await _recovery.DeleteAsync(_session.Project.Document.Id);
+            await _recovery.DeleteAsync(_session.Snapshot.DocumentId);
             return true;
         }
         return false;
@@ -205,7 +205,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IMerdEditorH
     {
         if (!await ConfirmPendingChangesAsync()) return;
         _documents.New();
-        await _navigator.NavigateAsync(_session.CurrentPageNodeId ?? _session.Project.Document.FindFirstPage()?.Id);
+        await _navigator.NavigateAsync(_session.CurrentPageNodeId ?? _session.Snapshot.Project.Document.FindFirstPage()?.Id);
         StatusText = "New document";
     }
 
@@ -227,7 +227,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IMerdEditorH
                 await _messages.ShowErrorAsync(result.Error ?? "Could not open the document.");
                 return;
             }
-            await _navigator.NavigateAsync(_session.CurrentPageNodeId ?? _session.Project.Document.FindFirstPage()?.Id);
+            await _navigator.NavigateAsync(_session.CurrentPageNodeId ?? _session.Snapshot.Project.Document.FindFirstPage()?.Id);
             StatusText = "Document opened";
         }
         finally
@@ -240,7 +240,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IMerdEditorH
     {
         await _stateCoordinator.FlushAsync();
         var path = _session.CurrentPath
-                   ?? await _files.SaveProjectAsync(SafeFileName(_session.Project.Document.Title) + ".merd");
+                   ?? await _files.SaveProjectAsync(SafeFileName(_session.Snapshot.Title) + ".merd");
         if (path is null) return false;
         IsBusy = true;
         try
@@ -262,7 +262,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IMerdEditorH
 
     private async Task SaveAsAsync()
     {
-        var path = await _files.SaveProjectAsync(SafeFileName(_session.Project.Document.Title) + ".merd");
+        var path = await _files.SaveProjectAsync(SafeFileName(_session.Snapshot.Title) + ".merd");
         if (path is null) return;
         await _stateCoordinator.FlushAsync();
         var result = await _documents.SaveAsync(path);
@@ -296,7 +296,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IMerdEditorH
                 await _messages.ShowErrorAsync(result.Error ?? "Could not import the document.");
                 return;
             }
-            await _navigator.NavigateAsync(_session.CurrentPageNodeId ?? _session.Project.Document.FindFirstPage()?.Id);
+            await _navigator.NavigateAsync(_session.CurrentPageNodeId ?? _session.Snapshot.Project.Document.FindFirstPage()?.Id);
             StatusText = "Imported — save as .merd";
         }
         finally
@@ -343,7 +343,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IMerdEditorH
     }
 
     private void UpdateWindowState()
-        => WindowTitle = $"{(_session.IsDirty ? "*" : string.Empty)}{_session.Project.Document.Title} — MERD";
+        => WindowTitle = $"{(_session.IsDirty ? "*" : string.Empty)}{_session.Snapshot.Title} — MERD";
 
     private static string DisplayRole(string value) => value switch
     {

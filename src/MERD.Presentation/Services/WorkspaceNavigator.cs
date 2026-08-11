@@ -48,14 +48,15 @@ public sealed class WorkspaceNavigator : IMerdWorkspaceNavigator, IDisposable
             {
                 return;
             }
-            var node = nodeId is { } id ? _session.Project.Document.FindNode(id) : null;
+            var project = _session.Snapshot.Project;
+            var node = nodeId is { } id ? project.Document.FindNode(id) : null;
             SelectedNodeId = node?.Id;
             IsPageSelected = node?.IsPage == true;
 
             if (node?.Page is { } page)
             {
                 _session.SelectPage(node.Id);
-                _editor.ShowPage(page, _session.Project);
+                _editor.ShowPage(page, project);
                 _editor.Focus();
             }
             else

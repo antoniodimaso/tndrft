@@ -144,7 +144,7 @@ public sealed partial class DictionaryPlugin : ObservableObject,
             return;
         }
 
-        var document = services.GetRequiredService<DocumentSession>().Project.Document;
+        var document = services.GetRequiredService<DocumentSession>().Snapshot.Project.Document;
         var normalized = DocumentDictionaryIndex.NormalizeKey(term);
         var duplicate = DocumentDictionaryIndex.Build(document)
             .FirstOrDefault(item => DocumentDictionaryIndex.NormalizeKey(item.Term) == normalized);
@@ -222,7 +222,7 @@ public sealed partial class DictionaryPlugin : ObservableObject,
     {
         var entry = SelectedEntry;
         if (entry is null) return;
-        if (Session.Project.Document.FindNode(entry.PageNodeId) is null)
+        if (Session.Snapshot.Project.Document.FindNode(entry.PageNodeId) is null)
         {
             await Messages.ShowInfoAsync("The source page no longer exists.");
             return;
@@ -235,7 +235,7 @@ public sealed partial class DictionaryPlugin : ObservableObject,
     private void Reset()
     {
         CaptureGroupExpansion();
-        _activeDocumentId = Session.Project.Document.Id;
+        _activeDocumentId = Session.Snapshot.DocumentId;
         _groupExpansion.Clear();
         if (_collapsedGroupsByDocument.TryGetValue(_activeDocumentId, out var collapsed))
         {
@@ -268,7 +268,7 @@ public sealed partial class DictionaryPlugin : ObservableObject,
     {
         var result = new List<DictionaryEntryViewModel>();
         var order = 0;
-        var pages = Session.Project.Document.Traverse()
+        var pages = Session.Snapshot.Project.Document.Traverse()
             .Where(node => node.IsPage && node.Page is not null)
             .ToArray();
         var validPageContentIds = pages.Select(node => node.Page!.Id).ToHashSet();

@@ -157,7 +157,7 @@ public sealed partial class NavigationPlugin : ObservableObject,
             await Messages.ShowInfoAsync("The last page cannot be deleted.");
             return;
         }
-        var pageId = Session.Project.Document.FindFirstPage()?.Id;
+        var pageId = Session.Snapshot.Project.Document.FindFirstPage()?.Id;
         RebuildTree(pageId);
         await Navigator.NavigateAsync(pageId);
     }
@@ -171,7 +171,8 @@ public sealed partial class NavigationPlugin : ObservableObject,
     private void RebuildTree(Guid? selectedId)
     {
         CaptureExpansion();
-        _activeDocumentId = Session.Project.Document.Id;
+        var project = Session.Snapshot.Project;
+        _activeDocumentId = project.Document.Id;
         _expansion.Clear();
         if (_collapsedByDocument.TryGetValue(_activeDocumentId, out var collapsed))
         {
@@ -180,12 +181,12 @@ public sealed partial class NavigationPlugin : ObservableObject,
         PruneExpansion();
         UnsubscribeExpansion();
         RootNodes.Clear();
-        for (var index = 0; index < Session.Project.Document.Nodes.Count; index++)
+        for (var index = 0; index < project.Document.Nodes.Count; index++)
         {
-            var node = Session.Project.Document.Nodes[index];
+            var node = project.Document.Nodes[index];
             RootNodes.Add(new DocumentNodeViewModel(
                 node,
-                isLastSibling: index == Session.Project.Document.Nodes.Count - 1,
+                isLastSibling: index == project.Document.Nodes.Count - 1,
                 expansionStates: _expansion));
         }
         SubscribeExpansion();
@@ -249,7 +250,7 @@ public sealed partial class NavigationPlugin : ObservableObject,
 
     private void PruneExpansion()
     {
-        var valid = Session.Project.Document.Traverse()
+        var valid = Session.Snapshot.Project.Document.Traverse()
             .Where(node => node.IsContainer)
             .Select(node => node.Id)
             .ToHashSet();

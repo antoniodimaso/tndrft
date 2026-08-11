@@ -35,7 +35,7 @@ public sealed class DesktopExportCoordinator(
             var defaultExtension = NormalizeExtension(contribution.DefaultExtension);
             var path = await files.SaveFileAsync(
                 $"Export {contribution.Title}",
-                SanitizeFileName(session.Project.Document.Title) + defaultExtension,
+                SanitizeFileName(session.Snapshot.Title) + defaultExtension,
                 defaultExtension,
                 [new FileDialogFilter(contribution.Title, extensions)],
                 cancellationToken);
@@ -43,7 +43,7 @@ public sealed class DesktopExportCoordinator(
 
             if (exporter is IDocumentExportAnalyzer analyzer)
             {
-                var warnings = analyzer.Analyze(session.Project);
+                var warnings = analyzer.Analyze(session.Snapshot.Project);
                 if (warnings.Count > 0 && !await ConfirmLimitationsAsync(warnings)) return;
             }
 

@@ -62,8 +62,8 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
         _files = files;
         _errors = errors;
         _viewerUri = webAssets.GetLecternUri();
-        _documentId = session.Project.Document.Id;
-        _state = LecternDocumentStateStore.Read(session.Project.Document);
+        _documentId = session.Snapshot.DocumentId;
+        _state = LecternDocumentStateStore.Read(session.Snapshot.Project.Document);
 
         InitializeComponent();
         LecternZoomBox.ItemsSource = ZoomLevels;
@@ -205,7 +205,7 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
     {
         void Sync()
         {
-            var document = _session.Project.Document;
+            var document = _session.Snapshot.Project.Document;
             if (document.Id == _documentId)
             {
                 return;
@@ -519,7 +519,7 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
 
         await EnsureLecternReadyAsync(cancellationToken);
 
-        var asset = preparedAsset ?? (state.PdfAssetId is { } assetId ? _session.Project.FindAsset(assetId) : null);
+        var asset = preparedAsset ?? (state.PdfAssetId is { } assetId ? _session.Snapshot.Project.FindAsset(assetId) : null);
         if (asset is null)
         {
             _loadedAssetId = null;

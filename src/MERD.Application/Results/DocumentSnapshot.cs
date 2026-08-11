@@ -40,6 +40,12 @@ public sealed class DocumentSnapshot
     public ReadOnlyMemory<byte> DocumentJson { get; }
     public IReadOnlyDictionary<Guid, ProjectAsset> Assets { get; }
 
+    /// <summary>
+    /// Detached project view for legacy read-only consumers. Mutating this value
+    /// never changes the active DocumentSession aggregate.
+    /// </summary>
+    public MerdProject Project => _project;
+
     public static DocumentSnapshot Create(MerdProject source, long revision = 0)
     {
         ArgumentNullException.ThrowIfNull(source);

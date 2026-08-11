@@ -240,7 +240,7 @@ public sealed partial class MainWindow : Window, IDisposable
     {
         try
         {
-            var snapshot = ProjectSnapshot.Create(_session.Project);
+            var snapshot = ProjectSnapshot.Create(_session.Snapshot.Project);
             _session.CaptureCurrentPageForSave(snapshot);
             DocumentAssetReferences.RemoveUnreferenced(snapshot);
             var recoveryTask = Task.Run(() => _recovery.SaveAsync(snapshot));

@@ -675,12 +675,12 @@ public sealed class MerdArchitectureTests : IDisposable
     static void CheckFailedDocumentCommandRollback()
     {
         var session = new DocumentSession();
-        var title = session.Project.Document.Title;
+        var title = session.Snapshot.Title;
         var revision = session.ChangeVersion;
         var result = session.Execute(new MutateThenFailCommand());
 
         Assert(!result.Succeeded, "A failing document command reported success.");
-        Assert(session.Project.Document.Title == title
+        Assert(session.Snapshot.Title == title
             && session.ChangeVersion == revision
             && !session.IsDirty,
             "A failing document command leaked a partial mutation into the active session.");
@@ -692,12 +692,13 @@ public sealed class MerdArchitectureTests : IDisposable
         var snapshot = session.Snapshot;
         var originalTitle = snapshot.Title;
         var originalJson = snapshot.DocumentJson.ToArray();
-        session.Project.Document.Title = "Changed behind the snapshot";
-        session.Project.Assets.Add(
+        snapshot.Project.Document.Title = "Changed only in the detached snapshot";
+        snapshot.Project.Assets.Add(
             Guid.NewGuid(),
             ProjectAsset.Create("snapshot.bin", "application/octet-stream", [1, 2, 3]));
 
-        Assert(snapshot.Title == originalTitle, "A document snapshot changed with the live aggregate.");
+        session.MarkDirty();
+        Assert(session.Snapshot.Title == originalTitle, "A detached snapshot changed the live aggregate.");
         Assert(snapshot.DocumentJson.Span.SequenceEqual(originalJson),
             "A document snapshot exposed mutable document storage.");
         Assert(snapshot.Assets.Count == 0, "A document snapshot exposed the live asset dictionary.");
@@ -747,10 +748,12 @@ public sealed class MerdArchitectureTests : IDisposable
     static void CheckImportValidation()
     {
         var session = new DocumentSession();
-        var original = session.Project;
+        var original = session.Snapshot;
         var coordinator = new ImportExportCoordinator([new InvalidDocumentImporter()], [], session);
         var result = coordinator.ImportAsync("invalid.fixture").GetAwaiter().GetResult();
-        Assert(!result.Succeeded && ReferenceEquals(session.Project, original),
+        Assert(!result.Succeeded
+            && session.ChangeVersion == original.Revision
+            && session.Snapshot.DocumentId == original.DocumentId,
             "An invalid imported aggregate replaced the active document session.");
     }
 
@@ -761,11 +764,11 @@ public sealed class MerdArchitectureTests : IDisposable
             session,
             new FixedAssetFileReader(new AssetFileContent("sample.pdf", "application/pdf", [1, 2, 3])));
         var prepared = service.PrepareFileAsync("sample.pdf").GetAwaiter().GetResult();
-        Assert(session.Project.Assets.Count == 0 && !session.IsDirty,
+        Assert(session.Snapshot.Assets.Count == 0 && !session.IsDirty,
             "Preparing an asset changed the active document before the caller committed it.");
 
         service.CommitPrepared(prepared);
-        Assert(session.Project.Assets.ContainsKey(prepared.Id) && session.IsDirty,
+        Assert(session.Snapshot.Assets.ContainsKey(prepared.Id) && session.IsDirty,
             "Committing a prepared asset did not update the document session.");
 
         var tampered = ProjectAsset.Create(prepared.Id, "tampered.pdf", "application/pdf", [9]);
@@ -793,8 +796,8 @@ public sealed class MerdArchitectureTests : IDisposable
         var session = new DocumentSession();
         session.Replace(project, null, false);
         Assert(new DocumentStructureService(session).Delete(first)
-               && !session.Project.Assets.ContainsKey(firstId)
-               && session.Project.Assets.ContainsKey(secondId)
+               && !session.Snapshot.Assets.ContainsKey(firstId)
+               && session.Snapshot.Assets.ContainsKey(secondId)
                && project.Assets.ContainsKey(firstId),
             "Deleting a page retained its orphaned asset in the live session.");
     }
@@ -843,9 +846,9 @@ public sealed class MerdArchitectureTests : IDisposable
         Assert(!result.Succeeded
             && session.IsDirty
             && session.CurrentPath is null
-            && session.Project.Document.Title == "Original"
-            && session.Project.Document.ModifiedUtc == originalModifiedUtc
-            && session.Project.Assets.ContainsKey(assetId),
+            && session.Snapshot.Title == "Original"
+            && session.Snapshot.ModifiedUtc == originalModifiedUtc
+            && session.Snapshot.Assets.ContainsKey(assetId),
             "A failed save changed the active document session.");
     }
 
@@ -926,8 +929,8 @@ public sealed class MerdArchitectureTests : IDisposable
             var coordinator = new ImportExportCoordinator([], [new MutatingExporter()], session);
             var result = coordinator.ExportAsync(Path.Combine(root, "document.mutating")).GetAwaiter().GetResult();
             Assert(result.Succeeded
-                && session.Project.Document.Title == "Original"
-                && session.Project.Assets[assetId].Data.Span.SequenceEqual(new byte[] { 1, 2, 3 }),
+                && session.Snapshot.Title == "Original"
+                && session.Snapshot.Assets[assetId].Data.Span.SequenceEqual(new byte[] { 1, 2, 3 }),
                 "An exporter changed the active document session.");
         }
         finally { Directory.Delete(root, true); }
