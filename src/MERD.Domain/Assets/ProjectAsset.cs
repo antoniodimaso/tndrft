@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace MERD.Domain.Assets;
 
-public sealed class ProjectAsset
+public sealed class ProjectAsset : IAssetContent
 {
     private readonly byte[] _data;
 
@@ -28,6 +28,16 @@ public sealed class ProjectAsset
 
     [JsonIgnore]
     public ReadOnlyMemory<byte> Data => _data;
+
+    public long Length => _data.LongLength;
+
+    public ReadOnlyMemory<byte>? TryGetMemory() => _data;
+
+    public ValueTask<Stream> OpenReadAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult<Stream>(new MemoryStream(_data, writable: false));
+    }
 
     public static ProjectAsset Create(
         Guid id,

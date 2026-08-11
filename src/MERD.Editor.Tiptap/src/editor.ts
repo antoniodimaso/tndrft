@@ -12,7 +12,7 @@ import { collectEditorStatus, collectTextMetrics, type EditorTextMetrics } from 
 import { BinaryTransferBuffer, TextTransferBuffer } from './transfer-buffer'
 
 type JsonRecord = Record<string, unknown>
-type Envelope = { type: string; payload?: JsonRecord | null; version?: number }
+type Envelope = { type: string; payload?: JsonRecord | null; version?: number; messageId?: string | null }
 
 declare global {
   interface Window {
@@ -47,6 +47,7 @@ const bridgeChunkCharacters = 256 * 1024
 let suppressUpdates = false
 let zoomFactor = 1
 let currentPageId: string | null = null
+let currentRevision = 0
 const pluginBlockNodeTypes = Array.from(new Set(window.__merdPluginBlockNodeTypes ?? []))
   .filter(type => typeof type === 'string' && type.trim().length > 0)
 const pluginEnvelopeNodeTypes = Array.from(new Set(window.__merdPluginNodeTypes ?? []))
@@ -61,6 +62,10 @@ function guid(): string {
   })
 }
 
+function isRecord(value: unknown): value is JsonRecord {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 function send(type: string, payload: JsonRecord | null = null): void {
   const envelope = JSON.stringify({ type, payload, version: protocolVersion })
   try {
@@ -69,6 +74,15 @@ function send(type: string, payload: JsonRecord | null = null): void {
   } catch (error) {
     console.error('MERD bridge failed', error)
   }
+}
+
+function acknowledge(message: Envelope, accepted: boolean, error?: string): void {
+  if (typeof message.messageId !== 'string' || message.messageId.length === 0) return
+  send('acknowledged', {
+    messageId: message.messageId,
+    accepted,
+    ...(error ? { error } : {}),
+  })
 }
 
 function sendSnapshot(payload: JsonRecord): void {
@@ -761,6 +775,9 @@ function commitAssetTransfer(payload: JsonRecord): void {
 
 function setDocument(payload: JsonRecord): void {
   currentPageId = typeof payload.pageId === 'string' ? payload.pageId : null
+  currentRevision = Number.isSafeInteger(payload.revision) && Number(payload.revision) >= 0
+    ? Number(payload.revision)
+    : 0
   registerPayloadAssets(payload)
   setPage(payload)
   suppressUpdates = true
@@ -773,6 +790,41 @@ function setDocument(payload: JsonRecord): void {
   refreshEditorAfterDocumentLoad()
   send('statusChanged', status())
   window.dispatchEvent(new CustomEvent('merd:document-loaded', { detail: { pageId: currentPageId } }))
+}
+
+function applyIncrementalUpdate(payload: JsonRecord): void {
+  const pageId = requiredTransferString(payload, 'pageId')
+  const revision = Number(payload.revision)
+  const blockId = requiredTransferString(payload, 'blockId')
+  if (pageId !== currentPageId) throw new Error('The incremental update targets another page.')
+  if (!Number.isSafeInteger(revision) || revision <= currentRevision) return
+
+  const document = editor.getJSON() as unknown as JsonRecord
+  if (!Array.isArray(document.content)) throw new Error('The editor document has no block array.')
+  const index = document.content.findIndex(node =>
+    isRecord(node)
+    && isRecord(node.attrs)
+    && node.attrs.blockId === blockId)
+  if (index < 0) throw new Error('The incremental update block was not found.')
+
+  if (payload.remove === true) {
+    document.content.splice(index, 1)
+  } else if (!isRecord(payload.block)) {
+    throw new Error('The incremental update has no valid block.')
+  } else {
+    document.content[index] = payload.block
+  }
+
+  suppressUpdates = true
+  try {
+    editor.commands.setContent(document as any, { emitUpdate: false })
+  } finally {
+    suppressUpdates = false
+  }
+  currentRevision = revision
+  refreshTextMetrics()
+  refreshEditorAfterDocumentLoad()
+  send('incrementalUpdateApplied', { pageId, revision })
 }
 
 function execute(command: string, argument: unknown): void {
@@ -831,6 +883,7 @@ function receive(message: Envelope): void {
     const payload = message.payload ?? {}
     switch (message.type) {
       case 'loadDocument': setDocument(payload); break
+      case 'applyIncrementalUpdate': applyIncrementalUpdate(payload); break
       case 'beginDocumentTransfer': beginDocumentTransfer(payload); break
       case 'appendDocumentChunk': appendDocumentChunk(payload); break
       case 'commitDocumentTransfer': commitDocumentTransfer(payload); break
@@ -875,7 +928,9 @@ function receive(message: Envelope): void {
         sendSnapshot({ pageId: currentPageId, document: editor.getJSON() as unknown as JsonRecord, status: status(), requestId: payload.requestId ?? null })
         break
     }
+    acknowledge(message, true)
   } catch (error) {
+    acknowledge(message, false, error instanceof Error ? error.message : String(error))
     send('error', { message: error instanceof Error ? error.message : String(error), stack: error instanceof Error ? error.stack ?? '' : '' })
   }
 }

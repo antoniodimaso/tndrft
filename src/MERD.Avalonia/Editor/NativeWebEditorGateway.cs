@@ -6,6 +6,8 @@ using Avalonia.Threading;
 using MERD.Application.Abstractions;
 using MERD.Avalonia.Services;
 using MERD.Domain;
+using MERD.Domain.Assets;
+using MERD.Domain.Blocks;
 using MERD.Domain.Documents;
 using MERD.Domain.Validation;
 using MERD.Editor.Contracts;
@@ -18,10 +20,9 @@ namespace MERD.Avalonia.Editor;
 /// Adapter between the platform-neutral editor gateway and Avalonia NativeWebView.
 /// Tiptap only exchanges versioned JSON messages with this class.
 /// </summary>
-public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentMapper mapper) : IPageEditorGateway, IDisposable
+public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentMapper mapper) : IPageEditorGateway, IEditorTransport, IEditorTransferManager, IDisposable
 {
     private const int TransferChunkCharacters = EditorProtocol.TransferChunkCharacters;
-    private const int AssetChunkBytes = EditorProtocol.AssetChunkBytes;
     private const int MaxTransferCharacters = EditorProtocol.MaxDocumentTransferCharacters;
     private const int MaxEditorAssetBytes = EditorProtocol.MaxAssetBytes;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
@@ -32,6 +33,7 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
     private readonly EditorPendingMessageQueue _pending = new(1_000);
     private readonly Queue<PendingInsertion> _deferredInsertions = new();
     private readonly ConcurrentDictionary<string, TaskCompletionSource<bool>> _snapshotRequests = new();
+    private readonly ConcurrentDictionary<string, TaskCompletionSource<EditorAcknowledgement>> _acknowledgements = new();
     private readonly EditorSnapshotTransferBuffer _snapshotTransfers = new(8, MaxTransferCharacters);
     private readonly SemaphoreSlim _sendLock = new(1, 1);
     private CancellationTokenSource? _pageLoadCancellation;
@@ -41,6 +43,7 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
     private JsonObject? _themePayload;
     private Uri? _editorUri;
     private int _generation;
+    private long _editorRevision;
     private bool _ready;
     private bool _trustedNavigation;
     private bool _disposed;
@@ -90,6 +93,7 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
         _snapshotTransfers.Clear();
         _currentPage = page;
         _currentProject = project;
+        _editorRevision = 0;
         CancelPageLoad();
         if (_ready)
         {
@@ -238,6 +242,103 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
             return;
         }
         Send(new EditorEnvelope(EditorMessageTypes.SetZoom, new JsonObject { ["zoomFactor"] = zoomFactor }));
+    }
+
+    /// <summary>
+    /// Sends a top-level block replacement/removal without replacing the
+    /// complete page snapshot. Snapshot loading remains the compatibility
+    /// fallback for initial load and recovery.
+    /// </summary>
+    public bool TryApplyIncrementalUpdate(DocumentBlock block, long revision)
+    {
+        ArgumentNullException.ThrowIfNull(block);
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(() => TryApplyIncrementalUpdate(block, revision));
+            return true;
+        }
+        if (_currentPage is null || !_ready || _webView is null || revision <= _editorRevision)
+        {
+            return false;
+        }
+
+        var payload = new EditorIncrementalUpdatePayload(
+            _currentPage.Id,
+            revision,
+            block.Id,
+            mapper.ToNode(block));
+        _editorRevision = revision;
+        Send(new EditorEnvelope(EditorMessageTypes.ApplyIncrementalUpdate, payload.ToJson()));
+        return true;
+    }
+
+    public async ValueTask<EditorAcknowledgement> SendAsync(
+        EditorEnvelope message,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        var messageId = Guid.NewGuid().ToString("N");
+        var completion = new TaskCompletionSource<EditorAcknowledgement>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!_acknowledgements.TryAdd(messageId, completion))
+        {
+            throw new InvalidOperationException("The editor message identifier was already in use.");
+        }
+        try
+        {
+            await SendCoreAsync(
+                message with { MessageId = messageId },
+                _generation,
+                cancellationToken).ConfigureAwait(true);
+            return await completion.Task.WaitAsync(EditorProtocol.OperationTimeout, cancellationToken)
+                .ConfigureAwait(true);
+        }
+        finally
+        {
+            _acknowledgements.TryRemove(messageId, out _);
+        }
+    }
+
+    public async Task TransferAssetAsync(
+        Guid assetId,
+        IAssetContent content,
+        string mediaType,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentException.ThrowIfNullOrWhiteSpace(mediaType);
+        if (assetId == Guid.Empty) throw new ArgumentException("The asset identifier is invalid.", nameof(assetId));
+        if (content.Length > MaxEditorAssetBytes)
+        {
+            throw new InvalidDataException("The editor asset exceeds the transfer limit.");
+        }
+
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(
+            cancellationToken,
+            _pageLoadCancellation?.Token ?? CancellationToken.None);
+        var token = linked.Token;
+        var generation = _generation;
+        var transferId = Guid.NewGuid().ToString("N");
+        await BeginAssetTransferAsync(
+            transferId,
+            assetId.ToString("D"),
+            $"data:{mediaType};base64",
+            generation,
+            token).ConfigureAwait(true);
+
+        await using var stream = await content.OpenReadAsync(token).ConfigureAwait(true);
+        var buffer = new byte[192 * 1024];
+        while (true)
+        {
+            var read = await stream.ReadAsync(buffer, token).ConfigureAwait(true);
+            if (read == 0) break;
+            await AppendAssetChunkAsync(
+                transferId,
+                Convert.ToBase64String(buffer, 0, read),
+                generation,
+                token).ConfigureAwait(true);
+        }
+        await CommitAssetTransferAsync(transferId, generation, token).ConfigureAwait(true);
     }
 
     public void Send(string pluginId, string messageType, JsonNode? payload = null)
@@ -401,6 +502,15 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
                     ApplyStatus(envelope.Payload);
                     break;
 
+                case EditorMessageTypes.IncrementalUpdateApplied:
+                    // The JavaScript side acknowledges an incremental update;
+                    // the authoritative state remains in the desktop session.
+                    break;
+
+                case EditorMessageTypes.Acknowledged:
+                    ApplyAcknowledgement(envelope.Payload);
+                    break;
+
                 case EditorMessageTypes.PluginMessage:
                     ApplyPluginMessage(envelope.Payload);
                     break;
@@ -552,6 +662,20 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
         }
     }
 
+    private void ApplyAcknowledgement(JsonNode? payload)
+    {
+        if (payload is not JsonObject value
+            || value["messageId"]?.GetValue<string>() is not { Length: > 0 } messageId
+            || !_acknowledgements.TryGetValue(messageId, out var completion))
+        {
+            throw new InvalidDataException("The editor sent an invalid message acknowledgement.");
+        }
+
+        var accepted = value["accepted"]?.GetValue<bool>() ?? false;
+        var error = value["error"]?.GetValue<string>();
+        completion.TrySetResult(new EditorAcknowledgement(messageId, accepted, error));
+    }
+
     private void FailSnapshot(JsonNode? payload, Exception exception)
     {
         var requestId = SnapshotRequestId(payload);
@@ -641,13 +765,15 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
             $"data:{asset.MediaType};base64,",
             generation,
             cancellationToken).ConfigureAwait(true);
-        for (var offset = 0; offset < asset.Data.Length; offset += AssetChunkBytes)
+        await using var stream = await asset.OpenReadAsync(cancellationToken).ConfigureAwait(true);
+        var buffer = new byte[192 * 1024];
+        while (true)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var count = Math.Min(AssetChunkBytes, asset.Data.Length - offset);
+            var count = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(true);
+            if (count == 0) break;
             await AppendAssetChunkAsync(
                 transferId,
-                Convert.ToBase64String(asset.Data.Span.Slice(offset, count)),
+                Convert.ToBase64String(buffer, 0, count),
                 generation,
                 cancellationToken).ConfigureAwait(true);
         }
@@ -948,6 +1074,11 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
             completion.TrySetCanceled();
         }
         _snapshotRequests.Clear();
+        foreach (var completion in _acknowledgements.Values)
+        {
+            completion.TrySetCanceled();
+        }
+        _acknowledgements.Clear();
         _snapshotTransfers.Clear();
         _webView = null;
         _editorUri = null;

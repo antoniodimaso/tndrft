@@ -67,6 +67,7 @@ public sealed class MerdArchitectureTests : IDisposable
     [Fact] public void OperationCancellationIsPreserved() => CheckCancellationPropagation();
     [Fact] public void ExportUsesAnIsolatedSnapshot() => CheckExportSnapshotIsolation();
     [Fact] public void SnapshotsShareImmutableAssets() => CheckSnapshotAssetSharing();
+    [Fact] public Task AssetsExposeStreamingContent() => CheckAssetStreamingContent();
     [Fact] public void PluginAssetReferencesAreExplicit() => CheckExplicitPluginAssetReferences();
     [Fact] public void DiagnosticLogsAreStructuredAndRedacted() => CheckDiagnosticLogging();
     [Fact] public void CommonMarkImportAndExportLimitations() => CheckMarkdownInterchange();
@@ -74,7 +75,9 @@ public sealed class MerdArchitectureTests : IDisposable
     [Fact] public void EditorMappingRejectsLossyContent() => CheckEditorMappingRejectsLossyContent();
     [Fact] public void EditorListsRejectBlockContentWithoutBreakingTheBridge() => CheckEditorListsRejectBlockContent();
     [Fact] public void EditorListIdentifiersRemainStable() => CheckEditorListIdentifiers();
+    [Fact] public void EditorInlineIdentifiersRemainStable() => CheckEditorInlineIdentifiers();
     [Fact] public void EditorCommandsUseAValidatedSchema() => CheckEditorCommandSchema();
+    [Fact] public void EditorIncrementalUpdatesUseAValidatedSchema() => CheckEditorIncrementalUpdateSchema();
     [Fact] public void EditorQueueAppliesBackpressureAndRecoveryPolicy() => CheckEditorQueuePolicy();
     [Fact] public void EditorSnapshotTransfersAreBounded() => CheckEditorSnapshotTransfers();
     [Fact] public void AtomicExportWithSidecarArtifacts() => CheckAtomicSidecarExport();
@@ -1046,6 +1049,22 @@ public sealed class MerdArchitectureTests : IDisposable
             "A list item identifier changed during the editor round-trip.");
     }
 
+    static void CheckEditorInlineIdentifiers()
+    {
+        var mapper = new TiptapDocumentMapper(new MerdPluginRegistry());
+        var run = new InlineRun { Text = "Stable inline content" };
+        var page = new PageContent { Blocks = [ParagraphBlock.FromText(string.Empty)] };
+        var paragraph = (ParagraphBlock)page.Blocks[0];
+        paragraph.Runs = [run];
+        var id = run.Id;
+
+        mapper.ApplyTiptapDocument(EditorDocument(mapper.ToNode(paragraph)), page);
+
+        Assert(page.Blocks.Single() is ParagraphBlock restored
+               && restored.Runs.Single().Id == id,
+            "An inline content identifier changed during the editor round-trip.");
+    }
+
     static void CheckEditorCommandSchema()
     {
         var payload = new EditorCommandPayload("format.toggle-bold").ToJson();
@@ -1054,6 +1073,24 @@ public sealed class MerdArchitectureTests : IDisposable
         AssertThrows<InvalidDataException>(
             () => new EditorCommandPayload("invalid command\n").ToJson(),
             "An invalid editor command identifier was accepted.");
+    }
+
+    static void CheckEditorIncrementalUpdateSchema()
+    {
+        var pageId = Guid.NewGuid();
+        var blockId = Guid.NewGuid();
+        var payload = new EditorIncrementalUpdatePayload(
+            pageId,
+            4,
+            blockId,
+            new JsonObject { ["type"] = "paragraph" });
+        var json = payload.ToJson();
+        Assert(json["pageId"]?.GetValue<string>() == pageId.ToString("D")
+               && json["blockId"]?.GetValue<string>() == blockId.ToString("D"),
+            "An incremental editor update lost its stable identifiers.");
+        AssertThrows<InvalidDataException>(
+            () => new EditorIncrementalUpdatePayload(pageId, 4, blockId, null).ToJson(),
+            "An incremental editor update without a block was accepted.");
     }
 
     static void CheckEditorQueuePolicy()
@@ -1120,6 +1157,18 @@ public sealed class MerdArchitectureTests : IDisposable
             $"Snapshot creation allocated {allocated} bytes for an immutable {sourceBytes.Length}-byte asset.");
         sourceBytes[0] = 9;
         Assert(asset.Data.Span[0] == 1, "ProjectAsset retained a mutable caller-owned buffer.");
+    }
+
+    static async Task CheckAssetStreamingContent()
+    {
+        IAssetContent asset = ProjectAsset.Create("stream.bin", "application/octet-stream", [1, 2, 3]);
+        await using var stream = await asset.OpenReadAsync();
+        using var copy = new MemoryStream();
+        await stream.CopyToAsync(copy);
+        Assert(copy.ToArray().AsSpan().SequenceEqual(new byte[] { 1, 2, 3 })
+               && asset.Length == 3
+               && asset.TryGetMemory()?.Length == 3,
+            "Asset content did not expose a consistent streaming and memory view.");
     }
 
     static void CheckExplicitPluginAssetReferences()

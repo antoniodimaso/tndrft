@@ -93,8 +93,50 @@ public sealed class TiptapDocumentMapper : IMerdEditorMappingContext
             blocks.Add(block);
         }
 
+        PreserveInlineIdentifiers(target.Blocks, blocks);
         target.Blocks.Clear();
         target.Blocks.AddRange(blocks.Count == 0 ? [ParagraphBlock.FromText(string.Empty)] : blocks);
+    }
+
+    private static void PreserveInlineIdentifiers(
+        IReadOnlyList<DocumentBlock> previous,
+        IReadOnlyList<DocumentBlock> updated)
+    {
+        var previousById = previous.ToDictionary(block => block.Id);
+        foreach (var block in updated)
+        {
+            if (!previousById.TryGetValue(block.Id, out var original)) continue;
+            PreserveInlineIdentifiers(original, block);
+        }
+    }
+
+    private static void PreserveInlineIdentifiers(DocumentBlock original, DocumentBlock updated)
+    {
+        switch (original, updated)
+        {
+            case (ParagraphBlock oldParagraph, ParagraphBlock newParagraph):
+                PreserveRunIdentifiers(oldParagraph.Runs, newParagraph.Runs);
+                break;
+            case (ListBlock oldList, ListBlock newList):
+                for (var index = 0; index < Math.Min(oldList.Items.Count, newList.Items.Count); index++)
+                {
+                    PreserveRunIdentifiers(oldList.Items[index].Runs, newList.Items[index].Runs);
+                }
+                break;
+            case (DefinitionBlock oldDefinition, DefinitionBlock newDefinition):
+                PreserveInlineIdentifiers(oldDefinition.Blocks, newDefinition.Blocks);
+                break;
+        }
+    }
+
+    private static void PreserveRunIdentifiers(
+        IReadOnlyList<InlineRun> previous,
+        IReadOnlyList<InlineRun> updated)
+    {
+        for (var index = 0; index < Math.Min(previous.Count, updated.Count); index++)
+        {
+            updated[index].Id = previous[index].Id;
+        }
     }
 
     public JsonObject ToNode(DocumentBlock block)

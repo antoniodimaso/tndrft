@@ -12,20 +12,24 @@ public sealed class DocumentIndex
     private readonly IReadOnlyDictionary<Guid, DocumentNode> _nodes;
     private readonly IReadOnlyDictionary<Guid, Guid?> _parents;
     private readonly IReadOnlyDictionary<Guid, Guid> _pages;
+    private readonly IReadOnlyDictionary<Guid, IReadOnlySet<Guid>> _assetReferences;
 
     private DocumentIndex(
         IReadOnlyDictionary<Guid, DocumentNode> nodes,
         IReadOnlyDictionary<Guid, Guid?> parents,
-        IReadOnlyDictionary<Guid, Guid> pages)
+        IReadOnlyDictionary<Guid, Guid> pages,
+        IReadOnlyDictionary<Guid, IReadOnlySet<Guid>> assetReferences)
     {
         _nodes = nodes;
         _parents = parents;
         _pages = pages;
+        _assetReferences = assetReferences;
     }
 
     public IReadOnlyDictionary<Guid, DocumentNode> Nodes => _nodes;
     public IReadOnlyDictionary<Guid, Guid?> Parents => _parents;
     public IReadOnlyDictionary<Guid, Guid> Pages => _pages;
+    public IReadOnlyDictionary<Guid, IReadOnlySet<Guid>> AssetReferences => _assetReferences;
 
     public bool TryGetNode(Guid id, out DocumentNode? node)
         => _nodes.TryGetValue(id, out node);
@@ -36,12 +40,16 @@ public sealed class DocumentIndex
     public bool TryGetPage(Guid id, out Guid pageId)
         => _pages.TryGetValue(id, out pageId);
 
+    public bool TryGetAssetReferences(Guid pageNodeId, out IReadOnlySet<Guid>? assetIds)
+        => _assetReferences.TryGetValue(pageNodeId, out assetIds);
+
     public static DocumentIndex Build(MerdProject project)
     {
         ArgumentNullException.ThrowIfNull(project);
         var nodes = new Dictionary<Guid, DocumentNode>();
         var parents = new Dictionary<Guid, Guid?>();
         var pages = new Dictionary<Guid, Guid>();
+        var assetReferences = new Dictionary<Guid, IReadOnlySet<Guid>>();
         var stack = new Stack<(DocumentNode Node, Guid? Parent, Guid? Page)>();
         foreach (var node in project.Document.Nodes.AsEnumerable().Reverse())
             stack.Push((node, null, node.IsPage ? node.Id : null));
@@ -51,10 +59,14 @@ public sealed class DocumentIndex
             nodes[item.Node.Id] = item.Node;
             parents[item.Node.Id] = item.Parent;
             if (item.Page is { } pageId) pages[item.Node.Id] = pageId;
+            if (item.Node.Page is { } page)
+            {
+                assetReferences[item.Node.Id] = DocumentAssetReferences.Collect(page);
+            }
             foreach (var child in item.Node.Children.AsEnumerable().Reverse())
                 stack.Push((child, item.Node.Id, item.Page ?? (child.IsPage ? child.Id : null)));
         }
 
-        return new DocumentIndex(nodes, parents, pages);
+        return new DocumentIndex(nodes, parents, pages, assetReferences);
     }
 }

@@ -27,6 +27,7 @@ public sealed class ParagraphBlock : DocumentBlock
 
 public sealed class InlineRun
 {
+    public Guid Id { get; set; } = Guid.NewGuid();
     public string Text { get; set; } = string.Empty;
     public string? MathLatex { get; set; }
     public PluginInlineContent? PluginContent { get; set; }
