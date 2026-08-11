@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+using System.Collections.Frozen;
 using MERD.Domain;
 using MERD.Domain.Documents;
 
@@ -20,10 +22,11 @@ public sealed class DocumentIndex
         IReadOnlyDictionary<Guid, Guid> pages,
         IReadOnlyDictionary<Guid, IReadOnlySet<Guid>> assetReferences)
     {
-        _nodes = nodes;
-        _parents = parents;
-        _pages = pages;
-        _assetReferences = assetReferences;
+        _nodes = new ReadOnlyDictionary<Guid, DocumentNode>(new Dictionary<Guid, DocumentNode>(nodes));
+        _parents = new ReadOnlyDictionary<Guid, Guid?>(new Dictionary<Guid, Guid?>(parents));
+        _pages = new ReadOnlyDictionary<Guid, Guid>(new Dictionary<Guid, Guid>(pages));
+        _assetReferences = new ReadOnlyDictionary<Guid, IReadOnlySet<Guid>>(
+            new Dictionary<Guid, IReadOnlySet<Guid>>(assetReferences));
     }
 
     public IReadOnlyDictionary<Guid, DocumentNode> Nodes => _nodes;
@@ -61,7 +64,7 @@ public sealed class DocumentIndex
             if (item.Page is { } pageId) pages[item.Node.Id] = pageId;
             if (item.Node.Page is { } page)
             {
-                assetReferences[item.Node.Id] = DocumentAssetReferences.Collect(page);
+                assetReferences[item.Node.Id] = DocumentAssetReferences.Collect(page).ToFrozenSet();
             }
             foreach (var child in item.Node.Children.AsEnumerable().Reverse())
                 stack.Push((child, item.Node.Id, item.Page ?? (child.IsPage ? child.Id : null)));

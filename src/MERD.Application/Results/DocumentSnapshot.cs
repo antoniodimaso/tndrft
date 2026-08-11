@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Collections.ObjectModel;
 using MERD.Application.Services;
 using MERD.Domain;
 using MERD.Domain.Assets;
@@ -28,7 +29,8 @@ public sealed class DocumentSnapshot
         Title = project.Document.Title;
         ModifiedUtc = project.Document.ModifiedUtc;
         DocumentJson = JsonSerializer.SerializeToUtf8Bytes(project.Document, Json);
-        Assets = new Dictionary<Guid, ProjectAsset>(project.Assets);
+        Assets = new ReadOnlyDictionary<Guid, ProjectAsset>(
+            new Dictionary<Guid, ProjectAsset>(project.Assets));
     }
 
     public long Revision { get; }
