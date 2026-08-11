@@ -44,6 +44,14 @@ public sealed record ZipRevisionIndex(IReadOnlyList<ZipRevisionSegment> Segments
     public ZipRevisionSegment Latest => Segments[0];
 }
 
+public sealed record ZipRevisionStorageOptions(
+    int MaximumObsoleteRevisions = 128,
+    double MaximumUnusedRatio = 0.25,
+    long MinimumUnusedBytes = 16L * 1024L * 1024L)
+{
+    public static ZipRevisionStorageOptions Default { get; } = new();
+}
+
 /// <summary>
 /// Appends independent ZIP segments followed by a fixed trailer. A segment becomes
 /// committed only when its trailer has been flushed, so incomplete tails are ignored.

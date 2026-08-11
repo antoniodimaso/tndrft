@@ -53,6 +53,7 @@ public sealed class MerdArchitectureTests : IDisposable
     [Fact] public void LegacyManifestVersionsRemainLoadableAfterMigration() => CheckLegacyManifestVersionCompatibility();
     [Fact] public Task StandaloneMigrationCreatesVerifiedBackup() => CheckStandaloneMigration();
     [Fact] public void PackageRoundTripWithoutPlugin() => CheckPackageRoundTrip();
+    [Fact] public void RevisionCompactionIsAtomicAndSemantic() => CheckRevisionCompaction();
     [Fact] public void PackageWriterLimits() => CheckPackageWriterLimits();
     [Fact] public Task CorruptPackagesAreRejectedDeterministically() => CheckCorruptPackages();
     [Fact] public Task FuzzedPackagesAreRejectedWithoutEscapingSafetyLimits() => CheckFuzzedPackages();
@@ -777,6 +778,40 @@ public sealed class MerdArchitectureTests : IDisposable
                     // Expected: malformed packages must fail without changing application state.
                 }
             }
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    static void CheckRevisionCompaction()
+    {
+        var root = CreateTemporaryDirectory("merd-compaction");
+        var path = Path.Combine(root, "compacted.merd");
+        try
+        {
+            var project = MerdProject.CreateNew("Compaction");
+            project = project with
+            {
+                Document = project.Document with
+                {
+                    Settings = project.Document.Settings with { CreateBackupOnSave = false }
+                }
+            };
+            var repository = new MerdPackageRepository(
+                storageOptions: new ZipRevisionStorageOptions(
+                    MaximumObsoleteRevisions: 1,
+                    MaximumUnusedRatio: 1,
+                    MinimumUnusedBytes: long.MaxValue));
+            repository.SaveAsync(path, project).GetAwaiter().GetResult();
+            repository.SaveAsync(path, project).GetAwaiter().GetResult();
+            repository.SaveAsync(path, project).GetAwaiter().GetResult();
+
+            var index = new MerdZipRevisionStore().TryOpenLatestAsync(path).GetAwaiter().GetResult();
+            Assert(index is { Segments.Count: 1 },
+                "ZIP compaction did not remove obsolete physical revisions.");
+            var reopened = repository.LoadAsync(path).GetAwaiter().GetResult();
+            Assert(reopened.Document.Id == project.Document.Id
+                   && reopened.Document.Title == project.Document.Title,
+                "ZIP compaction changed the logical document.");
         }
         finally { Directory.Delete(root, true); }
     }

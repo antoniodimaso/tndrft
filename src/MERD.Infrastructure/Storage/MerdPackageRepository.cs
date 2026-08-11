@@ -22,11 +22,20 @@ public sealed class MerdPackageRepository : IProjectRepository
     private readonly JsonSerializerOptions _json = JsonConfiguration.Create(indented: true);
     private readonly IClock _clock;
     private readonly IZipRevisionStore _revisionStore;
+    private readonly ZipRevisionStorageOptions _storageOptions;
 
-    public MerdPackageRepository(IClock? clock = null, IZipRevisionStore? revisionStore = null)
+    public MerdPackageRepository(
+        IClock? clock = null,
+        IZipRevisionStore? revisionStore = null,
+        ZipRevisionStorageOptions? storageOptions = null)
     {
         _clock = clock ?? new SystemClock();
         _revisionStore = revisionStore ?? new MerdZipRevisionStore();
+        _storageOptions = storageOptions ?? ZipRevisionStorageOptions.Default;
+        if (_storageOptions.MaximumObsoleteRevisions < 0
+            || _storageOptions.MaximumUnusedRatio is < 0 or > 1
+            || _storageOptions.MinimumUnusedBytes < 0)
+            throw new ArgumentOutOfRangeException(nameof(storageOptions), "Invalid ZIP revision storage policy.");
     }
 
     public async Task<MerdProject> LoadAsync(string path, CancellationToken cancellationToken = default)
@@ -269,6 +278,7 @@ public sealed class MerdPackageRepository : IProjectRepository
                 ?? throw new InvalidDataException("The appended MERD revision could not be reopened.");
             if (reopened.Latest.RevisionId != request.RevisionId)
                 throw new InvalidDataException("The appended MERD revision was not committed.");
+            await CompactIfNeededAsync(fullPath, project, reopened, cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -396,6 +406,35 @@ public sealed class MerdPackageRepository : IProjectRepository
 
     private static ZipRevisionEntrySource ByteEntry(string name, byte[] data)
         => new(name, _ => ValueTask.FromResult<Stream>(new MemoryStream(data, writable: false)));
+
+    private async Task CompactIfNeededAsync(
+        string path,
+        MerdProject project,
+        ZipRevisionIndex index,
+        CancellationToken cancellationToken)
+    {
+        var fileLength = new FileInfo(path).Length;
+        var liveUpperBound = checked(index.Latest.SegmentLength
+                                     + project.Assets.Values.Sum(asset => asset.Length));
+        var unusedLowerBound = Math.Max(0, fileLength - liveUpperBound);
+        var tooManyRevisions = index.Segments.Count - 1 > _storageOptions.MaximumObsoleteRevisions;
+        var tooMuchUnusedSpace = unusedLowerBound >= _storageOptions.MinimumUnusedBytes
+                                 && unusedLowerBound > fileLength * _storageOptions.MaximumUnusedRatio;
+        if (!tooManyRevisions && !tooMuchUnusedSpace) return;
+
+        var directory = Path.GetDirectoryName(path) ?? throw new InvalidOperationException("Invalid compaction path.");
+        var temporaryPath = Path.Combine(directory, $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.compact");
+        try
+        {
+            var request = await CreateRevisionRequestAsync(project, null, temporaryPath, cancellationToken).ConfigureAwait(false);
+            await _revisionStore.AppendAsync(temporaryPath, request, cancellationToken).ConfigureAwait(false);
+            var compactedIndex = await _revisionStore.TryOpenLatestAsync(temporaryPath, cancellationToken).ConfigureAwait(false)
+                ?? throw new InvalidDataException("The compacted MERD file has no valid revision.");
+            _ = await LoadRevisionAsync(temporaryPath, compactedIndex, cancellationToken).ConfigureAwait(false);
+            ReplaceAtomically(temporaryPath, path);
+        }
+        finally { if (File.Exists(temporaryPath)) File.Delete(temporaryPath); }
+    }
 
     private static void CreateBackupAtomically(string sourcePath)
     {
