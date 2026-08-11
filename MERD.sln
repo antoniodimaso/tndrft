@@ -42,6 +42,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MERD.Migrator", "tools\MERD
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MERD.ArchitectureChecks", "tests\MERD.ArchitectureChecks\MERD.ArchitectureChecks.csproj", "{EF8AB5A5-0308-4EFA-B8CC-9BEBE1208215}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MERD.PerformanceChecks", "tests\MERD.PerformanceChecks\MERD.PerformanceChecks.csproj", "{B1000013-0000-4000-8000-000000000013}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MERD.TestPlugin", "tests\MERD.TestPlugin\MERD.TestPlugin.csproj", "{B1000010-0000-4000-8000-000000000010}"
 EndProject
 Global
@@ -130,6 +132,10 @@ Global
 		{EF8AB5A5-0308-4EFA-B8CC-9BEBE1208215}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{EF8AB5A5-0308-4EFA-B8CC-9BEBE1208215}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{EF8AB5A5-0308-4EFA-B8CC-9BEBE1208215}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B1000013-0000-4000-8000-000000000013}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B1000013-0000-4000-8000-000000000013}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B1000013-0000-4000-8000-000000000013}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B1000013-0000-4000-8000-000000000013}.Release|Any CPU.Build.0 = Release|Any CPU
 		{B1000010-0000-4000-8000-000000000010}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{B1000010-0000-4000-8000-000000000010}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{B1000010-0000-4000-8000-000000000010}.Release|Any CPU.ActiveCfg = Release|Any CPU

@@ -49,6 +49,10 @@ jobs:
       - name: Run tests and collect coverage
         run: dotnet test tests/MERD.ArchitectureChecks/MERD.ArchitectureChecks.csproj -c Release --no-build --collect:"XPlat Code Coverage" --logger "trx;LogFileName=architecture.trx" --results-directory TestResults
 
+      - name: Verify performance baseline
+        if: runner.os == 'Linux'
+        run: dotnet run --project tests/MERD.PerformanceChecks/MERD.PerformanceChecks.csproj -c Release --no-build -- --verify tests/MERD.PerformanceChecks/baseline.json
+
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v7

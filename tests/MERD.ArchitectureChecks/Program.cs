@@ -52,6 +52,7 @@ public sealed class MerdArchitectureTests : IDisposable
     [Fact] public void PackageRoundTripWithoutPlugin() => CheckPackageRoundTrip();
     [Fact] public void PackageWriterLimits() => CheckPackageWriterLimits();
     [Fact] public Task CorruptPackagesAreRejectedDeterministically() => CheckCorruptPackages();
+    [Fact] public Task FuzzedPackagesAreRejectedWithoutEscapingSafetyLimits() => CheckFuzzedPackages();
     [Fact] public void DomainNumericValidation() => CheckDomainNumericValidation();
     [Fact] public void DocumentCommandsRefreshSessionIndex() => CheckDocumentCommandBoundary();
     [Fact] public void FailedDocumentCommandsAreAtomic() => CheckFailedDocumentCommandRollback();
@@ -733,6 +734,40 @@ public sealed class MerdArchitectureTests : IDisposable
                 catch (InvalidDataException)
                 {
                     // Expected: malformed packages must fail without changing application state.
+                }
+            }
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    static async Task CheckFuzzedPackages()
+    {
+        var root = CreateTemporaryDirectory("merd-fuzzed-packages");
+        try
+        {
+            var random = new Random(20260811);
+            var repository = new MerdPackageRepository();
+            for (var index = 0; index < 64; index++)
+            {
+                var path = Path.Combine(root, $"fuzz-{index:D2}.merd");
+                using (var archive = ZipFile.Open(path, ZipArchiveMode.Create))
+                {
+                    var manifest = archive.CreateEntry("manifest.json");
+                    await using var stream = manifest.Open();
+                    var bytes = new byte[random.Next(0, 4096)];
+                    random.NextBytes(bytes);
+                    await stream.WriteAsync(bytes);
+                }
+
+                try
+                {
+                    await repository.LoadAsync(path);
+                    throw new InvalidOperationException($"Fuzzed package {index} was accepted.");
+                }
+                catch (Exception exception) when (exception is InvalidDataException or JsonException)
+                {
+                    // Expected validation boundary. Resource exhaustion and unexpected
+                    // runtime exceptions are deliberately not swallowed by this test.
                 }
             }
         }
