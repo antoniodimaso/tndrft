@@ -1627,6 +1627,7 @@ public sealed class MerdArchitectureTests : IDisposable
         public bool IsAttached => true;
         public Guid? LastPageId { get; private set; }
         public event EventHandler? ContentChanged { add { } remove { } }
+        public event EventHandler<EditorPageSnapshotEventArgs>? SnapshotCommitted { add { } remove { } }
         public event EventHandler<EditorStatusChangedEventArgs>? StatusChanged { add { } remove { } }
         public event EventHandler<MerdEditorPluginMessageEventArgs>? MessageReceived { add { } remove { } }
 

@@ -8,6 +8,7 @@ namespace MERD.Presentation.Abstractions;
 public interface IPageEditorGateway : IMerdEditorPluginChannel
 {
     event EventHandler? ContentChanged;
+    event EventHandler<EditorPageSnapshotEventArgs>? SnapshotCommitted;
     event EventHandler<EditorStatusChangedEventArgs>? StatusChanged;
 
     void ShowPage(PageContent page, MerdProject project);
@@ -21,6 +22,8 @@ public interface IPageEditorGateway : IMerdEditorPluginChannel
     void ExecuteCommand(string command, object? argument = null);
     void SetZoom(double zoomFactor);
 }
+
+public sealed record EditorPageSnapshotEventArgs(Guid PageContentId, PageContent Content);
 
 public sealed class EditorStatusChangedEventArgs : EventArgs
 {

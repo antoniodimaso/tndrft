@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MERD.Application.Abstractions;
+using MERD.Application.Results;
 using MERD.Application.Services;
 using MERD.Extensibility.Contracts;
 using MERD.Presentation.Abstractions;
@@ -52,6 +53,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IMerdEditorH
         {
             _session.MarkDirty();
             UpdateWindowState();
+        };
+        _editor.SnapshotCommitted += (_, snapshot) =>
+        {
+            var result = _session.Execute(
+                new ReplacePageContentCommand(snapshot.PageContentId, snapshot.Content));
+            if (!result.Succeeded)
+            {
+                _errors.Report(
+                    new InvalidDataException(result.Error ?? "The editor snapshot could not be committed."),
+                    "commit editor snapshot");
+            }
         };
         _editor.StatusChanged += OnEditorStatusChanged;
         _navigator.NavigationChanged += OnNavigationChanged;

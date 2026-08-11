@@ -151,7 +151,6 @@ public sealed class DocumentSession
         _project = candidate;
         _index = command.ChangesStructure ? DocumentIndex.Build(candidate) : _index.Update(candidate, command.Changes);
         MarkDirty();
-        ProjectChanged?.Invoke(this, EventArgs.Empty);
         if (command.ChangesStructure) StructureChanged?.Invoke(this, EventArgs.Empty);
         DocumentChanged?.Invoke(this, new DocumentChangedEventArgs(previousRevision, _changeVersion, command.Changes));
         return result;

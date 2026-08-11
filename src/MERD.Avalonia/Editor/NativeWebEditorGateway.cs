@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Avalonia.Controls;
 using Avalonia.Threading;
 using MERD.Application.Abstractions;
+using MERD.Application.Services;
 using MERD.Avalonia.Services;
 using MERD.Domain;
 using MERD.Domain.Assets;
@@ -50,6 +51,7 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
 
     public bool IsAttached => _webView is not null;
     public event EventHandler? ContentChanged;
+    public event EventHandler<EditorPageSnapshotEventArgs>? SnapshotCommitted;
     public event EventHandler<EditorStatusChangedEventArgs>? StatusChanged;
     public event EventHandler<MerdEditorPluginMessageEventArgs>? MessageReceived;
 
@@ -91,13 +93,17 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
         _generation++;
         _deferredInsertions.Clear();
         _snapshotTransfers.Clear();
-        _currentPage = page;
-        _currentProject = project;
+        var detached = ProjectSnapshot.Create(project);
+        _currentPage = detached.Document.Traverse()
+            .Select(node => node.Page)
+            .FirstOrDefault(candidate => candidate?.Id == page.Id)
+            ?? throw new InvalidOperationException("The selected page is not part of the supplied project.");
+        _currentProject = detached;
         _editorRevision = 0;
         CancelPageLoad();
         if (_ready)
         {
-            StartPageLoad(page, project, _generation);
+            StartPageLoad(_currentPage, _currentProject, _generation);
         }
         if (_themePayload is not null)
         {
@@ -555,6 +561,7 @@ public sealed class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentM
         {
             DocumentAssetReferences.RemoveUnreferenced(_currentProject);
         }
+        SnapshotCommitted?.Invoke(this, new EditorPageSnapshotEventArgs(_currentPage.Id, _currentPage));
         return true;
     }
 
