@@ -692,15 +692,17 @@ public sealed class MerdArchitectureTests : IDisposable
             };
             var repository = new MerdPackageRepository();
             repository.SaveAsync(path, project).GetAwaiter().GetResult();
-            using (var archive = ZipFile.OpenRead(path))
-            {
-                using var reader = new StreamReader(archive.GetEntry("manifest.json")!.Open());
-                var manifest = JsonNode.Parse(reader.ReadToEnd())!.AsObject();
-                Assert(!manifest.ContainsKey("originalPath"),
-                    "The package manifest disclosed the local save path.");
-                Assert(archive.Entries.Count(entry => entry.FullName.StartsWith("blobs/sha256/", StringComparison.Ordinal)) == 1,
-                    "Content-identical logical assets were written as duplicate blobs.");
-            }
+            var revisionStore = new MerdZipRevisionStore();
+            var firstIndex = revisionStore.TryOpenLatestAsync(path).GetAwaiter().GetResult()
+                ?? throw new InvalidOperationException("The package was not written using revisioned storage.");
+            var firstEntries = revisionStore.ListEntriesAsync(path, firstIndex).GetAwaiter().GetResult();
+            var manifestName = $"revisions/{firstIndex.Latest.RevisionId:N}/manifest.json";
+            var manifest = JsonNode.Parse(revisionStore.ReadEntryAsync(
+                path, firstIndex, manifestName, 1024 * 1024).GetAwaiter().GetResult())!.AsObject();
+            Assert(!manifest.ContainsKey("originalPath"),
+                "The package manifest disclosed the local save path.");
+            Assert(firstEntries.Count(entry => entry.StartsWith("blobs/sha256/", StringComparison.Ordinal)) == 1,
+                "Content-identical logical assets were written as duplicate blobs.");
             var loaded = repository.LoadAsync(path).GetAwaiter().GetResult();
             Assert(JsonNode.DeepEquals(opaque, loaded.Document.FindFirstPage()!.Page!.Blocks.OfType<PluginBlock>().Single().Data)
                 && JsonNode.DeepEquals(opaque, loaded.Document.PluginStates.Single().Data),
@@ -710,9 +712,20 @@ public sealed class MerdArchitectureTests : IDisposable
                 && loaded.Assets[secondAsset.Id].Data.Span.SequenceEqual(sharedBytes),
                 "Content-addressed assets did not preserve their logical identifiers.");
             repository.SaveAsync(path, loaded).GetAwaiter().GetResult();
+            var secondIndex = revisionStore.TryOpenLatestAsync(path).GetAwaiter().GetResult()!;
+            var secondEntries = revisionStore.ListEntriesAsync(path, secondIndex).GetAwaiter().GetResult();
+            Assert(secondIndex.Segments.Count == 2
+                   && secondEntries.Count(entry => entry.StartsWith("blobs/sha256/", StringComparison.Ordinal)) == 1,
+                "Saving an unchanged asset rewrote its content-addressed blob.");
             var reopened = repository.LoadAsync(path).GetAwaiter().GetResult();
             Assert(JsonNode.DeepEquals(opaque, reopened.Document.PluginStates.Single().Data),
                 "Unknown plug-in state changed after package re-save.");
+
+            using (var tail = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read))
+                tail.Write(new byte[] { 0x50, 0x4B, 0x03, 0x04, 0xDE, 0xAD, 0xBE, 0xEF });
+            var recovered = repository.LoadAsync(path).GetAwaiter().GetResult();
+            Assert(recovered.Document.Id == project.Document.Id,
+                "An incomplete append prevented recovery of the latest committed revision.");
         }
         finally { Directory.Delete(root, true); }
     }

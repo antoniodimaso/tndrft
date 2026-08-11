@@ -8,8 +8,25 @@ internal sealed class MerdManifest
     public string Title { get; set; } = string.Empty;
     public string DocumentEntry { get; set; } = "document.json";
     public DateTimeOffset SavedUtc { get; set; }
+    public int StorageLayoutVersion { get; set; } = 1;
+    public Guid? RevisionId { get; set; }
+    public Guid? ParentRevisionId { get; set; }
     public List<MerdAssetEntry> Assets { get; set; } = [];
     public List<MerdPluginRequirementEntry> Plugins { get; set; } = [];
+}
+
+internal sealed class MerdRevisionCommit
+{
+    public int StorageLayoutVersion { get; set; } = 2;
+    public Guid RevisionId { get; set; }
+    public Guid? ParentRevisionId { get; set; }
+    public string ManifestEntry { get; set; } = string.Empty;
+    public long ManifestLength { get; set; }
+    public string ManifestSha256 { get; set; } = string.Empty;
+    public string DocumentEntry { get; set; } = string.Empty;
+    public long DocumentLength { get; set; }
+    public string DocumentSha256 { get; set; } = string.Empty;
+    public DateTimeOffset SavedUtc { get; set; }
 }
 
 internal sealed class MerdAssetEntry
