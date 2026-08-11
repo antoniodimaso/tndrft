@@ -73,7 +73,8 @@ public sealed class DocumentService(
                 var saveState = await _dispatcher.InvokeAsync(() =>
                 {
                     var savedChangeVersion = session.ChangeVersion;
-                    var snapshot = ProjectSnapshot.Create(session.Project);
+                    var documentSnapshot = session.Snapshot;
+                    var snapshot = documentSnapshot.MaterializeForPersistence();
                     session.CaptureCurrentPageForSave(snapshot);
                     DocumentAssetReferences.RemoveUnreferenced(snapshot);
                     snapshot.Document.ModifiedUtc = modifiedUtc;

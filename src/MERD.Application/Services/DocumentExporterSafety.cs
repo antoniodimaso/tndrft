@@ -11,7 +11,7 @@ public static class DocumentExporterSafety
         MerdProject project,
         string path,
         CancellationToken cancellationToken = default)
-        => ExportAtomicallyCoreAsync(exporter, project, path, cancellationToken, null);
+        => ExportAtomicallyCoreAsync(exporter, project, path, null, cancellationToken);
 
     public static Task ExportAtomicallyAsync(
         IDocumentExporter exporter,
@@ -19,14 +19,14 @@ public static class DocumentExporterSafety
         string path,
         Action<Exception, string>? reportCleanupError,
         CancellationToken cancellationToken = default)
-        => ExportAtomicallyCoreAsync(exporter, project, path, cancellationToken, reportCleanupError);
+        => ExportAtomicallyCoreAsync(exporter, project, path, reportCleanupError, cancellationToken);
 
     private static async Task ExportAtomicallyCoreAsync(
         IDocumentExporter exporter,
         MerdProject project,
         string path,
-        CancellationToken cancellationToken,
-        Action<Exception, string>? reportCleanupError)
+        Action<Exception, string>? reportCleanupError,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(exporter);
         ArgumentNullException.ThrowIfNull(project);

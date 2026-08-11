@@ -8,5 +8,6 @@
     <ProjectReference Include="..\MERD.Plugin.Contracts\MERD.Plugin.Contracts.csproj" />
     <ProjectReference Include="..\MERD.Domain\MERD.Domain.csproj" />
     <ProjectReference Include="..\MERD.Application\MERD.Application.csproj" />
+    <ProjectReference Include="..\MERD.Plugin.SDK\MERD.Plugin.SDK.csproj" />
   </ItemGroup>
 </Project>

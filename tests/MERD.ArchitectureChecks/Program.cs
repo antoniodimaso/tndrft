@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using MERD.Application.Abstractions;
+using MERD.Application.Results;
 using MERD.Application.Services;
 using MERD.Avalonia.Editor;
 using MERD.Domain;
@@ -51,6 +52,8 @@ public sealed class MerdArchitectureTests : IDisposable
     [Fact] public void PackageWriterLimits() => CheckPackageWriterLimits();
     [Fact] public Task CorruptPackagesAreRejectedDeterministically() => CheckCorruptPackages();
     [Fact] public void DomainNumericValidation() => CheckDomainNumericValidation();
+    [Fact] public void DocumentCommandsRefreshSessionIndex() => CheckDocumentCommandBoundary();
+    [Fact] public void DocumentSnapshotIsDetachedAndReadOnly() => CheckDocumentSnapshotBoundary();
     [Fact] public void DrawingLimitsAreEnforced() => CheckDrawingLimits();
     [Fact] public void LegacyPluginIdentifiersRemainReadableButNotNew() => CheckPluginIdentifierPolicy();
     [Fact] public void PluginQuarantineRoundTrips() => CheckPluginQuarantineRoundTrip();
@@ -638,6 +641,37 @@ public sealed class MerdArchitectureTests : IDisposable
         project.Document.Settings.DefaultFontSizePt = double.PositiveInfinity;
         Assert(DomainRules.Validate(project).Count >= 2,
             "Non-finite document measurements passed domain validation.");
+    }
+
+    static void CheckDocumentCommandBoundary()
+    {
+        var session = new DocumentSession();
+        var version = session.ChangeVersion;
+        var result = session.Execute(new AddPageCommand());
+        Assert(result.Succeeded && result.Value is not null,
+            "A valid document command did not execute.");
+        Assert(session.IsDirty && session.ChangeVersion > version,
+            "A document command did not update session state.");
+        Assert(session.Index.TryGetNode(result.Value!.Id, out var indexed)
+               && ReferenceEquals(indexed, result.Value),
+            "The document index did not contain the command-created node.");
+    }
+
+    static void CheckDocumentSnapshotBoundary()
+    {
+        var session = new DocumentSession();
+        var snapshot = session.Snapshot;
+        var originalTitle = snapshot.Title;
+        var originalJson = snapshot.DocumentJson.ToArray();
+        session.Project.Document.Title = "Changed behind the snapshot";
+        session.Project.Assets.Add(
+            Guid.NewGuid(),
+            ProjectAsset.Create("snapshot.bin", "application/octet-stream", [1, 2, 3]));
+
+        Assert(snapshot.Title == originalTitle, "A document snapshot changed with the live aggregate.");
+        Assert(snapshot.DocumentJson.Span.SequenceEqual(originalJson),
+            "A document snapshot exposed mutable document storage.");
+        Assert(snapshot.Assets.Count == 0, "A document snapshot exposed the live asset dictionary.");
     }
 
     static void CheckDrawingLimits()
@@ -1404,6 +1438,23 @@ public sealed class MerdArchitectureTests : IDisposable
         try { action(); }
         catch (TException) { return; }
         throw new InvalidOperationException(message);
+    }
+
+    private sealed class AddPageCommand : IDocumentCommand<DocumentNode>
+    {
+        public bool ChangesStructure => true;
+
+        public OperationResult<DocumentNode> Execute(MerdProject project)
+        {
+            var chapter = project.Document.Nodes.FirstOrDefault(node => node.IsContainer);
+            if (chapter is null)
+            {
+                return OperationResult.Failure<DocumentNode>("No chapter is available.");
+            }
+            var page = DocumentNode.PageNode("Command page");
+            chapter.Children.Add(page);
+            return OperationResult.Success(page);
+        }
     }
 
     sealed class InvalidDocumentImporter : IDocumentImporter

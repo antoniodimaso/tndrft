@@ -54,7 +54,7 @@ public sealed class WorkspaceNavigator : IMerdWorkspaceNavigator, IDisposable
 
             if (node?.Page is { } page)
             {
-                _session.CurrentPageNodeId = node.Id;
+                _session.SelectPage(node.Id);
                 _editor.ShowPage(page, _session.Project);
                 _editor.Focus();
             }

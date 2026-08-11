@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using MERD.Application.Abstractions;
+using MERD.Application.Results;
 using MERD.Domain.Assets;
 using MERD.Domain.Validation;
 
@@ -87,9 +88,12 @@ public sealed class AssetService(
                 $"The project assets would exceed the {DomainRules.MaxProjectAssetBytes}-byte total limit.");
         }
 
-        session.Project.Assets.Add(asset.Id, asset);
-        session.MarkDirty();
-        return asset;
+        var result = session.Execute(new AddAssetCommand(asset));
+        if (!result.Succeeded || result.Value is null)
+        {
+            throw new InvalidDataException(result.Error ?? "The asset could not be committed.");
+        }
+        return result.Value;
     }
 
     private static void ValidatePrepared(ProjectAsset asset)
@@ -109,6 +113,21 @@ public sealed class AssetService(
         if (!string.Equals(hash, asset.Sha256, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidDataException("The prepared asset checksum is invalid.");
+        }
+    }
+
+    private sealed class AddAssetCommand(ProjectAsset asset) : IDocumentCommand<ProjectAsset>
+    {
+        public OperationResult<ProjectAsset> Execute(MERD.Domain.MerdProject project)
+        {
+            if (project.Assets.TryGetValue(asset.Id, out var existing))
+            {
+                return string.Equals(existing.Sha256, asset.Sha256, StringComparison.OrdinalIgnoreCase)
+                    ? OperationResult.Success(existing)
+                    : OperationResult.Failure<ProjectAsset>("The asset identifier is already used by different content.");
+            }
+            project.Assets.Add(asset.Id, asset);
+            return OperationResult.Success(asset);
         }
     }
 }

@@ -20,6 +20,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MERD.Extensibility", "src\M
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MERD.Plugin.Contracts", "src\MERD.Plugin.Contracts\MERD.Plugin.Contracts.csproj", "{B1000001-0000-4000-8000-000000000001}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MERD.Plugin.SDK", "src\MERD.Plugin.SDK\MERD.Plugin.SDK.csproj", "{B1000011-0000-4000-8000-000000000011}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MERD.UI.Contracts", "src\MERD.UI.Contracts\MERD.UI.Contracts.csproj", "{B1000009-0000-4000-8000-000000000009}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MERD.Plugin.Navigation", "src\MERD.Plugins\MERD.Plugin.Navigation\MERD.Plugin.Navigation.csproj", "{B1000002-0000-4000-8000-000000000002}"
@@ -82,6 +84,10 @@ Global
 		{B1000001-0000-4000-8000-000000000001}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{B1000001-0000-4000-8000-000000000001}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{B1000001-0000-4000-8000-000000000001}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B1000011-0000-4000-8000-000000000011}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B1000011-0000-4000-8000-000000000011}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B1000011-0000-4000-8000-000000000011}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B1000011-0000-4000-8000-000000000011}.Release|Any CPU.Build.0 = Release|Any CPU
 		{B1000009-0000-4000-8000-000000000009}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{B1000009-0000-4000-8000-000000000009}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{B1000009-0000-4000-8000-000000000009}.Release|Any CPU.ActiveCfg = Release|Any CPU

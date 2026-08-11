@@ -1,12 +1,38 @@
 namespace MERD.Application.Results;
 
-public readonly record struct OperationResult(bool Succeeded, string? Error)
+public enum OperationErrorSeverity
 {
-    public static OperationResult Success() => new(true, null);
-    public static OperationResult Failure(string error) => new(false, error);
-
-    public static OperationResult<T> Success<T>(T value) => new(true, value, null);
-    public static OperationResult<T> Failure<T>(string error) => new(false, default, error);
+    Information,
+    Warning,
+    Error,
+    Fatal
 }
 
-public readonly record struct OperationResult<T>(bool Succeeded, T? Value, string? Error);
+public sealed record OperationError(
+    string Code,
+    string Message,
+    string Phase,
+    string Component,
+    string? PluginId = null,
+    Guid? DocumentId = null,
+    OperationErrorSeverity Severity = OperationErrorSeverity.Error);
+
+public readonly record struct OperationResult(
+    bool Succeeded,
+    string? Error,
+    OperationError? Details = null)
+{
+    public static OperationResult Success() => new(true, null);
+    public static OperationResult Failure(string error, OperationError? details = null)
+        => new(false, error, details);
+
+    public static OperationResult<T> Success<T>(T value) => new(true, value, null);
+    public static OperationResult<T> Failure<T>(string error, OperationError? details = null)
+        => new(false, default, error, details);
+}
+
+public readonly record struct OperationResult<T>(
+    bool Succeeded,
+    T? Value,
+    string? Error,
+    OperationError? Details = null);

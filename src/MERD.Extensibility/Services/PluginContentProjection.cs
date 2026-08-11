@@ -17,12 +17,25 @@ public static class PluginContentProjection
         ArgumentNullException.ThrowIfNull(plugins);
 
         var result = ProjectSnapshot.Create(source);
+        ProjectInPlace(result, plugins);
+        return result;
+    }
 
-        foreach (var page in Pages(result.Document))
+    /// <summary>
+    /// Projects an already isolated persistence snapshot in place. Callers must
+    /// not pass the live session aggregate here; this avoids a second full clone
+    /// at the repository boundary.
+    /// </summary>
+    public static void ProjectInPlace(
+        MerdProject project,
+        IReadOnlyMerdPluginRegistry plugins)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(plugins);
+        foreach (var page in Pages(project.Document))
         {
             ProjectBlocks(page.Blocks, plugins);
         }
-        return result;
     }
 
     public static void Materialize(

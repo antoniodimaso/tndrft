@@ -7,6 +7,7 @@ using MERD.Extensibility.Contracts;
 using MERD.Extensibility.Contributions;
 using MERD.Extensibility.Registry;
 using MERD.Extensibility.Services;
+using MERD.Plugin.SDK;
 
 namespace MERD.Extensibility.Loading;
 
@@ -25,6 +26,7 @@ public sealed class MerdPluginLoader : IAsyncDisposable
 
     private readonly List<PluginLoadContext> _contexts = [];
     private readonly List<LoadedLifecycle> _lifecycles = [];
+    private readonly List<LoadedLifecycleV2> _lifecyclesV2 = [];
     private readonly List<MerdServiceProvider.PluginServiceRegistrationScope> _serviceScopes = [];
     private readonly string _verifiedCacheDirectory;
     private readonly IClock _clock;
@@ -48,6 +50,7 @@ public sealed class MerdPluginLoader : IAsyncDisposable
         MerdServiceProvider services,
         IMerdPluginSettingsStore settingsStore,
         Action<Exception, string>? reportError = null,
+        Func<string, PluginContext>? pluginContextFactory = null,
         CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -168,6 +171,7 @@ public sealed class MerdPluginLoader : IAsyncDisposable
                         source.Origin,
                         registry,
                         services,
+                        pluginContextFactory,
                         cancellationToken).ConfigureAwait(false);
                     entries.Add(ToCatalogEntry(registry.Plugins.Single(item => item.Metadata.Id == manifest.Id), configuredEnabled));
                 }
@@ -361,6 +365,7 @@ public sealed class MerdPluginLoader : IAsyncDisposable
         MerdPluginOrigin origin,
         MerdPluginRegistry registry,
         MerdServiceProvider services,
+        Func<string, PluginContext>? pluginContextFactory,
         CancellationToken cancellationToken)
     {
         var assemblyPath = MerdPluginManifest.ResolveContainedPath(packagePath, manifest.EntryPoint.Assembly);
@@ -383,7 +388,8 @@ public sealed class MerdPluginLoader : IAsyncDisposable
                 ?? throw new InvalidDataException($"Plug-in entry point '{manifest.EntryPoint.Type}' could not be created.");
             if (instance is not IMerdContributionProvider
                 && instance is not IMerdServiceContributor
-                && instance is not IMerdPluginLifecycle)
+                && instance is not IMerdPluginLifecycle
+                && instance is not IMerdPluginLifecycleV2)
             {
                 throw new InvalidDataException(
                     $"Plug-in entry point '{manifest.EntryPoint.Type}' does not implement a MERD capability contract.");
@@ -427,6 +433,25 @@ public sealed class MerdPluginLoader : IAsyncDisposable
                     throw;
                 }
             }
+            else if (instance is IMerdPluginLifecycleV2 lifecycleV2)
+            {
+                var pluginContext = pluginContextFactory?.Invoke(manifest.Id);
+                if (pluginContext is null)
+                {
+                    throw new InvalidDataException(
+                        $"Plug-in '{manifest.Id}' requires the versioned PluginContext SDK.");
+                }
+                try
+                {
+                    await lifecycleV2.InitializeAsync(pluginContext, cancellationToken).ConfigureAwait(false);
+                    _lifecyclesV2.Add(new LoadedLifecycleV2(manifest.Id, lifecycleV2));
+                }
+                catch
+                {
+                    registry.Fail(manifest.Id, "Plug-in initialization failed.");
+                    throw;
+                }
+            }
 
             serviceScope.Commit();
             _serviceScopes.Add(serviceScope);
@@ -447,7 +472,8 @@ public sealed class MerdPluginLoader : IAsyncDisposable
             throw new InvalidDataException(
                 $"Plug-in '{manifest.Id}' registers services without declaring capability 'services'.");
         }
-        if (instance is IMerdPluginLifecycle && !manifest.Capabilities.Contains("lifecycle", StringComparer.Ordinal))
+        if ((instance is IMerdPluginLifecycle || instance is IMerdPluginLifecycleV2)
+            && !manifest.Capabilities.Contains("lifecycle", StringComparer.Ordinal))
         {
             throw new InvalidDataException(
                 $"Plug-in '{manifest.Id}' has a lifecycle without declaring capability 'lifecycle'.");
@@ -483,7 +509,8 @@ public sealed class MerdPluginLoader : IAsyncDisposable
             }
             try
             {
-                await loaded.Lifecycle.ShutdownAsync()
+                using var cancellation = new CancellationTokenSource(remaining);
+                await loaded.Lifecycle.ShutdownAsync(cancellation.Token)
                     .AsTask()
                     .WaitAsync(remaining)
                     .ConfigureAwait(false);
@@ -499,6 +526,35 @@ public sealed class MerdPluginLoader : IAsyncDisposable
             }
         }
         _lifecycles.Clear();
+        foreach (var loaded in _lifecyclesV2.AsEnumerable().Reverse())
+        {
+            var remaining = shutdownTimeout - stopwatch.Elapsed;
+            if (remaining <= TimeSpan.Zero)
+            {
+                _reportError?.Invoke(
+                    new TimeoutException("The global plug-in shutdown timeout expired."),
+                    "shut down plug-ins");
+                break;
+            }
+            try
+            {
+                using var cancellation = new CancellationTokenSource(remaining);
+                await loaded.Lifecycle.ShutdownAsync(cancellation.Token)
+                    .AsTask()
+                    .WaitAsync(remaining)
+                    .ConfigureAwait(false);
+            }
+            catch (TimeoutException exception)
+            {
+                _reportError?.Invoke(exception, $"shut down plug-in '{loaded.PluginId}'");
+                break;
+            }
+            catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
+            {
+                _reportError?.Invoke(exception, $"shut down plug-in '{loaded.PluginId}'");
+            }
+        }
+        _lifecyclesV2.Clear();
         foreach (var scope in _serviceScopes.AsEnumerable().Reverse())
         {
             var remaining = shutdownTimeout - stopwatch.Elapsed;
@@ -580,6 +636,8 @@ public sealed class MerdPluginLoader : IAsyncDisposable
     }
 
     private sealed record LoadedLifecycle(string PluginId, IMerdPluginLifecycle Lifecycle);
+
+    private sealed record LoadedLifecycleV2(string PluginId, IMerdPluginLifecycleV2 Lifecycle);
 
     private sealed class UtcClock : IClock
     {

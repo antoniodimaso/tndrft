@@ -76,6 +76,14 @@ public static class MerdApplicationComposition
 
         var applicationVersion = typeof(App).Assembly.GetName().Version ?? new Version(0, 4, 0);
         var settingsStore = new JsonPluginSettingsStore(paths);
+        var pluginContextFactory = new MerdPluginContextFactory(
+            session,
+            assets,
+            editor,
+            settingsStore,
+            errors,
+            diagnosticLog,
+            clock);
         var catalog = await pluginRuntime.LoadAsync(
                 [
                     new MerdPluginSource(Path.Combine(AppContext.BaseDirectory, "plugins"), MerdPluginOrigin.Native),
@@ -85,7 +93,8 @@ public static class MerdApplicationComposition
                 plugins,
                 pluginServices,
                 settingsStore,
-                (exception, operation) => errors.Report(exception, operation, notifyUser: false))
+                (exception, operation) => errors.Report(exception, operation, notifyUser: false),
+                pluginContextFactory.Create)
             .ConfigureAwait(true);
         plugins.Seal();
 

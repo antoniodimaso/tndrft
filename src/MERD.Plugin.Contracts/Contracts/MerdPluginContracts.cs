@@ -1,4 +1,5 @@
 using MERD.Extensibility.Registry;
+using MERD.Plugin.SDK;
 
 namespace MERD.Extensibility.Contracts;
 
@@ -18,6 +19,13 @@ public interface IMerdServiceContributor
 public interface IMerdPluginLifecycle
 {
     ValueTask InitializeAsync(IServiceProvider services, CancellationToken cancellationToken = default);
+    ValueTask ShutdownAsync(CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
+}
+
+/// <summary>Versioned lifecycle contract for plug-ins migrated to PluginContext.</summary>
+public interface IMerdPluginLifecycleV2
+{
+    ValueTask InitializeAsync(PluginContext context, CancellationToken cancellationToken = default);
     ValueTask ShutdownAsync(CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
 }
 

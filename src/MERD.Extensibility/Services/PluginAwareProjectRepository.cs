@@ -39,9 +39,9 @@ public sealed class PluginAwareProjectRepository(
             throw new InvalidDataException(string.Join(Environment.NewLine, validationErrors));
         }
 
-        var persistable = PluginContentProjection.CreatePersistableProject(project, plugins);
-        ThrowIfInvalid(persistable);
-        return inner.SaveAsync(path, persistable, cancellationToken);
+        PluginContentProjection.ProjectInPlace(project, plugins);
+        ThrowIfInvalid(project);
+        return inner.SaveAsync(path, project, cancellationToken);
     }
 
     private static void ThrowIfInvalid(MerdProject project)
