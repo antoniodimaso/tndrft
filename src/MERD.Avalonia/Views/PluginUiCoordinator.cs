@@ -9,6 +9,7 @@ using MERD.Avalonia.Docking;
 using MERD.Avalonia.Services;
 using MERD.Extensibility.Contracts;
 using MERD.Extensibility.Contributions;
+using MERD.Extensibility.Loading;
 using MERD.Extensibility.Registry;
 using MERD.UI.Contracts;
 
@@ -227,7 +228,7 @@ internal sealed class PluginUiCoordinator(
                     var button = new Button { Classes = { "toolbar" } };
                     ToolTip.SetTip(button, contribution.Tooltip);
                     AutomationProperties.SetName(button, contribution.Tooltip);
-                    button.Content = CreateToolbarContent(contribution);
+                    button.Content = CreateToolbarContent(registered);
                     button.Click += async (_, _) => await ExecuteCommandAsync(contribution.CommandId);
                     items.Children.Add(button);
                     TrackCommandControl(contribution.CommandId, button);
@@ -306,16 +307,27 @@ internal sealed class PluginUiCoordinator(
         });
     }
 
-    private static object CreateToolbarContent(MerdToolbarItemContribution contribution)
+    private object CreateToolbarContent(RegisteredContribution<MerdToolbarItemContribution> registered)
     {
+        var contribution = registered.Contribution;
         if (!string.IsNullOrWhiteSpace(contribution.Icon))
         {
-            using var stream = OpenIcon(contribution.Icon);
-            return new Image
+            try
             {
-                Classes = { "toolbar-icon" },
-                Source = new Bitmap(stream)
-            };
+                using var stream = OpenIcon(registered.Owner.Id, contribution.Icon);
+                return new Image
+                {
+                    Classes = { "toolbar-icon" },
+                    Source = new Bitmap(stream)
+                };
+            }
+            catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+            {
+                errors.Report(
+                    exception,
+                    $"load toolbar icon '{contribution.Icon}' from plug-in '{registered.Owner.Id}'",
+                    notifyUser: false);
+            }
         }
 
         return new TextBlock
@@ -325,14 +337,27 @@ internal sealed class PluginUiCoordinator(
         };
     }
 
-    private static Stream OpenIcon(string path)
+    private Stream OpenIcon(string pluginId, string path)
     {
         if (Uri.TryCreate(path, UriKind.Absolute, out var uri) && uri.Scheme == "avares")
         {
             return AssetLoader.Open(uri);
         }
 
-        return File.OpenRead(Path.GetFullPath(path));
+        var package = plugins.Plugins.FirstOrDefault(item =>
+            string.Equals(item.Metadata.Id, pluginId, StringComparison.Ordinal));
+        if (package is null)
+        {
+            throw new FileNotFoundException($"The package for plug-in '{pluginId}' is unavailable.", path);
+        }
+
+        var assetPath = MerdPluginManifest.ResolveContainedPath(package.PackagePath, path);
+        if (!File.Exists(assetPath))
+        {
+            throw new FileNotFoundException(
+                $"Plug-in asset '{path}' was not found in package '{pluginId}'.", assetPath);
+        }
+        return File.Open(assetPath, FileMode.Open, FileAccess.Read, FileShare.Read);
     }
 
     private static ToolPanelPlacement ToToolPanelPlacement(MerdPanelPlacement placement)

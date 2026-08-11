@@ -69,7 +69,7 @@ public sealed class MerdPluginManifest
     public bool IsCompatibleWith(System.Version applicationVersion)
         => applicationVersion >= ParseVersion(MinimumMerdVersion, "minimum MERD");
 
-    internal static string ResolveContainedPath(string root, string relativePath)
+    public static string ResolveContainedPath(string root, string relativePath)
     {
         if (string.IsNullOrWhiteSpace(relativePath) || Path.IsPathRooted(relativePath))
         {

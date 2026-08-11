@@ -95,6 +95,15 @@ for (const directory of (await readdir(sourceRoot, { withFileTypes: true })).fil
     // Most native plug-ins embed their resources in the assembly.
   }
 
+  const iconDirectory = join(packageRoot, 'Assets')
+  try {
+    if ((await stat(iconDirectory)).isDirectory()) {
+      await cp(iconDirectory, join(destination, 'Assets'), { recursive: true })
+    }
+  } catch {
+    // Plug-ins without package-owned icons do not need an Assets directory.
+  }
+
   for (const resourceDirectory of ['LatoFont']) {
     const resourcePath = join(buildRoot, resourceDirectory)
     try {

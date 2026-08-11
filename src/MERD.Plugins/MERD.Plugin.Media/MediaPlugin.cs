@@ -25,10 +25,10 @@ public sealed class CanvasPlugin : IPluginContributionProvider
             "antoniodim.merd.media.menu.canvas", PluginMenuSlot.Insert, "_Canvas", CanvasCommandId, 300));
         registry.AddToolbarItem(new PluginToolbarItemContribution(
             "antoniodim.merd.media.toolbar.image", "insert", ImageCommandId,
-            "Insert image", 200, Text: "▧"));
+            "Insert image", 200, Icon: "Assets/insert-image.png"));
         registry.AddToolbarItem(new PluginToolbarItemContribution(
             "antoniodim.merd.media.toolbar.canvas", "insert", CanvasCommandId,
-            "Insert canvas", 300, Text: "✎"));
+            "Insert canvas", 300, Icon: "Assets/canvas.png"));
         registry.AddBlock(new PluginContentContribution(
             "antoniodim.merd.media.image", "image", 1, "merdImage",
             ImageContentAdapter.ToEditor, ImageContentAdapter.FromEditor));
