@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using MERD.Application.Abstractions;
+using MERD.Application.Results;
 using MERD.Application.Services;
 using MERD.Domain.Assets;
 using MERD.Domain.Documents;
@@ -196,7 +197,6 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
         state.PageOffsetRatio = candidate.PageOffsetRatio;
         state.ZoomPercent = candidate.ZoomPercent;
         PersistState();
-        _session.MarkDirty();
         RemoveReplacedPdfAsset(previousAssetId, committedAsset.Id);
         UpdateChrome(state);
     }
@@ -506,7 +506,6 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
         if (changed)
         {
             PersistState();
-            _session.MarkDirty();
         }
         _stateSnapshotCompletion?.TrySetResult(true);
     }
@@ -600,7 +599,6 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
         {
             state.ZoomPercent = zoom;
             PersistState();
-            _session.MarkDirty();
         }
         if (_ready && _loadedAssetId is not null)
         {
@@ -635,7 +633,10 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
         => _state;
 
     private void PersistState()
-        => LecternDocumentStateStore.Write(_session.Project.Document, _state);
+    {
+        var result = _session.Execute(LecternDocumentStateStore.CreateWriteCommand(_state));
+        if (!result.Succeeded) throw new InvalidDataException(result.Error ?? "Lectern state could not be persisted.");
+    }
 
     private void RemoveReplacedPdfAsset(Guid? previousAssetId, Guid currentAssetId)
     {
@@ -643,10 +644,7 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
         {
             return;
         }
-        if (!DocumentAssetReferences.Collect(_session.Project.Document).Contains(previous))
-        {
-            _session.Project.Assets.Remove(previous);
-        }
+        _session.Execute(new RemoveUnreferencedAssetCommand(previous));
     }
 
     private static double ClosestZoom(double value)

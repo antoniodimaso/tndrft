@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using MERD.Domain.Documents;
+using MERD.Application.Results;
 
 namespace MERD.Plugin.Lectern;
 
@@ -27,21 +28,16 @@ internal static class LecternDocumentStateStore
         return state;
     }
 
-    public static void Write(MerdDocument document, LecternState state)
+    public static IDocumentCommand<bool> CreateWriteCommand(LecternState state)
     {
-        ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(state);
         state.Validate();
-        var stored = Find(document);
-        if (stored is null)
-        {
-            stored = new PluginDocumentState { PluginId = PluginId, TypeId = TypeId };
-            document.PluginStates.Add(stored);
-            document.PluginStates.Sort(CompareStates);
-        }
-        stored.SchemaVersion = SchemaVersion;
-        stored.Data = JsonSerializer.SerializeToNode(state, Json) as JsonObject ?? [];
-        stored.AssetIds = state.PdfAssetId is { } assetId ? [assetId] : [];
+        return new UpsertPluginDocumentStateCommand(
+            PluginId,
+            TypeId,
+            SchemaVersion,
+            JsonSerializer.SerializeToNode(state, Json) as JsonObject ?? [],
+            state.PdfAssetId is { } assetId ? [assetId] : []);
     }
 
     private static PluginDocumentState? Find(MerdDocument document)
@@ -49,9 +45,4 @@ internal static class LecternDocumentStateStore
             string.Equals(state.PluginId, PluginId, StringComparison.Ordinal)
             && string.Equals(state.TypeId, TypeId, StringComparison.Ordinal));
 
-    private static int CompareStates(PluginDocumentState left, PluginDocumentState right)
-    {
-        var byPlugin = string.Compare(left.PluginId, right.PluginId, StringComparison.Ordinal);
-        return byPlugin != 0 ? byPlugin : string.Compare(left.TypeId, right.TypeId, StringComparison.Ordinal);
-    }
 }

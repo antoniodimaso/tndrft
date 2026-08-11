@@ -25,6 +25,7 @@ internal static class MerdDocumentMigrator
                 5 => MigrateFrom5To6(document),
                 6 => MigrateFrom6To7(document),
                 7 => MigrateFrom7To8(document),
+                8 => MigrateFrom8To9(document),
                 _ => throw new InvalidDataException($"Missing migration from MERD format version {version}.")
             };
         }
@@ -89,6 +90,14 @@ internal static class MerdDocumentMigrator
     private static MerdDocument MigrateFrom7To8(MerdDocument document)
     {
         Normalize(document);
+        return document;
+    }
+
+    private static MerdDocument MigrateFrom8To9(MerdDocument document)
+    {
+        // v9 changes package asset addressing. The logical document shape is
+        // unchanged here; native content is projected by the plug-in boundary
+        // before the converted package is written.
         return document;
     }
 

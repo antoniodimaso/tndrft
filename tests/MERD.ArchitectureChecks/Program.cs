@@ -793,8 +793,9 @@ public sealed class MerdArchitectureTests : IDisposable
         var session = new DocumentSession();
         session.Replace(project, null, false);
         Assert(new DocumentStructureService(session).Delete(first)
-               && !project.Assets.ContainsKey(firstId)
-               && project.Assets.ContainsKey(secondId),
+               && !session.Project.Assets.ContainsKey(firstId)
+               && session.Project.Assets.ContainsKey(secondId)
+               && project.Assets.ContainsKey(firstId),
             "Deleting a page retained its orphaned asset in the live session.");
     }
 
