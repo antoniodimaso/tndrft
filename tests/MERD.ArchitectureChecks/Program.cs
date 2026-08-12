@@ -55,8 +55,6 @@ public sealed class MerdArchitectureTests : IDisposable
     [Fact] public Task MissingPluginAndDirectoryRecovery() => CheckPluginDirectoryRecovery();
     [Fact] public void LecternStateMigrationRemovesLocalPaths() => CheckLecternStateMigration();
     [Fact] public void LecternSdkStatePreservesExtensionsAndAssetBindings() => CheckLecternSdkStateBoundary();
-    [Fact] public void LegacyManifestVersionsRemainLoadableAfterMigration() => CheckLegacyManifestVersionCompatibility();
-    [Fact] public Task StandaloneMigrationCreatesVerifiedBackup() => CheckStandaloneMigration();
     [Fact] public void PackageRoundTripWithoutPlugin() => CheckPackageRoundTrip();
     [Fact] public void RevisionCompactionIsAtomicAndSemantic() => CheckRevisionCompaction();
     [Fact] public void PackageWriterLimits() => CheckPackageWriterLimits();
@@ -549,117 +547,6 @@ public sealed class MerdArchitectureTests : IDisposable
             "The plug-in SDK exposed a service locator or untyped command dictionary.");
     }
 
-    static void CheckLegacyManifestVersionCompatibility()
-    {
-        var root = CreateTemporaryDirectory("merd-v5-plugin-version");
-        var path = Path.Combine(root, "legacy.merd");
-        try
-        {
-            var document = MerdDocument.CreateNew("Legacy") with
-            {
-                FormatVersion = 5,
-                PluginStates =
-                [
-                new PluginDocumentState
-                {
-                    PluginId = "antoniodim.merd.lectern",
-                    TypeId = "state",
-                    SchemaVersion = 1,
-                    Data = new JsonObject { ["pdfPath"] = "legacy.pdf" }
-                }
-                ]
-            };
-            var legacyJson = JsonSerializer.SerializeToNode(document, JsonOptions())!.AsObject();
-            var legacyBlocks = legacyJson["nodes"]![0]!["children"]![0]!["page"]!["blocks"]!.AsArray();
-            legacyBlocks.Clear();
-            legacyBlocks.Add(new JsonObject
-            {
-                ["$type"] = "math", ["id"] = Guid.NewGuid(), ["latex"] = "x^2",
-                ["displayMode"] = true, ["alignment"] = 1
-            });
-            legacyBlocks.Add(new JsonObject
-            {
-                ["$type"] = "image", ["id"] = Guid.NewGuid(), ["assetId"] = Guid.Empty,
-                ["widthMm"] = 120, ["heightMm"] = 80, ["alignment"] = 1, ["altText"] = "legacy"
-            });
-            legacyBlocks.Add(new JsonObject
-            {
-                ["$type"] = "drawing", ["id"] = Guid.NewGuid(), ["widthMm"] = 150,
-                ["heightMm"] = 85, ["alignment"] = 1, ["backgroundHex"] = "#FFFFFFFF",
-                ["strokes"] = new JsonArray()
-            });
-            legacyBlocks.Add(new JsonObject
-            {
-                ["$type"] = "definition", ["id"] = Guid.NewGuid(), ["term"] = "Legacy term",
-                ["blocks"] = new JsonArray(new JsonObject
-                {
-                    ["$type"] = "paragraph", ["id"] = Guid.NewGuid(),
-                    ["runs"] = new JsonArray(new JsonObject { ["text"] = "Legacy definition" })
-                })
-            });
-            legacyBlocks.Add(new JsonObject
-            {
-                ["$type"] = "plugin", ["id"] = Guid.NewGuid(),
-                ["pluginId"] = "dictionary", ["typeId"] = "definitionBlock", ["schemaVersion"] = 1,
-                ["data"] = new JsonObject
-                {
-                    ["term"] = "Alias definition",
-                    ["blocks"] = new JsonArray(new JsonObject
-                    {
-                        ["$type"] = "paragraph", ["runs"] = new JsonArray(new JsonObject { ["text"] = "Alias body" })
-                    })
-                },
-                ["assetIds"] = new JsonArray(), ["fallback"] = new JsonObject { ["label"] = "Alias definition" }
-            });
-            legacyBlocks.Add(new JsonObject
-            {
-                ["$type"] = "paragraph", ["id"] = Guid.NewGuid(), ["role"] = 0,
-                ["runs"] = new JsonArray(new JsonObject { ["text"] = "", ["mathLatex"] = "n+1" })
-            });
-            using (var archive = ZipFile.Open(path, ZipArchiveMode.Create))
-            {
-                WriteJsonEntry(archive, "document.json", legacyJson);
-                WriteJsonEntry(archive, "manifest.json", new JsonObject
-                {
-                    ["format"] = MerdDocument.FormatIdentifier,
-                    ["version"] = 5,
-                    ["documentId"] = document.Id,
-                    ["title"] = document.Title,
-                    ["documentEntry"] = "document.json",
-                    ["savedUtc"] = DateTimeOffset.UtcNow,
-                    ["assets"] = new JsonArray(),
-                    ["plugins"] = new JsonArray
-                    {
-                        new JsonObject
-                        {
-                            ["pluginId"] = "antoniodim.merd.lectern",
-                            ["typeId"] = "state",
-                            ["schemaVersion"] = 1,
-                            ["inline"] = false,
-                            ["scope"] = "state"
-                        },
-                        PluginRequirement("antoniodim.merd.math", "formula", "block"),
-                        PluginRequirement("antoniodim.merd.math", "formula", "inline"),
-                        PluginRequirement("antoniodim.merd.media", "image", "block"),
-                        PluginRequirement("antoniodim.merd.media", "canvas", "block"),
-                        PluginRequirement("dictionary", "definitionBlock", "block")
-                    }
-                });
-            }
-
-            var loaded = new MerdPackageRepository().LoadAsync(path).GetAwaiter().GetResult();
-            var state = loaded.Document.PluginStates.Single();
-            Assert(state.SchemaVersion == 2 && !state.Data.ContainsKey("pdfPath"),
-                "A legacy manifest was rejected or migrated inconsistently.");
-            var loadedBlocks = loaded.Document.FindFirstPage()!.Page!.Blocks;
-            Assert(loadedBlocks.Take(5).All(block => block is PluginBlock)
-                   && ((PluginBlock)loadedBlocks[4]).PluginId == "antoniodim.merd.dictionary"
-                   && ((ParagraphBlock)loadedBlocks[5]).Runs.Single().PluginContent is not null,
-                "Legacy native content reached the Domain instead of being converted to canonical plug-in content.");
-        }
-        finally { Directory.Delete(root, true); }
-    }
-
     static void CheckDictionarySdkIndex()
     {
         static PluginContentSnapshot Definition(string term, string text) => new(
@@ -679,43 +566,6 @@ public sealed class MerdArchitectureTests : IDisposable
                && entries.Any(entry => entry.Term == "Alpha" && entry.DefinitionText == "First definition")
                && entries.Any(entry => entry.Term == "Beta" && entry.DefinitionText == "Second definition"),
             "The SDK dictionary index lost definitions wrapped in canonical plug-in payloads.");
-    }
-
-    static async Task CheckStandaloneMigration()
-    {
-        var root = CreateTemporaryDirectory("merd-standalone-migration");
-        var path = Path.Combine(root, "legacy.merd");
-        var project = MerdProject.CreateNew("Migrated document");
-        var pageNode = WithBlocks(project.Document.FindFirstPage()!,
-        [
-            new PluginBlock
-            {
-                PluginId = "antoniodim.merd.dictionary",
-                TypeId = "definition",
-                Data = new JsonObject
-                {
-                    ["term"] = "Migration",
-                    ["blocks"] = new JsonArray(new JsonObject
-                    {
-                        ["$type"] = "paragraph",
-                        ["runs"] = new JsonArray(new JsonObject { ["text"] = "Verified content" })
-                    })
-                },
-                Fallback = new PluginContentFallback { Label = "Migration", PlainText = "Verified content" }
-            }
-        ]);
-        project = project with { Document = project.Document with { Nodes = [pageNode] } };
-        var page = pageNode.Page!;
-        var repository = new MerdPackageRepository();
-        await repository.SaveAsync(path, project);
-
-        var result = await new MerdArchiveMigrator(repository).ConvertAsync(path);
-        Assert(result.Succeeded && File.Exists(path + ".pre-v9.bak"),
-            "The standalone migrator did not create a recoverable backup.");
-        var reopened = await repository.LoadAsync(path);
-        Assert(reopened.Document.Id == project.Document.Id
-               && reopened.Document.FindFirstPage()!.Page!.Blocks.Single().Id == page.Blocks.Single().Id,
-            "The standalone migrator did not preserve document identity.");
     }
 
     static void CheckPackageRoundTrip()

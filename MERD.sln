@@ -38,8 +38,6 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MERD.Plugin.Lectern", "src\
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MERD.Plugin.Formats", "src\MERD.Plugins\MERD.Plugin.Formats\MERD.Plugin.Formats.csproj", "{B1000008-0000-4000-8000-000000000008}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MERD.Migrator", "tools\MERD.Migrator\MERD.Migrator.csproj", "{B1000012-0000-4000-8000-000000000012}"
-EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MERD.ArchitectureChecks", "tests\MERD.ArchitectureChecks\MERD.ArchitectureChecks.csproj", "{EF8AB5A5-0308-4EFA-B8CC-9BEBE1208215}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MERD.PerformanceChecks", "tests\MERD.PerformanceChecks\MERD.PerformanceChecks.csproj", "{B1000013-0000-4000-8000-000000000013}"
@@ -124,10 +122,6 @@ Global
 		{B1000008-0000-4000-8000-000000000008}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{B1000008-0000-4000-8000-000000000008}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{B1000008-0000-4000-8000-000000000008}.Release|Any CPU.Build.0 = Release|Any CPU
-		{B1000012-0000-4000-8000-000000000012}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{B1000012-0000-4000-8000-000000000012}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{B1000012-0000-4000-8000-000000000012}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{B1000012-0000-4000-8000-000000000012}.Release|Any CPU.Build.0 = Release|Any CPU
 		{EF8AB5A5-0308-4EFA-B8CC-9BEBE1208215}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{EF8AB5A5-0308-4EFA-B8CC-9BEBE1208215}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{EF8AB5A5-0308-4EFA-B8CC-9BEBE1208215}.Release|Any CPU.ActiveCfg = Release|Any CPU
