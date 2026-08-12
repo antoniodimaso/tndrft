@@ -53,7 +53,7 @@ public sealed class MerdArchitectureTests : IDisposable
     [Fact] public Task PluginInitializationRollback() => CheckPluginInitializationRollback();
     [Fact] public Task PluginContextCapabilitiesAreDisposedOnce() => CheckPluginContextDisposal();
     [Fact] public Task MissingPluginAndDirectoryRecovery() => CheckPluginDirectoryRecovery();
-    [Fact] public void LecternStateMigrationRemovesLocalPaths() => CheckLecternStateMigration();
+    [Fact] public void LegacyArchivesAreRejected() => CheckLegacyArchiveRejection();
     [Fact] public void LecternSdkStatePreservesExtensionsAndAssetBindings() => CheckLecternSdkStateBoundary();
     [Fact] public void PackageRoundTripWithoutPlugin() => CheckPackageRoundTrip();
     [Fact] public void RevisionCompactionIsAtomicAndSemantic() => CheckRevisionCompaction();
@@ -458,7 +458,7 @@ public sealed class MerdArchitectureTests : IDisposable
         finally { DeletePluginTestDirectory(root); }
     }
 
-    static void CheckLecternStateMigration()
+    static void CheckLegacyArchiveRejection()
     {
         var root = CreateTemporaryDirectory("merd-v4");
         var path = Path.Combine(root, "legacy.merd");
@@ -494,18 +494,16 @@ public sealed class MerdArchitectureTests : IDisposable
                 });
             }
             var repository = new MerdPackageRepository();
-            var migrated = repository.LoadAsync(path).GetAwaiter().GetResult();
-            var state = migrated.Document.PluginStates.Single();
-            Assert(migrated.Document.FormatVersion == MerdDocument.CurrentFormatVersion
-                && state.PluginId == "antoniodim.merd.lectern" && state.TypeId == "state"
-                && state.SchemaVersion == 2
-                && !state.Data.ContainsKey("pdfPath")
-                && state.Data["pageNumber"]?.GetValue<int>() == 3
-                && state.Data["futureLecternProperty"]?["preserve"]?.GetValue<bool>() == true,
-                "Legacy Lectern state retained a local path or lost compatible data.");
-            repository.SaveAsync(path, migrated).GetAwaiter().GetResult();
-            Assert(JsonNode.DeepEquals(state.Data, repository.LoadAsync(path).GetAwaiter().GetResult().Document.PluginStates.Single().Data),
-                "Migrated state changed after save.");
+            var rejected = false;
+            try
+            {
+                repository.LoadAsync(path).GetAwaiter().GetResult();
+            }
+            catch (InvalidDataException exception) when (exception.Message.Contains("unsupported legacy archive layout", StringComparison.Ordinal))
+            {
+                rejected = true;
+            }
+            Assert(rejected, "Legacy archive layouts were not rejected explicitly.");
         }
         finally { Directory.Delete(root, true); }
     }
@@ -1704,7 +1702,14 @@ public sealed class MerdArchitectureTests : IDisposable
         => loader.LoadAsync(
                 [new MerdPluginSource(root, MerdPluginOrigin.External)],
                 new Version(0, 4, 0), registry, new MerdHostContext(), settings,
-                (exception, _) => errors.Add(exception));
+                (exception, _) => errors.Add(exception),
+                pluginContextFactory: id =>
+                {
+                    var capabilities = new TrackingPluginCapabilities();
+                    return new PluginContext(
+                        id, capabilities, capabilities, capabilities, capabilities,
+                        capabilities, capabilities, capabilities, CancellationToken.None);
+                });
 
     static void Register(
         MerdPluginRegistry registry,
