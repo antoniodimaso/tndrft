@@ -3,6 +3,7 @@ using MERD.Domain.Blocks;
 using MERD.Domain.Documents;
 using MERD.Extensibility.Contracts;
 using MERD.Extensibility.Contributions;
+using MERD.Extensibility.Services;
 using MERD.Plugin.SDK;
 
 namespace MERD.Extensibility.Registry;
@@ -10,7 +11,7 @@ namespace MERD.Extensibility.Registry;
 internal sealed class SdkContributionProviderAdapter(
     string pluginId,
     PluginContext context,
-    IServiceProvider hostServices,
+    MerdHostContext hostServices,
     IPluginContributionProvider provider) : IMerdContributionProvider
 {
     public void RegisterContributions(IMerdPluginRegistry registry)
@@ -19,7 +20,7 @@ internal sealed class SdkContributionProviderAdapter(
     private sealed class Registry(
         string pluginId,
         PluginContext context,
-        IServiceProvider hostServices,
+        MerdHostContext hostServices,
         IMerdPluginRegistry registry) : IPluginContributionRegistry
     {
         public void AddCommand(PluginCommandContribution contribution)
@@ -60,7 +61,7 @@ internal sealed class SdkContributionProviderAdapter(
                 contribution.Title,
                 (MerdPanelPlacement)contribution.DefaultPlacement,
                 contribution.DefaultSize,
-                services => services.GetRequiredService<IMerdPluginPanelAdapterRegistry>()
+                    services => services.GetRequired<IMerdPluginPanelAdapterRegistry>()
                     .CreateView(pluginId, contribution.Id, context),
                 contribution.Order));
 
@@ -68,7 +69,7 @@ internal sealed class SdkContributionProviderAdapter(
             => registry.AddImporter(new MerdImporterContribution(
                 contribution.Id,
                 contribution.Title,
-                services => services.GetRequiredService<IMerdPluginFormatAdapterRegistry>()
+                services => services.GetRequired<IMerdPluginFormatAdapterRegistry>()
                     .CreateImporter(pluginId, contribution.AdapterId),
                 contribution.Order));
 
@@ -77,7 +78,7 @@ internal sealed class SdkContributionProviderAdapter(
                 contribution.Id,
                 contribution.Title,
                 contribution.DefaultExtension,
-                services => services.GetRequiredService<IMerdPluginFormatAdapterRegistry>()
+                services => services.GetRequired<IMerdPluginFormatAdapterRegistry>()
                     .CreateExporter(pluginId, contribution.AdapterId),
                 contribution.Order));
 
@@ -95,7 +96,7 @@ internal sealed class SdkContributionProviderAdapter(
 
         public void AddHostBlock(PluginHostContentContribution contribution)
             => registry.AddDocumentBlock(hostServices
-                .GetRequiredService<IMerdPluginContentAdapterRegistry>()
+                .GetRequired<IMerdPluginContentAdapterRegistry>()
                 .CreateBlock(pluginId, contribution));
 
         public void AddInline(PluginContentContribution contribution)

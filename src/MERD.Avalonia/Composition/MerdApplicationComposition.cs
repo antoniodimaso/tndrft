@@ -32,7 +32,7 @@ public static class MerdApplicationComposition
 
         var plugins = new MerdPluginRegistry();
         var pluginRuntime = new MerdPluginLoader(Path.Combine(paths.CacheDirectory, "VerifiedPlugins"), clock);
-        var pluginServices = new MerdServiceProvider();
+        var pluginServices = new MerdHostContext();
         var session = new DocumentSession(clock);
         var documentOperations = new DocumentOperationGate();
         IProjectRepository repository = new PluginAwareProjectRepository(
@@ -86,7 +86,7 @@ public static class MerdApplicationComposition
             session,
             assets,
             editor,
-            () => pluginServices.GetRequiredService<IMerdEditorHost>(),
+            () => pluginServices.GetRequired<IMerdEditorHost>(),
             dialogs,
             dialogs,
             toolPanels,
@@ -170,7 +170,7 @@ public static class MerdApplicationComposition
 
     private static IReadOnlyList<IDocumentImporter> CreateImporters(
         IReadOnlyMerdPluginRegistry plugins,
-        IServiceProvider services,
+        MerdHostContext services,
         IErrorHandler errors)
     {
         var result = new List<IDocumentImporter>();
@@ -187,7 +187,7 @@ public static class MerdApplicationComposition
 
     private static IReadOnlyDictionary<string, IDocumentExporter> CreateExporters(
         IReadOnlyMerdPluginRegistry plugins,
-        IServiceProvider services,
+        MerdHostContext services,
         IErrorHandler errors)
     {
         var result = new Dictionary<string, IDocumentExporter>(StringComparer.Ordinal);

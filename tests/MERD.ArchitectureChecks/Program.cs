@@ -163,7 +163,7 @@ public sealed class MerdArchitectureTests : IDisposable
 
     static void CheckServiceCollision()
     {
-        var services = new MerdServiceProvider();
+        var services = new MerdHostContext();
         services.Add<string>("host");
         AssertThrows<InvalidOperationException>(() => services.Add<string>("collision"),
             "Duplicate services must fail.");
@@ -418,7 +418,7 @@ public sealed class MerdArchitectureTests : IDisposable
             var loader = new MerdPluginLoader();
             using var catalog = await loader.LoadAsync(
                 [new MerdPluginSource(root, MerdPluginOrigin.Native)],
-                new Version(0, 4, 0), new MerdPluginRegistry(), new MerdServiceProvider(),
+                new Version(0, 4, 0), new MerdPluginRegistry(), new MerdHostContext(),
                 new MemoryPluginSettingsStore(), pluginContextFactory: id => new PluginContext(
                     id, tracker, tracker, tracker, tracker, tracker, tracker, tracker, CancellationToken.None));
             await loader.DisposeAsync();
@@ -445,7 +445,7 @@ public sealed class MerdArchitectureTests : IDisposable
                     ],
                     new Version(0, 4, 0),
                     new MerdPluginRegistry(),
-                    new MerdServiceProvider(),
+                    new MerdHostContext(),
                     new MemoryPluginSettingsStore(new MerdPluginSettings
                     {
                         Enabled = new Dictionary<string, bool>(StringComparer.Ordinal) { ["test.removed"] = true }
@@ -1703,7 +1703,7 @@ public sealed class MerdArchitectureTests : IDisposable
         List<Exception> errors)
         => loader.LoadAsync(
                 [new MerdPluginSource(root, MerdPluginOrigin.External)],
-                new Version(0, 4, 0), registry, new MerdServiceProvider(), settings,
+                new Version(0, 4, 0), registry, new MerdHostContext(), settings,
                 (exception, _) => errors.Add(exception));
 
     static void Register(
@@ -1753,7 +1753,7 @@ public sealed class MerdArchitectureTests : IDisposable
             minimumMerdVersion,
             origin,
             entryPoint = new { assembly = assemblyName, type = entryType ?? implementationType.FullName },
-            capabilities = typeof(IMerdPluginLifecycle).IsAssignableFrom(implementationType)
+            capabilities = typeof(IPluginLifecycle).IsAssignableFrom(implementationType)
                 ? TestCapabilities.Lifecycle
                 : TestCapabilities.Commands
         }));

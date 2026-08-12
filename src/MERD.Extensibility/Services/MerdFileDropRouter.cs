@@ -7,7 +7,7 @@ namespace MERD.Extensibility.Services;
 
 public sealed class MerdFileDropRouter(
     IReadOnlyMerdPluginRegistry plugins,
-    IServiceProvider services,
+    MerdHostContext services,
     IErrorHandler errors) : IMerdFileDropRouter
 {
     public bool CanHandle(string path)
