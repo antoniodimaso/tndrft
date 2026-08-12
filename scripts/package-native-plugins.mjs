@@ -18,7 +18,6 @@ const sharedAssemblies = new Set([
   'MERD.Editor.Contracts.dll',
   'MERD.Extensibility.dll',
   'MERD.Infrastructure.dll',
-  'MERD.Plugin.Contracts.dll',
   'MERD.Presentation.dll',
   'MERD.UI.Contracts.dll'
 ])
@@ -49,7 +48,7 @@ for (const directory of (await readdir(sourceRoot, { withFileTypes: true })).fil
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8'))
   const pluginId = String(manifest.id ?? '')
   const assemblyName = String(manifest.entryPoint?.assembly ?? '')
-  if (!/^[A-Za-z0-9][A-Za-z0-9._:-]*$/.test(pluginId) || !assemblyName.endsWith('.dll')) {
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(pluginId) || !assemblyName.endsWith('.dll')) {
     throw new Error(`Invalid native plug-in manifest: ${manifestPath}`)
   }
 

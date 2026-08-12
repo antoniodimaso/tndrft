@@ -6,8 +6,8 @@ MERD separates document rules from desktop and web technologies. Dependencies po
 - `MERD.Application` coordinates sessions, document operations, recovery, and conversion contracts.
 - `MERD.Presentation` contains workspace state and commands without Avalonia controls.
 - `MERD.Infrastructure` implements `.merd` storage, recovery files, clocks, paths, and diagnostics.
-- `MERD.Plugin.Contracts` defines the current plug-in API.
-- `MERD.Extensibility` verifies, loads, migrates, and projects plug-in content.
+- `MERD.Plugin.SDK` defines the host-independent plug-in API.
+- `MERD.Extensibility` verifies, loads, and projects plug-in content through host-owned capabilities.
 - `MERD.Avalonia` composes the desktop host and owns platform interaction.
 - `MERD.Editor.Contracts` defines the versioned editor protocol.
 - `MERD.Editor.Tiptap` implements page editing and the packaged Lectern viewer.
@@ -27,7 +27,7 @@ Transport coordination, message routing, transfer/replay, structural mapping, pl
 
 ## Plug-ins
 
-Plug-ins register declared capabilities through the contract assembly. External packages are disabled until their fingerprint is trusted; packages are copied, verified, and loaded from a fingerprint-addressed cache. Plug-ins run in process and are fully trusted code. This is a documented security boundary, not a sandbox.
+Plug-ins register declared capabilities through the SDK. External packages are disabled until their fingerprint is trusted; packages are copied, verified, and loaded from a fingerprint-addressed cache. Plug-ins run in process and are fully trusted code. This is a documented security boundary, not a sandbox.
 
 ## Operations and diagnostics
 
@@ -37,6 +37,6 @@ Diagnostics are structured JSON Lines with bounded retention and path redaction.
 
 ## Verification
 
-xUnit tests cover dependency boundaries, migrations, persistence, recovery, malformed and fuzzed packages, asset ownership, editor mapping, conversion safety, PDF generation, and plug-in isolation. Frontend tests cover bounded transfer assembly and backpressure. CI runs both suites on Windows and Linux, records .NET coverage, and rejects measured time or allocation regressions above 20% of the recorded baseline.
+xUnit tests cover dependency boundaries, persistence, recovery, malformed and fuzzed packages, asset ownership, editor mapping, conversion safety, PDF generation, and plug-in isolation. Frontend tests cover bounded transfer assembly and backpressure. CI runs both suites on Windows and Linux, records .NET coverage, and rejects measured time or allocation regressions above 20% of the recorded baseline.
 
-`MERD.Migrator` is a temporary one-way conversion tool. It supports analysis without writes and verified conversion with a `.pre-v9.bak` backup; it is intended to be deleted together with format 1–8 readers after user archives have been converted and checked.
+Only the revisioned v9 archive layout is accepted. Older document layouts are rejected explicitly; conversion is an external maintenance concern and is no longer part of the application or repository.
