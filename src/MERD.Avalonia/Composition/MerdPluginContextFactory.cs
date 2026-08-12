@@ -16,6 +16,7 @@ namespace MERD.Avalonia.Composition;
 /// </summary>
 internal sealed class MerdPluginContextFactory(
     DocumentSession session,
+    IMerdWorkspaceNavigator navigator,
     AssetService assets,
     IMerdEditorPluginChannel editor,
     Func<IMerdEditorHost> editorHost,
@@ -30,7 +31,7 @@ internal sealed class MerdPluginContextFactory(
     public PluginContext Create(string pluginId)
         => new(
             pluginId,
-            new DocumentHost(pluginId, session),
+            new DocumentHost(pluginId, session, navigator),
             new EditorHost(pluginId, session, editor, editorHost),
             new AssetHost(session, assets),
             new InteractionHost(messages, files, toolPanels),
@@ -43,12 +44,14 @@ internal sealed class MerdPluginContextFactory(
     {
         private readonly string _pluginId;
         private readonly DocumentSession _session;
+        private readonly IMerdWorkspaceNavigator _navigator;
         private bool _disposed;
 
-        public DocumentHost(string pluginId, DocumentSession session)
+        public DocumentHost(string pluginId, DocumentSession session, IMerdWorkspaceNavigator navigator)
         {
             _pluginId = pluginId;
             _session = session;
+            _navigator = navigator;
             _session.DocumentChanged += OnDocumentChanged;
         }
 
@@ -89,10 +92,15 @@ internal sealed class MerdPluginContextFactory(
                 return ValueTask.FromResult(PluginOperationResult.Failure(
                     "The document changed before the page selection request was applied."));
             }
-            var result = _session.SelectPage(request.PageNodeId);
-            return ValueTask.FromResult(result.Succeeded
+            return NavigateAsync(request);
+        }
+
+        private async ValueTask<PluginOperationResult> NavigateAsync(SelectPluginPageRequest request)
+        {
+            await _navigator.NavigateAsync(request.PageNodeId).ConfigureAwait(true);
+            return _navigator.SelectedNodeId == request.PageNodeId
                 ? PluginOperationResult.Success()
-                : PluginOperationResult.Failure(result.Error ?? "The page could not be selected."));
+                : PluginOperationResult.Failure("The selected page could not be selected.");
         }
 
         private ValueTask<PluginOperationResult> UpsertState(UpsertPluginStateRequest request)

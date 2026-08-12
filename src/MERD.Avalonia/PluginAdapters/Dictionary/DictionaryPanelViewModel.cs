@@ -135,7 +135,11 @@ internal sealed partial class DictionaryPanelViewModel : ObservableObject, IDisp
             return;
         }
         await _context.Editor.ExecuteAsync(new SendPluginEditorMessageRequest(
-            "focusDefinition", Payload(new { blockId = entry.BlockId.ToString("D") })), _context.ShutdownToken);
+            "focusDefinition", Payload(new
+            {
+                blockId = entry.BlockId.ToString("D"),
+                pageId = entry.PageNodeId.ToString("D")
+            })), _context.ShutdownToken);
     }
 
     private void PublishEditorEntries()

@@ -21,6 +21,7 @@
       var MAX_HIGHLIGHT_TERMS = 5000
       var MAX_PAGE_DECORATIONS = 10000
       var editorView = null
+      var pendingFocusBlockId = null
       var rebuildTimer
       var syncTimer
 
@@ -352,6 +353,16 @@
         }
       }
 
+      function focusDefinitionWhenReady(blockId, pageId) {
+        if (!blockId) return
+        pendingFocusBlockId = { blockId: blockId, pageId: pageId || '' }
+        var context = sdk.getDocumentContext()
+        if (editorView && (!pageId || String(context.pageId || '') === pageId)) {
+          focusDefinition(blockId)
+          pendingFocusBlockId = null
+        }
+      }
+
       function sendDefinitions() {
         if (!editorView) return
         var definitions = []
@@ -384,10 +395,21 @@
         var detail = event.detail || {}
         if (detail.pluginId !== 'antoniodim.merd.dictionary') return
         if (detail.messageType === 'setEntries') applyEntries(detail.data || {})
-        if (detail.messageType === 'focusDefinition') focusDefinition(String((detail.data || {}).blockId || ''))
+        if (detail.messageType === 'focusDefinition') {
+          var focusData = detail.data || {}
+          focusDefinitionWhenReady(String(focusData.blockId || ''), String(focusData.pageId || ''))
+        }
       })
       window.addEventListener('merd:document-loaded', function () {
         sendDefinitions()
+        if (pendingFocusBlockId) {
+          var pending = pendingFocusBlockId
+          var context = sdk.getDocumentContext()
+          if (!pending.pageId || String(context.pageId || '') === pending.pageId) {
+            pendingFocusBlockId = null
+            focusDefinition(pending.blockId)
+          }
+        }
       })
       window.addEventListener('merd:snapshot-requested', function () {
         sendDefinitions()

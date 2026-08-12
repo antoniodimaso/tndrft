@@ -84,6 +84,7 @@ public static class MerdApplicationComposition
         var settingsStore = new JsonPluginSettingsStore(paths);
         var pluginContextFactory = new MerdPluginContextFactory(
             session,
+            navigator,
             assets,
             editor,
             () => pluginServices.GetRequired<IMerdEditorHost>(),
