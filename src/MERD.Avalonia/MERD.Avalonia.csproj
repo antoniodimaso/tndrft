@@ -15,7 +15,6 @@
     <ProjectReference Include="..\MERD.ImportExport\MERD.ImportExport.csproj" />
     <ProjectReference Include="..\MERD.Presentation\MERD.Presentation.csproj" />
     <ProjectReference Include="..\MERD.Editor.Contracts\MERD.Editor.Contracts.csproj" />
-    <ProjectReference Include="..\MERD.Plugin.Contracts\MERD.Plugin.Contracts.csproj" />
     <ProjectReference Include="..\MERD.UI.Contracts\MERD.UI.Contracts.csproj" />
     <ProjectReference Include="..\MERD.Extensibility\MERD.Extensibility.csproj" />
     <ProjectReference Include="..\MERD.Plugin.SDK\MERD.Plugin.SDK.csproj" />

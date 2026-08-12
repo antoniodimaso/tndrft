@@ -5,7 +5,7 @@
     <AssemblyName>MERD.UI.Contracts</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\MERD.Plugin.Contracts\MERD.Plugin.Contracts.csproj" />
+    <ProjectReference Include="..\MERD.Extensibility\MERD.Extensibility.csproj" />
     <PackageReference Include="Avalonia" />
   </ItemGroup>
 </Project>

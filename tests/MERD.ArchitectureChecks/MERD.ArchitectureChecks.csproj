@@ -8,7 +8,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\MERD.Domain\MERD.Domain.csproj" />
     <ProjectReference Include="..\..\src\MERD.Application\MERD.Application.csproj" />
-    <ProjectReference Include="..\..\src\MERD.Plugin.Contracts\MERD.Plugin.Contracts.csproj" />
     <ProjectReference Include="..\..\src\MERD.Extensibility\MERD.Extensibility.csproj" />
     <ProjectReference Include="..\..\src\MERD.Infrastructure\MERD.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\MERD.ImportExport\MERD.ImportExport.csproj" />
