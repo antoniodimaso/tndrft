@@ -206,5 +206,8 @@ internal sealed partial class DictionaryLetterGroupViewModel(
     public string Letter { get; } = letter;
     public IReadOnlyList<DictionaryEntryViewModel> Entries { get; } = entries.ToArray();
     public int EntryCount => Entries.Count;
+    public string ArrowGlyph => IsExpanded ? "⌄" : "›";
     [ObservableProperty] private bool _isExpanded = true;
+
+    partial void OnIsExpandedChanged(bool value) => OnPropertyChanged(nameof(ArrowGlyph));
 }
