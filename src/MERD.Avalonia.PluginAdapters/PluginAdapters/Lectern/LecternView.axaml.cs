@@ -13,7 +13,6 @@ namespace MERD.Avalonia.PluginAdapters.Lectern;
 public sealed partial class LecternView : UserControl, IToolPanelHeaderActionProvider, IToolPanelReparentingAware,
     IToolPanelVisibilityAware, IMerdStateFlushParticipant, IMerdThemeParticipant, IDisposable
 {
-    private static readonly int[] ZoomLevels = [25, 50, 75, 85, 100, 125, 150, 175, 200];
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private const int ViewerReadyAttempts = 120;
     private static readonly TimeSpan ViewerReadyRetryDelay = TimeSpan.FromMilliseconds(100);
@@ -25,6 +24,7 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
     private readonly UiTaskRunner _tasks;
     private readonly LecternWebViewLifecycleCoordinator _webViewLifecycle;
     private readonly LecternAssetStreamCoordinator _assetStream;
+    private readonly LecternPresentationCoordinator _presentation;
     private LecternViewState _state;
     private CancellationTokenSource? _loadCancellation;
     private TaskCompletionSource<bool>? _stateSnapshotCompletion;
@@ -35,7 +35,6 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
     private string? _viewerStartupError;
     private bool _ready;
     private int _loadsWaitingForReady;
-    private bool _syncingZoom;
     private bool _disposed;
     private int _pageCount;
 
@@ -55,8 +54,18 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
         InitializeComponent();
         _webViewLifecycle = new LecternWebViewLifecycleCoordinator(LecternWebView, webAssets.GetLecternUri(), errors);
         _assetStream = new LecternAssetStreamCoordinator(InvokeScriptAsync);
-        LecternZoomBox.ItemsSource = ZoomLevels;
-        SetZoomSelection(_state.ZoomPercent);
+        _presentation = new LecternPresentationCoordinator(
+            PdfNameText,
+            PageStatusText,
+            LecternZoomBox,
+            CurrentState,
+            PersistState,
+            () => _ready,
+            () => _loadedAssetId,
+            script => InvokeScriptAsync(script),
+            _tasks);
+        LecternZoomBox.ItemsSource = LecternPresentationCoordinator.ZoomLevels;
+        _presentation.SetZoomSelection(_state.ZoomPercent);
 
         _document.DocumentChanged += OnDocumentChanged;
         LecternWebView.WebMessageReceived += OnWebMessageReceived;
@@ -188,46 +197,15 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
     }
 
     private void OnZoomSelectionChanged(object? sender, SelectionChangedEventArgs e)
-    {
-        if (_syncingZoom || LecternZoomBox.SelectedItem is not int zoom)
-        {
-            return;
-        }
+        => _presentation.HandleZoomSelectionChanged(sender, e);
 
-        var state = CurrentState();
-        if (Math.Abs(state.ZoomPercent - zoom) > 0.1)
-        {
-            state.ZoomPercent = zoom;
-            PersistState();
-        }
-        if (_ready && _loadedAssetId is not null)
-        {
-            _tasks.Run(InvokeScriptAsync($"window.lecternHost && window.lecternHost.setZoom({zoom});"), "change Lectern zoom");
-        }
-    }
-
-    private void SetZoomSelection(double zoom)
-    {
-        _syncingZoom = true;
-        try
-        {
-            LecternZoomBox.SelectedItem = (int)ClosestZoom(zoom);
-        }
-        finally
-        {
-            _syncingZoom = false;
-        }
-    }
+    private void SetZoomSelection(double zoom) => _presentation.SetZoomSelection(zoom);
 
     private void UpdateChrome(LecternViewState state)
-    {
-        PdfNameText.Text = string.IsNullOrWhiteSpace(state.PdfFileName) ? "No PDF open" : state.PdfFileName;
-        SetZoomSelection(state.ZoomPercent);
-        UpdatePageStatus(state.PageNumber);
-    }
+        => _presentation.UpdateChrome(state, _pageCount);
 
     private void UpdatePageStatus(int pageNumber)
-        => PageStatusText.Text = _pageCount > 0 ? $"Page {Math.Clamp(pageNumber, 1, _pageCount)} / {_pageCount}" : string.Empty;
+        => _presentation.UpdatePageStatus(pageNumber, _pageCount);
 
     private LecternViewState CurrentState()
         => _state;
@@ -235,7 +213,7 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
     private void PersistState() => _document.PersistState();
 
     private static double ClosestZoom(double value)
-        => ZoomLevels.MinBy(level => Math.Abs(level - (double.IsFinite(value) ? value : 100)));
+        => LecternPresentationCoordinator.ClosestZoom(value);
 
     private async Task SendThemeAsync(IReadOnlyDictionary<string, string> colors)
     {
