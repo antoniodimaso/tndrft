@@ -39,4 +39,6 @@ Diagnostics are structured JSON Lines with bounded retention and path redaction.
 
 xUnit tests cover dependency boundaries, persistence, recovery, malformed and fuzzed packages, asset ownership, editor mapping, conversion safety, PDF generation, and plug-in isolation. Frontend tests cover bounded transfer assembly and backpressure. CI runs both suites on Windows and Linux, records .NET coverage, and rejects measured time or allocation regressions above 20% of the recorded baseline.
 
+Repository cleanup is enforced as part of the architecture suite: production builds treat warnings as errors, project references must resolve, removed compatibility infrastructure must stay absent, and plug-in-owned icons must remain inside their plug-in packages. Native plug-in packaging is verified from the same scripts used by local development and CI.
+
 Only the revisioned v9 archive layout is accepted. Older document layouts are rejected explicitly; conversion is an external maintenance concern and is no longer part of the application or repository.
