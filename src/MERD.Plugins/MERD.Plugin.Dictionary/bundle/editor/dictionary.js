@@ -384,6 +384,12 @@
         return true
       }
 
+      function activateReferenceFromDom(event) {
+        if (activateReference(event)) {
+          event.stopImmediatePropagation()
+        }
+      }
+
       function sendDefinitions() {
         if (!editorView) return
         var definitions = []
@@ -450,14 +456,11 @@
               }
             },
             props: {
-              decorations: function (state) { return dictionaryPluginKey.getState(state) },
-              handleClick: function (_, __, event) { return activateReference(event) },
-              handleDOMEvents: {
-                click: function (_, event) { return activateReference(event) }
-              }
+              decorations: function (state) { return dictionaryPluginKey.getState(state) }
             },
             view: function (view) {
               editorView = view
+              view.dom.addEventListener('click', activateReferenceFromDom, true)
               scheduleDefinitions()
               return {
                 update: function (nextView, previousState) {
@@ -472,6 +475,7 @@
                   scheduleDefinitions()
                 },
                 destroy: function () {
+                  view.dom.removeEventListener('click', activateReferenceFromDom, true)
                   editorView = null
                   if (rebuildTimer !== undefined) window.clearTimeout(rebuildTimer)
                   if (syncTimer !== undefined) window.clearTimeout(syncTimer)

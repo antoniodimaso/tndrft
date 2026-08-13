@@ -112,6 +112,7 @@ internal sealed partial class DictionaryPanelViewModel : ObservableObject, IDisp
 
     private void RebuildGroups()
     {
+        var expanded = Groups.ToDictionary(group => group.Letter, group => group.IsExpanded, StringComparer.Ordinal);
         var search = SearchText.Trim();
         var visible = search.Length == 0 ? _entries : _entries.Where(entry =>
             entry.Term.Contains(search, StringComparison.CurrentCultureIgnoreCase)
@@ -119,7 +120,10 @@ internal sealed partial class DictionaryPanelViewModel : ObservableObject, IDisp
         Groups.Clear();
         foreach (var group in visible.GroupBy(entry => entry.GroupKey)
                      .OrderBy(group => group.Key == "#" ? 1 : 0).ThenBy(group => group.Key))
-            Groups.Add(new DictionaryLetterGroupViewModel(group.Key, group));
+            Groups.Add(new DictionaryLetterGroupViewModel(
+                group.Key,
+                group,
+                expanded.TryGetValue(group.Key, out var isExpanded) ? isExpanded : true));
         OnPropertyChanged(nameof(HasMatches));
         OnPropertyChanged(nameof(EmptyMessage));
     }
@@ -207,14 +211,14 @@ internal sealed partial class DictionaryEntryViewModel(DictionaryEntryReference 
 }
 
 internal sealed partial class DictionaryLetterGroupViewModel(
-    string letter, IEnumerable<DictionaryEntryViewModel> entries) : ObservableObject
+    string letter, IEnumerable<DictionaryEntryViewModel> entries, bool isExpanded = true) : ObservableObject
 {
     public string Letter { get; } = letter;
     public IReadOnlyList<DictionaryEntryViewModel> Entries { get; } = entries.ToArray();
     public int EntryCount => Entries.Count;
     public string EntryCountLabel => $"({EntryCount})";
     public string ArrowGlyph => IsExpanded ? "⌄" : "›";
-    [ObservableProperty] private bool _isExpanded = true;
+    [ObservableProperty] private bool _isExpanded = isExpanded;
 
     partial void OnIsExpandedChanged(bool value) => OnPropertyChanged(nameof(ArrowGlyph));
 }

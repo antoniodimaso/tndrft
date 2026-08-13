@@ -13,7 +13,6 @@ internal sealed partial class DictionaryView : UserControl, IDisposable
         _viewModel = new DictionaryPanelViewModel(context);
         InitializeComponent();
         DataContext = _viewModel;
-        DetachedFromVisualTree += (_, _) => _viewModel.Dispose();
     }
 
     private void OnLetterClick(object? sender, RoutedEventArgs e)
