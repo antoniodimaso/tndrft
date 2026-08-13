@@ -40,7 +40,7 @@ public sealed class DocumentSession
         _selection.Reset(_store.Project);
     }
 
-    public void Replace(MerdProject project, string? path, bool isDirty)
+    public void LoadDocument(MerdProject project, string? path, bool isDirty)
     {
         ArgumentNullException.ThrowIfNull(project);
         _store.Replace(project);
@@ -50,16 +50,13 @@ public sealed class DocumentSession
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    public MerdProject CaptureCurrentPageForSave(MerdProject target)
+    public MerdProject CreatePersistenceProjection(MerdProject target)
         => DocumentLifecycle.CreatePersistenceProjection(target, _selection.CurrentPageNodeId);
 
-    public void MarkDirty()
+    public void NotifyPendingEditorChanges()
     {
-        var revisions = _store.Touch(_clock.UtcNow);
         _lifecycle.Changed();
         StateChanged?.Invoke(this, EventArgs.Empty);
-        DocumentChanged?.Invoke(this, new DocumentChangedEventArgs(
-            revisions.PreviousRevision, revisions.Revision, DocumentChangeSet.Document));
     }
 
     public OperationResult SelectPage(Guid pageNodeId)

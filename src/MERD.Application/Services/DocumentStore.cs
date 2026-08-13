@@ -45,9 +45,6 @@ internal sealed class DocumentStore
         return (previousRevision, Revision);
     }
 
-    public (long PreviousRevision, long Revision) Touch(DateTimeOffset modifiedUtc)
-        => Apply(_project, DocumentChangeSet.Document, changesStructure: false, modifiedUtc);
-
     public void MarkSaved(DateTimeOffset modifiedUtc, long savedRevision)
     {
         if (Revision != savedRevision) return;

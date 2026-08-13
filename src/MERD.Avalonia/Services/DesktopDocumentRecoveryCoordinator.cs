@@ -54,7 +54,7 @@ public sealed class DesktopDocumentRecoveryCoordinator : IDisposable
             "Recovery").ConfigureAwait(true);
         if (restore)
         {
-            _session.Replace(snapshot.Project, path: null, isDirty: true);
+            _session.LoadDocument(snapshot.Project, path: null, isDirty: true);
         }
         else
         {
@@ -78,7 +78,7 @@ public sealed class DesktopDocumentRecoveryCoordinator : IDisposable
                 await _stateCoordinator.FlushAsync(token).ConfigureAwait(true);
                 var recoveryChangeVersion = _session.ChangeVersion;
                 if (recoveryChangeVersion == _lastRecoveryChangeVersion) return;
-                var snapshot = _session.CaptureCurrentPageForSave(_session.Snapshot.Project);
+                var snapshot = _session.CreatePersistenceProjection(_session.Snapshot.Project);
                 snapshot = DocumentAssetReferences.RemoveUnreferenced(snapshot);
                 await _recovery.SaveAsync(snapshot, token).ConfigureAwait(true);
                 _lastRecoveryChangeVersion = recoveryChangeVersion;

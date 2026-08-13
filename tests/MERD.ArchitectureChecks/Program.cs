@@ -161,7 +161,7 @@ public sealed class MerdArchitectureTests : IDisposable
         var first = DocumentNode.PageNode("First");
         var second = DocumentNode.PageNode("Second");
         var session = new DocumentSession(new FixedClock(DateTimeOffset.UtcNow));
-        session.Replace(new MerdProject
+        session.LoadDocument(new MerdProject
         {
             Document = new MerdDocument { Nodes = [first, second] }
         }, path: null, isDirty: false);
@@ -888,7 +888,8 @@ public sealed class MerdArchitectureTests : IDisposable
     {
         var session = new DocumentSession();
         var staleRevision = session.ChangeVersion;
-        session.MarkDirty();
+        Assert(session.Execute(new AddPageCommand()).Succeeded,
+            "The setup command for the revision conflict test failed.");
         var snapshot = session.Snapshot;
         var result = session.Execute(new AddPageCommand(), staleRevision);
 
@@ -907,7 +908,7 @@ public sealed class MerdArchitectureTests : IDisposable
             Document = MerdProject.CreateNew("Indexed").Document with { Nodes = [first, second] }
         };
         var session = new DocumentSession();
-        session.Replace(project, null, false);
+        session.LoadDocument(project, null, false);
         session.Index.TryGetNode(second.Id, out var indexedSecondBefore);
         var revision = session.ChangeVersion;
 
@@ -1042,7 +1043,7 @@ public sealed class MerdArchitectureTests : IDisposable
                 .Add(secondId, ProjectAsset.Create(secondId, "second.png", "image/png", [2]))
         };
         var session = new DocumentSession();
-        session.Replace(project, null, false);
+        session.LoadDocument(project, null, false);
         Assert(new DocumentStructureService(session).Delete(first)
                && !session.Snapshot.Assets.ContainsKey(firstId)
                && session.Snapshot.Assets.ContainsKey(secondId)
@@ -1083,7 +1084,7 @@ public sealed class MerdArchitectureTests : IDisposable
             Assets = project.Assets.Add(assetId, ProjectAsset.Create(
                 assetId, "unused.bin", "application/octet-stream", [1, 2, 3]))
         };
-        session.Replace(project, path: null, isDirty: true);
+        session.LoadDocument(project, path: null, isDirty: true);
 
         var service = new DocumentService(
             session,
@@ -1103,8 +1104,8 @@ public sealed class MerdArchitectureTests : IDisposable
     static void CheckConcurrentEditDuringSave()
     {
         var session = new DocumentSession();
-        session.Replace(MerdProject.CreateNew("Concurrent"), path: null, isDirty: true);
-        var repository = new CallbackRepository(() => session.MarkDirty());
+        session.LoadDocument(MerdProject.CreateNew("Concurrent"), path: null, isDirty: true);
+        var repository = new CallbackRepository(() => session.Execute(new AddPageCommand()));
         var service = new DocumentService(session, repository, new FixedClock(DateTimeOffset.UtcNow));
 
         var result = service.SaveAsync("concurrent.merd").GetAwaiter().GetResult();
@@ -1119,7 +1120,7 @@ public sealed class MerdArchitectureTests : IDisposable
         var second = DocumentNode.PageNode("Second");
         project = project with { Document = project.Document with { Nodes = project.Document.Nodes.Add(second) } };
         var session = new DocumentSession();
-        session.Replace(project, path: null, isDirty: false);
+        session.LoadDocument(project, path: null, isDirty: false);
         var editor = new RecordingEditorGateway();
         var state = new BlockingStateCoordinator();
         using var navigator = new WorkspaceNavigator(session, editor, state);
@@ -1173,7 +1174,7 @@ public sealed class MerdArchitectureTests : IDisposable
                 Assets = project.Assets.Add(assetId, ProjectAsset.Create(
                     assetId, "original.bin", "application/octet-stream", [1, 2, 3]))
             };
-            session.Replace(project, path: null, isDirty: true);
+            session.LoadDocument(project, path: null, isDirty: true);
             var coordinator = new ImportExportCoordinator([], [new MutatingExporter()], session);
             var result = coordinator.ExportAsync(Path.Combine(root, "document.mutating")).GetAwaiter().GetResult();
             Assert(result.Succeeded

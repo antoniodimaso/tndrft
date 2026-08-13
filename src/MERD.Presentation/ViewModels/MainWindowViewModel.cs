@@ -51,7 +51,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IMerdEditorH
         _session.StateChanged += (_, _) => UpdateWindowState();
         _editor.ContentChanged += (_, _) =>
         {
-            _session.MarkDirty();
+            _session.NotifyPendingEditorChanges();
             UpdateWindowState();
         };
         _editor.SnapshotCommitted += (_, snapshot) =>
