@@ -58,6 +58,45 @@ public sealed partial class MerdArchitectureTests
         Xunit.Assert.True(File.Exists(Path.Combine(root, "src", "MERD.Avalonia", "Views", "MainWindowLifecycleCoordinator.cs")));
     }
 
+    [Fact]
+    public void DecompositionCollaboratorsRemainDiscoverable()
+    {
+        var root = FindRepositoryRoot();
+        var expected = new[]
+        {
+            Path.Combine("src", "MERD.Avalonia", "Editor", "EditorWebViewLifecycle.cs"),
+            Path.Combine("src", "MERD.Avalonia", "Editor", "EditorMessageTransport.cs"),
+            Path.Combine("src", "MERD.Avalonia", "Editor", "EditorRecoveryCoordinator.cs"),
+            Path.Combine("src", "MERD.Avalonia", "Editor", "EditorCommandCoordinator.cs"),
+            Path.Combine("src", "MERD.Avalonia", "Editor", "EditorTransferCoordinator.cs"),
+            Path.Combine("src", "MERD.Avalonia", "Editor", "TiptapStructureMapper.cs"),
+            Path.Combine("src", "MERD.Avalonia", "Views", "MainWindowBindingCoordinator.cs"),
+            Path.Combine("src", "MERD.Avalonia", "Views", "MainWindowThemeCoordinator.cs"),
+            Path.Combine("src", "MERD.Avalonia", "Views", "MainWindowCommandCoordinator.cs"),
+            Path.Combine("src", "MERD.Avalonia.PluginAdapters", "PluginAdapters", "Lectern", "LecternWebViewLifecycleCoordinator.cs"),
+            Path.Combine("src", "MERD.Avalonia.PluginAdapters", "PluginAdapters", "Lectern", "LecternAssetStreamCoordinator.cs"),
+            Path.Combine("src", "MERD.Avalonia.PluginAdapters", "PluginAdapters", "Lectern", "LecternPresentationCoordinator.cs"),
+            Path.Combine("src", "MERD.Avalonia", "Composition", "DocumentCompositionFactory.cs"),
+            Path.Combine("src", "MERD.Avalonia", "Composition", "ImportExportCompositionFactory.cs")
+        };
+
+        foreach (var relativePath in expected)
+        {
+            Xunit.Assert.True(File.Exists(Path.Combine(root, relativePath)), $"Missing decomposition collaborator: {relativePath}");
+        }
+    }
+
+    [Fact]
+    public void PublicFacadesDoNotExposeExtractedImplementationTypes()
+    {
+        Xunit.Assert.DoesNotContain(
+            typeof(NativeWebEditorGateway).GetMethods(BindingFlags.Public | BindingFlags.Instance),
+            method => method.ReturnType.Name.Contains("Coordinator", StringComparison.Ordinal));
+        Xunit.Assert.DoesNotContain(
+            typeof(LecternView).GetMethods(BindingFlags.Public | BindingFlags.Instance),
+            method => method.ReturnType.Name.Contains("Coordinator", StringComparison.Ordinal));
+    }
+
     private static void AssertPublicMethods(Type type, params string[] names)
     {
         var methods = type.GetMethods(BindingFlags.Public | BindingFlags.Instance)
