@@ -60,6 +60,7 @@ public sealed class MerdArchitectureTests : IDisposable
     [Fact] public void LecternSdkStatePreservesExtensionsAndAssetBindings() => CheckLecternSdkStateBoundary();
     [Fact] public void PackageRoundTripWithoutPlugin() => CheckPackageRoundTrip();
     [Fact] public void RevisionCompactionIsAtomicAndSemantic() => CheckRevisionCompaction();
+    [Fact] public void RevisionPersistenceAndAssetStorageAreInternal() => CheckStorageBoundaries();
     [Fact] public void PackageWriterLimits() => CheckPackageWriterLimits();
     [Fact] public Task CorruptPackagesAreRejectedDeterministically() => CheckCorruptPackages();
     [Fact] public Task FuzzedPackagesAreRejectedWithoutEscapingSafetyLimits() => CheckFuzzedPackages();
@@ -1655,6 +1656,15 @@ public sealed class MerdArchitectureTests : IDisposable
                && editor.Contains("generation: currentGeneration", StringComparison.Ordinal)
                && dictionary.Contains("sdk.send('entryActivated'", StringComparison.Ordinal),
             "Dictionary activation is not carried by the versioned, page-scoped editor envelope.");
+    }
+
+    static void CheckStorageBoundaries()
+    {
+        var infrastructure = typeof(MerdPackageRepository).Assembly;
+        Assert(infrastructure.GetExportedTypes().All(type =>
+                   type.Name is not "IZipRevisionStore" and not "MerdZipRevisionStore" and not "ZipRevisionIndex")
+               && infrastructure.GetType("MERD.Infrastructure.Storage.MerdAssetSource") is not null,
+            "ZIP revision mechanics or asset sourcing leak through the repository API.");
     }
 
     static void CheckEditorGatewayResponsibilities()

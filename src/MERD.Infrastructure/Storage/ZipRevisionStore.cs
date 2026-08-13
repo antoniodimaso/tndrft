@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace MERD.Infrastructure.Storage;
 
-public interface IZipRevisionStore
+internal interface IZipRevisionStore
 {
     Task<ZipRevisionIndex?> TryOpenLatestAsync(string path, CancellationToken cancellationToken = default);
     Task AppendAsync(string path, ZipRevisionWriteRequest request, CancellationToken cancellationToken = default);
@@ -27,16 +27,16 @@ public interface IZipRevisionStore
         CancellationToken cancellationToken = default);
 }
 
-public sealed record ZipRevisionEntrySource(
+internal sealed record ZipRevisionEntrySource(
     string Name,
     Func<CancellationToken, ValueTask<Stream>> OpenReadAsync,
     CompressionLevel Compression = CompressionLevel.Optimal);
 
-public sealed record ZipRevisionWriteRequest(
+internal sealed record ZipRevisionWriteRequest(
     Guid RevisionId,
     IReadOnlyList<ZipRevisionEntrySource> Entries);
 
-public sealed record ZipRevisionSegment(
+internal sealed record ZipRevisionSegment(
     Guid RevisionId,
     Guid? ParentRevisionId,
     long SegmentOffset,
@@ -45,7 +45,7 @@ public sealed record ZipRevisionSegment(
     long FooterOffset,
     int FooterLength);
 
-public sealed record ZipRevisionIndex(IReadOnlyList<ZipRevisionSegment> Segments)
+internal sealed record ZipRevisionIndex(IReadOnlyList<ZipRevisionSegment> Segments)
 {
     public ZipRevisionSegment Latest => Segments[0];
 }
@@ -95,7 +95,7 @@ internal sealed class OwnedZipEntryStream(Stream inner, ZipArchive owner) : Stre
 /// Appends independent ZIP segments followed by a fixed trailer. A segment becomes
 /// committed only when its trailer has been flushed, so incomplete tails are ignored.
 /// </summary>
-public sealed class MerdZipRevisionStore : IZipRevisionStore
+internal sealed class MerdZipRevisionStore : IZipRevisionStore
 {
     private static readonly byte[] Magic = "MERDREV2"u8.ToArray();
     private const int TrailerLength = 44;

@@ -21,15 +21,24 @@ public sealed class MerdPackageRepository : IProjectRepository
     private readonly JsonSerializerOptions _json = JsonConfiguration.Create(indented: true);
     private readonly IClock _clock;
     private readonly IZipRevisionStore _revisionStore;
+    private readonly MerdAssetSource _assetSource;
     private readonly ZipRevisionStorageOptions _storageOptions;
 
     public MerdPackageRepository(
         IClock? clock = null,
-        IZipRevisionStore? revisionStore = null,
         ZipRevisionStorageOptions? storageOptions = null)
+        : this(clock, new MerdZipRevisionStore(), storageOptions)
+    {
+    }
+
+    internal MerdPackageRepository(
+        IClock? clock,
+        IZipRevisionStore revisionStore,
+        ZipRevisionStorageOptions? storageOptions)
     {
         _clock = clock ?? new SystemClock();
-        _revisionStore = revisionStore ?? new MerdZipRevisionStore();
+        _revisionStore = revisionStore ?? throw new ArgumentNullException(nameof(revisionStore));
+        _assetSource = new MerdAssetSource(_revisionStore);
         _storageOptions = storageOptions ?? ZipRevisionStorageOptions.Default;
         if (_storageOptions.MaximumObsoleteRevisions < 0
             || _storageOptions.MaximumUnusedRatio is < 0 or > 1
@@ -102,25 +111,9 @@ public sealed class MerdPackageRepository : IProjectRepository
             throw new InvalidDataException("The MERD manifest and document identifiers do not match.");
         ValidatePluginRequirements(manifest, document, requireVersionMatch: true);
 
-        var assets = System.Collections.Immutable.ImmutableDictionary.CreateBuilder<Guid, ProjectAsset>();
-        var assetIds = new HashSet<Guid>();
-        var assetEntries = new Dictionary<string, MerdAssetEntry>(StringComparer.Ordinal);
-        foreach (var assetEntry in manifest.Assets)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            ValidateAssetEntry(assetEntry, assetIds, assetEntries);
-            var content = new ZipAssetContent(
-                path,
-                index,
-                assetEntry.Entry,
-                assetEntry.Length,
-                new ContentHash(assetEntry.Sha256),
-                _revisionStore);
-            assets.Add(assetEntry.Id, ProjectAsset.FromContent(
-                assetEntry.Id, assetEntry.FileName, assetEntry.MediaType, content));
-        }
+        var assets = _assetSource.CreateLazyAssets(path, index, manifest, ValidateAssetEntry);
 
-        var project = new MerdProject { Document = document, Assets = assets.ToImmutable() };
+        var project = new MerdProject { Document = document, Assets = assets };
         ValidatePluginRequirements(manifest, document, requireVersionMatch: false);
         var errors = DomainRules.Validate(project);
         if (errors.Count != 0) throw new InvalidDataException(string.Join(Environment.NewLine, errors));
@@ -226,27 +219,15 @@ public sealed class MerdPackageRepository : IProjectRepository
             SavedUtc = manifest.SavedUtc
         };
         var commitBytes = SerializeLimited(commit, MaxManifestEntryBytes, "The MERD revision commit is too large.");
-        var existingEntries = parentIndex is null
-            ? new HashSet<string>(StringComparer.Ordinal)
-            : new HashSet<string>(await _revisionStore.ListEntriesAsync(
-                storagePath, parentIndex, cancellationToken).ConfigureAwait(false), StringComparer.Ordinal);
+        var existingEntries = await _assetSource.ListStoredEntriesAsync(
+            storagePath, parentIndex, cancellationToken).ConfigureAwait(false);
 
         var entries = new List<ZipRevisionEntrySource>
         {
             ByteEntry(documentEntry, documentBytes),
             ByteEntry(manifestEntry, manifestBytes)
         };
-        foreach (var assetEntry in manifest.Assets
-                     .GroupBy(asset => asset.Sha256, StringComparer.OrdinalIgnoreCase)
-                     .Select(group => group.First()))
-        {
-            if (existingEntries.Contains(assetEntry.Entry)) continue;
-            var asset = project.Assets[assetEntry.Id];
-            entries.Add(new ZipRevisionEntrySource(
-                assetEntry.Entry,
-                token => asset.Content.OpenReadAsync(token),
-                CompressionLevel.Optimal));
-        }
+        entries.AddRange(_assetSource.NewBlobEntries(project, manifest, existingEntries));
         entries.Add(ByteEntry($"{root}/commit.json", commitBytes));
         return new ZipRevisionWriteRequest(revisionId, entries);
     }
