@@ -36,77 +36,9 @@ using Xunit;
 
 namespace MERD.ArchitectureChecks;
 
-public sealed class MerdArchitectureTests : IDisposable
+public sealed partial class MerdArchitectureTests : IDisposable
 {
     private static PluginPayload Payload(JsonObject value) => PluginPayload.FromJsonObject(value);
-
-    [Fact] public void ManifestBackedOrigin() => CheckExplicitOrigin();
-    [Fact] public void RegistryCollisionsAndRollback() => CheckRegistryIsolation();
-    [Fact] public void RegistryOrderingAndEditorProtection() => CheckRegistryValidation();
-    [Fact] public void PluginHostUsesExplicitAdapters() => CheckExplicitPluginHostAdapters();
-    [Fact] public void OpaquePluginDataRoundTrip() => CheckOpaqueDataRoundTrip();
-    [Fact] public void FailedContentMigrationPreservesData() => CheckMigrationFailure();
-    [Fact] public void PluginContentContractsHaveNoNativeAdapters() => CheckPluginContentContractBoundary();
-    [Fact] public void PluginSdkHasOnlyTypedHostNeutralCapabilities() => CheckPluginSdkBoundary();
-    [Fact] public void DictionaryIndexUsesCanonicalPluginPayloads() => CheckDictionarySdkIndex();
-    [Fact] public void PluginRequirementInventory() => CheckPluginRequirements();
-    [Fact] public Task ExternalPackageDiscovery() => CheckExternalPackageDiscovery();
-    [Fact] public Task InvalidPluginPackagesAreIsolated() => CheckInvalidPluginPackages();
-    [Fact] public Task PluginCompatibilityAndDisableSettings() => CheckPluginCompatibilityAndSettings();
-    [Fact] public Task PluginInitializationRollback() => CheckPluginInitializationRollback();
-    [Fact] public Task PluginContextCapabilitiesAreDisposedOnce() => CheckPluginContextDisposal();
-    [Fact] public Task MissingPluginAndDirectoryRecovery() => CheckPluginDirectoryRecovery();
-    [Fact] public void LegacyArchivesAreRejected() => CheckLegacyArchiveRejection();
-    [Fact] public void LecternSdkStatePreservesExtensionsAndAssetBindings() => CheckLecternSdkStateBoundary();
-    [Fact] public void PackageRoundTripWithoutPlugin() => CheckPackageRoundTrip();
-    [Fact] public void CanonicalDocumentSmokeTest() => CheckCanonicalDocumentSmokeTest();
-    [Fact] public void RevisionCompactionIsAtomicAndSemantic() => CheckRevisionCompaction();
-    [Fact] public void RevisionPersistenceAndAssetStorageAreInternal() => CheckStorageBoundaries();
-    [Fact] public void PackageWriterLimits() => CheckPackageWriterLimits();
-    [Fact] public Task CorruptPackagesAreRejectedDeterministically() => CheckCorruptPackages();
-    [Fact] public Task FuzzedPackagesAreRejectedWithoutEscapingSafetyLimits() => CheckFuzzedPackages();
-    [Fact] public void DomainNumericValidation() => CheckDomainNumericValidation();
-    [Fact] public void DomainPublicApiCannotConstructOrMutateState() => CheckDomainConstructionBoundary();
-    [Fact] public void DocumentCommandsRefreshSessionIndex() => CheckDocumentCommandBoundary();
-    [Fact] public void FailedDocumentCommandsAreAtomic() => CheckFailedDocumentCommandRollback();
-    [Fact] public void StaleDocumentCommandsAreRejected() => CheckDocumentRevisionConflict();
-    [Fact] public void PageSelectionDoesNotChangeDocumentRevision() => CheckSelectionRevisionIndependence();
-    [Fact] public void DocumentIndexTracksAndSharesRevisions() => CheckRevisionAwareDocumentIndex();
-    [Fact] public void DocumentSnapshotIsDetachedAndReadOnly() => CheckDocumentSnapshotBoundary();
-    [Fact] public void DrawingLimitsAreEnforced() => CheckDrawingLimits();
-    [Fact] public void PluginIdentifiersAreFilesystemSafe() => CheckPluginIdentifierPolicy();
-    [Fact] public void PluginQuarantineRoundTrips() => CheckPluginQuarantineRoundTrip();
-    [Fact] public void ImportValidationBeforeSessionReplacement() => CheckImportValidation();
-    [Fact] public void AssetPreparationIsTransactional() => CheckAssetPreparation();
-    [Fact] public void PageScopedAssetInventory() => CheckPageScopedAssets();
-    [Fact] public void DocumentRecoveryLifecycle() => CheckDocumentRecoveryLifecycle();
-    [Fact] public void FailedSavePreservesLiveSession() => CheckFailedSavePreservesSession();
-    [Fact] public void ConcurrentEditsRemainDirtyAfterSave() => CheckConcurrentEditDuringSave();
-    [Fact] public void LatestNavigationRequestWins() => CheckLatestNavigationWins();
-    [Fact] public void OperationCancellationIsPreserved() => CheckCancellationPropagation();
-    [Fact] public void ExportUsesAnIsolatedSnapshot() => CheckExportSnapshotIsolation();
-    [Fact] public void SnapshotsShareImmutableAssets() => CheckSnapshotAssetSharing();
-    [Fact] public Task AssetsExposeStreamingContent() => CheckAssetStreamingContent();
-    [Fact] public void PluginAssetReferencesAreExplicit() => CheckExplicitPluginAssetReferences();
-    [Fact] public void DiagnosticLogsAreStructuredAndRedacted() => CheckDiagnosticLogging();
-    [Fact] public void CommonMarkImportAndExportLimitations() => CheckMarkdownInterchange();
-    [Fact] public void EditorLoadPayloadExcludesAssetBytes() => CheckEditorLoadPayloadExcludesAssets();
-    [Fact] public void EditorMappingRejectsLossyContent() => CheckEditorMappingRejectsLossyContent();
-    [Fact] public void EditorListsRejectBlockContentWithoutBreakingTheBridge() => CheckEditorListsRejectBlockContent();
-    [Fact] public void EditorListIdentifiersRemainStable() => CheckEditorListIdentifiers();
-    [Fact] public void EditorInlineIdentifiersRemainStable() => CheckEditorInlineIdentifiers();
-    [Fact] public void DictionaryDefinitionEditorRoundTripRemainsReadable() => CheckDictionaryDefinitionEditorRoundTrip();
-    [Fact] public void DictionaryEditorMessagesAreTypedAndPageScoped() => CheckDictionaryEditorMessageContract();
-    [Fact] public void PluginPanelLifetimeIsExplicit() => CheckPluginPanelLifetime();
-    [Fact] public void EditorCommandsUseAValidatedSchema() => CheckEditorCommandSchema();
-    [Fact] public void EditorIncrementalUpdatesUseAValidatedSchema() => CheckEditorIncrementalUpdateSchema();
-    [Fact] public void EditorQueueAppliesBackpressureAndRecoveryPolicy() => CheckEditorQueuePolicy();
-    [Fact] public void EditorGatewayOwnsPageStateAndTasksExplicitly() => CheckEditorGatewayResponsibilities();
-    [Fact] public void EditorSnapshotTransfersAreBounded() => CheckEditorSnapshotTransfers();
-    [Fact] public void AtomicExportWithSidecarArtifacts() => CheckAtomicSidecarExport();
-    [Fact] public void PdfExportUsesBundledFonts() => CheckPortablePdfExport();
-    [Fact] public void ProjectDependencyBoundaries() => CheckProjectBoundaries();
-    [Fact] public void EditorPluginOwnershipBoundaries() => CheckEditorPluginOwnership();
 
     public void Dispose() => TestDirectories.Cleanup();
 
@@ -2079,13 +2011,13 @@ public sealed class MerdArchitectureTests : IDisposable
             var chapter = project.Document.Nodes.FirstOrDefault(node => node.IsContainer);
             if (chapter is null)
             {
-                return DocumentCommandResult<DocumentNode>.Failure(project, "No chapter is available.");
+                return DocumentCommandResult.Failure<DocumentNode>(project, "No chapter is available.");
             }
             var page = DocumentNode.PageNode("Command page");
             var index = project.Document.Nodes.IndexOf(chapter);
             var updated = chapter with { Children = chapter.Children.Add(page) };
             var candidate = project with { Document = project.Document with { Nodes = project.Document.Nodes.SetItem(index, updated) } };
-            return DocumentCommandResult<DocumentNode>.Success(candidate, page);
+            return DocumentCommandResult.Success(candidate, page);
         }
 
     }
@@ -2095,7 +2027,7 @@ public sealed class MerdArchitectureTests : IDisposable
         public DocumentCommandResult<bool> Execute(MerdProject project)
         {
             var candidate = project with { Document = project.Document with { Title = "This mutation must be discarded" } };
-            return DocumentCommandResult<bool>.Failure(candidate, "Expected failure.");
+            return DocumentCommandResult.Failure<bool>(candidate, "Expected failure.");
         }
     }
 

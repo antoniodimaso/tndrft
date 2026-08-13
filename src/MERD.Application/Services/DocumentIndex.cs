@@ -67,7 +67,7 @@ public sealed class DocumentIndex
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(changes);
-        if (revision <= Revision) throw new ArgumentOutOfRangeException(nameof(revision));
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(revision, Revision);
         if (changes.StructureChanged || changes.AffectsEntireDocument) return Build(project, revision);
 
         var nodes = _nodes.ToBuilder();

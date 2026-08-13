@@ -124,10 +124,10 @@ public sealed class AssetService(
             if (project.Assets.TryGetValue(asset.Id, out var existing))
             {
                 return string.Equals(existing.Sha256, asset.Sha256, StringComparison.OrdinalIgnoreCase)
-                    ? DocumentCommandResult<ProjectAsset>.Success(project, existing)
-                    : DocumentCommandResult<ProjectAsset>.Failure(project, "The asset identifier is already used by different content.");
+                    ? DocumentCommandResult.Success(project, existing)
+                    : DocumentCommandResult.Failure<ProjectAsset>(project, "The asset identifier is already used by different content.");
             }
-            return DocumentCommandResult<ProjectAsset>.Success(
+            return DocumentCommandResult.Success(
                 project with { Assets = project.Assets.Add(asset.Id, asset) }, asset);
         }
     }

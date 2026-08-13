@@ -53,7 +53,7 @@ public sealed partial class LecternView
         // Ask for the ready handshake only after native navigation has completed.
         // The page also retries on its side, so neither bridge nor module timing can
         // silently leave Lectern in an uninitialized state.
-        Forget(RequestLecternReadyAsync(), "initialize Lectern bridge");
+        _tasks.Run(RequestLecternReadyAsync(), "initialize Lectern bridge");
     }
 
     private Task RequestLecternReadyAsync()
@@ -128,11 +128,11 @@ public sealed partial class LecternView
         _viewerStartupError = null;
         if (_pendingTheme is not null)
         {
-            Forget(SendThemeAsync(_pendingTheme), "apply Lectern theme");
+            _tasks.Run(SendThemeAsync(_pendingTheme), "apply Lectern theme");
         }
         if (firstReady && Volatile.Read(ref _loadsWaitingForReady) == 0)
         {
-            Forget(LoadPdfAsync(CurrentState()), "restore Lectern PDF");
+            _tasks.Run(LoadPdfAsync(CurrentState()), "restore Lectern PDF");
         }
     }
 

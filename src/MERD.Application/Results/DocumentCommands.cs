@@ -4,11 +4,14 @@ using MERD.Domain.Documents;
 namespace MERD.Application.Results;
 
 public sealed record DocumentCommandResult<T>(MerdProject Project, OperationResult<T> Operation)
+;
+
+public static class DocumentCommandResult
 {
-    public static DocumentCommandResult<T> Success(MerdProject project, T value)
+    public static DocumentCommandResult<T> Success<T>(MerdProject project, T value)
         => new(project, OperationResult.Success(value));
 
-    public static DocumentCommandResult<T> Failure(MerdProject project, string error)
+    public static DocumentCommandResult<T> Failure<T>(MerdProject project, string error)
         => new(project, OperationResult.Failure<T>(error));
 }
 
@@ -28,10 +31,10 @@ public sealed class ReplacePageContentCommand(Guid pageContentId, PageContent co
     public DocumentCommandResult<bool> Execute(MerdProject project)
     {
         if (!TryReplace(project.Document.Nodes, pageContentId, content, out var nodes))
-            return DocumentCommandResult<bool>.Failure(project, "The edited page no longer exists.");
+            return DocumentCommandResult.Failure<bool>(project, "The edited page no longer exists.");
         var updated = project with { Document = project.Document with { Nodes = nodes } };
         updated = DocumentAssetReferences.RemoveUnreferenced(updated);
-        return DocumentCommandResult<bool>.Success(updated, true);
+        return DocumentCommandResult.Success(updated, true);
     }
 
     private static bool TryReplace(

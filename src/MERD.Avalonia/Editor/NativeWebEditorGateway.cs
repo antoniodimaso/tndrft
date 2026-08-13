@@ -353,7 +353,7 @@ public sealed partial class NativeWebEditorGateway(IErrorHandler errors, TiptapD
     {
         _ = PluginId.Parse(pluginId);
         _ = PluginMessageId.Parse(messageType);
-        if (contractVersion <= 0) throw new ArgumentOutOfRangeException(nameof(contractVersion));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(contractVersion);
         if (!Dispatcher.UIThread.CheckAccess())
         {
             var payloadCopy = payload?.DeepClone();

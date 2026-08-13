@@ -188,7 +188,7 @@ internal sealed class SdkContributionProviderAdapter(
         private static MERD.Domain.Blocks.PluginContentFallback? ToDomainFallback(PluginFallback? fallback)
             => fallback is null ? null : new MERD.Domain.Blocks.PluginContentFallback
             {
-                Label = fallback.Label,
+                Label = fallback.Label ?? "Plug-in content",
                 PlainText = fallback.PlainText
             };
     }

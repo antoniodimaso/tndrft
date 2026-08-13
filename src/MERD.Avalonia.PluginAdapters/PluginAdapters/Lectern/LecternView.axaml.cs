@@ -24,6 +24,7 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
     private readonly LecternDocumentController _document;
     private readonly IFileDialogService _files;
     private readonly IErrorHandler _errors;
+    private readonly UiTaskRunner _tasks;
     private readonly Uri _viewerUri;
     private readonly SemaphoreSlim _scriptLock = new(1, 1);
     private LecternViewState _state;
@@ -54,6 +55,7 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
         _document = new LecternDocumentController(session, assets);
         _files = files;
         _errors = errors;
+        _tasks = new UiTaskRunner(errors);
         _viewerUri = webAssets.GetLecternUri();
         _state = _document.State;
 
@@ -91,7 +93,7 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
     {
         if (_ready && _loadedAssetId is not null)
         {
-            Forget(InvokeScriptAsync("window.lecternHost && window.lecternHost.requestState();"), "save Lectern position");
+            _tasks.Run(InvokeScriptAsync("window.lecternHost && window.lecternHost.requestState();"), "save Lectern position");
         }
     }
 
@@ -102,7 +104,7 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
         {
             // InvokeScriptAsync waits for NavigationCompleted, so showing the
             // panel during initial navigation cannot race the native WebView.
-            Forget(RequestLecternReadyAsync(), "initialize Lectern bridge");
+            _tasks.Run(RequestLecternReadyAsync(), "initialize Lectern bridge");
         }
     }
 
@@ -111,7 +113,7 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
         _pendingTheme = new Dictionary<string, string>(colors, StringComparer.Ordinal);
         if (_ready)
         {
-            Forget(SendThemeAsync(_pendingTheme), "apply Lectern theme");
+            _tasks.Run(SendThemeAsync(_pendingTheme), "apply Lectern theme");
         }
     }
 
@@ -184,7 +186,7 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
             UpdateChrome(_state);
             if (_ready)
             {
-                Forget(LoadPdfAsync(_state), "restore Lectern PDF");
+                _tasks.Run(LoadPdfAsync(_state), "restore Lectern PDF");
             }
         }
 
@@ -207,7 +209,7 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
         }
         if (_ready && _loadedAssetId is not null)
         {
-            Forget(InvokeScriptAsync($"window.lecternHost && window.lecternHost.setZoom({zoom});"), "change Lectern zoom");
+            _tasks.Run(InvokeScriptAsync($"window.lecternHost && window.lecternHost.setZoom({zoom});"), "change Lectern zoom");
         }
     }
 
@@ -342,28 +344,13 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
         }
     }
 
-    private async void Forget(Task task, string operation)
-    {
-        try
-        {
-            await task;
-        }
-        catch (OperationCanceledException)
-        {
-            // A newer PDF/document superseded this operation.
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException and not AccessViolationException)
-        {
-            _errors.Report(exception, operation);
-        }
-    }
-
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
         _loadCancellation?.Cancel();
         _loadCancellation?.Dispose();
+        _tasks.Dispose();
         _document.DocumentChanged -= OnDocumentChanged;
         _document.Dispose();
         LecternWebView.NavigationCompleted -= OnNavigationCompleted;

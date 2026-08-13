@@ -227,7 +227,7 @@ public sealed class MerdPackageRepository : IProjectRepository
             ByteEntry(documentEntry, documentBytes),
             ByteEntry(manifestEntry, manifestBytes)
         };
-        entries.AddRange(_assetSource.NewBlobEntries(project, manifest, existingEntries));
+        entries.AddRange(MerdAssetSource.NewBlobEntries(project, manifest, existingEntries));
         entries.Add(ByteEntry($"{root}/commit.json", commitBytes));
         return new ZipRevisionWriteRequest(revisionId, entries);
     }

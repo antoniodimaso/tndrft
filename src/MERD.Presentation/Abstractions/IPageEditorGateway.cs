@@ -24,7 +24,11 @@ public interface IPageEditorGateway : IMerdEditorPluginChannel
     void SetZoom(double zoomFactor);
 }
 
-public sealed record EditorPageSnapshotEventArgs(Guid PageContentId, PageContent Content);
+public sealed class EditorPageSnapshotEventArgs(Guid pageContentId, PageContent content) : EventArgs
+{
+    public Guid PageContentId { get; } = pageContentId;
+    public PageContent Content { get; } = content;
+}
 
 public sealed class EditorStatusChangedEventArgs : EventArgs
 {

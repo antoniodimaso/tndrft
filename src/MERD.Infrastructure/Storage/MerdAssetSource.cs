@@ -40,7 +40,7 @@ internal sealed class MerdAssetSource(IZipRevisionStore revisions)
             ? new HashSet<string>(StringComparer.Ordinal)
             : await revisions.ListEntriesAsync(storagePath, parentIndex, cancellationToken).ConfigureAwait(false);
 
-    public IEnumerable<ZipRevisionEntrySource> NewBlobEntries(
+    public static IEnumerable<ZipRevisionEntrySource> NewBlobEntries(
         MerdProject project,
         MerdManifest manifest,
         IReadOnlySet<string> storedEntries)

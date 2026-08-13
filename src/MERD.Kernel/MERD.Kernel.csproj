@@ -3,5 +3,6 @@
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>MERD.Kernel</RootNamespace>
     <AssemblyName>MERD.Kernel</AssemblyName>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
 </Project>

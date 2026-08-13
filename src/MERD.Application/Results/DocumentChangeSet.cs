@@ -29,7 +29,12 @@ public sealed record DocumentChangeSet(
         [], [], [], [assetId], ImmutableHashSet.Create<string>(StringComparer.Ordinal));
 }
 
-public sealed record DocumentChangedEventArgs(
-    long PreviousRevision,
-    long Revision,
-    DocumentChangeSet Changes);
+public sealed class DocumentChangedEventArgs(
+    long previousRevision,
+    long revision,
+    DocumentChangeSet changes) : EventArgs
+{
+    public long PreviousRevision { get; } = previousRevision;
+    public long Revision { get; } = revision;
+    public DocumentChangeSet Changes { get; } = changes;
+}

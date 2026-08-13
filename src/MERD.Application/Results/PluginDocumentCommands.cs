@@ -39,7 +39,7 @@ public sealed class UpsertPluginDocumentStateCommand : IDocumentCommand<bool>
     public DocumentCommandResult<bool> Execute(MerdProject project)
     {
         if (string.IsNullOrWhiteSpace(_pluginId) || string.IsNullOrWhiteSpace(_typeId) || _schemaVersion < 1)
-            return DocumentCommandResult<bool>.Failure(project, "The plug-in state identity is invalid.");
+            return DocumentCommandResult.Failure<bool>(project, "The plug-in state identity is invalid.");
 
         var replacement = new PluginDocumentState
         {
@@ -57,7 +57,7 @@ public sealed class UpsertPluginDocumentStateCommand : IDocumentCommand<bool>
             .ThenBy(state => state.TypeId, StringComparer.Ordinal)
             .ToImmutableArray();
         var updated = project with { Document = project.Document with { PluginStates = states } };
-        return DocumentCommandResult<bool>.Success(updated, true);
+        return DocumentCommandResult.Success(updated, true);
     }
 }
 
@@ -67,9 +67,9 @@ public sealed class RemoveUnreferencedAssetCommand(Guid assetId) : IDocumentComm
     public DocumentCommandResult<bool> Execute(MerdProject project)
     {
         if (DocumentAssetReferences.Collect(project.Document).Contains(assetId))
-            return DocumentCommandResult<bool>.Failure(project, "The asset is still referenced by the document.");
+            return DocumentCommandResult.Failure<bool>(project, "The asset is still referenced by the document.");
         if (!project.Assets.ContainsKey(assetId))
-            return DocumentCommandResult<bool>.Failure(project, "The asset no longer exists.");
-        return DocumentCommandResult<bool>.Success(project with { Assets = project.Assets.Remove(assetId) }, true);
+            return DocumentCommandResult.Failure<bool>(project, "The asset no longer exists.");
+        return DocumentCommandResult.Success(project with { Assets = project.Assets.Remove(assetId) }, true);
     }
 }

@@ -72,7 +72,7 @@ public sealed class DocumentStructureService(DocumentSession session)
             var editor = DocumentTreeEditor.Create(project);
             var node = page ? DocumentNode.PageNode(title) : DocumentNode.Chapter(title);
             editor.Add(parentId, node, page);
-            return DocumentCommandResult<DocumentNode>.Success(editor.Apply(project), node);
+            return DocumentCommandResult.Success(editor.Apply(project), node);
         }
     }
 
@@ -82,10 +82,10 @@ public sealed class DocumentStructureService(DocumentSession session)
         public DocumentCommandResult<bool> Execute(MerdProject project)
         {
             var editor = DocumentTreeEditor.Create(project);
-            if (!editor.TryGet(nodeId, out var node)) return DocumentCommandResult<bool>.Failure(project, "The document node no longer exists.");
-            if (string.Equals(node.Title, title, StringComparison.Ordinal)) return DocumentCommandResult<bool>.Failure(project, "The title did not change.");
+            if (!editor.TryGet(nodeId, out var node)) return DocumentCommandResult.Failure<bool>(project, "The document node no longer exists.");
+            if (string.Equals(node.Title, title, StringComparison.Ordinal)) return DocumentCommandResult.Failure<bool>(project, "The title did not change.");
             node.Title = title;
-            return DocumentCommandResult<bool>.Success(editor.Apply(project), true);
+            return DocumentCommandResult.Success(editor.Apply(project), true);
         }
     }
 
@@ -95,10 +95,10 @@ public sealed class DocumentStructureService(DocumentSession session)
         public DocumentCommandResult<bool> Execute(MerdProject project)
         {
             var editor = DocumentTreeEditor.Create(project);
-            if (!editor.TryGet(nodeId, out var node)) return DocumentCommandResult<bool>.Failure(project, "The document node no longer exists.");
-            if (node.CountPages() >= editor.PageCount) return DocumentCommandResult<bool>.Failure(project, "The last page cannot be deleted.");
-            if (!editor.Remove(nodeId)) return DocumentCommandResult<bool>.Failure(project, "The document node could not be removed.");
-            return DocumentCommandResult<bool>.Success(DocumentAssetReferences.RemoveUnreferenced(editor.Apply(project)), true);
+            if (!editor.TryGet(nodeId, out var node)) return DocumentCommandResult.Failure<bool>(project, "The document node no longer exists.");
+            if (node.CountPages() >= editor.PageCount) return DocumentCommandResult.Failure<bool>(project, "The last page cannot be deleted.");
+            if (!editor.Remove(nodeId)) return DocumentCommandResult.Failure<bool>(project, "The document node could not be removed.");
+            return DocumentCommandResult.Success(DocumentAssetReferences.RemoveUnreferenced(editor.Apply(project)), true);
         }
     }
 
@@ -109,10 +109,10 @@ public sealed class DocumentStructureService(DocumentSession session)
         {
             var editor = DocumentTreeEditor.Create(project);
             if (!editor.CanMove(nodeId, targetId, placement))
-                return DocumentCommandResult<bool>.Failure(project, "The requested document move is not valid.");
+                return DocumentCommandResult.Failure<bool>(project, "The requested document move is not valid.");
             if (!editor.Move(nodeId, targetId, placement))
-                return DocumentCommandResult<bool>.Failure(project, "The document node is already at that position.");
-            return DocumentCommandResult<bool>.Success(editor.Apply(project), true);
+                return DocumentCommandResult.Failure<bool>(project, "The document node is already at that position.");
+            return DocumentCommandResult.Success(editor.Apply(project), true);
         }
     }
 
