@@ -32,21 +32,13 @@ public static class MerdApplicationComposition
 
         var plugins = new MerdPluginRegistry();
         var pluginRuntime = new MerdPluginLoader(Path.Combine(paths.CacheDirectory, "VerifiedPlugins"), clock);
-        var session = new DocumentSession(clock);
-        var documentOperations = new DocumentOperationGate();
-        IProjectRepository repository = new PluginAwareProjectRepository(
-            new MerdPackageRepository(clock), plugins, errors);
-        var recovery = new DocumentRecoveryService(repository, paths, errors, clock);
-        var documents = new DocumentService(
-            session,
-            repository,
-            clock,
-            errors,
-            recovery,
-            documentOperations,
-            dispatcher);
-        var structure = new DocumentStructureService(session);
-        var assets = new AssetService(session, new LocalAssetFileReader(), dispatcher);
+        var documentComposition = DocumentCompositionFactory.Create(paths, errors, clock, dispatcher, plugins);
+        var session = documentComposition.Session;
+        var documentOperations = documentComposition.Operations;
+        var recovery = documentComposition.Recovery;
+        var documents = documentComposition.Documents;
+        var structure = documentComposition.Structure;
+        var assets = documentComposition.Assets;
         var mapper = new TiptapDocumentMapper(plugins, errors);
         var editor = new NativeWebEditorGateway(errors, mapper);
         var stateCoordinator = new DocumentStateCoordinator();
@@ -93,15 +85,11 @@ public static class MerdApplicationComposition
             .ConfigureAwait(true);
         plugins.Seal();
 
-        var importers = CreateImporters(plugins, errors);
-        var exporters = CreateExporters(plugins, errors);
-        var conversion = new ImportExportCoordinator(
-            importers,
-            exporters.Values,
-            session,
-            errors,
-            documentOperations,
-            dispatcher);
+        var importExport = ImportExportCompositionFactory.Create(
+            plugins, errors, session, documentOperations, dispatcher);
+        var importers = importExport.Importers;
+        var exporters = importExport.Exporters;
+        var conversion = importExport.Conversion;
         var exportCoordinator = new DesktopExportCoordinator(
             exporters,
             conversion,
@@ -146,38 +134,6 @@ public static class MerdApplicationComposition
         var window = new MainWindow(dependencies);
         windows.Attach(window);
         return window;
-    }
-
-    private static IReadOnlyList<IDocumentImporter> CreateImporters(
-        IReadOnlyMerdPluginRegistry plugins,
-        IErrorHandler errors)
-    {
-        var result = new List<IDocumentImporter>();
-        foreach (var registered in plugins.Importers)
-        {
-            try { result.Add(registered.Contribution.CreateImporter()); }
-            catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
-            {
-                errors.Report(exception, $"initialize importer '{registered.Contribution.Id}'", notifyUser: false);
-            }
-        }
-        return result;
-    }
-
-    private static IReadOnlyDictionary<string, IDocumentExporter> CreateExporters(
-        IReadOnlyMerdPluginRegistry plugins,
-        IErrorHandler errors)
-    {
-        var result = new Dictionary<string, IDocumentExporter>(StringComparer.Ordinal);
-        foreach (var registered in plugins.Exporters)
-        {
-            try { result.Add(registered.Contribution.Id, registered.Contribution.CreateExporter()); }
-            catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
-            {
-                errors.Report(exception, $"initialize exporter '{registered.Contribution.Id}'", notifyUser: false);
-            }
-        }
-        return result;
     }
 
     private static void WritePluginDiagnostics(IReadOnlyMerdPluginRegistry plugins, IErrorHandler errors)
