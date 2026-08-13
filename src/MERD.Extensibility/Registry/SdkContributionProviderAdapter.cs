@@ -3,7 +3,6 @@ using MERD.Domain.Blocks;
 using MERD.Domain.Documents;
 using MERD.Extensibility.Contracts;
 using MERD.Extensibility.Contributions;
-using MERD.Extensibility.Services;
 using MERD.Plugin.SDK;
 
 namespace MERD.Extensibility.Registry;
@@ -11,24 +10,24 @@ namespace MERD.Extensibility.Registry;
 internal sealed class SdkContributionProviderAdapter(
     string pluginId,
     PluginContext context,
-    MerdHostContext hostServices,
+    PluginHostAdapters hostAdapters,
     IPluginContributionProvider provider) : IMerdContributionProvider
 {
     public void RegisterContributions(IMerdPluginRegistry registry)
-        => provider.RegisterContributions(new Registry(pluginId, context, hostServices, registry));
+        => provider.RegisterContributions(new Registry(pluginId, context, hostAdapters, registry));
 
     private sealed class Registry(
         string pluginId,
         PluginContext context,
-        MerdHostContext hostServices,
+        PluginHostAdapters hostAdapters,
         IMerdPluginRegistry registry) : IPluginContributionRegistry
     {
         public void AddCommand(PluginCommandContribution contribution)
             => registry.AddCommand(new MerdCommandContribution(
                 contribution.Id,
                 contribution.Title,
-                (_, cancellationToken) => contribution.ExecuteAsync(context, cancellationToken),
-                contribution.CanExecute is null ? null : _ => contribution.CanExecute(context),
+                cancellationToken => contribution.ExecuteAsync(context, cancellationToken),
+                contribution.CanExecute is null ? null : () => contribution.CanExecute(context),
                 contribution.Order));
 
         public void AddMenuItem(PluginMenuItemContribution contribution)
@@ -61,16 +60,14 @@ internal sealed class SdkContributionProviderAdapter(
                 contribution.Title,
                 (MerdPanelPlacement)contribution.DefaultPlacement,
                 contribution.DefaultSize,
-                    services => services.GetRequired<IMerdPluginPanelAdapterRegistry>()
-                    .CreateView(pluginId, contribution.Id, context),
+                    () => hostAdapters.Panels.CreateView(pluginId, contribution.Id, context),
                 contribution.Order));
 
         public void AddImporter(PluginImporterContribution contribution)
             => registry.AddImporter(new MerdImporterContribution(
                 contribution.Id,
                 contribution.Title,
-                services => services.GetRequired<IMerdPluginFormatAdapterRegistry>()
-                    .CreateImporter(pluginId, contribution.AdapterId),
+                () => hostAdapters.Formats.CreateImporter(pluginId, contribution.AdapterId),
                 contribution.Order));
 
         public void AddExporter(PluginExporterContribution contribution)
@@ -78,8 +75,7 @@ internal sealed class SdkContributionProviderAdapter(
                 contribution.Id,
                 contribution.Title,
                 contribution.DefaultExtension,
-                services => services.GetRequired<IMerdPluginFormatAdapterRegistry>()
-                    .CreateExporter(pluginId, contribution.AdapterId),
+                () => hostAdapters.Formats.CreateExporter(pluginId, contribution.AdapterId),
                 contribution.Order));
 
         public void AddBlock(PluginContentContribution contribution)
@@ -95,8 +91,7 @@ internal sealed class SdkContributionProviderAdapter(
                 Migrate: CreateMigration(contribution)));
 
         public void AddHostBlock(PluginHostContentContribution contribution)
-            => registry.AddDocumentBlock(hostServices
-                .GetRequired<IMerdPluginContentAdapterRegistry>()
+            => registry.AddDocumentBlock(hostAdapters.Content
                 .CreateBlock(pluginId, contribution));
 
         public void AddInline(PluginContentContribution contribution)
@@ -135,7 +130,7 @@ internal sealed class SdkContributionProviderAdapter(
             => registry.AddFileDropHandler(new MerdFileDropContribution(
                 contribution.Id,
                 contribution.Extensions,
-                (_, path, cancellationToken) => contribution.HandleAsync(context, path, cancellationToken),
+                (path, cancellationToken) => contribution.HandleAsync(context, path, cancellationToken),
                 contribution.Order));
 
         private static Func<int, System.Text.Json.Nodes.JsonObject, System.Text.Json.Nodes.JsonObject>? CreateMigration(

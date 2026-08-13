@@ -110,7 +110,6 @@ public sealed partial class MainWindow : Window, IDisposable
                 PanelsMenuItem,
                 PluginToolbarGroups),
             _plugins,
-            dependencies.PluginServices,
             _errors,
             dependencies.ExportCoordinator,
             _toolPanels,
@@ -136,7 +135,7 @@ public sealed partial class MainWindow : Window, IDisposable
         {
             _toolPanels.Initialize();
             _pluginUi.UpdatePanelMenuHeaders();
-            _editorGateway.Attach(EditorWebView, _webAssets.GetEditorUri(_plugins));
+            _editorGateway.Attach(EditorWebView, _webAssets.GetEditorUri(CreateEditorPluginAssets(_plugins)));
             ApplyEditorTheme();
             await _documentRecovery.OfferLatestRecoveryAsync();
             await _viewModel.InitializeAsync();
@@ -146,6 +145,31 @@ public sealed partial class MainWindow : Window, IDisposable
     }
 
     private void OnClosed(object? sender, EventArgs e) => Dispose();
+
+    private static EditorPluginAssets CreateEditorPluginAssets(IReadOnlyMerdPluginRegistry plugins)
+        => new(
+            plugins.DocumentBlocks
+                .Select(item => item.Contribution.EditorNodeType)
+                .Where(type => !string.IsNullOrWhiteSpace(type))
+                .Select(type => type!)
+                .Distinct(StringComparer.Ordinal)
+                .ToArray(),
+            plugins.InlineContents
+                .Select(item => item.Contribution.EditorNodeType)
+                .Where(type => !string.IsNullOrWhiteSpace(type))
+                .Select(type => type!)
+                .Distinct(StringComparer.Ordinal)
+                .ToArray(),
+            plugins.EditorExtensions.Select(item => new EditorExtensionAsset(
+                item.Owner.Id,
+                item.Contribution.Id,
+                item.Contribution.Order,
+                item.Contribution.ScriptPath,
+                item.Contribution.StylePath)).ToArray(),
+            plugins.DocumentBlocks.Any(item => item.Contribution.ToEditorNode is not null
+                || item.Contribution.ToEditorNodeWithContext is not null)
+            || plugins.InlineContents.Any(item => item.Contribution.ToEditorNode is not null
+                || item.Contribution.ToEditorNodeWithContext is not null));
 
     public void Dispose()
     {

@@ -11,7 +11,6 @@ using MERD.Extensibility.Contracts;
 using MERD.Extensibility.Contributions;
 using MERD.Extensibility.Loading;
 using MERD.Extensibility.Registry;
-using MERD.Extensibility.Services;
 using MERD.UI.Contracts;
 
 namespace MERD.Avalonia.Views;
@@ -29,7 +28,6 @@ internal sealed record PluginUiHosts(
 internal sealed class PluginUiCoordinator(
     PluginUiHosts hosts,
     IReadOnlyMerdPluginRegistry plugins,
-    MerdHostContext pluginServices,
     IErrorHandler errors,
     DesktopExportCoordinator exports,
     ToolPanelManager panels,
@@ -63,8 +61,8 @@ internal sealed class PluginUiCoordinator(
             {
                 try
                 {
-                    visible = registered.Contribution.IsVisible?.Invoke(pluginServices) ?? true;
-                    enabled = visible && (registered.Contribution.CanExecute?.Invoke(pluginServices) ?? true);
+                    visible = registered.Contribution.IsVisible?.Invoke() ?? true;
+                    enabled = visible && (registered.Contribution.CanExecute?.Invoke() ?? true);
                     _reportedCommandStateFailures.Remove(commandId);
                 }
                 catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
@@ -114,7 +112,7 @@ internal sealed class PluginUiCoordinator(
         {
             try
             {
-                var view = registered.Contribution.CreateView(pluginServices) as Control
+                var view = registered.Contribution.CreateView() as Control
                     ?? throw new InvalidOperationException(
                         $"Panel '{registered.Contribution.Id}' did not create an Avalonia Control.");
                 if (view is IMerdStateFlushParticipant flusher)
@@ -275,7 +273,7 @@ internal sealed class PluginUiCoordinator(
 
         await errors.RunAsync(
             $"execute command '{commandId}' from plug-in '{registered.Owner.Id}'",
-            () => registered.Contribution.ExecuteAsync(pluginServices, CancellationToken.None).AsTask());
+            () => registered.Contribution.ExecuteAsync(CancellationToken.None).AsTask());
         RefreshCommandStates();
     }
 

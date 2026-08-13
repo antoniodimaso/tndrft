@@ -6,7 +6,6 @@ using MERD.Application.Abstractions;
 using MERD.Extensibility.Contracts;
 using MERD.Extensibility.Contributions;
 using MERD.Extensibility.Registry;
-using MERD.Extensibility.Services;
 using MERD.Plugin.SDK;
 
 namespace MERD.Extensibility.Loading;
@@ -46,7 +45,7 @@ public sealed class MerdPluginLoader : IAsyncDisposable
         IEnumerable<MerdPluginSource> sources,
         Version applicationVersion,
         MerdPluginRegistry registry,
-        MerdHostContext hostContext,
+        PluginHostAdapters hostAdapters,
         IMerdPluginSettingsStore settingsStore,
         Action<Exception, string>? reportError = null,
         Func<string, PluginContext>? pluginContextFactory = null,
@@ -56,7 +55,7 @@ public sealed class MerdPluginLoader : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(sources);
         ArgumentNullException.ThrowIfNull(applicationVersion);
         ArgumentNullException.ThrowIfNull(registry);
-        ArgumentNullException.ThrowIfNull(hostContext);
+        ArgumentNullException.ThrowIfNull(hostAdapters);
         ArgumentNullException.ThrowIfNull(settingsStore);
         _reportError = reportError;
 
@@ -169,7 +168,7 @@ public sealed class MerdPluginLoader : IAsyncDisposable
                         manifest,
                         source.Origin,
                         registry,
-                        hostContext,
+                        hostAdapters,
                         pluginContextFactory,
                         cancellationToken).ConfigureAwait(false);
                     entries.Add(ToCatalogEntry(registry.Plugins.Single(item => item.Metadata.Id == manifest.Id), configuredEnabled));
@@ -363,7 +362,7 @@ public sealed class MerdPluginLoader : IAsyncDisposable
         MerdPluginManifest manifest,
         MerdPluginOrigin origin,
         MerdPluginRegistry registry,
-        MerdHostContext hostContext,
+        PluginHostAdapters hostAdapters,
         Func<string, PluginContext>? pluginContextFactory,
         CancellationToken cancellationToken)
     {
@@ -409,7 +408,7 @@ public sealed class MerdPluginLoader : IAsyncDisposable
                     catalogPackagePath,
                     manifest.Capabilities,
                     new PackagedContributionProvider(
-                        new SdkContributionProviderAdapter(manifest.Id, sdkContext!, hostContext, sdkContributions),
+                        new SdkContributionProviderAdapter(manifest.Id, sdkContext!, hostAdapters, sdkContributions),
                         manifest,
                         packagePath));
             }

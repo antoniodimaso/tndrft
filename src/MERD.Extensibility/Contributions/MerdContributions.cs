@@ -3,7 +3,6 @@ using MERD.Application.Abstractions;
 using MERD.Domain.Blocks;
 using MERD.Domain.Documents;
 using MERD.Extensibility.Contracts;
-using MERD.Extensibility.Services;
 
 namespace MERD.Extensibility.Contributions;
 
@@ -37,10 +36,10 @@ public abstract record MerdContribution(string Id, int Order = 0)
 public sealed record MerdCommandContribution(
     string Id,
     string Title,
-    Func<MerdHostContext, CancellationToken, ValueTask> ExecuteAsync,
-    Func<MerdHostContext, bool>? CanExecute = null,
+    Func<CancellationToken, ValueTask> ExecuteAsync,
+    Func<bool>? CanExecute = null,
     int Order = 0,
-    Func<MerdHostContext, bool>? IsVisible = null) : MerdContribution(Id, Order);
+    Func<bool>? IsVisible = null) : MerdContribution(Id, Order);
 
 public sealed record MerdMenuItemContribution(
     string Id,
@@ -68,20 +67,20 @@ public sealed record MerdPanelContribution(
     string Title,
     MerdPanelPlacement DefaultPlacement,
     double DefaultSize,
-    Func<MerdHostContext, object> CreateView,
+    Func<object> CreateView,
     int Order = 0) : MerdContribution(Id, Order);
 
 public sealed record MerdImporterContribution(
     string Id,
     string Title,
-    Func<MerdHostContext, IDocumentImporter> CreateImporter,
+    Func<IDocumentImporter> CreateImporter,
     int Order = 0) : MerdContribution(Id, Order);
 
 public sealed record MerdExporterContribution(
     string Id,
     string Title,
     string DefaultExtension,
-    Func<MerdHostContext, IDocumentExporter> CreateExporter,
+    Func<IDocumentExporter> CreateExporter,
     int Order = 0) : MerdContribution(Id, Order);
 
 /// <param name="Migrate">
@@ -146,7 +145,7 @@ public sealed record MerdEditorExtensionContribution(
 public sealed record MerdFileDropContribution(
     string Id,
     IReadOnlyCollection<string> Extensions,
-    Func<MerdHostContext, string, CancellationToken, ValueTask> HandleAsync,
+    Func<string, CancellationToken, ValueTask> HandleAsync,
     int Order = 0) : MerdContribution(Id, Order);
 
 public sealed record RegisteredContribution<T>(MerdPluginMetadata Owner, T Contribution)

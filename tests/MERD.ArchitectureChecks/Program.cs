@@ -42,7 +42,7 @@ public sealed class MerdArchitectureTests : IDisposable
     [Fact] public void ManifestBackedOrigin() => CheckExplicitOrigin();
     [Fact] public void RegistryCollisionsAndRollback() => CheckRegistryIsolation();
     [Fact] public void RegistryOrderingAndEditorProtection() => CheckRegistryValidation();
-    [Fact] public void ServiceRegistrationCollision() => CheckServiceCollision();
+    [Fact] public void PluginHostUsesExplicitAdapters() => CheckExplicitPluginHostAdapters();
     [Fact] public void OpaquePluginDataRoundTrip() => CheckOpaqueDataRoundTrip();
     [Fact] public void FailedContentMigrationPreservesData() => CheckMigrationFailure();
     [Fact] public void PluginContentContractsHaveNoNativeAdapters() => CheckPluginContentContractBoundary();
@@ -214,12 +214,11 @@ public sealed class MerdArchitectureTests : IDisposable
             "Two plug-ins must not claim the same dropped-file extension.");
     }
 
-    static void CheckServiceCollision()
+    static void CheckExplicitPluginHostAdapters()
     {
-        var services = new MerdHostContext();
-        services.Add<string>("host");
-        AssertThrows<InvalidOperationException>(() => services.Add<string>("collision"),
-            "Duplicate services must fail.");
+        Assert(typeof(PluginHostAdapters).GetProperties().Select(property => property.PropertyType).All(type =>
+                type != typeof(IServiceProvider) && type.Name != "MerdHostContext"),
+            "The plug-in host boundary still exposes a service locator.");
     }
 
     static void CheckOpaqueDataRoundTrip()
@@ -487,7 +486,7 @@ public sealed class MerdArchitectureTests : IDisposable
             var loader = new MerdPluginLoader();
             using var catalog = await loader.LoadAsync(
                 [new MerdPluginSource(root, MerdPluginOrigin.Native)],
-                new Version(0, 4, 0), new MerdPluginRegistry(), new MerdHostContext(),
+                new Version(0, 4, 0), new MerdPluginRegistry(), TestHostAdapters(),
                 new MemoryPluginSettingsStore(), pluginContextFactory: id => new PluginContext(
                     id, tracker, tracker, tracker, tracker, tracker, tracker, tracker, CancellationToken.None));
             await loader.DisposeAsync();
@@ -514,7 +513,7 @@ public sealed class MerdArchitectureTests : IDisposable
                     ],
                     new Version(0, 4, 0),
                     new MerdPluginRegistry(),
-                    new MerdHostContext(),
+                    TestHostAdapters(),
                     new MemoryPluginSettingsStore(new MerdPluginSettings
                     {
                         Enabled = new Dictionary<string, bool>(StringComparer.Ordinal) { ["test.removed"] = true }
@@ -1694,6 +1693,11 @@ public sealed class MerdArchitectureTests : IDisposable
         Assert(!domainProject.Contains("Avalonia", StringComparison.OrdinalIgnoreCase)
             && !domainProject.Contains("Infrastructure", StringComparison.OrdinalIgnoreCase),
             "Domain depends on UI or infrastructure.");
+        var uiContractsProject = File.ReadAllText(Path.Combine(root, "src", "MERD.UI.Contracts", "MERD.UI.Contracts.csproj"));
+        Assert(!uiContractsProject.Contains("MERD.Extensibility", StringComparison.OrdinalIgnoreCase),
+            "UI.Contracts depends on the plug-in runtime instead of host-neutral UI descriptions.");
+        Assert(!File.Exists(Path.Combine(root, "src", "MERD.Extensibility", "Services", "MerdHostContext.cs")),
+            "The host service locator still exists after typed adapter migration.");
         var mainWindow = File.ReadAllText(Path.Combine(root, "src", "MERD.Avalonia", "Views", "MainWindow.axaml.cs"));
         var pluginUi = File.ReadAllText(Path.Combine(root, "src", "MERD.Avalonia", "Views", "PluginUiCoordinator.cs"));
         var desktopExport = File.ReadAllText(Path.Combine(root, "src", "MERD.Avalonia", "Services", "DesktopExportCoordinator.cs"));
@@ -1778,7 +1782,7 @@ public sealed class MerdArchitectureTests : IDisposable
         List<Exception> errors)
         => loader.LoadAsync(
                 [new MerdPluginSource(root, MerdPluginOrigin.External)],
-                new Version(0, 4, 0), registry, new MerdHostContext(), settings,
+                new Version(0, 4, 0), registry, TestHostAdapters(), settings,
                 (exception, _) => errors.Add(exception),
                 pluginContextFactory: id =>
                 {
@@ -1787,6 +1791,32 @@ public sealed class MerdArchitectureTests : IDisposable
                         id, capabilities, capabilities, capabilities, capabilities,
                         capabilities, capabilities, capabilities, CancellationToken.None);
                 });
+
+    static PluginHostAdapters TestHostAdapters()
+    {
+        var adapters = new ThrowingHostAdapters();
+        return new PluginHostAdapters(adapters, adapters, adapters);
+    }
+
+    private sealed class ThrowingHostAdapters :
+        IMerdPluginPanelAdapterRegistry,
+        IMerdPluginFormatAdapterRegistry,
+        IMerdPluginContentAdapterRegistry
+    {
+        public object CreateView(string pluginId, string panelId, PluginContext context)
+            => throw new NotSupportedException("UI adapters are not used by this test.");
+
+        public IDocumentImporter CreateImporter(string pluginId, string adapterId)
+            => throw new NotSupportedException("Importer adapters are not used by this test.");
+
+        public IDocumentExporter CreateExporter(string pluginId, string adapterId)
+            => throw new NotSupportedException("Exporter adapters are not used by this test.");
+
+        public MerdDocumentBlockContribution CreateBlock(
+            string pluginId,
+            PluginHostContentContribution contribution)
+            => throw new NotSupportedException("Content adapters are not used by this test.");
+    }
 
     static void Register(
         MerdPluginRegistry registry,
@@ -2068,14 +2098,14 @@ public sealed class MerdArchitectureTests : IDisposable
     sealed class CommandProvider(string id, int order) : IMerdContributionProvider
     {
         public void RegisterContributions(IMerdPluginRegistry registry)
-            => registry.AddCommand(new MerdCommandContribution(id, id, (_, _) => ValueTask.CompletedTask, Order: order));
+            => registry.AddCommand(new MerdCommandContribution(id, id, _ => ValueTask.CompletedTask, Order: order));
     }
 
     sealed class ThrowingContributionProvider : IMerdContributionProvider
     {
         public void RegisterContributions(IMerdPluginRegistry registry)
         {
-            registry.AddCommand(new MerdCommandContribution("failing.command", "Fail", (_, _) => ValueTask.CompletedTask));
+            registry.AddCommand(new MerdCommandContribution("failing.command", "Fail", _ => ValueTask.CompletedTask));
             throw new InvalidOperationException("Expected registration failure.");
         }
     }
@@ -2084,8 +2114,8 @@ public sealed class MerdArchitectureTests : IDisposable
     {
         public void RegisterContributions(IMerdPluginRegistry registry)
         {
-            registry.AddCommand(new MerdCommandContribution("command.b", "B", (_, _) => ValueTask.CompletedTask, Order: 20));
-            registry.AddCommand(new MerdCommandContribution("command.a", "A", (_, _) => ValueTask.CompletedTask, Order: 10));
+            registry.AddCommand(new MerdCommandContribution("command.b", "B", _ => ValueTask.CompletedTask, Order: 20));
+            registry.AddCommand(new MerdCommandContribution("command.a", "A", _ => ValueTask.CompletedTask, Order: 10));
         }
     }
 
@@ -2111,7 +2141,7 @@ public sealed class MerdArchitectureTests : IDisposable
     {
         public void RegisterContributions(IMerdPluginRegistry registry)
             => registry.AddFileDropHandler(new MerdFileDropContribution(
-                id, [extension], (_, _, _) => ValueTask.CompletedTask));
+                id, [extension], (_, _) => ValueTask.CompletedTask));
     }
 
     sealed class MigrationProvider : IMerdContributionProvider

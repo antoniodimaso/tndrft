@@ -32,7 +32,6 @@ public static class MerdApplicationComposition
 
         var plugins = new MerdPluginRegistry();
         var pluginRuntime = new MerdPluginLoader(Path.Combine(paths.CacheDirectory, "VerifiedPlugins"), clock);
-        var pluginServices = new MerdHostContext();
         var session = new DocumentSession(clock);
         var documentOperations = new DocumentOperationGate();
         IProjectRepository repository = new PluginAwareProjectRepository(
@@ -56,38 +55,23 @@ public static class MerdApplicationComposition
         var toolPanels = new MerdToolPanelService();
         IEmbeddedWebAssetProvider webAssets = new EditorAssetLocator(paths, clock, errors);
 
-        pluginServices.Add<IErrorHandler>(errors);
-        pluginServices.Add<IMessageService>(dialogs);
-        pluginServices.Add<IFileDialogService>(dialogs);
-        pluginServices.Add<IAppPaths>(paths);
-        pluginServices.Add<IApplicationDispatcher>(dispatcher);
-        pluginServices.Add<IReadOnlyMerdPluginRegistry>(plugins);
-        pluginServices.Add(session);
-        pluginServices.Add(documents);
-        pluginServices.Add(structure);
-        pluginServices.Add(assets);
-        pluginServices.Add<IPageEditorGateway>(editor);
-        pluginServices.Add<IMerdEditorPluginChannel>(editor);
-        pluginServices.Add<IDocumentStateCoordinator>(stateCoordinator);
-        pluginServices.Add<IMerdWorkspaceNavigator>(navigator);
-        pluginServices.Add<IMerdToolPanelService>(toolPanels);
-        pluginServices.Add<IDocumentRecoveryService>(recovery);
-        pluginServices.Add(webAssets);
-        pluginServices.Add<IMerdPluginFormatAdapterRegistry>(new NativePluginFormatAdapters());
         var nativePluginUi = new NativePluginUiAdapters(
             session, structure, stateCoordinator, navigator, errors,
             assets, dialogs, webAssets);
-        pluginServices.Add<IMerdPluginPanelAdapterRegistry>(nativePluginUi);
-        pluginServices.Add<IMerdPluginContentAdapterRegistry>(nativePluginUi);
+        var hostAdapters = new PluginHostAdapters(
+            nativePluginUi,
+            new NativePluginFormatAdapters(),
+            nativePluginUi);
 
         var applicationVersion = typeof(App).Assembly.GetName().Version ?? new Version(0, 4, 0);
         var settingsStore = new JsonPluginSettingsStore(paths);
+        IMerdEditorHost? editorHost = null;
         var pluginContextFactory = new MerdPluginContextFactory(
             session,
             navigator,
             assets,
             editor,
-            () => pluginServices.GetRequired<IMerdEditorHost>(),
+            () => editorHost ?? throw new InvalidOperationException("The editor host is not ready."),
             dialogs,
             dialogs,
             toolPanels,
@@ -102,15 +86,15 @@ public static class MerdApplicationComposition
                 ],
                 applicationVersion,
                 plugins,
-                pluginServices,
+                hostAdapters,
                 settingsStore,
                 (exception, operation) => errors.Report(exception, operation, notifyUser: false),
                 pluginContextFactory.Create)
             .ConfigureAwait(true);
         plugins.Seal();
 
-        var importers = CreateImporters(plugins, pluginServices, errors);
-        var exporters = CreateExporters(plugins, pluginServices, errors);
+        var importers = CreateImporters(plugins, errors);
+        var exporters = CreateExporters(plugins, errors);
         var conversion = new ImportExportCoordinator(
             importers,
             exporters.Values,
@@ -126,8 +110,7 @@ public static class MerdApplicationComposition
             dialogs,
             dialogs,
             errors);
-        var fileDrops = new MerdFileDropRouter(plugins, pluginServices, errors);
-        pluginServices.Add<IMerdFileDropRouter>(fileDrops);
+        var fileDrops = new MerdFileDropRouter(plugins, errors);
         var viewModel = new MainWindowViewModel(
             session,
             documents,
@@ -140,10 +123,7 @@ public static class MerdApplicationComposition
             recovery,
             navigator,
             fileDrops);
-        pluginServices.Add(viewModel);
-        pluginServices.Add<IMerdEditorHost>(viewModel);
-        pluginServices.Add<IMerdPluginCatalog>(catalog);
-        pluginServices.Seal();
+        editorHost = viewModel;
 
         WritePluginDiagnostics(plugins, errors);
         var dependencies = new MainWindowDependencies(
@@ -155,7 +135,6 @@ public static class MerdApplicationComposition
             webAssets,
             session,
             plugins,
-            pluginServices,
             catalog,
             exportCoordinator,
             stateCoordinator,
@@ -171,13 +150,12 @@ public static class MerdApplicationComposition
 
     private static IReadOnlyList<IDocumentImporter> CreateImporters(
         IReadOnlyMerdPluginRegistry plugins,
-        MerdHostContext services,
         IErrorHandler errors)
     {
         var result = new List<IDocumentImporter>();
         foreach (var registered in plugins.Importers)
         {
-            try { result.Add(registered.Contribution.CreateImporter(services)); }
+            try { result.Add(registered.Contribution.CreateImporter()); }
             catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
             {
                 errors.Report(exception, $"initialize importer '{registered.Contribution.Id}'", notifyUser: false);
@@ -188,13 +166,12 @@ public static class MerdApplicationComposition
 
     private static IReadOnlyDictionary<string, IDocumentExporter> CreateExporters(
         IReadOnlyMerdPluginRegistry plugins,
-        MerdHostContext services,
         IErrorHandler errors)
     {
         var result = new Dictionary<string, IDocumentExporter>(StringComparer.Ordinal);
         foreach (var registered in plugins.Exporters)
         {
-            try { result.Add(registered.Contribution.Id, registered.Contribution.CreateExporter(services)); }
+            try { result.Add(registered.Contribution.Id, registered.Contribution.CreateExporter()); }
             catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
             {
                 errors.Report(exception, $"initialize exporter '{registered.Contribution.Id}'", notifyUser: false);

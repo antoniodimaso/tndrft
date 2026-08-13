@@ -2,22 +2,17 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using MERD.Application.Abstractions;
-using MERD.Extensibility.Registry;
 using MERD.UI.Contracts;
 
 namespace MERD.Avalonia.Services;
 
 public sealed class EditorAssetLocator(IAppPaths paths, IClock clock, IErrorHandler? errors = null) : IEmbeddedWebAssetProvider
 {
-    public Uri GetEditorUri(IReadOnlyMerdPluginRegistry plugins)
+    public Uri GetEditorUri(EditorPluginAssets plugins)
     {
         ArgumentNullException.ThrowIfNull(plugins);
         var sourceDirectory = GetEditorDirectory();
-        var hasMappedContent = plugins.DocumentBlocks.Any(item =>
-                item.Contribution.ToEditorNode is not null || item.Contribution.ToEditorNodeWithContext is not null)
-            || plugins.InlineContents.Any(item =>
-                item.Contribution.ToEditorNode is not null || item.Contribution.ToEditorNodeWithContext is not null);
-        if (plugins.EditorExtensions.Count == 0 && !hasMappedContent)
+        if (plugins.Extensions.Count == 0 && !plugins.HasMappedContent)
         {
             return RequireFile(sourceDirectory, "index.html", "The bundled Tiptap editor was not found.");
         }
@@ -39,19 +34,13 @@ public sealed class EditorAssetLocator(IAppPaths paths, IClock clock, IErrorHand
         return directory;
     }
 
-    private string CreateRuntimeEditorDirectory(string sourceDirectory, IReadOnlyMerdPluginRegistry plugins)
+    private string CreateRuntimeEditorDirectory(string sourceDirectory, EditorPluginAssets plugins)
     {
-        var blockNodeTypes = plugins.DocumentBlocks
-            .Select(item => item.Contribution.EditorNodeType)
-            .Where(type => !string.IsNullOrWhiteSpace(type))
-            .Select(type => type!)
+        var blockNodeTypes = plugins.BlockNodeTypes
             .Distinct(StringComparer.Ordinal)
             .OrderBy(type => type, StringComparer.Ordinal)
             .ToArray();
-        var inlineNodeTypes = plugins.InlineContents
-            .Select(item => item.Contribution.EditorNodeType)
-            .Where(type => !string.IsNullOrWhiteSpace(type))
-            .Select(type => type!)
+        var inlineNodeTypes = plugins.InlineNodeTypes
             .Distinct(StringComparer.Ordinal)
             .OrderBy(type => type, StringComparer.Ordinal)
             .ToArray();
@@ -66,15 +55,15 @@ public sealed class EditorAssetLocator(IAppPaths paths, IClock clock, IErrorHand
         {
             AppendSignature(signatureHash, nodeType);
         }
-        foreach (var item in plugins.EditorExtensions)
+        foreach (var item in plugins.Extensions)
         {
-            AppendSignature(signatureHash, item.Owner.Id);
-            AppendSignature(signatureHash, item.Contribution.Id);
-            AppendSignature(signatureHash, item.Contribution.Order.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            AppendFile(signatureHash, item.Contribution.ScriptPath);
-            if (!string.IsNullOrWhiteSpace(item.Contribution.StylePath))
+            AppendSignature(signatureHash, item.PluginId);
+            AppendSignature(signatureHash, item.ContributionId);
+            AppendSignature(signatureHash, item.Order.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            AppendFile(signatureHash, item.ScriptPath);
+            if (!string.IsNullOrWhiteSpace(item.StylePath))
             {
-                AppendFile(signatureHash, item.Contribution.StylePath);
+                AppendFile(signatureHash, item.StylePath);
             }
         }
         var hash = Convert.ToHexString(signatureHash.GetHashAndReset())[..16];
@@ -115,19 +104,19 @@ public sealed class EditorAssetLocator(IAppPaths paths, IClock clock, IErrorHand
 
         var scriptTags = new StringBuilder("  <script src=\"plugins/bootstrap.js\"></script>\n");
         var styleTags = new StringBuilder();
-        foreach (var registered in plugins.EditorExtensions)
+        foreach (var registered in plugins.Extensions)
         {
-            var identity = registered.Owner.Id + "\0" + registered.Contribution.Id;
+            var identity = registered.PluginId + "\0" + registered.ContributionId;
             var identityHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)))[..12];
-            var safeName = SanitizeFileName(registered.Owner.Id + "." + registered.Contribution.Id) + "." + identityHash;
+            var safeName = SanitizeFileName(registered.PluginId + "." + registered.ContributionId) + "." + identityHash;
             var scriptName = safeName + ".js";
-            File.Copy(registered.Contribution.ScriptPath, Path.Combine(extensionDirectory, scriptName), overwrite: true);
+            File.Copy(registered.ScriptPath, Path.Combine(extensionDirectory, scriptName), overwrite: true);
             scriptTags.Append("  <script src=\"plugins/").Append(scriptName).Append("\"></script>\n");
 
-            if (!string.IsNullOrWhiteSpace(registered.Contribution.StylePath))
+            if (!string.IsNullOrWhiteSpace(registered.StylePath))
             {
                 var styleName = safeName + ".css";
-                File.Copy(registered.Contribution.StylePath, Path.Combine(extensionDirectory, styleName), overwrite: true);
+                File.Copy(registered.StylePath, Path.Combine(extensionDirectory, styleName), overwrite: true);
                 styleTags.Append("  <link rel=\"stylesheet\" href=\"plugins/").Append(styleName).Append("\" />\n");
             }
         }

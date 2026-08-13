@@ -7,7 +7,6 @@ namespace MERD.Extensibility.Services;
 
 public sealed class MerdFileDropRouter(
     IReadOnlyMerdPluginRegistry plugins,
-    MerdHostContext services,
     IErrorHandler errors) : IMerdFileDropRouter
 {
     public bool CanHandle(string path)
@@ -20,7 +19,7 @@ public sealed class MerdFileDropRouter(
 
         try
         {
-            await handler.Contribution.HandleAsync(services, path, cancellationToken);
+            await handler.Contribution.HandleAsync(path, cancellationToken);
             return true;
         }
         catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
