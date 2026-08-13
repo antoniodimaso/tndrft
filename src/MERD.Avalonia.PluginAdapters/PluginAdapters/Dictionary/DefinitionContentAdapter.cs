@@ -16,7 +16,7 @@ namespace MERD.Avalonia.PluginAdapters.Dictionary;
 /// require polymorphic CLR metadata and would fail now that the Domain model
 /// is immutable and persistence-independent.
 /// </summary>
-internal static class DefinitionContentAdapter
+public static class DefinitionContentAdapter
 {
     public static JsonObject ToEditor(PluginBlock block, IMerdEditorMappingContext context)
     {

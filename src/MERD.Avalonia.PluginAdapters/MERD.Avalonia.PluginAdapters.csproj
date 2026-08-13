@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>MERD.Avalonia.PluginAdapters</RootNamespace>
+    <AssemblyName>MERD.Avalonia.PluginAdapters</AssemblyName>
+    <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\MERD.Domain\MERD.Domain.csproj" />
+    <ProjectReference Include="..\MERD.Kernel\MERD.Kernel.csproj" />
+    <ProjectReference Include="..\MERD.Application\MERD.Application.csproj" />
+    <ProjectReference Include="..\MERD.Extensibility\MERD.Extensibility.csproj" />
+    <ProjectReference Include="..\MERD.UI.Contracts\MERD.UI.Contracts.csproj" />
+    <ProjectReference Include="..\MERD.Plugin.SDK\MERD.Plugin.SDK.csproj" />
+    <ProjectReference Include="..\MERD.Plugins\MERD.Plugin.Dictionary\MERD.Plugin.Dictionary.csproj" />
+    <ProjectReference Include="..\MERD.Plugins\MERD.Plugin.Navigation\MERD.Plugin.Navigation.csproj" />
+    <ProjectReference Include="..\MERD.Plugins\MERD.Plugin.Lectern\MERD.Plugin.Lectern.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Controls.WebView" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+  </ItemGroup>
+</Project>

@@ -1696,6 +1696,12 @@ public sealed class MerdArchitectureTests : IDisposable
         var uiContractsProject = File.ReadAllText(Path.Combine(root, "src", "MERD.UI.Contracts", "MERD.UI.Contracts.csproj"));
         Assert(!uiContractsProject.Contains("MERD.Extensibility", StringComparison.OrdinalIgnoreCase),
             "UI.Contracts depends on the plug-in runtime instead of host-neutral UI descriptions.");
+        var desktopProject = File.ReadAllText(Path.Combine(root, "src", "MERD.Avalonia", "MERD.Avalonia.csproj"));
+        var pluginAdaptersProject = Path.Combine(root, "src", "MERD.Avalonia.PluginAdapters", "MERD.Avalonia.PluginAdapters.csproj");
+        Assert(File.Exists(pluginAdaptersProject)
+               && desktopProject.Contains("MERD.Avalonia.PluginAdapters", StringComparison.Ordinal)
+               && !Directory.Exists(Path.Combine(root, "src", "MERD.Avalonia", "PluginAdapters")),
+            "Native plug-in UI is not owned exclusively by the host adapter module.");
         Assert(!File.Exists(Path.Combine(root, "src", "MERD.Extensibility", "Services", "MerdHostContext.cs")),
             "The host service locator still exists after typed adapter migration.");
         var mainWindow = File.ReadAllText(Path.Combine(root, "src", "MERD.Avalonia", "Views", "MainWindow.axaml.cs"));

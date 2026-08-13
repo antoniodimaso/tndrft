@@ -12,6 +12,7 @@
     <ProjectReference Include="..\..\src\MERD.Infrastructure\MERD.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\MERD.ImportExport\MERD.ImportExport.csproj" />
     <ProjectReference Include="..\..\src\MERD.Avalonia\MERD.Avalonia.csproj" />
+    <ProjectReference Include="..\..\src\MERD.Avalonia.PluginAdapters\MERD.Avalonia.PluginAdapters.csproj" />
     <ProjectReference Include="..\MERD.TestPlugin\MERD.TestPlugin.csproj" />
     <ProjectReference Include="..\..\src\MERD.Plugin.SDK\MERD.Plugin.SDK.csproj" />
     <ProjectReference Include="..\..\src\MERD.Plugins\MERD.Plugin.Dictionary\MERD.Plugin.Dictionary.csproj" />

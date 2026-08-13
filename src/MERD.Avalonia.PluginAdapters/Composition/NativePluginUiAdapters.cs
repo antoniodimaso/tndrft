@@ -13,7 +13,7 @@ using MERD.Plugin.SDK;
 
 namespace MERD.Avalonia.Composition;
 
-internal sealed class NativePluginUiAdapters(
+public sealed class NativePluginUiAdapters(
     DocumentSession session,
     DocumentStructureService structure,
     IDocumentStateCoordinator stateCoordinator,
