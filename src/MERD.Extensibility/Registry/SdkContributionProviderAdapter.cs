@@ -89,7 +89,7 @@ internal sealed class SdkContributionProviderAdapter(
                 contribution.CurrentSchemaVersion,
                 contribution.EditorNodeType,
                 block => contribution.ToEditorNode(ToSdk(block)).ToJsonObject(),
-                node => ToDomainBlock(contribution.FromEditorNode(node)),
+                node => ToDomainBlock(contribution.FromEditorNode(PluginPayload.FromJsonObject(node))),
                 contribution.Order,
                 contribution.MinimumReadableSchemaVersion,
                 Migrate: CreateMigration(contribution)));
@@ -106,7 +106,7 @@ internal sealed class SdkContributionProviderAdapter(
                 contribution.CurrentSchemaVersion,
                 contribution.EditorNodeType,
                 content => contribution.ToEditorNode(ToSdk(content)).ToJsonObject(),
-                node => ToDomainInline(contribution.FromEditorNode(node)),
+                node => ToDomainInline(contribution.FromEditorNode(PluginPayload.FromJsonObject(node))),
                 contribution.Order,
                 contribution.MinimumReadableSchemaVersion,
                 Migrate: CreateMigration(contribution)));
@@ -121,7 +121,7 @@ internal sealed class SdkContributionProviderAdapter(
                     ? null
                     : contribution.Migrations.Select(step => new MerdJsonMigrationStep(
                         step.FromVersion,
-                        payload => step.Apply(payload).ToJsonObject())).ToArray(),
+                        payload => step.Apply(PluginPayload.FromJsonObject(payload)).ToJsonObject())).ToArray(),
                 contribution.Validate is null
                     ? null
                     : state => contribution.Validate(new PluginStateValue(state.Data, state.AssetIds)),
@@ -142,7 +142,8 @@ internal sealed class SdkContributionProviderAdapter(
             PluginContentContribution contribution)
             => contribution.Migrations.IsDefaultOrEmpty
                 ? null
-                : (version, payload) => ApplyMigrations(version, payload, contribution.Migrations).ToJsonObject();
+                : (version, payload) => ApplyMigrations(
+                    version, PluginPayload.FromJsonObject(payload), contribution.Migrations).ToJsonObject();
 
         private static PluginPayload ApplyMigrations(
             int version,

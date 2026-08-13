@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using MERD.Plugin.SDK;
 
 namespace MERD.Domain.Documents;
 

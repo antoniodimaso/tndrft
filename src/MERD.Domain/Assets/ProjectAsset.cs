@@ -24,6 +24,7 @@ public sealed class ProjectAsset : IAssetContent
     public string FileName { get; }
     public string MediaType { get; }
     public string Sha256 { get; }
+    public ContentHash Hash => new(Sha256);
 
     public ReadOnlyMemory<byte> Data => _data;
 

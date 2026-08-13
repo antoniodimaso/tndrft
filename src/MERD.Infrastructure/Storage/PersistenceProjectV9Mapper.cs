@@ -113,7 +113,7 @@ internal static class PersistenceProjectV9Mapper
         PersistencePluginBlockV9 value => new PluginBlock
         {
             Id = value.Id, PluginId = value.PluginId, TypeId = value.TypeId, SchemaVersion = value.SchemaVersion,
-            Data = value.Data, AssetIds = value.AssetIds.ToImmutableArray(),
+            Data = PluginPayload.FromJsonObject(value.Data), AssetIds = value.AssetIds.ToImmutableArray(),
             Fallback = ToDomain(value.Fallback), ExtensionData = ToPayload(value.ExtensionData)
         },
         _ => throw new InvalidDataException($"Unsupported persistence block '{source.GetType().Name}'.")
@@ -143,7 +143,8 @@ internal static class PersistenceProjectV9Mapper
         PluginContent = source.PluginContent is null ? null : new PluginInlineContent
         {
             PluginId = source.PluginContent.PluginId, TypeId = source.PluginContent.TypeId,
-            SchemaVersion = source.PluginContent.SchemaVersion, Data = source.PluginContent.Data,
+            SchemaVersion = source.PluginContent.SchemaVersion,
+            Data = PluginPayload.FromJsonObject(source.PluginContent.Data),
             AssetIds = source.PluginContent.AssetIds.ToImmutableArray(), Fallback = ToDomain(source.PluginContent.Fallback),
             ExtensionData = ToPayload(source.PluginContent.ExtensionData)
         }
@@ -195,11 +196,11 @@ internal static class PersistenceProjectV9Mapper
     { Label = value.Label, PlainText = value.PlainText, PreviewAssetId = value.PreviewAssetId, ExtensionData = ToExtensionData(value.ExtensionData) };
 
     private static PluginDocumentState ToDomain(PersistencePluginStateV9 value) => new()
-    { PluginId = value.PluginId, TypeId = value.TypeId, SchemaVersion = value.SchemaVersion, Data = value.Data, AssetIds = value.AssetIds.ToImmutableArray(), ExtensionData = ToPayload(value.ExtensionData) };
+    { PluginId = value.PluginId, TypeId = value.TypeId, SchemaVersion = value.SchemaVersion, Data = PluginPayload.FromJsonObject(value.Data), AssetIds = value.AssetIds.ToImmutableArray(), ExtensionData = ToPayload(value.ExtensionData) };
     private static PersistencePluginStateV9 FromDomain(PluginDocumentState value) => new()
     { PluginId = value.PluginId, TypeId = value.TypeId, SchemaVersion = value.SchemaVersion, Data = value.Data.ToJsonObject(), AssetIds = value.AssetIds.ToList(), ExtensionData = ToExtensionData(value.ExtensionData) };
     private static PluginQuarantineEntry ToDomain(PersistenceQuarantineV9 value) => new()
-    { Id = value.Id, Kind = value.Kind, PluginId = value.PluginId, TypeId = value.TypeId, SchemaVersion = value.SchemaVersion, Reason = value.Reason, Data = value.Data };
+    { Id = value.Id, Kind = value.Kind, PluginId = value.PluginId, TypeId = value.TypeId, SchemaVersion = value.SchemaVersion, Reason = value.Reason, Data = PluginPayload.FromJsonObject(value.Data) };
     private static PersistenceQuarantineV9 FromDomain(PluginQuarantineEntry value) => new()
     { Id = value.Id, Kind = value.Kind, PluginId = value.PluginId, TypeId = value.TypeId, SchemaVersion = value.SchemaVersion, Reason = value.Reason, Data = value.Data.ToJsonObject() };
 

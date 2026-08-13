@@ -19,12 +19,12 @@ internal static class BuiltInPluginContent
         PluginId = MathPluginId,
         TypeId = "formula",
         SchemaVersion = 1,
-        Data = new JsonObject
+        Data = PluginPayload.FromJsonObject(new JsonObject
         {
             ["latex"] = latex,
             ["displayMode"] = true,
             ["alignment"] = "Center"
-        },
+        }),
         Fallback = new PluginContentFallback { Label = "Math Formula", PlainText = latex }
     };
 
@@ -35,7 +35,7 @@ internal static class BuiltInPluginContent
             PluginId = MathPluginId,
             TypeId = "formula",
             SchemaVersion = 1,
-            Data = new JsonObject { ["latex"] = latex },
+            Data = PluginPayload.FromJsonObject(new JsonObject { ["latex"] = latex }),
             Fallback = new PluginContentFallback { Label = "Inline Math", PlainText = $"${latex}$" }
         },
         Style = style ?? new TextStyle()
@@ -46,7 +46,7 @@ internal static class BuiltInPluginContent
         PluginId = MediaPluginId,
         TypeId = "image",
         SchemaVersion = 1,
-        Data = new JsonObject
+        Data = PluginPayload.FromJsonObject(new JsonObject
         {
             ["assetId"] = assetId.ToString("D"),
             ["widthMm"] = 120,
@@ -55,7 +55,7 @@ internal static class BuiltInPluginContent
             ["alt"] = alt,
             ["caption"] = caption,
             ["preserveAspectRatio"] = true
-        },
+        }),
         AssetIds = assetId == Guid.Empty ? [] : [assetId],
         Fallback = new PluginContentFallback { Label = "Image", PlainText = caption ?? alt }
     };
@@ -65,11 +65,11 @@ internal static class BuiltInPluginContent
         PluginId = CodePluginId,
         TypeId = "code",
         SchemaVersion = 1,
-        Data = new JsonObject
+        Data = PluginPayload.FromJsonObject(new JsonObject
         {
             ["text"] = text,
             ["style"] = JsonSerializer.SerializeToNode(style ?? new ParagraphStyle(), Json)
-        },
+        }),
         Fallback = new PluginContentFallback { Label = "Code Block", PlainText = text }
     };
 

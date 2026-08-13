@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using MERD.Domain.Blocks;
-using MERD.Plugin.SDK;
 
 namespace MERD.Domain.Documents;
 

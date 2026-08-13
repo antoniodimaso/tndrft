@@ -67,7 +67,7 @@ public sealed partial class TiptapDocumentMapper
             PluginId = RequiredString(attrs["pluginId"], "plug-in identifier"),
             TypeId = RequiredString(attrs["typeId"], "plug-in content type"),
             SchemaVersion = PositiveInteger(attrs["schemaVersion"], "plug-in schema version"),
-            Data = RequiredObject(attrs["data"], "plug-in block data"),
+            Data = PluginPayload.FromJsonObject(RequiredObject(attrs["data"], "plug-in block data")),
             AssetIds = ParseGuidArray(attrs["assetIds"] as JsonArray),
             Fallback = ParseFallback(attrs["fallback"] as JsonObject),
             ExtensionData = ParseExtensionData(attrs["extensionData"] as JsonObject)
@@ -107,7 +107,8 @@ public sealed partial class TiptapDocumentMapper
             {
                 block = block with
                 {
-                    Data = MergeOpaqueData(original.Data.ToJsonObject(), block.Data.ToJsonObject()),
+                    Data = PluginPayload.FromJsonObject(
+                        MergeOpaqueData(original.Data.ToJsonObject(), block.Data.ToJsonObject())),
                     AssetIds = original.AssetIds.Concat(block.AssetIds).Where(id => id != Guid.Empty).Distinct().ToImmutableArray(),
                     Fallback = block.Fallback ?? original.Fallback,
                     ExtensionData = MergeExtensionData(original.ExtensionData, block.ExtensionData)
@@ -173,7 +174,7 @@ public sealed partial class TiptapDocumentMapper
             PluginId = RequiredString(attrs["pluginId"], "plug-in identifier"),
             TypeId = RequiredString(attrs["typeId"], "plug-in content type"),
             SchemaVersion = PositiveInteger(attrs["schemaVersion"], "plug-in schema version"),
-            Data = RequiredObject(attrs["data"], "plug-in inline data"),
+            Data = PluginPayload.FromJsonObject(RequiredObject(attrs["data"], "plug-in inline data")),
             AssetIds = ParseGuidArray(attrs["assetIds"] as JsonArray),
             Fallback = ParseFallback(attrs["fallback"] as JsonObject),
             ExtensionData = ParseExtensionData(attrs["extensionData"] as JsonObject)
@@ -213,7 +214,8 @@ public sealed partial class TiptapDocumentMapper
             {
                 content = content with
                 {
-                    Data = MergeOpaqueData(original.Data.ToJsonObject(), content.Data.ToJsonObject()),
+                    Data = PluginPayload.FromJsonObject(
+                        MergeOpaqueData(original.Data.ToJsonObject(), content.Data.ToJsonObject())),
                     AssetIds = original.AssetIds.Concat(content.AssetIds).Where(id => id != Guid.Empty).Distinct().ToImmutableArray(),
                     Fallback = content.Fallback ?? original.Fallback,
                     ExtensionData = MergeExtensionData(original.ExtensionData, content.ExtensionData)
@@ -307,9 +309,9 @@ public sealed partial class TiptapDocumentMapper
         }
     }
 
-    private static MERD.Plugin.SDK.PluginPayload? MergeExtensionData(
-        MERD.Plugin.SDK.PluginPayload? original,
-        MERD.Plugin.SDK.PluginPayload? updated)
+    private static PluginPayload? MergeExtensionData(
+        PluginPayload? original,
+        PluginPayload? updated)
     {
         if ((original is null || original.Length == 0) && (updated is null || updated.Length == 0))
         {
@@ -324,7 +326,7 @@ public sealed partial class TiptapDocumentMapper
                 result[key] = value?.DeepClone();
             }
         }
-        return result.Count == 0 ? null : result;
+        return result.Count == 0 ? null : PluginPayload.FromJsonObject(result);
     }
 
     private static void ValidateMappedNode(JsonObject node, string? expectedNodeType, string contributionId)
@@ -383,7 +385,7 @@ public sealed partial class TiptapDocumentMapper
         return result;
     }
 
-    private static JsonObject? ToExtensionData(MERD.Plugin.SDK.PluginPayload? extensionData)
+    private static JsonObject? ToExtensionData(PluginPayload? extensionData)
     {
         if (extensionData is null || extensionData.Length == 0)
         {
@@ -393,14 +395,14 @@ public sealed partial class TiptapDocumentMapper
         return extensionData.ToJsonObject();
     }
 
-    private static MERD.Plugin.SDK.PluginPayload? ParseExtensionData(JsonObject? extensionData)
+    private static PluginPayload? ParseExtensionData(JsonObject? extensionData)
     {
         if (extensionData is null || extensionData.Count == 0)
         {
             return null;
         }
 
-        return MERD.Plugin.SDK.PluginPayload.FromUtf8(
+        return PluginPayload.FromUtf8(
             JsonSerializer.SerializeToUtf8Bytes(extensionData));
     }
 

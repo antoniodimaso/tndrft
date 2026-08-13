@@ -216,7 +216,7 @@ internal sealed class MerdPluginContextFactory(
             if (string.Equals(message.PluginId, _pluginId, StringComparison.Ordinal)
                 && message.Payload is System.Text.Json.Nodes.JsonObject payload)
                 _messageReceived?.Invoke(this, new PluginEditorMessageReceivedEventArgs(
-                    message.MessageType, payload));
+                    message.MessageType, PluginPayload.FromJsonObject(payload)));
         }
 
         public ValueTask<PluginOperationResult> ExecuteAsync(

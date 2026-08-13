@@ -11,7 +11,7 @@ internal sealed class LecternViewState
     public int PageNumber { get; set; } = 1;
     public double PageOffsetRatio { get; set; }
     public double ZoomPercent { get; set; } = 100;
-    public MERD.Plugin.SDK.PluginPayload? ExtensionData { get; set; }
+    public PluginPayload? ExtensionData { get; set; }
 
     public LecternState Freeze() => new(
         PdfAssetId, PdfFileName, PageNumber, PageOffsetRatio, ZoomPercent, ExtensionData);

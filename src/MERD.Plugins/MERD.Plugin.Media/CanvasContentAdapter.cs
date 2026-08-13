@@ -15,7 +15,7 @@ internal static class CanvasContentAdapter
     {
         var data = block.Data.ToJsonObject();
         var strokes = ReadStrokes(data["strokes"]);
-        return new JsonObject
+        return PluginPayload.FromJsonObject(new JsonObject
         {
             ["type"] = "drawingBlock",
             ["attrs"] = new JsonObject
@@ -37,7 +37,7 @@ internal static class CanvasContentAdapter
                     }).ToArray())
                 }).ToArray())
             }
-        };
+        });
     }
 
     public static PluginContentValue FromEditor(PluginPayload editorNode)
@@ -77,7 +77,7 @@ internal static class CanvasContentAdapter
         var id = Guid.TryParse(attrs?["blockId"]?.GetValue<string>(), out var blockId) ? blockId : Guid.NewGuid();
         return new PluginContentValue(
             id,
-            new JsonObject
+            PluginPayload.FromJsonObject(new JsonObject
             {
                 ["widthMm"] = ReadDouble(attrs, "widthMm", 150),
                 ["heightMm"] = ReadDouble(attrs, "heightMm", 85),
@@ -85,7 +85,7 @@ internal static class CanvasContentAdapter
                 ["backgroundHex"] = ToArgbColor(attrs?["background"]?.GetValue<string>()),
                 ["caption"] = attrs?["caption"]?.GetValue<string>(),
                 ["strokes"] = JsonSerializer.SerializeToNode(strokes, Json)
-            },
+            }),
             [],
             new PluginFallback("Canvas"));
     }

@@ -9,7 +9,7 @@ internal static class ImageContentAdapter
     public static PluginPayload ToEditor(PluginContentValue block)
     {
         var data = block.Data.ToJsonObject();
-        return new JsonObject
+        return PluginPayload.FromJsonObject(new JsonObject
         {
             ["type"] = "merdImage",
             ["attrs"] = new JsonObject
@@ -23,7 +23,7 @@ internal static class ImageContentAdapter
                 ["caption"] = data["caption"]?.GetValue<string>(),
                 ["preserveAspectRatio"] = data["preserveAspectRatio"]?.GetValue<bool?>() ?? true
             }
-        };
+        });
     }
 
     public static PluginContentValue FromEditor(PluginPayload editorNode)
@@ -43,7 +43,7 @@ internal static class ImageContentAdapter
             ["preserveAspectRatio"] = attrs?["preserveAspectRatio"]?.GetValue<bool?>() ?? true
         };
         return new PluginContentValue(
-            id, data, assetId == Guid.Empty ? [] : [assetId],
+            id, PluginPayload.FromJsonObject(data), assetId == Guid.Empty ? [] : [assetId],
             new PluginFallback("Image", attrs?["caption"]?.GetValue<string>() ?? attrs?["alt"]?.GetValue<string>()));
     }
 

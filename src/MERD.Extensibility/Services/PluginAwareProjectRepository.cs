@@ -71,7 +71,7 @@ public sealed class PluginAwareProjectRepository(
         entries.Add(new PluginQuarantineEntry
         {
             Kind = kind, PluginId = pluginId, TypeId = typeId,
-            SchemaVersion = schemaVersion, Reason = reason, Data = data
+            SchemaVersion = schemaVersion, Reason = reason, Data = PluginPayload.FromJsonObject(data)
         });
     }
 }
@@ -121,7 +121,7 @@ public static class PluginContentMigration
                 current = step.Apply(current) ?? throw new InvalidDataException("Plug-in state migration returned no data.");
                 version++;
             }
-            return state with { Data = current, SchemaVersion = version };
+            return state with { Data = PluginPayload.FromJsonObject(current), SchemaVersion = version };
         }
         catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
         {
@@ -178,7 +178,7 @@ public static class PluginContentMigration
         {
             var migrated = registration.Contribution.Migrate(block.SchemaVersion, original.DeepClone().AsObject())
                 ?? throw new InvalidDataException("Plug-in migration returned no data.");
-            return block with { Data = migrated, SchemaVersion = registration.Contribution.CurrentSchemaVersion };
+            return block with { Data = PluginPayload.FromJsonObject(migrated), SchemaVersion = registration.Contribution.CurrentSchemaVersion };
         }
         catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
         {
@@ -202,7 +202,7 @@ public static class PluginContentMigration
         {
             var migrated = registration.Contribution.Migrate(content.SchemaVersion, original.DeepClone().AsObject())
                 ?? throw new InvalidDataException("Plug-in migration returned no data.");
-            return content with { Data = migrated, SchemaVersion = registration.Contribution.CurrentSchemaVersion };
+            return content with { Data = PluginPayload.FromJsonObject(migrated), SchemaVersion = registration.Contribution.CurrentSchemaVersion };
         }
         catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
         {

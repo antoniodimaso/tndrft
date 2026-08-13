@@ -37,6 +37,8 @@ namespace MERD.ArchitectureChecks;
 
 public sealed class MerdArchitectureTests : IDisposable
 {
+    private static PluginPayload Payload(JsonObject value) => PluginPayload.FromJsonObject(value);
+
     [Fact] public void ManifestBackedOrigin() => CheckExplicitOrigin();
     [Fact] public void RegistryCollisionsAndRollback() => CheckRegistryIsolation();
     [Fact] public void RegistryOrderingAndEditorProtection() => CheckRegistryValidation();
@@ -176,27 +178,28 @@ public sealed class MerdArchitectureTests : IDisposable
             PluginId = "com.example.flowchart",
             TypeId = "flowchart",
             SchemaVersion = 3,
-            Data = new JsonObject
+            Data = Payload(new JsonObject
             {
                 ["nodes"] = new JsonArray(new JsonObject { ["id"] = "a", ["future"] = 42 }),
                 ["unknown"] = new JsonObject { ["enabled"] = true }
-            },
+            }),
             Fallback = new PluginContentFallback
             {
                 Label = "Flowchart",
                 PlainText = "A -> B",
-                ExtensionData = new JsonObject
+                ExtensionData = Payload(new JsonObject
                 {
                     ["futureFallback"] = new JsonObject { ["mode"] = "preview" }
-                }
+                })
             },
-            ExtensionData = new JsonObject
+            ExtensionData = Payload(new JsonObject
             {
                 ["futureMetadata"] = new JsonObject { ["enabled"] = true }
-            }
+            })
         };
         var restored = RoundTrip(block) as PluginBlock;
-        Assert(restored is not null && JsonNode.DeepEquals(((PluginBlock)block).Data, restored.Data),
+        Assert(restored is not null && JsonNode.DeepEquals(
+            ((PluginBlock)block).Data.ToJsonObject(), restored.Data.ToJsonObject()),
             "Opaque block data changed.");
         Assert(restored!.ExtensionData?.ContainsKey("futureMetadata") == true
             && restored.Fallback?.ExtensionData?.ContainsKey("futureFallback") == true,
@@ -209,10 +212,11 @@ public sealed class MerdArchitectureTests : IDisposable
                 PluginId = "com.example.citation",
                 TypeId = "citation",
                 SchemaVersion = 2,
-                Data = new JsonObject { ["future"] = new JsonArray(1, 2, 3) }
+                Data = Payload(new JsonObject { ["future"] = new JsonArray(1, 2, 3) })
             }
         };
-        Assert(JsonNode.DeepEquals(inline.PluginContent.Data, RoundTrip(inline).PluginContent!.Data),
+        Assert(JsonNode.DeepEquals(inline.PluginContent.Data.ToJsonObject(),
+            RoundTrip(inline).PluginContent!.Data.ToJsonObject()),
             "Opaque inline data changed.");
     }
 
@@ -223,7 +227,7 @@ public sealed class MerdArchitectureTests : IDisposable
             PluginId = "test.migration",
             TypeId = "block",
             SchemaVersion = 1,
-            Data = new JsonObject { ["preserve"] = 42 }
+            Data = Payload(new JsonObject { ["preserve"] = 42 })
         };
         var page = WithBlocks(DocumentNode.PageNode("Page"), plugin);
         var project = new MerdProject { Document = new MerdDocument { Nodes = [page] } };
@@ -277,7 +281,7 @@ public sealed class MerdArchitectureTests : IDisposable
                 new PluginDocumentState
             {
                 PluginId = "com.example.state", TypeId = "workspace", SchemaVersion = 4,
-                Data = new JsonObject { ["future"] = true }
+                Data = Payload(new JsonObject { ["future"] = true })
             }
             ]
         };
@@ -530,14 +534,21 @@ public sealed class MerdArchitectureTests : IDisposable
     {
         var root = FindRepositoryRoot();
         var projectFile = File.ReadAllText(Path.Combine(root, "src", "MERD.Plugin.SDK", "MERD.Plugin.SDK.csproj"));
-        Assert(!projectFile.Contains("ProjectReference", StringComparison.OrdinalIgnoreCase)
-               && !projectFile.Contains("Avalonia", StringComparison.OrdinalIgnoreCase),
+        Assert(!projectFile.Contains("MERD.Domain", StringComparison.OrdinalIgnoreCase)
+               && !projectFile.Contains("MERD.Application", StringComparison.OrdinalIgnoreCase)
+               && !projectFile.Contains("Avalonia", StringComparison.OrdinalIgnoreCase)
+               && projectFile.Contains("MERD.Kernel", StringComparison.OrdinalIgnoreCase),
             "The plug-in SDK depends on an application or UI project.");
+
+        var domainProject = File.ReadAllText(Path.Combine(root, "src", "MERD.Domain", "MERD.Domain.csproj"));
+        Assert(domainProject.Contains("MERD.Kernel", StringComparison.OrdinalIgnoreCase)
+               && !domainProject.Contains("MERD.Plugin.SDK", StringComparison.OrdinalIgnoreCase),
+            "The Domain does not depend exclusively on the neutral Kernel.");
 
         var sdk = typeof(PluginContext).Assembly;
         Assert(sdk.GetReferencedAssemblies().All(reference =>
                 !reference.Name!.StartsWith("MERD.", StringComparison.Ordinal)
-                || reference.Name == "MERD.Plugin.SDK"),
+                || reference.Name is "MERD.Plugin.SDK" or "MERD.Kernel"),
             "The plug-in SDK references another MERD layer.");
         Assert(typeof(PluginContext).GetProperties().All(property => property.PropertyType != typeof(IServiceProvider))
                && typeof(PluginDocumentRequest).IsAbstract
@@ -578,7 +589,7 @@ public sealed class MerdArchitectureTests : IDisposable
                 new PluginBlock
             {
                 PluginId = "com.example.unknown", TypeId = "diagram", SchemaVersion = 7,
-                Data = opaque.DeepClone().AsObject(),
+                Data = Payload(opaque.DeepClone().AsObject()),
                 Fallback = new PluginContentFallback { Label = "Diagram", PlainText = "A -> B" }
             }
             ]);
@@ -592,7 +603,7 @@ public sealed class MerdArchitectureTests : IDisposable
                         new PluginDocumentState
                     {
                         PluginId = "com.example.unknown", TypeId = "workspace", SchemaVersion = 3,
-                        Data = opaque.DeepClone().AsObject()
+                        Data = Payload(opaque.DeepClone().AsObject())
                     }
                     ]
                 }
@@ -618,8 +629,8 @@ public sealed class MerdArchitectureTests : IDisposable
             Assert(firstEntries.Count(entry => entry.StartsWith("blobs/sha256/", StringComparison.Ordinal)) == 1,
                 "Content-identical logical assets were written as duplicate blobs.");
             var loaded = repository.LoadAsync(path).GetAwaiter().GetResult();
-            Assert(JsonNode.DeepEquals(opaque, loaded.Document.FindFirstPage()!.Page!.Blocks.OfType<PluginBlock>().Single().Data)
-                && JsonNode.DeepEquals(opaque, loaded.Document.PluginStates.Single().Data),
+            Assert(JsonNode.DeepEquals(opaque, loaded.Document.FindFirstPage()!.Page!.Blocks.OfType<PluginBlock>().Single().Data.ToJsonObject())
+                && JsonNode.DeepEquals(opaque, loaded.Document.PluginStates.Single().Data.ToJsonObject()),
                 "Unknown plug-in data changed after package load.");
             Assert(loaded.Assets.Count == 2
                 && loaded.Assets[firstAsset.Id].Data.Span.SequenceEqual(sharedBytes)
@@ -632,7 +643,7 @@ public sealed class MerdArchitectureTests : IDisposable
                    && secondEntries.Count(entry => entry.StartsWith("blobs/sha256/", StringComparison.Ordinal)) == 1,
                 "Saving an unchanged asset rewrote its content-addressed blob.");
             var reopened = repository.LoadAsync(path).GetAwaiter().GetResult();
-            Assert(JsonNode.DeepEquals(opaque, reopened.Document.PluginStates.Single().Data),
+            Assert(JsonNode.DeepEquals(opaque, reopened.Document.PluginStates.Single().Data.ToJsonObject()),
                 "Unknown plug-in state changed after package re-save.");
 
             using (var tail = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read))
@@ -880,7 +891,7 @@ public sealed class MerdArchitectureTests : IDisposable
         {
             PluginId = "antoniodim.merd.media",
             TypeId = "canvas",
-            Data = new JsonObject { ["strokes"] = strokes }
+            Data = Payload(new JsonObject { ["strokes"] = strokes })
         };
         project = WithFirstPageBlocks(project, drawing);
         Assert(drawing.Data["strokes"]!.AsArray().Count > DomainRules.MaxDrawingStrokes,
@@ -907,7 +918,7 @@ public sealed class MerdArchitectureTests : IDisposable
             TypeId = "state",
             SchemaVersion = 2,
             Reason = "invalid state",
-            Data = new JsonObject { ["preserve"] = true }
+            Data = Payload(new JsonObject { ["preserve"] = true })
             }]
         };
         var restored = DocumentSnapshot.Create(new MerdProject { Document = document }).Document;
@@ -1283,7 +1294,7 @@ public sealed class MerdArchitectureTests : IDisposable
             PluginId = "antoniodim.merd.dictionary",
             TypeId = "definition",
             SchemaVersion = 1,
-            Data = new JsonObject
+            Data = Payload(new JsonObject
             {
                 ["term"] = "Code term",
                 ["blocks"] = new JsonArray(
@@ -1299,7 +1310,7 @@ public sealed class MerdArchitectureTests : IDisposable
                                 ["style"] = new JsonObject { ["code"] = true }
                             })
                     })
-            }
+            })
         };
 
         var page = new PageContent { Blocks = [source] };
@@ -1435,7 +1446,7 @@ public sealed class MerdArchitectureTests : IDisposable
                 {
                     PluginId = "test.state",
                     SchemaVersion = 1,
-                    Data = new JsonObject { ["ordinaryText"] = incidentalId.ToString("D") },
+                        Data = Payload(new JsonObject { ["ordinaryText"] = incidentalId.ToString("D") }),
                     AssetIds = [explicitId]
                 }]
             }
@@ -1492,7 +1503,7 @@ public sealed class MerdArchitectureTests : IDisposable
                     {
                         PluginId = "test.state",
                         SchemaVersion = 1,
-                        Data = new JsonObject()
+                        Data = Payload(new JsonObject())
                     })
                 }
             };
@@ -1793,7 +1804,7 @@ public sealed class MerdArchitectureTests : IDisposable
         PluginId = "antoniodim.merd.media",
         TypeId = "image",
         SchemaVersion = 1,
-        Data = new JsonObject { ["assetId"] = assetId.ToString("D") },
+        Data = Payload(new JsonObject { ["assetId"] = assetId.ToString("D") }),
         AssetIds = [assetId],
         Fallback = new PluginContentFallback { Label = "Image" }
     };
@@ -2025,7 +2036,7 @@ public sealed class MerdArchitectureTests : IDisposable
             => registry.AddDocumentBlock(new MerdDocumentBlockContribution(
                 $"test.{typeId}", typeId, 1, editorNodeType,
                 block => new JsonObject { ["type"] = editorNodeType, ["attrs"] = block.Data.DeepClone() },
-                node => new PluginBlock { TypeId = typeId, Data = node.DeepClone().AsObject() }));
+                node => new PluginBlock { TypeId = typeId, Data = Payload(node.DeepClone().AsObject()) }));
     }
 
     sealed class DictionaryDefinitionProvider : IMerdContributionProvider

@@ -51,11 +51,11 @@ internal static class DefinitionContentAdapter
         return new PluginBlock
         {
             Id = TryReadGuid(attrs?["blockId"]) ?? Guid.NewGuid(),
-            Data = new JsonObject
+            Data = PluginPayload.FromJsonObject(new JsonObject
             {
                 ["term"] = term,
                 ["blocks"] = SerializeBlocks(blocks)
-            },
+            }),
             Fallback = new PluginContentFallback
             {
                 Label = term,

@@ -5,6 +5,6 @@
     <AssemblyName>MERD.Domain</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\MERD.Plugin.SDK\MERD.Plugin.SDK.csproj" />
+    <ProjectReference Include="..\MERD.Kernel\MERD.Kernel.csproj" />
   </ItemGroup>
 </Project>
