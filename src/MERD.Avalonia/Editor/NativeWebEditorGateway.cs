@@ -30,7 +30,6 @@ public sealed class NativeWebEditorGateway : IPageEditorGateway, IEditorTranspor
     private readonly EditorPageSession _pageSession = new();
     private readonly EditorSnapshotTransferBuffer _snapshotTransfers = new(8, MaxTransferCharacters);
     private readonly SemaphoreSlim _sendLock = new(1, 1);
-    private readonly IErrorHandler _errors;
     private readonly TiptapDocumentMapper _mapper;
     private readonly EditorWebViewLifecycle _webViewLifecycle;
     private long _editorRevision;
@@ -44,7 +43,6 @@ public sealed class NativeWebEditorGateway : IPageEditorGateway, IEditorTranspor
 
     public NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentMapper mapper)
     {
-        _errors = errors;
         _mapper = mapper;
         _webViewLifecycle = new EditorWebViewLifecycle(errors);
         _tasks = new EditorUiTaskRunner((exception, operation, notifyUser) =>
@@ -112,7 +110,6 @@ public sealed class NativeWebEditorGateway : IPageEditorGateway, IEditorTranspor
     private DocumentSnapshot? _currentSnapshot { get => _pageSession.Snapshot; set => _pageSession.Snapshot = value; }
     private int _generation { get => _pageSession.Generation; set => _pageSession.Generation = value; }
     private NativeWebView? _webView => _webViewLifecycle.WebView;
-    private Uri? _editorUri => _webViewLifecycle.EditorUri;
 
     public bool IsAttached => _webView is not null;
     public event EventHandler? ContentChanged;
@@ -155,7 +152,7 @@ public sealed class NativeWebEditorGateway : IPageEditorGateway, IEditorTranspor
             ?? throw new InvalidOperationException("The selected page is not part of the supplied project.");
         _currentSnapshot = snapshot;
         _editorRevision = 0;
-        CancelPageLoad();
+        _pageSession.CancelTransfer();
         if (_webViewLifecycle.IsReady)
         {
             _transfer.StartPageLoad(_currentPage, _currentSnapshot, _generation);
@@ -174,7 +171,7 @@ public sealed class NativeWebEditorGateway : IPageEditorGateway, IEditorTranspor
             return;
         }
         _generation++;
-        CancelPageLoad();
+        _pageSession.CancelTransfer();
         _commands.Clear();
         _snapshotTransfers.Clear();
         _currentPage = null;
@@ -310,9 +307,6 @@ public sealed class NativeWebEditorGateway : IPageEditorGateway, IEditorTranspor
     public void SetTheme(IReadOnlyDictionary<string, string> colors)
         => _commands.SetTheme(colors);
 
-    private void CancelPageLoad()
-        => _pageSession.CancelTransfer();
-
     private void Send(EditorEnvelope envelope)
         => _transport.Send(envelope);
 
@@ -338,7 +332,7 @@ public sealed class NativeWebEditorGateway : IPageEditorGateway, IEditorTranspor
     {
         if (_disposed) return;
         _disposed = true;
-        CancelPageLoad();
+        _pageSession.CancelTransfer();
         DetachWebView();
         _transport.Clear();
         _commands.Clear();

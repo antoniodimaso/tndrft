@@ -42,7 +42,7 @@ public sealed partial class MerdArchitectureTests
     }
 
     [Fact]
-    public void ManualProductionPartialsAreKnownBeforeRefinement()
+    public void ManualProductionPartialsHaveBeenRemoved()
     {
         var root = FindRepositoryRoot();
         var expected = new[]
@@ -57,6 +57,15 @@ public sealed partial class MerdArchitectureTests
             Xunit.Assert.False(File.ReadAllText(path).Contains("partial class", StringComparison.Ordinal),
                 $"The extracted collaborator still uses a manual partial declaration: {path}");
         }
+    }
+
+    [Fact]
+    public void FacadesDoNotRetainObsoletePrivateDelegates()
+    {
+        var root = FindRepositoryRoot();
+        var gateway = File.ReadAllText(Path.Combine(root, "src", "MERD.Avalonia", "Editor", "NativeWebEditorGateway.cs"));
+        Xunit.Assert.DoesNotContain("CancelPageLoad", gateway, StringComparison.Ordinal);
+        Xunit.Assert.DoesNotContain("_editorUri", gateway, StringComparison.Ordinal);
     }
 
     private static void AssertFacadePublicMethods(Type type, params string[] names)
