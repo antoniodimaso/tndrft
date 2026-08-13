@@ -10,6 +10,7 @@ import 'katex/dist/katex.min.css'
 import './styles.css'
 import { collectEditorStatus, collectTextMetrics, type EditorTextMetrics } from './editor-status'
 import { BinaryTransferBuffer, TextTransferBuffer } from './transfer-buffer'
+import { createPluginEnvelope, targetsCurrentEditor } from './plugin-envelope'
 
 type JsonRecord = Record<string, unknown>
 type Envelope = { type: string; payload?: JsonRecord | null; version?: number; messageId?: string | null }
@@ -101,16 +102,13 @@ function sendSnapshot(payload: JsonRecord): void {
 
 window.merdPluginApi = {
   send(pluginId: string, messageType: string, data: unknown = null): void {
-    if (!pluginId.trim() || !messageType.trim()) throw new Error('Plug-in messages require pluginId and messageType.')
-    send('pluginMessage', {
+    send('pluginMessage', createPluginEnvelope(
       pluginId,
       messageType,
-      contractVersion: 1,
-      messageId: guid().replaceAll('-', ''),
-      pageId: currentPageId,
-      generation: currentGeneration,
       data,
-    } as JsonRecord)
+      { pageId: currentPageId, generation: currentGeneration },
+      guid().replaceAll('-', ''),
+    ) as JsonRecord)
   },
 }
 for (const queued of window.__merdQueuedPluginMessages ?? []) {
@@ -933,6 +931,9 @@ function receive(message: Envelope): void {
         }
         break
       case 'pluginMessage':
+        if (!targetsCurrentEditor(payload, { pageId: currentPageId, generation: currentGeneration })) {
+          throw new Error('The plug-in message targets a stale editor page or generation.')
+        }
         window.dispatchEvent(new CustomEvent('merd:plugin-message', { detail: payload }))
         break
       case 'requestSnapshot':

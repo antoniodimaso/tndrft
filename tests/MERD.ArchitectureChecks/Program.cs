@@ -59,6 +59,7 @@ public sealed class MerdArchitectureTests : IDisposable
     [Fact] public void LegacyArchivesAreRejected() => CheckLegacyArchiveRejection();
     [Fact] public void LecternSdkStatePreservesExtensionsAndAssetBindings() => CheckLecternSdkStateBoundary();
     [Fact] public void PackageRoundTripWithoutPlugin() => CheckPackageRoundTrip();
+    [Fact] public void CanonicalDocumentSmokeTest() => CheckCanonicalDocumentSmokeTest();
     [Fact] public void RevisionCompactionIsAtomicAndSemantic() => CheckRevisionCompaction();
     [Fact] public void RevisionPersistenceAndAssetStorageAreInternal() => CheckStorageBoundaries();
     [Fact] public void PackageWriterLimits() => CheckPackageWriterLimits();
@@ -1649,14 +1650,61 @@ public sealed class MerdArchitectureTests : IDisposable
 
         var root = FindRepositoryRoot();
         var editor = File.ReadAllText(Path.Combine(root, "src", "MERD.Editor.Tiptap", "src", "editor.ts"));
+        var envelope = File.ReadAllText(Path.Combine(root, "src", "MERD.Editor.Tiptap", "src", "plugin-envelope.ts"));
         var dictionary = File.ReadAllText(Path.Combine(
             root, "src", "MERD.Plugins", "MERD.Plugin.Dictionary", "bundle", "editor", "dictionary.js"));
-        Assert(editor.Contains("contractVersion: 1", StringComparison.Ordinal)
-               && editor.Contains("messageId: guid()", StringComparison.Ordinal)
-               && editor.Contains("generation: currentGeneration", StringComparison.Ordinal)
+        Assert(editor.Contains("createPluginEnvelope(", StringComparison.Ordinal)
+               && envelope.Contains("contractVersion: 1", StringComparison.Ordinal)
+               && envelope.Contains("generation: context.generation", StringComparison.Ordinal)
                && dictionary.Contains("sdk.send('entryActivated'", StringComparison.Ordinal),
             "Dictionary activation is not carried by the versioned, page-scoped editor envelope.");
     }
+
+    static void CheckCanonicalDocumentSmokeTest()
+    {
+        var source = Environment.GetEnvironmentVariable("MERD_SMOKE_DOCUMENT");
+        if (string.IsNullOrWhiteSpace(source)) return;
+        if (!File.Exists(source)) throw new FileNotFoundException("Smoke-test document was not found.", source);
+
+        var root = CreateTemporaryDirectory("canonical-document-smoke");
+        var copy = Path.Combine(root, "smoke.merd");
+        File.Copy(source, copy);
+        try
+        {
+            var repository = new MerdPackageRepository();
+            var opened = repository.LoadAsync(copy).GetAwaiter().GetResult();
+            var before = CanonicalInventory(opened);
+            Assert(before.Pages > 0 && before.DictionaryDefinitions > 0,
+                "The canonical document opened without its pages or Dictionary definitions.");
+            repository.SaveAsync(copy, opened).GetAwaiter().GetResult();
+            var reopened = repository.LoadAsync(copy).GetAwaiter().GetResult();
+            Assert(CanonicalInventory(reopened) == before,
+                "A canonical document changed semantically after a save and reopen cycle.");
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    static CanonicalDocumentInventory CanonicalInventory(MerdProject project)
+    {
+        var pages = project.Document.Traverse().Where(node => node.Page is not null).ToArray();
+        var definitions = pages.SelectMany(node => node.Page!.Blocks)
+            .OfType<PluginBlock>()
+            .Count(block => block.PluginId == DictionaryPlugin.PluginId
+                            && block.TypeId.Equals("definition", StringComparison.OrdinalIgnoreCase));
+        return new CanonicalDocumentInventory(
+            pages.Length,
+            project.Document.Traverse().Count(),
+            project.Assets.Count,
+            definitions,
+            project.Document.PluginQuarantine.Length);
+    }
+
+    readonly record struct CanonicalDocumentInventory(
+        int Pages,
+        int Nodes,
+        int Assets,
+        int DictionaryDefinitions,
+        int QuarantinedContents);
 
     static void CheckStorageBoundaries()
     {

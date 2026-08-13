@@ -6,7 +6,7 @@
   "scripts": {
     "build": "node build.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "esbuild ./tests/transfer-buffer.test.ts --bundle --platform=node --format=esm --outfile=./.test-dist/transfer-buffer.test.mjs && node --test ./.test-dist/transfer-buffer.test.mjs"
+    "test": "esbuild ./tests/index.ts --bundle --platform=node --format=esm --outfile=./.test-dist/tests.mjs && node --test ./.test-dist/tests.mjs"
   },
   "dependencies": {
     "@tiptap/core": "3.29.2",
