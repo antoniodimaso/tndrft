@@ -95,10 +95,18 @@ public interface IPluginEditorCapability
 
 public sealed class PluginEditorMessageReceivedEventArgs(
     string messageType,
-    PluginPayload payload) : EventArgs
+    PluginPayload payload,
+    int contractVersion,
+    string messageId,
+    Guid pageId,
+    int generation) : EventArgs
 {
     public string MessageType { get; } = messageType;
     public PluginPayload Payload { get; } = payload;
+    public int ContractVersion { get; } = contractVersion;
+    public string MessageId { get; } = messageId;
+    public Guid PageId { get; } = pageId;
+    public int Generation { get; } = generation;
 }
 
 public abstract record PluginEditorRequest(int ContractVersion = 1);

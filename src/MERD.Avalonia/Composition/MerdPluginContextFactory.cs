@@ -209,7 +209,12 @@ internal sealed class MerdPluginContextFactory(
             if (string.Equals(message.PluginId, _pluginId, StringComparison.Ordinal)
                 && message.Payload is System.Text.Json.Nodes.JsonObject payload)
                 _messageReceived?.Invoke(this, new PluginEditorMessageReceivedEventArgs(
-                    message.MessageType, PluginPayload.FromJsonObject(payload)));
+                    message.MessageType,
+                    PluginPayload.FromJsonObject(payload),
+                    message.ContractVersion,
+                    message.MessageId,
+                    message.PageId,
+                    message.Generation));
         }
 
         public ValueTask<PluginOperationResult> ExecuteAsync(
@@ -241,7 +246,7 @@ internal sealed class MerdPluginContextFactory(
                     _editorHost().ExecuteEditorCommand(action.ActionId, action.Argument?.ToJsonObject());
                     break;
                 case SendPluginEditorMessageRequest message:
-                    _editor.Send(_pluginId, message.MessageType, message.Payload.ToJsonObject());
+                    _editor.Send(_pluginId, message.MessageType, message.Payload.ToJsonObject(), message.ContractVersion);
                     break;
                 default:
                     return ValueTask.FromResult(PluginOperationResult.Failure(

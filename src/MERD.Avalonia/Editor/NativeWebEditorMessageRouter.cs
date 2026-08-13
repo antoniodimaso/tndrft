@@ -195,15 +195,31 @@ public sealed partial class NativeWebEditorGateway
 
         var pluginId = value["pluginId"]?.GetValue<string>();
         var messageType = value["messageType"]?.GetValue<string>();
-        if (string.IsNullOrWhiteSpace(pluginId) || string.IsNullOrWhiteSpace(messageType))
+        var messageId = value["messageId"]?.GetValue<string>();
+        var contractVersion = value["contractVersion"]?.GetValue<int?>();
+        var generation = value["generation"]?.GetValue<int?>();
+        var pageIdText = value["pageId"]?.GetValue<string>();
+        if (string.IsNullOrWhiteSpace(pluginId) || string.IsNullOrWhiteSpace(messageType)
+            || string.IsNullOrWhiteSpace(messageId) || contractVersion is null or <= 0
+            || generation != _generation || _currentPage is null
+            || !Guid.TryParse(pageIdText, out var pageId) || pageId != _currentPage.Id)
         {
-            throw new InvalidDataException("The editor sent an incomplete plug-in message.");
+            throw new InvalidDataException("The editor sent an invalid or stale plug-in message.");
         }
+        _ = PluginId.Parse(pluginId);
+        _ = PluginMessageId.Parse(messageType);
+        var data = value["data"]?.DeepClone();
+        if ((data?.ToJsonString().Length ?? 0) > EditorProtocol.MaxPluginPayloadCharacters)
+            throw new InvalidDataException("The editor plug-in payload exceeds the allowed size.");
 
         MessageReceived?.Invoke(this, new MerdEditorPluginMessageEventArgs(
             pluginId,
             messageType,
-            value["data"]?.DeepClone()));
+            data,
+            contractVersion.Value,
+            messageId,
+            pageId,
+            generation.Value));
     }
 
     private void ApplyStatus(JsonNode? payload)

@@ -27,6 +27,7 @@ using MERD.Infrastructure.Storage;
 using MERD.Presentation.Abstractions;
 using MERD.Presentation.Services;
 using MERD.Plugin.SDK;
+using MERD.Plugin.Dictionary;
 using MERD.Plugin.Lectern;
 using MERD.TestPlugin;
 using Xunit;
@@ -93,6 +94,7 @@ public sealed class MerdArchitectureTests : IDisposable
     [Fact] public void EditorListIdentifiersRemainStable() => CheckEditorListIdentifiers();
     [Fact] public void EditorInlineIdentifiersRemainStable() => CheckEditorInlineIdentifiers();
     [Fact] public void DictionaryDefinitionEditorRoundTripRemainsReadable() => CheckDictionaryDefinitionEditorRoundTrip();
+    [Fact] public void DictionaryEditorMessagesAreTypedAndPageScoped() => CheckDictionaryEditorMessageContract();
     [Fact] public void EditorCommandsUseAValidatedSchema() => CheckEditorCommandSchema();
     [Fact] public void EditorIncrementalUpdatesUseAValidatedSchema() => CheckEditorIncrementalUpdateSchema();
     [Fact] public void EditorQueueAppliesBackpressureAndRecoveryPolicy() => CheckEditorQueuePolicy();
@@ -1630,6 +1632,27 @@ public sealed class MerdArchitectureTests : IDisposable
         finally { Directory.Delete(root, true); }
     }
 
+    static void CheckDictionaryEditorMessageContract()
+    {
+        var blockId = Guid.NewGuid();
+        var pageContentId = Guid.NewGuid();
+        var payload = DictionaryEditorProtocol.Encode(
+            new DictionaryFocusDefinition(blockId, pageContentId));
+        Assert(DictionaryEditorProtocol.TryDecode<DictionaryFocusDefinition>(payload, out var decoded)
+               && decoded == new DictionaryFocusDefinition(blockId, pageContentId),
+            "Dictionary focus messages do not preserve block and page-content identities.");
+
+        var root = FindRepositoryRoot();
+        var editor = File.ReadAllText(Path.Combine(root, "src", "MERD.Editor.Tiptap", "src", "editor.ts"));
+        var dictionary = File.ReadAllText(Path.Combine(
+            root, "src", "MERD.Plugins", "MERD.Plugin.Dictionary", "bundle", "editor", "dictionary.js"));
+        Assert(editor.Contains("contractVersion: 1", StringComparison.Ordinal)
+               && editor.Contains("messageId: guid()", StringComparison.Ordinal)
+               && editor.Contains("generation: currentGeneration", StringComparison.Ordinal)
+               && dictionary.Contains("sdk.send('entryActivated'", StringComparison.Ordinal),
+            "Dictionary activation is not carried by the versioned, page-scoped editor envelope.");
+    }
+
     static void CheckProjectBoundaries()
     {
         var root = FindRepositoryRoot();
@@ -2084,7 +2107,7 @@ public sealed class MerdArchitectureTests : IDisposable
         { }
         public void ExecuteCommand(string command, object? argument = null) { }
         public void SetZoom(double zoomFactor) { }
-        public void Send(string pluginId, string messageType, JsonNode? payload = null) { }
+        public void Send(string pluginId, string messageType, JsonNode? payload = null, int contractVersion = 1) { }
     }
 
     sealed class TestAppPaths(string root) : IAppPaths

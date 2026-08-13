@@ -1,5 +1,5 @@
 using System.Collections.ObjectModel;
-using System.Text.Json;
+using System.Collections.Immutable;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MERD.Plugin.Dictionary;
@@ -42,35 +42,31 @@ internal sealed partial class DictionaryPanelViewModel : ObservableObject, IDisp
 
     private void OnEditorMessage(object? sender, PluginEditorMessageReceivedEventArgs e)
     {
-        using var payload = JsonDocument.Parse(e.Payload.ToArray());
-        var root = payload.RootElement;
-        if (e.MessageType == "entryActivated"
-            && root.TryGetProperty("blockId", out var activated)
-            && Guid.TryParse(activated.GetString(), out var activatedId))
+        if (e.ContractVersion == DictionaryEditorProtocol.ContractVersion
+            && e.MessageType == DictionaryEditorProtocol.EntryActivated.Value
+            && DictionaryEditorProtocol.TryDecode<DictionaryEntryActivated>(e.Payload, out var activated)
+            && activated is not null
+            && activated.BlockId != Guid.Empty
+            && activated.PageId == e.PageId)
         {
-            SelectedEntry = _entries.FirstOrDefault(entry => entry.BlockId == activatedId);
+            SelectedEntry = _entries.FirstOrDefault(entry => entry.BlockId == activated.BlockId);
             _ = _context.Interactions.ShowPanelAsync("dictionary").AsTask();
             return;
         }
-        if (e.MessageType != "definitionsChanged"
-            || !root.TryGetProperty("pageId", out var pageValue)
-            || !Guid.TryParse(pageValue.GetString(), out var pageId)) return;
+        if (e.ContractVersion != DictionaryEditorProtocol.ContractVersion
+            || e.MessageType != DictionaryEditorProtocol.DefinitionsChanged.Value
+            || !DictionaryEditorProtocol.TryDecode<DictionaryDefinitionsChanged>(e.Payload, out var changed)
+            || changed is null
+            || changed.PageId != e.PageId) return;
         var definitions = new List<LiveDefinition>();
-        if (root.TryGetProperty("definitions", out var items) && items.ValueKind == JsonValueKind.Array)
+        foreach (var item in changed.Definitions)
         {
-            foreach (var item in items.EnumerateArray())
-            {
-                if (!item.TryGetProperty("blockId", out var idValue)
-                    || !Guid.TryParse(idValue.GetString(), out var id)) continue;
-                var term = item.TryGetProperty("term", out var termValue)
-                    ? DictionaryContentIndex.NormalizeDisplayTerm(termValue.GetString()) : string.Empty;
-                if (term.Length == 0) continue;
-                var content = item.TryGetProperty("content", out var contentValue)
-                    ? contentValue.GetString()?.Trim() ?? string.Empty : string.Empty;
-                definitions.Add(new LiveDefinition(id, term, content));
-            }
+            if (item.BlockId == Guid.Empty) continue;
+            var term = DictionaryContentIndex.NormalizeDisplayTerm(item.Term);
+            if (term.Length == 0) continue;
+            definitions.Add(new LiveDefinition(item.BlockId, term, item.Content.Trim()));
         }
-        _liveDefinitions[pageId] = definitions;
+        _liveDefinitions[changed.PageId] = definitions;
         _ = RefreshAsync();
     }
 
@@ -140,12 +136,11 @@ internal sealed partial class DictionaryPanelViewModel : ObservableObject, IDisp
             await _context.Interactions.ShowInfoAsync(selected.Error ?? "The source page is unavailable.");
             return;
         }
+        if (entry.PageContentId is not { } pageContentId) return;
         await _context.Editor.ExecuteAsync(new SendPluginEditorMessageRequest(
-            "focusDefinition", Payload(new
-            {
-                blockId = entry.BlockId.ToString("D"),
-                pageId = entry.PageNodeId.ToString("D")
-            })), _context.ShutdownToken);
+            DictionaryEditorProtocol.FocusDefinition.Value,
+            DictionaryEditorProtocol.Encode(new DictionaryFocusDefinition(entry.BlockId, pageContentId)),
+            DictionaryEditorProtocol.ContractVersion), _context.ShutdownToken);
     }
 
     private void PublishEditorEntries()
@@ -156,14 +151,11 @@ internal sealed partial class DictionaryPanelViewModel : ObservableObject, IDisp
         if (signature == _lastEditorSignature) return;
         _lastEditorSignature = signature;
         _ = _context.Editor.ExecuteAsync(new SendPluginEditorMessageRequest(
-            "setEntries", Payload(new
-            {
-                entries = unique.Select(entry => new { blockId = entry.BlockId.ToString("D"), term = entry.Term })
-            })), _context.ShutdownToken).AsTask();
+            DictionaryEditorProtocol.SetEntries.Value,
+            DictionaryEditorProtocol.Encode(new DictionarySetEntries(unique
+                .Select(entry => new DictionaryEditorEntry(entry.BlockId, entry.Term)).ToImmutableArray())),
+            DictionaryEditorProtocol.ContractVersion), _context.ShutdownToken).AsTask();
     }
-
-    private static PluginPayload Payload<T>(T value)
-        => PluginPayload.FromUtf8(JsonSerializer.SerializeToUtf8Bytes(value));
 
     private static IEnumerable<PluginDocumentNodeSnapshot> Traverse(IEnumerable<PluginDocumentNodeSnapshot> nodes)
     {
@@ -204,6 +196,7 @@ internal sealed partial class DictionaryEntryViewModel(DictionaryEntryReference 
     public string DefinitionText => entry.DefinitionText;
     public string DisplayContent => string.IsNullOrWhiteSpace(DefinitionText) ? "No definition text yet." : DefinitionText;
     public Guid PageNodeId => entry.PageNodeId;
+    public Guid? PageContentId => entry.PageContentId;
     public string SourceLabel => $"Defined in: {entry.PageTitle}";
     public int DocumentOrder => entry.DocumentOrder;
     public string GroupKey => DictionaryContentIndex.GetGroupKey(Term);

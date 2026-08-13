@@ -54,7 +54,9 @@ public sealed partial class NativeWebEditorGateway
             }
         }
 
-        var documentJson = JsonSerializer.Serialize(mapper.CreateLoadPayload(page), JsonOptions);
+        var loadPayload = mapper.CreateLoadPayload(page);
+        loadPayload["generation"] = generation;
+        var documentJson = JsonSerializer.Serialize(loadPayload, JsonOptions);
         if (documentJson.Length > MaxTransferCharacters)
         {
             throw new InvalidDataException("The selected page exceeds the editor-transfer limit.");

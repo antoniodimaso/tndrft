@@ -9,6 +9,7 @@ public static class EditorProtocol
     public const int MaxMessageCharacters = 16 * 1024 * 1024;
     public const int MaxDocumentTransferCharacters = 16 * 1024 * 1024;
     public const int MaxAssetBytes = 64 * 1024 * 1024;
+    public const int MaxPluginPayloadCharacters = 1024 * 1024;
     public const int TransferChunkCharacters = 256 * 1024;
     public const int AssetChunkBytes = 256 * 1024;
     public static readonly TimeSpan OperationTimeout = TimeSpan.FromSeconds(30);

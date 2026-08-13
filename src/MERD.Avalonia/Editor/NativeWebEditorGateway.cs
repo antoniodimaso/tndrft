@@ -337,14 +337,15 @@ public sealed partial class NativeWebEditorGateway(IErrorHandler errors, TiptapD
         await CommitAssetTransferAsync(transferId, generation, token).ConfigureAwait(true);
     }
 
-    public void Send(string pluginId, string messageType, JsonNode? payload = null)
+    public void Send(string pluginId, string messageType, JsonNode? payload = null, int contractVersion = 1)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(pluginId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(messageType);
+        _ = PluginId.Parse(pluginId);
+        _ = PluginMessageId.Parse(messageType);
+        if (contractVersion <= 0) throw new ArgumentOutOfRangeException(nameof(contractVersion));
         if (!Dispatcher.UIThread.CheckAccess())
         {
             var payloadCopy = payload?.DeepClone();
-            Dispatcher.UIThread.Post(() => Send(pluginId, messageType, payloadCopy));
+            Dispatcher.UIThread.Post(() => Send(pluginId, messageType, payloadCopy, contractVersion));
             return;
         }
         Send(new EditorEnvelope(EditorMessageTypes.PluginMessage, new JsonObject
@@ -352,6 +353,10 @@ public sealed partial class NativeWebEditorGateway(IErrorHandler errors, TiptapD
         {
             ["pluginId"] = pluginId,
             ["messageType"] = messageType,
+            ["contractVersion"] = contractVersion,
+            ["messageId"] = Guid.NewGuid().ToString("N"),
+            ["pageId"] = _currentPage?.Id.ToString("D"),
+            ["generation"] = _generation,
             ["data"] = payload?.DeepClone()
         }));
     }

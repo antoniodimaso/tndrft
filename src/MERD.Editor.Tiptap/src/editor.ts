@@ -47,6 +47,7 @@ const bridgeChunkCharacters = 256 * 1024
 let suppressUpdates = false
 let zoomFactor = 1
 let currentPageId: string | null = null
+let currentGeneration = 0
 let currentRevision = 0
 const pluginBlockNodeTypes = Array.from(new Set(window.__merdPluginBlockNodeTypes ?? []))
   .filter(type => typeof type === 'string' && type.trim().length > 0)
@@ -101,7 +102,15 @@ function sendSnapshot(payload: JsonRecord): void {
 window.merdPluginApi = {
   send(pluginId: string, messageType: string, data: unknown = null): void {
     if (!pluginId.trim() || !messageType.trim()) throw new Error('Plug-in messages require pluginId and messageType.')
-    send('pluginMessage', { pluginId, messageType, data } as JsonRecord)
+    send('pluginMessage', {
+      pluginId,
+      messageType,
+      contractVersion: 1,
+      messageId: guid().replaceAll('-', ''),
+      pageId: currentPageId,
+      generation: currentGeneration,
+      data,
+    } as JsonRecord)
   },
 }
 for (const queued of window.__merdQueuedPluginMessages ?? []) {
@@ -775,6 +784,9 @@ function commitAssetTransfer(payload: JsonRecord): void {
 
 function setDocument(payload: JsonRecord): void {
   currentPageId = typeof payload.pageId === 'string' ? payload.pageId : null
+  currentGeneration = Number.isSafeInteger(payload.generation) && Number(payload.generation) >= 0
+    ? Number(payload.generation)
+    : 0
   currentRevision = Number.isSafeInteger(payload.revision) && Number(payload.revision) >= 0
     ? Number(payload.revision)
     : 0
