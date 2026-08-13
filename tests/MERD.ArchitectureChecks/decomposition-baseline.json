@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "regressionThresholdPercent": 20,
+  "facades": {
+    "MainWindow": {
+      "path": "src/MERD.Avalonia/Views/MainWindow.axaml.cs",
+      "lines": 269,
+      "publicDeclarations": 3,
+      "privateReadonlyFields": 15
+    },
+    "NativeWebEditorGateway": {
+      "path": "src/MERD.Avalonia/Editor/NativeWebEditorGateway.cs",
+      "lines": 358,
+      "publicDeclarations": 21,
+      "privateReadonlyFields": 13
+    },
+    "TiptapDocumentMapper": {
+      "path": "src/MERD.Avalonia/Editor/TiptapDocumentMapper.cs",
+      "lines": 69,
+      "publicDeclarations": 7,
+      "privateReadonlyFields": 4
+    },
+    "LecternView": {
+      "path": "src/MERD.Avalonia.PluginAdapters/PluginAdapters/Lectern/LecternView.axaml.cs",
+      "lines": 256,
+      "publicDeclarations": 9,
+      "privateReadonlyFields": 7
+    }
+  }
+}
