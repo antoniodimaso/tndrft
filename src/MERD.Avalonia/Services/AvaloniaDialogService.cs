@@ -152,7 +152,7 @@ public sealed class AvaloniaDialogService(DesktopWindowContext windows) : IFileD
     }
 
 
-    private static IReadOnlyList<FilePickerFileType> ToPickerTypes(IReadOnlyList<FileDialogFilter> filters)
+    private static FilePickerFileType[] ToPickerTypes(IReadOnlyList<FileDialogFilter> filters)
     {
         ArgumentNullException.ThrowIfNull(filters);
         return filters

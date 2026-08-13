@@ -39,7 +39,7 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
 
     public bool HasCustomizedPalette => _customizedPalette is not null;
 
-    public IReadOnlyList<UiColorDefinition> ColorDefinitions => Definitions;
+    public static IReadOnlyList<UiColorDefinition> ColorDefinitions => Definitions;
 
     public void ApplyStoredTheme()
     {
@@ -193,14 +193,14 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
         PersistState();
     }
 
-    public IReadOnlyDictionary<string, string> GetModernColors()
+    public static IReadOnlyDictionary<string, string> GetModernColors()
         => ModernPalette.Brushes.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
 
     public IReadOnlyDictionary<string, string> GetCustomizedColors()
         => (_customizedPalette?.Brushes ?? ModernPalette.Brushes)
             .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
 
-    public IReadOnlyDictionary<string, string> GetCurrentColors()
+    public static IReadOnlyDictionary<string, string> GetCurrentColors()
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var definition in Definitions)
@@ -211,7 +211,7 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
         return result;
     }
 
-    public IReadOnlyDictionary<string, string> CreateEditorPalette()
+    public static IReadOnlyDictionary<string, string> CreateEditorPalette()
     {
         var colors = GetCurrentColors();
         return new Dictionary<string, string>(StringComparer.Ordinal)
@@ -272,7 +272,7 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
         }
     }
 
-    private void ApplyPalette(IReadOnlyDictionary<string, string> colors, string fontFamily, double cornerRadius)
+    private static void ApplyPalette(IReadOnlyDictionary<string, string> colors, string fontFamily, double cornerRadius)
     {
         var resources = global::Avalonia.Application.Current?.Resources
             ?? throw new InvalidOperationException("Application resources are not available.");
@@ -341,89 +341,24 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
             SetSystemAccentColors(resources, solidSelection.Color);
         }
 
-        SetAliases(resources, new[]
-        {
-            "SystemControlHighlightAccentBrush",
-            "SystemControlForegroundAccentBrush",
-            "SystemControlBackgroundAccentBrush",
-            "SystemControlHighlightListAccentLowBrush",
-            "SystemControlHighlightListAccentMediumBrush",
-            "SystemControlHighlightListAccentHighBrush",
-            "SystemControlHighlightBaseLowBrush",
-            "SystemControlHighlightBaseMediumLowBrush",
-            "SystemControlHighlightBaseMediumBrush",
-            "SystemControlHighlightBaseHighBrush"
-        }, selection);
+        SetAliases(resources, SelectionAliases, selection);
 
-        SetAliases(resources, new[]
-        {
-            "SystemControlForegroundAltHighBrush",
-            "SystemControlForegroundChromeWhiteBrush"
-        }, selectionText);
+        SetAliases(resources, SelectionTextAliases, selectionText);
 
-        SetAliases(resources, new[]
-        {
-            "SystemControlBackgroundAltHighBrush",
-            "SystemControlBackgroundAltMediumHighBrush",
-            "SystemControlBackgroundAltMediumBrush",
-            "SystemControlBackgroundAltMediumLowBrush",
-            "SystemControlBackgroundAltLowBrush",
-            "SystemControlBackgroundBaseHighBrush",
-            "SystemControlBackgroundBaseMediumHighBrush",
-            "SystemControlBackgroundBaseMediumBrush",
-            "SystemControlBackgroundBaseMediumLowBrush",
-            "SystemControlBackgroundBaseLowBrush",
-            "SystemControlBackgroundChromeWhiteBrush",
-            "SystemControlBackgroundChromeMediumLowBrush",
-            "SystemControlDisabledBaseLowBrush"
-        }, surface);
+        SetAliases(resources, SurfaceAliases, surface);
 
-        SetAliases(resources, new[]
-        {
-            "TextControlBackground",
-            "TextControlBackgroundFocused",
-            "TextControlBackgroundPointerOver"
-        }, input);
+        SetAliases(resources, InputAliases, input);
 
-        SetAliases(resources, new[]
-        {
-            "SystemControlBorderBaseLowBrush",
-            "SystemControlBorderBaseMediumLowBrush",
-            "SystemControlBorderBaseMediumBrush",
-            "SystemControlBorderBaseMediumHighBrush",
-            "SystemControlBorderBaseHighBrush",
-            "SystemControlBorderChromeBlackLowBrush",
-            "SystemControlBorderChromeBlackMediumLowBrush",
-            "SystemControlBorderChromeBlackMediumBrush",
-            "SystemControlBorderChromeBlackHighBrush"
-        }, border);
+        SetAliases(resources, BorderAliases, border);
 
-        SetAliases(resources, new[]
-        {
-            "SystemControlForegroundBaseHighBrush",
-            "SystemControlForegroundChromeBlackHighBrush"
-        }, text);
+        SetAliases(resources, TextAliases, text);
 
-        SetAliases(resources, new[]
-        {
-            "SystemControlForegroundBaseMediumHighBrush",
-            "SystemControlForegroundBaseMediumBrush",
-            "SystemControlForegroundBaseMediumLowBrush",
-            "SystemControlForegroundBaseLowBrush",
-            "SystemControlDisabledBaseMediumLowBrush",
-            "SystemControlDisabledBaseMediumBrush",
-            "SystemControlDisabledChromeDisabledLowBrush"
-        }, muted);
+        SetAliases(resources, MutedAliases, muted);
     }
 
     private static void SetSystemAccentColors(global::Avalonia.Controls.IResourceDictionary resources, Color color)
     {
-        foreach (var key in new[]
-                 {
-                     "SystemAccentColor", "SystemAccentColorLight1", "SystemAccentColorLight2",
-                     "SystemAccentColorLight3", "SystemAccentColorDark1", "SystemAccentColorDark2",
-                     "SystemAccentColorDark3"
-                 })
+        foreach (var key in SystemAccentColors)
         {
             resources[key] = color;
         }
@@ -442,7 +377,7 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
             ? brush
             : new SolidColorBrush(Color.Parse(fallback));
 
-    private string GetColor(string key, string fallback)
+    private static string GetColor(string key, string fallback)
     {
         var resources = global::Avalonia.Application.Current?.Resources;
         if (resources is not null &&
@@ -455,7 +390,7 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
         return fallback;
     }
 
-    private string GetCurrentFontFamily()
+    private static string GetCurrentFontFamily()
     {
         var resources = global::Avalonia.Application.Current?.Resources;
         if (resources is not null &&
@@ -468,7 +403,7 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
         return ModernPalette.FontFamily;
     }
 
-    private double GetCurrentCornerRadius()
+    private static double GetCurrentCornerRadius()
     {
         var resources = global::Avalonia.Application.Current?.Resources;
         if (resources is not null &&
@@ -481,7 +416,7 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
         return ModernPalette.CornerRadius;
     }
 
-    private ThemePalette? ReadCustomizedPalette(UiSettings settings)
+    private static ThemePalette? ReadCustomizedPalette(UiSettings settings)
     {
         var isLegacyCustom = string.Equals(settings.Theme, "Custom", StringComparison.OrdinalIgnoreCase) ||
                              string.Equals(settings.Theme, "Customized", StringComparison.OrdinalIgnoreCase);
@@ -515,7 +450,7 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
     }
 
     private static void CopyLegacyColor(
-        IDictionary<string, string> target,
+        Dictionary<string, string> target,
         IReadOnlyDictionary<string, string> source,
         string destination,
         params string[] candidates)
@@ -625,6 +560,59 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
         new("MerdBusyOverlayBrush", "Busy overlay", "Feedback"),
         new("MerdShadowBrush", "Sheet shadow", "Editor"),
         new("MerdDefaultHighlightBrush", "Default text highlighter", "Editor")
+    ];
+
+    private static readonly string[] SystemAccentColors =
+    [
+        "SystemAccentColor", "SystemAccentColorLight1", "SystemAccentColorLight2",
+        "SystemAccentColorLight3", "SystemAccentColorDark1", "SystemAccentColorDark2",
+        "SystemAccentColorDark3"
+    ];
+
+    private static readonly string[] SelectionAliases =
+    [
+        "SystemControlHighlightAccentBrush", "SystemControlForegroundAccentBrush",
+        "SystemControlBackgroundAccentBrush", "SystemControlHighlightListAccentLowBrush",
+        "SystemControlHighlightListAccentMediumBrush", "SystemControlHighlightListAccentHighBrush",
+        "SystemControlHighlightBaseLowBrush", "SystemControlHighlightBaseMediumLowBrush",
+        "SystemControlHighlightBaseMediumBrush", "SystemControlHighlightBaseHighBrush"
+    ];
+
+    private static readonly string[] SelectionTextAliases =
+    ["SystemControlForegroundAltHighBrush", "SystemControlForegroundChromeWhiteBrush"];
+
+    private static readonly string[] SurfaceAliases =
+    [
+        "SystemControlBackgroundAltHighBrush", "SystemControlBackgroundAltMediumHighBrush",
+        "SystemControlBackgroundAltMediumBrush", "SystemControlBackgroundAltMediumLowBrush",
+        "SystemControlBackgroundAltLowBrush", "SystemControlBackgroundBaseHighBrush",
+        "SystemControlBackgroundBaseMediumHighBrush", "SystemControlBackgroundBaseMediumBrush",
+        "SystemControlBackgroundBaseMediumLowBrush", "SystemControlBackgroundBaseLowBrush",
+        "SystemControlBackgroundChromeWhiteBrush", "SystemControlBackgroundChromeMediumLowBrush",
+        "SystemControlDisabledBaseLowBrush"
+    ];
+
+    private static readonly string[] InputAliases =
+    ["TextControlBackground", "TextControlBackgroundFocused", "TextControlBackgroundPointerOver"];
+
+    private static readonly string[] BorderAliases =
+    [
+        "SystemControlBorderBaseLowBrush", "SystemControlBorderBaseMediumLowBrush",
+        "SystemControlBorderBaseMediumBrush", "SystemControlBorderBaseMediumHighBrush",
+        "SystemControlBorderBaseHighBrush", "SystemControlBorderChromeBlackLowBrush",
+        "SystemControlBorderChromeBlackMediumLowBrush", "SystemControlBorderChromeBlackMediumBrush",
+        "SystemControlBorderChromeBlackHighBrush"
+    ];
+
+    private static readonly string[] TextAliases =
+    ["SystemControlForegroundBaseHighBrush", "SystemControlForegroundChromeBlackHighBrush"];
+
+    private static readonly string[] MutedAliases =
+    [
+        "SystemControlForegroundBaseMediumHighBrush", "SystemControlForegroundBaseMediumBrush",
+        "SystemControlForegroundBaseMediumLowBrush", "SystemControlForegroundBaseLowBrush",
+        "SystemControlDisabledBaseMediumLowBrush", "SystemControlDisabledBaseMediumBrush",
+        "SystemControlDisabledChromeDisabledLowBrush"
     ];
 
     private static readonly ThemePalette ModernPalette = new(

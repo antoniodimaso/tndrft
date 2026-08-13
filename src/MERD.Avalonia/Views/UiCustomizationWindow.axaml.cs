@@ -50,7 +50,7 @@ public sealed partial class UiCustomizationWindow : Window
     private void LoadColors(IReadOnlyDictionary<string, string> colors)
     {
         _entries.Clear();
-        foreach (var definition in _themeService.ColorDefinitions)
+        foreach (var definition in UiThemeService.ColorDefinitions)
         {
             var value = colors.TryGetValue(definition.Key, out var candidate) ? candidate : "#000000";
             _entries.Add(new UiColorEntry(definition.Key, definition.Label, definition.Group, Color.Parse(value)));
@@ -155,7 +155,7 @@ public sealed partial class UiCustomizationWindow : Window
     {
         CancelPendingPreview();
         var selectedKey = SelectedEntry?.Key;
-        LoadColors(_themeService.GetModernColors());
+        LoadColors(UiThemeService.GetModernColors());
         ColorList.ItemsSource = _entries;
         ColorList.SelectedItem = selectedKey is null
             ? _entries.FirstOrDefault()

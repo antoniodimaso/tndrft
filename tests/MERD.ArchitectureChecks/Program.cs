@@ -38,6 +38,8 @@ namespace MERD.ArchitectureChecks;
 
 public sealed partial class MerdArchitectureTests : IDisposable
 {
+    private static readonly string[] NativeBlockTypeNames =
+        ["MathBlock", "ImageBlock", "DrawingBlock", "DefinitionBlock"];
     private static PluginPayload Payload(JsonObject value) => PluginPayload.FromJsonObject(value);
 
     public void Dispose() => TestDirectories.Cleanup();
@@ -250,7 +252,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
         Assert(!names.Any(name => name.Contains("Native", StringComparison.Ordinal)),
             "Plug-in content contracts still expose native Domain compatibility adapters.");
         var domain = typeof(DocumentBlock).Assembly;
-        Assert(new[] { "MathBlock", "ImageBlock", "DrawingBlock", "DefinitionBlock" }
+        Assert(NativeBlockTypeNames
                 .All(name => domain.GetType($"MERD.Domain.Blocks.{name}") is null),
             "The Domain still exposes a built-in class for plug-in-owned content.");
         Assert(domain.GetTypes().SelectMany(type => type.GetCustomAttributesData()
@@ -2261,8 +2263,17 @@ public sealed partial class MerdArchitectureTests : IDisposable
         public int DisposeCount { get; private set; }
         public bool IsPageSelected => false;
         public DateTimeOffset UtcNow => DateTimeOffset.UnixEpoch;
-        public event EventHandler<PluginDocumentChangedEventArgs>? Changed;
-        public event EventHandler<PluginEditorMessageReceivedEventArgs>? MessageReceived;
+        public event EventHandler<PluginDocumentChangedEventArgs>? Changed
+        {
+            add { }
+            remove { }
+        }
+
+        public event EventHandler<PluginEditorMessageReceivedEventArgs>? MessageReceived
+        {
+            add { }
+            remove { }
+        }
 
         public ValueTask<PluginDocumentSnapshot> GetSnapshotAsync(CancellationToken cancellationToken = default)
             => ValueTask.FromResult(new PluginDocumentSnapshot(
@@ -2298,8 +2309,6 @@ public sealed partial class MerdArchitectureTests : IDisposable
         public void Dispose()
         {
             DisposeCount++;
-            Changed = null;
-            MessageReceived = null;
         }
     }
 

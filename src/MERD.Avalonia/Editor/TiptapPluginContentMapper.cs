@@ -118,7 +118,7 @@ internal sealed class TiptapPluginContentMapper
         };
     }
 
-    internal DocumentBlock? FromRegisteredPluginNode(string? nodeType, JsonObject node)
+    internal PluginBlock? FromRegisteredPluginNode(string? nodeType, JsonObject node)
     {
         if (string.IsNullOrWhiteSpace(nodeType))
         {

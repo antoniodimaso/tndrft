@@ -30,7 +30,7 @@ internal static class ImportExportCompositionFactory
         return new ImportExportComposition(importers, exporters, conversion);
     }
 
-    private static IReadOnlyList<IDocumentImporter> CreateImporters(
+    private static List<IDocumentImporter> CreateImporters(
         IReadOnlyMerdPluginRegistry plugins,
         IErrorHandler errors)
     {
@@ -46,7 +46,7 @@ internal static class ImportExportCompositionFactory
         return result;
     }
 
-    private static IReadOnlyDictionary<string, IDocumentExporter> CreateExporters(
+    private static Dictionary<string, IDocumentExporter> CreateExporters(
         IReadOnlyMerdPluginRegistry plugins,
         IErrorHandler errors)
     {

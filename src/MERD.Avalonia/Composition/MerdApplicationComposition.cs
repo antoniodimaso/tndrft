@@ -124,7 +124,7 @@ public static class MerdApplicationComposition
         return window;
     }
 
-    private static void WritePluginDiagnostics(IReadOnlyMerdPluginRegistry plugins, IErrorHandler errors)
+    private static void WritePluginDiagnostics(MerdPluginRegistry plugins, ApplicationErrorHandler errors)
     {
         try
         {

@@ -228,7 +228,7 @@ internal sealed class TiptapStructureMapper(
 
     private static ImmutableArray<DocumentBlock> PreserveInlineIdentifiers(
         IReadOnlyList<DocumentBlock> previous,
-        IReadOnlyList<DocumentBlock> updated)
+        List<DocumentBlock> updated)
     {
         var previousById = previous.ToDictionary(block => block.Id);
         var result = ImmutableArray.CreateBuilder<DocumentBlock>(updated.Count);

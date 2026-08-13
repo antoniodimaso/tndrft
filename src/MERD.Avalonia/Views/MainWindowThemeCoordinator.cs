@@ -42,7 +42,7 @@ internal sealed class MainWindowThemeCoordinator : IDisposable
 
     public void ApplyEditorTheme()
     {
-        var palette = _themeService.CreateEditorPalette();
+        var palette = UiThemeService.CreateEditorPalette();
         _editorGateway.SetTheme(palette);
         _pluginUi.ApplyTheme(palette);
     }
