@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "capturedUtc": "2026-08-13T00:00:00Z",
+  "warningCount": 28,
+  "projectCount": 22,
+  "trackedFileCount": 314,
+  "trackedAssetCount": 25,
+  "trackedMarkdownCount": 6,
+  "duplicatePluginOwnedHostAssets": [
+    "src/MERD.Avalonia/Assets/Icons/canvas.png",
+    "src/MERD.Avalonia/Assets/Icons/dictionary.png",
+    "src/MERD.Avalonia/Assets/Icons/insert-image.png",
+    "src/MERD.Avalonia/Assets/Icons/math-formula.png",
+    "src/MERD.Avalonia/Assets/Icons/math-function.png"
+  ],
+  "activeScripts": [
+    "scripts/package-native-plugins.mjs",
+    "run.cmd",
+    "run.sh",
+    "publish.cmd",
+    "publish.sh"
+  ]
+}

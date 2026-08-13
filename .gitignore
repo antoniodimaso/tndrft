@@ -42,6 +42,7 @@
 !tests/**/
 !tests/**/*.cs
 !tests/**/*.csproj
+!tests/MERD.ArchitectureChecks/repository-cleanup-baseline.json
 !docs/
 !docs/**/
 !docs/**/*.md
