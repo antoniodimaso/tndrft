@@ -4,31 +4,37 @@ namespace MERD.Domain.Blocks;
 
 public sealed record PluginBlock : DocumentBlock
 {
+    internal PluginBlock() { }
+
     public override BlockKind Kind => BlockKind.Plugin;
-    public string PluginId { get; init; } = string.Empty;
-    public string TypeId { get; init; } = string.Empty;
-    public int SchemaVersion { get; init; } = 1;
-    public PluginPayload Data { get; init; } = PluginPayload.EmptyObject;
-    public ImmutableArray<Guid> AssetIds { get; init; } = [];
-    public PluginContentFallback? Fallback { get; init; }
-    public PluginPayload? ExtensionData { get; init; }
+    public string PluginId { get; internal init; } = string.Empty;
+    public string TypeId { get; internal init; } = string.Empty;
+    public int SchemaVersion { get; internal init; } = 1;
+    public PluginPayload Data { get; internal init; } = PluginPayload.EmptyObject;
+    public ImmutableArray<Guid> AssetIds { get; internal init; } = [];
+    public PluginContentFallback? Fallback { get; internal init; }
+    public PluginPayload? ExtensionData { get; internal init; }
 }
 
 public sealed record PluginInlineContent
 {
-    public string PluginId { get; init; } = string.Empty;
-    public string TypeId { get; init; } = string.Empty;
-    public int SchemaVersion { get; init; } = 1;
-    public PluginPayload Data { get; init; } = PluginPayload.EmptyObject;
-    public ImmutableArray<Guid> AssetIds { get; init; } = [];
-    public PluginContentFallback? Fallback { get; init; }
-    public PluginPayload? ExtensionData { get; init; }
+    internal PluginInlineContent() { }
+
+    public string PluginId { get; internal init; } = string.Empty;
+    public string TypeId { get; internal init; } = string.Empty;
+    public int SchemaVersion { get; internal init; } = 1;
+    public PluginPayload Data { get; internal init; } = PluginPayload.EmptyObject;
+    public ImmutableArray<Guid> AssetIds { get; internal init; } = [];
+    public PluginContentFallback? Fallback { get; internal init; }
+    public PluginPayload? ExtensionData { get; internal init; }
 }
 
 public sealed record PluginContentFallback
 {
-    public string Label { get; init; } = "Plug-in content";
-    public string? PlainText { get; init; }
-    public Guid? PreviewAssetId { get; init; }
-    public PluginPayload? ExtensionData { get; init; }
+    internal PluginContentFallback() { }
+
+    public string Label { get; internal init; } = "Plug-in content";
+    public string? PlainText { get; internal init; }
+    public Guid? PreviewAssetId { get; internal init; }
+    public PluginPayload? ExtensionData { get; internal init; }
 }

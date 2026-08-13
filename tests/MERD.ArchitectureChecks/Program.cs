@@ -63,6 +63,7 @@ public sealed class MerdArchitectureTests : IDisposable
     [Fact] public Task CorruptPackagesAreRejectedDeterministically() => CheckCorruptPackages();
     [Fact] public Task FuzzedPackagesAreRejectedWithoutEscapingSafetyLimits() => CheckFuzzedPackages();
     [Fact] public void DomainNumericValidation() => CheckDomainNumericValidation();
+    [Fact] public void DomainPublicApiCannotConstructOrMutateState() => CheckDomainConstructionBoundary();
     [Fact] public void DocumentCommandsRefreshSessionIndex() => CheckDocumentCommandBoundary();
     [Fact] public void FailedDocumentCommandsAreAtomic() => CheckFailedDocumentCommandRollback();
     [Fact] public void StaleDocumentCommandsAreRejected() => CheckDocumentRevisionConflict();
@@ -108,6 +109,33 @@ public sealed class MerdArchitectureTests : IDisposable
         Register(registry, "test.origin", new EmptyProvider(), MerdPluginOrigin.Native);
         Assert(registry.Plugins.Single().Origin == MerdPluginOrigin.Native,
             "Origin must come from discovery, not author or folder naming.");
+    }
+
+    static void CheckDomainConstructionBoundary()
+    {
+        var domainAssembly = typeof(MerdProject).Assembly;
+        var exportedStateTypes = domainAssembly.GetExportedTypes()
+            .Where(type => type.IsClass && type.Namespace?.StartsWith("MERD.Domain", StringComparison.Ordinal) == true)
+            .ToArray();
+
+        var mutableProperties = exportedStateTypes
+            .SelectMany(type => type.GetProperties()
+                .Where(property => property.SetMethod?.IsPublic == true)
+                .Select(property => $"{type.FullName}.{property.Name}"))
+            .ToArray();
+        Assert(mutableProperties.Length == 0,
+            $"Domain state exposes public mutation: {string.Join(", ", mutableProperties)}");
+
+        var publicParameterlessConstructors = exportedStateTypes
+            .Where(type => !type.IsAbstract && type != typeof(ProjectAsset))
+            .Where(type => type.GetConstructor(Type.EmptyTypes) is not null)
+            .Select(type => type.FullName)
+            .ToArray();
+        Assert(publicParameterlessConstructors.Length == 0,
+            $"Domain state can be constructed without invariant validation: {string.Join(", ", publicParameterlessConstructors)}");
+
+        Assert(typeof(MerdDocument).GetProperty("FormatVersion") is null,
+            "Persistence format versions must not leak into the Domain model.");
     }
 
     static void CheckRegistryIsolation()
@@ -173,6 +201,8 @@ public sealed class MerdArchitectureTests : IDisposable
 
     static void CheckOpaqueDataRoundTrip()
     {
+        var root = CreateTemporaryDirectory("opaque-payload");
+        var path = Path.Combine(root, "opaque.merd");
         var block = new PluginBlock
         {
             PluginId = "com.example.flowchart",
@@ -197,14 +227,6 @@ public sealed class MerdArchitectureTests : IDisposable
                 ["futureMetadata"] = new JsonObject { ["enabled"] = true }
             })
         };
-        var restored = RoundTrip(block) as PluginBlock;
-        Assert(restored is not null && JsonNode.DeepEquals(
-            ((PluginBlock)block).Data.ToJsonObject(), restored.Data.ToJsonObject()),
-            "Opaque block data changed.");
-        Assert(restored!.ExtensionData?.ContainsKey("futureMetadata") == true
-            && restored.Fallback?.ExtensionData?.ContainsKey("futureFallback") == true,
-            "Unknown block metadata changed.");
-
         var inline = new InlineRun
         {
             PluginContent = new PluginInlineContent
@@ -215,8 +237,28 @@ public sealed class MerdArchitectureTests : IDisposable
                 Data = Payload(new JsonObject { ["future"] = new JsonArray(1, 2, 3) })
             }
         };
+        var page = WithBlocks(DocumentNode.PageNode("Opaque payloads"),
+        [
+            block,
+            new ParagraphBlock { Runs = [inline] }
+        ]);
+        var project = new MerdProject
+        {
+            Document = new MerdDocument { Nodes = [page] }
+        };
+        var repository = new MerdPackageRepository();
+        repository.SaveAsync(path, project).GetAwaiter().GetResult();
+        var restoredPage = repository.LoadAsync(path).GetAwaiter().GetResult().Document.FindFirstPage()!.Page!;
+        var restored = restoredPage.Blocks.OfType<PluginBlock>().Single();
+        var restoredInline = restoredPage.Blocks.OfType<ParagraphBlock>().Single().Runs.Single();
+
+        Assert(JsonNode.DeepEquals(block.Data.ToJsonObject(), restored.Data.ToJsonObject()),
+            "Opaque block data changed.");
+        Assert(restored.ExtensionData?.ContainsKey("futureMetadata") == true
+            && restored.Fallback?.ExtensionData?.ContainsKey("futureFallback") == true,
+            "Unknown block metadata changed.");
         Assert(JsonNode.DeepEquals(inline.PluginContent.Data.ToJsonObject(),
-            RoundTrip(inline).PluginContent!.Data.ToJsonObject()),
+            restoredInline.PluginContent!.Data.ToJsonObject()),
             "Opaque inline data changed.");
     }
 
@@ -487,7 +529,7 @@ public sealed class MerdArchitectureTests : IDisposable
                 WriteJsonEntry(archive, "document.json", json);
                 WriteJsonEntry(archive, "manifest.json", new JsonObject
                 {
-                    ["format"] = MerdDocument.FormatIdentifier,
+                    ["format"] = "merd-document",
                     ["version"] = 4,
                     ["documentId"] = document.Id,
                     ["title"] = document.Title,
@@ -1787,13 +1829,6 @@ public sealed class MerdArchitectureTests : IDisposable
         var current = new DirectoryInfo(AppContext.BaseDirectory);
         while (current is not null && !File.Exists(Path.Combine(current.FullName, "MERD.sln"))) current = current.Parent;
         return current?.FullName ?? throw new DirectoryNotFoundException("Repository root not found.");
-    }
-
-    static T RoundTrip<T>(T value)
-    {
-        var json = JsonSerializer.Serialize(value, JsonOptions());
-        return JsonSerializer.Deserialize<T>(json, JsonOptions())
-            ?? throw new InvalidOperationException("Round-trip returned null.");
     }
 
     static JsonSerializerOptions JsonOptions()

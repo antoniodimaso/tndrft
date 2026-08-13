@@ -6,8 +6,10 @@ namespace MERD.Domain;
 
 public sealed record MerdProject
 {
-    public MerdDocument Document { get; init; } = MerdDocument.CreateNew();
-    public ImmutableDictionary<Guid, ProjectAsset> Assets { get; init; } = ImmutableDictionary<Guid, ProjectAsset>.Empty;
+    internal MerdProject() { }
+
+    public MerdDocument Document { get; internal init; } = MerdDocument.CreateNew();
+    public ImmutableDictionary<Guid, ProjectAsset> Assets { get; internal init; } = ImmutableDictionary<Guid, ProjectAsset>.Empty;
 
     public static MerdProject CreateNew(string title = "Untitled document") => new()
     {

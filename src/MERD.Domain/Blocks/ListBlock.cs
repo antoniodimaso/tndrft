@@ -5,15 +5,19 @@ namespace MERD.Domain.Blocks;
 
 public sealed record ListBlock : DocumentBlock
 {
+    internal ListBlock() { }
+
     public override BlockKind Kind => BlockKind.List;
-    public bool Ordered { get; init; }
-    public int StartIndex { get; init; } = 1;
-    public ImmutableArray<ListItemContent> Items { get; init; } = [];
+    public bool Ordered { get; internal init; }
+    public int StartIndex { get; internal init; } = 1;
+    public ImmutableArray<ListItemContent> Items { get; internal init; } = [];
 }
 
 public sealed record ListItemContent
 {
-    public Guid Id { get; init; } = Guid.NewGuid();
-    public ImmutableArray<InlineRun> Runs { get; init; } = [new InlineRun()];
-    public ParagraphStyle Style { get; init; } = new();
+    internal ListItemContent() { }
+
+    public Guid Id { get; internal init; } = Guid.NewGuid();
+    public ImmutableArray<InlineRun> Runs { get; internal init; } = [new InlineRun()];
+    public ParagraphStyle Style { get; internal init; } = new();
 }

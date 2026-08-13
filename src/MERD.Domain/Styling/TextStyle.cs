@@ -2,19 +2,21 @@ namespace MERD.Domain.Styling;
 
 public sealed class TextStyle
 {
+    internal TextStyle() { }
+
     public const string DefaultFontFamily = "Segoe UI";
     public const double DefaultFontSizePt = 11d;
-    public string FontFamily { get; init; } = DefaultFontFamily;
-    public double FontSizePt { get; init; } = DefaultFontSizePt;
-    public string ForegroundHex { get; init; } = "#FF000000";
-    public string? HighlightHex { get; init; }
-    public bool Bold { get; init; }
-    public bool Italic { get; init; }
-    public bool Underline { get; init; }
-    public bool Strikethrough { get; init; }
-    public bool Code { get; init; }
-    public bool Superscript { get; init; }
-    public bool Subscript { get; init; }
+    public string FontFamily { get; internal init; } = DefaultFontFamily;
+    public double FontSizePt { get; internal init; } = DefaultFontSizePt;
+    public string ForegroundHex { get; internal init; } = "#FF000000";
+    public string? HighlightHex { get; internal init; }
+    public bool Bold { get; internal init; }
+    public bool Italic { get; internal init; }
+    public bool Underline { get; internal init; }
+    public bool Strikethrough { get; internal init; }
+    public bool Code { get; internal init; }
+    public bool Superscript { get; internal init; }
+    public bool Subscript { get; internal init; }
     public TextStyle Clone() => new()
     {
         FontFamily = FontFamily,
@@ -53,13 +55,15 @@ public sealed class TextStyle
 
 public sealed record ParagraphStyle
 {
-    public ParagraphAlignment Alignment { get; init; } = ParagraphAlignment.Left;
-    public double SpaceBeforePt { get; init; }
-    public double SpaceAfterPt { get; init; } = 6d;
-    public double LineSpacing { get; init; } = 1.15d;
-    public double FirstLineIndentMm { get; init; }
-    public double LeftIndentMm { get; init; }
-    public double RightIndentMm { get; init; }
+    internal ParagraphStyle() { }
+
+    public ParagraphAlignment Alignment { get; internal init; } = ParagraphAlignment.Left;
+    public double SpaceBeforePt { get; internal init; }
+    public double SpaceAfterPt { get; internal init; } = 6d;
+    public double LineSpacing { get; internal init; } = 1.15d;
+    public double FirstLineIndentMm { get; internal init; }
+    public double LeftIndentMm { get; internal init; }
+    public double RightIndentMm { get; internal init; }
 }
 
 public enum ParagraphAlignment { Left, Center, Right, Justify }

@@ -12,7 +12,6 @@ internal static class PersistenceProjectV9Mapper
     public static MerdDocument ToDomain(PersistenceProjectV9 source) => new()
     {
         Id = source.Id,
-        FormatVersion = source.FormatVersion,
         Title = source.Title,
         CreatedUtc = source.CreatedUtc,
         ModifiedUtc = source.ModifiedUtc,
@@ -34,7 +33,7 @@ internal static class PersistenceProjectV9Mapper
     public static PersistenceProjectV9 FromDomain(MerdDocument source) => new()
     {
         Id = source.Id,
-        FormatVersion = MerdDocument.CurrentFormatVersion,
+        FormatVersion = PersistenceFormatV9.Version,
         Title = source.Title,
         CreatedUtc = source.CreatedUtc,
         ModifiedUtc = source.ModifiedUtc,

@@ -5,10 +5,12 @@ namespace MERD.Domain.Blocks;
 
 public sealed record ParagraphBlock : DocumentBlock
 {
+    internal ParagraphBlock() { }
+
     public override BlockKind Kind => BlockKind.Paragraph;
-    public ParagraphRole Role { get; init; } = ParagraphRole.Normal;
-    public ParagraphStyle Style { get; init; } = new();
-    public ImmutableArray<InlineRun> Runs { get; init; } = [new InlineRun()];
+    public ParagraphRole Role { get; internal init; } = ParagraphRole.Normal;
+    public ParagraphStyle Style { get; internal init; } = new();
+    public ImmutableArray<InlineRun> Runs { get; internal init; } = [new InlineRun()];
 
     public string PlainText => string.Concat(Runs.Select(run =>
         run.PluginContent is { } plugin ? plugin.Fallback?.PlainText ?? $"[{plugin.PluginId}:{plugin.TypeId}]" : run.Text));
@@ -19,9 +21,11 @@ public sealed record ParagraphBlock : DocumentBlock
 
 public sealed record InlineRun
 {
-    public Guid Id { get; init; } = Guid.NewGuid();
-    public string Text { get; init; } = string.Empty;
-    public PluginInlineContent? PluginContent { get; init; }
-    public TextStyle Style { get; init; } = new();
+    internal InlineRun() { }
+
+    public Guid Id { get; internal init; } = Guid.NewGuid();
+    public string Text { get; internal init; } = string.Empty;
+    public PluginInlineContent? PluginContent { get; internal init; }
+    public TextStyle Style { get; internal init; } = new();
     public bool IsPluginContent => PluginContent is not null;
 }

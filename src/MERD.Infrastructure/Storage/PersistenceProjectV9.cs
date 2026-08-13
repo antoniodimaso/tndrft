@@ -10,7 +10,7 @@ namespace MERD.Infrastructure.Storage;
 internal sealed class PersistenceProjectV9
 {
     public Guid Id { get; set; }
-    public int FormatVersion { get; set; } = MerdDocument.CurrentFormatVersion;
+    public int FormatVersion { get; set; } = PersistenceFormatV9.Version;
     public string Title { get; set; } = string.Empty;
     public DateTimeOffset CreatedUtc { get; set; }
     public DateTimeOffset ModifiedUtc { get; set; }

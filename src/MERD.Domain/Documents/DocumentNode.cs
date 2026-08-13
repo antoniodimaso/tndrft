@@ -4,12 +4,14 @@ namespace MERD.Domain.Documents;
 
 public sealed record DocumentNode
 {
-    public Guid Id { get; init; } = Guid.NewGuid();
-    public DocumentNodeKind Kind { get; init; }
-    public string Title { get; init; } = "Untitled";
-    public ImmutableArray<DocumentNode> Children { get; init; } = [];
-    public PageContent? Page { get; init; }
-    public PluginPayload? ExtensionData { get; init; }
+    internal DocumentNode() { }
+
+    public Guid Id { get; internal init; } = Guid.NewGuid();
+    public DocumentNodeKind Kind { get; internal init; }
+    public string Title { get; internal init; } = "Untitled";
+    public ImmutableArray<DocumentNode> Children { get; internal init; } = [];
+    public PageContent? Page { get; internal init; }
+    public PluginPayload? ExtensionData { get; internal init; }
 
     public bool IsContainer => Kind is DocumentNodeKind.Chapter or DocumentNodeKind.LegacyChapter;
     public bool IsPage => Kind == DocumentNodeKind.Page;

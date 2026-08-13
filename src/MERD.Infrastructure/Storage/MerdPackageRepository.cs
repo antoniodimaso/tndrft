@@ -265,8 +265,8 @@ public sealed class MerdPackageRepository : IProjectRepository
     {
         var manifest = new MerdManifest
         {
-            Format = MerdDocument.FormatIdentifier,
-            Version = MerdDocument.CurrentFormatVersion,
+            Format = PersistenceFormatV9.Identifier,
+            Version = PersistenceFormatV9.Version,
             DocumentId = project.Document.Id,
             Title = project.Document.Title,
             DocumentEntry = documentEntry,
@@ -374,8 +374,8 @@ public sealed class MerdPackageRepository : IProjectRepository
     {
         var manifest = new MerdManifest
         {
-            Format = MerdDocument.FormatIdentifier,
-            Version = MerdDocument.CurrentFormatVersion,
+            Format = PersistenceFormatV9.Identifier,
+            Version = PersistenceFormatV9.Version,
             DocumentId = project.Document.Id,
             Title = project.Document.Title,
             SavedUtc = _clock.UtcNow
@@ -471,11 +471,11 @@ public sealed class MerdPackageRepository : IProjectRepository
     {
         manifest.Assets ??= [];
         manifest.Plugins ??= [];
-        if (!string.Equals(manifest.Format, MerdDocument.FormatIdentifier, StringComparison.Ordinal)
-            || manifest.Version != MerdDocument.CurrentFormatVersion)
+        if (!string.Equals(manifest.Format, PersistenceFormatV9.Identifier, StringComparison.Ordinal)
+            || manifest.Version != PersistenceFormatV9.Version)
         {
             throw new InvalidDataException(
-                $"Unsupported MERD format. Expected v{MerdDocument.CurrentFormatVersion}.");
+                $"Unsupported MERD format. Expected v{PersistenceFormatV9.Version}.");
         }
         if (manifest.DocumentId == Guid.Empty)
         {

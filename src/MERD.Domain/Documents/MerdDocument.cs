@@ -4,20 +4,18 @@ namespace MERD.Domain.Documents;
 
 public sealed record MerdDocument
 {
-    public const string FormatIdentifier = "merd-document";
-    public const int CurrentFormatVersion = 9;
+    internal MerdDocument() { }
 
-    public Guid Id { get; init; } = Guid.NewGuid();
-    public int FormatVersion { get; init; } = CurrentFormatVersion;
-    public string Title { get; init; } = "Untitled document";
-    public DateTimeOffset CreatedUtc { get; init; } = DateTimeOffset.UtcNow;
-    public DateTimeOffset ModifiedUtc { get; init; } = DateTimeOffset.UtcNow;
-    public DocumentSettings Settings { get; init; } = new();
-    public ImmutableArray<PluginDocumentState> PluginStates { get; init; } = [];
-    public ImmutableArray<PluginQuarantineEntry> PluginQuarantine { get; init; } = [];
-    public Guid? LastActivePageNodeId { get; init; }
-    public ImmutableArray<DocumentNode> Nodes { get; init; } = [];
-    public PluginPayload? ExtensionData { get; init; }
+    public Guid Id { get; internal init; } = Guid.NewGuid();
+    public string Title { get; internal init; } = "Untitled document";
+    public DateTimeOffset CreatedUtc { get; internal init; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset ModifiedUtc { get; internal init; } = DateTimeOffset.UtcNow;
+    public DocumentSettings Settings { get; internal init; } = new();
+    public ImmutableArray<PluginDocumentState> PluginStates { get; internal init; } = [];
+    public ImmutableArray<PluginQuarantineEntry> PluginQuarantine { get; internal init; } = [];
+    public Guid? LastActivePageNodeId { get; internal init; }
+    public ImmutableArray<DocumentNode> Nodes { get; internal init; } = [];
+    public PluginPayload? ExtensionData { get; internal init; }
 
     public static MerdDocument CreateNew(string title = "Untitled document")
     {
@@ -42,30 +40,36 @@ public sealed record MerdDocument
 
 public sealed record PluginDocumentState
 {
-    public string PluginId { get; init; } = string.Empty;
-    public string TypeId { get; init; } = string.Empty;
-    public int SchemaVersion { get; init; } = 1;
-    public PluginPayload Data { get; init; } = PluginPayload.EmptyObject;
-    public ImmutableArray<Guid> AssetIds { get; init; } = [];
-    public PluginPayload? ExtensionData { get; init; }
+    internal PluginDocumentState() { }
+
+    public string PluginId { get; internal init; } = string.Empty;
+    public string TypeId { get; internal init; } = string.Empty;
+    public int SchemaVersion { get; internal init; } = 1;
+    public PluginPayload Data { get; internal init; } = PluginPayload.EmptyObject;
+    public ImmutableArray<Guid> AssetIds { get; internal init; } = [];
+    public PluginPayload? ExtensionData { get; internal init; }
 }
 
 public sealed record PluginQuarantineEntry
 {
-    public Guid Id { get; init; } = Guid.NewGuid();
-    public string Kind { get; init; } = string.Empty;
-    public string PluginId { get; init; } = string.Empty;
-    public string TypeId { get; init; } = string.Empty;
-    public int SchemaVersion { get; init; }
-    public string Reason { get; init; } = string.Empty;
-    public PluginPayload Data { get; init; } = PluginPayload.EmptyObject;
+    internal PluginQuarantineEntry() { }
+
+    public Guid Id { get; internal init; } = Guid.NewGuid();
+    public string Kind { get; internal init; } = string.Empty;
+    public string PluginId { get; internal init; } = string.Empty;
+    public string TypeId { get; internal init; } = string.Empty;
+    public int SchemaVersion { get; internal init; }
+    public string Reason { get; internal init; } = string.Empty;
+    public PluginPayload Data { get; internal init; } = PluginPayload.EmptyObject;
 }
 
 public sealed record DocumentSettings
 {
-    public string DefaultFontFamily { get; init; } = "Segoe UI";
-    public double DefaultFontSizePt { get; init; } = 11d;
-    public bool SpellCheckEnabled { get; init; } = true;
-    public bool CreateBackupOnSave { get; init; } = true;
-    public PluginPayload? ExtensionData { get; init; }
+    internal DocumentSettings() { }
+
+    public string DefaultFontFamily { get; internal init; } = "Segoe UI";
+    public double DefaultFontSizePt { get; internal init; } = 11d;
+    public bool SpellCheckEnabled { get; internal init; } = true;
+    public bool CreateBackupOnSave { get; internal init; } = true;
+    public PluginPayload? ExtensionData { get; internal init; }
 }

@@ -43,10 +43,6 @@ public static partial class DomainRules
             errors.Add("The default font settings are invalid.");
         }
 
-        if (project.Document.FormatVersion is < 1 or > MerdDocument.CurrentFormatVersion)
-        {
-            errors.Add($"Unsupported format version: {project.Document.FormatVersion}.");
-        }
 
         var hierarchy = new Stack<(DocumentNode Node, int Depth)>(
             project.Document.Nodes.AsEnumerable().Reverse().Select(node => (node, 1)));
