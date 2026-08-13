@@ -218,7 +218,7 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
             {
                 throw new InvalidDataException($"Panel '{item.Contribution.Id}' has an invalid default size.");
             }
-            ArgumentNullException.ThrowIfNull(item.Contribution.CreateView);
+            ArgumentNullException.ThrowIfNull(item.Contribution.CreatePanel);
         }
         foreach (var item in _importers.Values.Where(item => Included(item.Owner.Id)))
         {

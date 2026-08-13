@@ -1,3 +1,4 @@
+using Avalonia.Controls;
 using MERD.Avalonia.PluginAdapters.Dictionary;
 using MERD.Avalonia.PluginAdapters.Navigation;
 using MERD.Avalonia.PluginAdapters.Lectern;
@@ -25,8 +26,9 @@ public sealed class NativePluginUiAdapters(
     IMerdPluginPanelAdapterRegistry,
     IMerdPluginContentAdapterRegistry
 {
-    public object CreateView(string pluginId, string panelId, PluginContext context)
-        => (pluginId, panelId) switch
+    public MerdPluginPanelInstance CreatePanel(string pluginId, string panelId, PluginContext context)
+    {
+        Control view = (pluginId, panelId) switch
         {
             (DictionaryPlugin.PluginId, "dictionary") => new DictionaryView(context),
             (NavigationPlugin.PluginId, "navigator") => new DocumentNavigatorView(
@@ -35,6 +37,12 @@ public sealed class NativePluginUiAdapters(
                 session, assets, files, errors, webAssets),
             _ => throw new InvalidOperationException($"Unknown native panel adapter '{pluginId}/{panelId}'.")
         };
+        return new MerdPluginPanelInstance(
+            view,
+            view.DataContext,
+            view as IDisposable
+            ?? throw new InvalidOperationException($"Panel '{pluginId}/{panelId}' has no explicit lifetime."));
+    }
 
     public MerdDocumentBlockContribution CreateBlock(
         string pluginId,

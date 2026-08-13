@@ -12,7 +12,7 @@ using MERD.UI.Contracts;
 
 namespace MERD.Avalonia.PluginAdapters.Navigation;
 
-internal sealed partial class DocumentNavigatorView : UserControl, IToolPanelHeaderActionProvider
+internal sealed partial class DocumentNavigatorView : UserControl, IToolPanelHeaderActionProvider, IDisposable
 {
     private readonly NavigationPanelViewModel _viewModel;
     private readonly IErrorHandler _errors;
@@ -39,8 +39,9 @@ internal sealed partial class DocumentNavigatorView : UserControl, IToolPanelHea
         DataContext = _viewModel;
         DocumentTree.ContextMenu = CreateContextMenu();
         RegisterPointerHandlers();
-        DetachedFromVisualTree += (_, _) => _viewModel.Dispose();
     }
+
+    public void Dispose() => _viewModel.Dispose();
 
     public Control CreateHeaderAction()
     {

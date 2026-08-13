@@ -79,17 +79,25 @@ public sealed class ToolPanelManager : IDisposable
 
     public event EventHandler? LayoutChanged;
 
-    public void Register(string id, string title, Control content, ToolPanelPlacement defaultPlacement, double defaultSize)
+    public void Register(
+        string id,
+        string title,
+        Control content,
+        IDisposable lifetime,
+        ToolPanelPlacement defaultPlacement,
+        double defaultSize)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(lifetime);
         if (_panels.ContainsKey(id))
         {
             throw new InvalidOperationException($"Tool panel '{id}' is already registered.");
         }
 
-        _panels.Add(id, new ToolPanelRegistration(id, title, content, defaultPlacement, defaultPlacement, defaultSize));
+        _panels.Add(id, new ToolPanelRegistration(
+            id, title, content, lifetime, defaultPlacement, defaultPlacement, defaultSize));
     }
 
     public void Initialize()
@@ -452,6 +460,7 @@ public sealed class ToolPanelManager : IDisposable
         foreach (var panel in _panels.Values)
         {
             Detach(panel);
+            panel.Lifetime.Dispose();
         }
     }
 
@@ -459,6 +468,7 @@ public sealed class ToolPanelManager : IDisposable
         string id,
         string title,
         Control content,
+        IDisposable lifetime,
         ToolPanelPlacement defaultPlacement,
         ToolPanelPlacement lastDockedPlacement,
         double defaultSize)
@@ -466,6 +476,7 @@ public sealed class ToolPanelManager : IDisposable
         public string Id { get; } = id;
         public string Title { get; } = title;
         public Control Content { get; } = content;
+        public IDisposable Lifetime { get; } = lifetime;
         public ToolPanelPlacement DefaultPlacement { get; } = defaultPlacement;
         public ToolPanelPlacement LastDockedPlacement { get; set; } = lastDockedPlacement;
         public ToolPanelPlacement Placement { get; set; } = ToolPanelPlacement.Hidden;

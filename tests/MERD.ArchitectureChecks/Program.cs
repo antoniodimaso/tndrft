@@ -95,6 +95,7 @@ public sealed class MerdArchitectureTests : IDisposable
     [Fact] public void EditorInlineIdentifiersRemainStable() => CheckEditorInlineIdentifiers();
     [Fact] public void DictionaryDefinitionEditorRoundTripRemainsReadable() => CheckDictionaryDefinitionEditorRoundTrip();
     [Fact] public void DictionaryEditorMessagesAreTypedAndPageScoped() => CheckDictionaryEditorMessageContract();
+    [Fact] public void PluginPanelLifetimeIsExplicit() => CheckPluginPanelLifetime();
     [Fact] public void EditorCommandsUseAValidatedSchema() => CheckEditorCommandSchema();
     [Fact] public void EditorIncrementalUpdatesUseAValidatedSchema() => CheckEditorIncrementalUpdateSchema();
     [Fact] public void EditorQueueAppliesBackpressureAndRecoveryPolicy() => CheckEditorQueuePolicy();
@@ -1653,6 +1654,23 @@ public sealed class MerdArchitectureTests : IDisposable
             "Dictionary activation is not carried by the versioned, page-scoped editor envelope.");
     }
 
+    static void CheckPluginPanelLifetime()
+    {
+        var lifetime = new CountingDisposable();
+        var panel = new MerdPluginPanelInstance(new object(), new object(), lifetime);
+        panel.Dispose();
+        panel.Dispose();
+        Assert(lifetime.DisposeCount == 1, "A plug-in panel lifetime was disposed more than once.");
+
+        var root = FindRepositoryRoot();
+        var navigationView = File.ReadAllText(Path.Combine(root, "src", "MERD.Avalonia.PluginAdapters",
+            "PluginAdapters", "Navigation", "DocumentNavigatorView.axaml.cs"));
+        var panelManager = File.ReadAllText(Path.Combine(root, "src", "MERD.Avalonia", "Docking", "ToolPanelManager.cs"));
+        Assert(!navigationView.Contains("DetachedFromVisualTree", StringComparison.Ordinal)
+               && panelManager.Contains("panel.Lifetime.Dispose()", StringComparison.Ordinal),
+            "A visual detach still owns panel disposal instead of ToolPanelManager.");
+    }
+
     static void CheckProjectBoundaries()
     {
         var root = FindRepositoryRoot();
@@ -1832,7 +1850,7 @@ public sealed class MerdArchitectureTests : IDisposable
         IMerdPluginFormatAdapterRegistry,
         IMerdPluginContentAdapterRegistry
     {
-        public object CreateView(string pluginId, string panelId, PluginContext context)
+        public MerdPluginPanelInstance CreatePanel(string pluginId, string panelId, PluginContext context)
             => throw new NotSupportedException("UI adapters are not used by this test.");
 
         public IDocumentImporter CreateImporter(string pluginId, string adapterId)
@@ -2025,6 +2043,12 @@ public sealed class MerdArchitectureTests : IDisposable
     sealed class FixedClock(DateTimeOffset utcNow) : IClock
     {
         public DateTimeOffset UtcNow => utcNow;
+    }
+
+    sealed class CountingDisposable : IDisposable
+    {
+        public int DisposeCount { get; private set; }
+        public void Dispose() => DisposeCount++;
     }
 
     sealed class MutatingFailingRepository : IProjectRepository

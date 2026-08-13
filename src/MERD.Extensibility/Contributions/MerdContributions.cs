@@ -67,7 +67,7 @@ public sealed record MerdPanelContribution(
     string Title,
     MerdPanelPlacement DefaultPlacement,
     double DefaultSize,
-    Func<object> CreateView,
+    Func<MerdPluginPanelInstance> CreatePanel,
     int Order = 0) : MerdContribution(Id, Order);
 
 public sealed record MerdImporterContribution(

@@ -35,7 +35,6 @@ internal sealed class PluginUiCoordinator(
     Action<string> setStatus) : IDisposable
 {
     private readonly List<IMerdThemeParticipant> _themeParticipants = [];
-    private readonly List<IDisposable> _panelDisposables = [];
     private readonly Dictionary<string, MenuItem> _panelMenuItems = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<Control>> _commandControls = new(StringComparer.Ordinal);
     private readonly HashSet<string> _registeredPanelIds = new(StringComparer.Ordinal);
@@ -110,9 +109,11 @@ internal sealed class PluginUiCoordinator(
     {
         foreach (var registered in plugins.Panels)
         {
+            MerdPluginPanelInstance? panel = null;
             try
             {
-                var view = registered.Contribution.CreateView() as Control
+                panel = registered.Contribution.CreatePanel();
+                var view = panel.View as Control
                     ?? throw new InvalidOperationException(
                         $"Panel '{registered.Contribution.Id}' did not create an Avalonia Control.");
                 if (view is IMerdStateFlushParticipant flusher)
@@ -120,17 +121,19 @@ internal sealed class PluginUiCoordinator(
                     stateCoordinator.Register(flusher.FlushStateAsync);
                 }
                 if (view is IMerdThemeParticipant themed) _themeParticipants.Add(themed);
-                if (view is IDisposable disposable) _panelDisposables.Add(disposable);
                 panels.Register(
                     registered.Contribution.Id,
                     registered.Contribution.Title,
                     view,
+                    panel,
                     ToToolPanelPlacement(registered.Contribution.DefaultPlacement),
                     registered.Contribution.DefaultSize);
+                panel = null; // ToolPanelManager owns the lifetime after registration.
                 _registeredPanelIds.Add(registered.Contribution.Id);
             }
             catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
             {
+                panel?.Dispose();
                 errors.Report(exception, $"initialize panel '{registered.Contribution.Id}'", notifyUser: false);
             }
         }
@@ -374,6 +377,5 @@ internal sealed class PluginUiCoordinator(
     {
         if (_disposed) return;
         _disposed = true;
-        foreach (var disposable in _panelDisposables.Distinct()) disposable.Dispose();
     }
 }

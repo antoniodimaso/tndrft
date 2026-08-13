@@ -60,7 +60,7 @@ internal sealed class SdkContributionProviderAdapter(
                 contribution.Title,
                 (MerdPanelPlacement)contribution.DefaultPlacement,
                 contribution.DefaultSize,
-                    () => hostAdapters.Panels.CreateView(pluginId, contribution.Id, context),
+                    () => hostAdapters.Panels.CreatePanel(pluginId, contribution.Id, context),
                 contribution.Order));
 
         public void AddImporter(PluginImporterContribution contribution)
