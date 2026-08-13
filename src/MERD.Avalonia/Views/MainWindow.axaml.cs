@@ -32,12 +32,11 @@ public sealed partial class MainWindow : Window, IDisposable
     private readonly IMerdPluginCatalog _pluginCatalog;
     private readonly PluginUiCoordinator _pluginUi;
     private readonly MainWindowLifecycleCoordinator _lifecycle;
+    private readonly MainWindowBindingCoordinator _bindings;
     private readonly DocumentOperationGate _documentOperations;
     private readonly IDocumentStateCoordinator _stateCoordinator;
     private readonly MERD.Presentation.Services.WorkspaceNavigator _navigator;
     private readonly IMerdToolPanelService _toolPanelRequests;
-    private bool _syncingToolbar = true;
-    private bool _colorPickersReady;
     private bool _started;
     private bool _disposed;
 
@@ -72,7 +71,6 @@ public sealed partial class MainWindow : Window, IDisposable
         _themeService.ThemeChanged += OnThemeChanged;
 
         DataContext = _viewModel;
-        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         _toolPanelRequests.PanelRequested += OnToolPanelRequested;
 
         _toolPanels = new ToolPanelManager(
@@ -119,9 +117,19 @@ public sealed partial class MainWindow : Window, IDisposable
         _toolPanels.LayoutChanged += OnToolPanelLayoutChanged;
         _pluginUi.UpdatePanelMenuHeaders();
 
-        SyncToolbarFromViewModel();
+        _bindings = new MainWindowBindingCoordinator(
+            _viewModel,
+            ParagraphRoleBox,
+            FontFamilyBox,
+            FontSizeBox,
+            TextColorPicker,
+            TextColorSwatch,
+            HighlightColorPicker,
+            HighlightColorSwatch,
+            ZoomBox,
+            _pluginUi.RefreshCommandStates);
+        _bindings.Initialize();
         _pluginUi.RefreshCommandStates();
-        _colorPickersReady = true;
         Dispatcher.UIThread.UnhandledException += OnUnhandledUiException;
         Opened += OnOpened;
         Closed += OnClosed;
@@ -185,7 +193,7 @@ public sealed partial class MainWindow : Window, IDisposable
         Opened -= OnOpened;
         Closed -= OnClosed;
         Dispatcher.UIThread.UnhandledException -= OnUnhandledUiException;
-        _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        _bindings.Dispose();
         _toolPanelRequests.PanelRequested -= OnToolPanelRequested;
         _themeService.ThemeChanged -= OnThemeChanged;
         _toolPanels.LayoutChanged -= OnToolPanelLayoutChanged;
@@ -204,50 +212,9 @@ public sealed partial class MainWindow : Window, IDisposable
 
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        var updatesToolbar = e.PropertyName is nameof(MainWindowViewModel.SelectedParagraphRole)
-            or nameof(MainWindowViewModel.SelectedFontFamily)
-            or nameof(MainWindowViewModel.SelectedFontSize)
-            or nameof(MainWindowViewModel.SelectedTextColor)
-            or nameof(MainWindowViewModel.SelectedHighlightColor)
-            or nameof(MainWindowViewModel.ZoomPercent);
-        void Refresh()
-        {
-            if (updatesToolbar) SyncToolbarFromViewModel();
-            _pluginUi.RefreshCommandStates();
-        }
+        => _bindings.HandleViewModelPropertyChanged(sender, e);
 
-        if (Dispatcher.UIThread.CheckAccess()) Refresh();
-        else Dispatcher.UIThread.Post(Refresh);
-    }
-
-    private void SyncToolbarFromViewModel()
-    {
-        _syncingToolbar = true;
-        try
-        {
-            ParagraphRoleBox.SelectedItem = _viewModel.SelectedParagraphRole;
-            FontFamilyBox.SelectedItem = _viewModel.SelectedFontFamily;
-            FontSizeBox.SelectedItem = _viewModel.SelectedFontSize;
-            if (TryParseCssColor(_viewModel.SelectedTextColor, out var textColor))
-            {
-                TextColorPicker.Color = textColor;
-                TextColorSwatch.Background = new global::Avalonia.Media.SolidColorBrush(textColor);
-            }
-
-            if (TryParseCssColor(_viewModel.SelectedHighlightColor, out var highlightColor))
-            {
-                HighlightColorPicker.Color = highlightColor;
-                HighlightColorSwatch.Background = new global::Avalonia.Media.SolidColorBrush(highlightColor);
-            }
-
-            ZoomBox.SelectedItem = _viewModel.ZoomPercent;
-        }
-        finally
-        {
-            _syncingToolbar = false;
-        }
-    }
+    private void SyncToolbarFromViewModel() => _bindings.SyncToolbarFromViewModel();
 
     private void OnUnhandledUiException(object? sender, DispatcherUnhandledExceptionEventArgs e)
         => e.Handled = _lifecycle.HandleUnhandledException(e.Exception);
@@ -260,77 +227,26 @@ public sealed partial class MainWindow : Window, IDisposable
     }
 
     private void OnParagraphRoleChanged(object? sender, SelectionChangedEventArgs e)
-    {
-        if (!_syncingToolbar && ParagraphRoleBox.SelectedItem is string value)
-            _viewModel.SetParagraphRole(value);
-    }
+        => _bindings.HandleParagraphRoleChanged(sender, e);
 
     private void OnFontFamilyChanged(object? sender, SelectionChangedEventArgs e)
-    {
-        if (!_syncingToolbar && FontFamilyBox.SelectedItem is string value)
-            _viewModel.SetFontFamily(value);
-    }
+        => _bindings.HandleFontFamilyChanged(sender, e);
 
     private void OnFontSizeChanged(object? sender, SelectionChangedEventArgs e)
-    {
-        if (!_syncingToolbar && FontSizeBox.SelectedItem is double value)
-            _viewModel.SetFontSize(value);
-    }
+        => _bindings.HandleFontSizeChanged(sender, e);
 
     private void OnTextColorChanged(object? sender, ColorChangedEventArgs e)
-    {
-        if (_colorPickersReady && !_syncingToolbar)
-        {
-            TextColorSwatch.Background = new global::Avalonia.Media.SolidColorBrush(e.NewColor);
-            _viewModel.SetTextColor(ToCssColor(e.NewColor));
-        }
-    }
+        => _bindings.HandleTextColorChanged(sender, e);
 
     private void OnHighlightColorChanged(object? sender, ColorChangedEventArgs e)
-    {
-        if (_colorPickersReady && !_syncingToolbar)
-        {
-            HighlightColorSwatch.Background = new global::Avalonia.Media.SolidColorBrush(e.NewColor);
-            _viewModel.SetHighlight(ToCssColor(e.NewColor));
-        }
-    }
+        => _bindings.HandleHighlightColorChanged(sender, e);
 
 
     private void OnClearHighlightClick(object? sender, RoutedEventArgs e)
-        => _viewModel.SetHighlight(null);
-
-    private static string ToCssColor(global::Avalonia.Media.Color color)
-        => FormattableString.Invariant($"#{color.R:X2}{color.G:X2}{color.B:X2}");
-
-    private static bool TryParseCssColor(string? value, out global::Avalonia.Media.Color color)
-    {
-        color = default;
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return false;
-        }
-
-        var hex = value.Trim().TrimStart('#');
-        if (hex.Length != 6 || !uint.TryParse(hex, System.Globalization.NumberStyles.HexNumber,
-                System.Globalization.CultureInfo.InvariantCulture, out var rgb))
-        {
-            return false;
-        }
-
-        color = global::Avalonia.Media.Color.FromRgb(
-            (byte)((rgb >> 16) & 0xFF),
-            (byte)((rgb >> 8) & 0xFF),
-            (byte)(rgb & 0xFF));
-        return true;
-    }
+        => _bindings.ClearHighlight();
 
     private void OnZoomSelectionChanged(object? sender, global::Avalonia.Controls.SelectionChangedEventArgs e)
-    {
-        if (!_syncingToolbar && ZoomBox.SelectedItem is double zoom)
-        {
-            _viewModel.SetZoom(zoom);
-        }
-    }
+        => _bindings.HandleZoomSelectionChanged(sender, e);
 
     private void OnZoom100Click(object? sender, RoutedEventArgs e) => _viewModel.SetZoom(100);
 
