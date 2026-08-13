@@ -24,7 +24,7 @@ public sealed partial class NativeWebEditorGateway
     {
         if (!_trustedNavigation)
         {
-            errors.Report(
+            _errors.Report(
                 new InvalidDataException("A message from an untrusted editor navigation was rejected."),
                 "process editor message",
                 notifyUser: false);
@@ -33,12 +33,12 @@ public sealed partial class NativeWebEditorGateway
         var body = e.Body;
         if (string.IsNullOrWhiteSpace(body))
         {
-            errors.Report(new InvalidDataException("The embedded editor sent an empty message."), "process editor message");
+            _errors.Report(new InvalidDataException("The embedded editor sent an empty message."), "process editor message");
             return;
         }
         if (body.Length > EditorProtocol.MaxMessageCharacters)
         {
-            errors.Report(
+            _errors.Report(
                 new InvalidDataException("The embedded editor message exceeds the allowed size."),
                 "process editor message");
             return;
@@ -119,7 +119,7 @@ public sealed partial class NativeWebEditorGateway
                     var message = errorPayload?["message"]?.GetValue<string>() ?? "Unknown Tiptap error.";
                     var stack = errorPayload?["stack"]?.GetValue<string>();
                     var pluginId = errorPayload?["pluginId"]?.GetValue<string>();
-                    errors.Report(
+                    _errors.Report(
                         new InvalidOperationException(string.IsNullOrWhiteSpace(stack) ? message : $"{message}{Environment.NewLine}{stack}"),
                         string.IsNullOrWhiteSpace(pluginId) ? "Tiptap editor" : $"Tiptap plug-in '{pluginId}'");
                     break;
@@ -130,7 +130,7 @@ public sealed partial class NativeWebEditorGateway
         }
         catch (Exception exception) when (exception is JsonException or InvalidDataException or InvalidOperationException or FormatException)
         {
-            errors.Report(exception, "process editor message");
+            _errors.Report(exception, "process editor message");
 
         }
     }
@@ -150,7 +150,7 @@ public sealed partial class NativeWebEditorGateway
             return false;
         }
 
-        _currentPage = mapper.ApplyTiptapDocument(objectPayload["document"], _currentPage);
+        _currentPage = _mapper.ApplyTiptapDocument(objectPayload["document"], _currentPage);
         SnapshotCommitted?.Invoke(this, new EditorPageSnapshotEventArgs(_currentPage.Id, _currentPage));
         return true;
     }
@@ -262,7 +262,7 @@ public sealed partial class NativeWebEditorGateway
         }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException or FormatException)
         {
-            errors.Report(exception, "read editor status", notifyUser: false);
+            _errors.Report(exception, "read editor status", notifyUser: false);
         }
     }
 

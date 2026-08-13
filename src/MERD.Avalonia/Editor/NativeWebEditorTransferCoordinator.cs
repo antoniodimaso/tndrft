@@ -54,7 +54,7 @@ public sealed partial class NativeWebEditorGateway
             }
         }
 
-        var loadPayload = mapper.CreateLoadPayload(page);
+        var loadPayload = _mapper.CreateLoadPayload(page);
         loadPayload["generation"] = generation;
         var documentJson = JsonSerializer.Serialize(loadPayload, JsonOptions);
         if (documentJson.Length > MaxTransferCharacters)
@@ -108,7 +108,7 @@ public sealed partial class NativeWebEditorGateway
         await CommitAssetTransferAsync(transferId, generation, cancellationToken).ConfigureAwait(true);
     }
 
-    private async Task SendInsertionAsync(PendingInsertion insertion)
+    private async Task SendInsertionAsync(EditorPendingInsertion insertion)
     {
         if (insertion.Generation != _generation)
         {

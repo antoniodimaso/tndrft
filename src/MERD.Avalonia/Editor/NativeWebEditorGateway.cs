@@ -22,7 +22,7 @@ namespace MERD.Avalonia.Editor;
 /// Adapter between the platform-neutral editor gateway and Avalonia NativeWebView.
 /// Tiptap only exchanges versioned JSON messages with this class.
 /// </summary>
-public sealed partial class NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentMapper mapper) : IPageEditorGateway, IEditorTransport, IEditorTransferManager, IDisposable
+public sealed partial class NativeWebEditorGateway : IPageEditorGateway, IEditorTransport, IEditorTransferManager, IDisposable
 {
     private const int TransferChunkCharacters = EditorProtocol.TransferChunkCharacters;
     private const int MaxTransferCharacters = EditorProtocol.MaxDocumentTransferCharacters;
@@ -33,17 +33,55 @@ public sealed partial class NativeWebEditorGateway(IErrorHandler errors, TiptapD
     };
 
     private readonly EditorPendingMessageQueue _pending = new(1_000);
-    private readonly Queue<PendingInsertion> _deferredInsertions = new();
+    private readonly Queue<EditorPendingInsertion> _deferredInsertions = new();
     private readonly EditorOperationRegistry _operations = new();
     private readonly EditorPageSession _pageSession = new();
     private readonly EditorSnapshotTransferBuffer _snapshotTransfers = new(8, MaxTransferCharacters);
     private readonly SemaphoreSlim _sendLock = new(1, 1);
-    private readonly EditorWebViewLifecycle _webViewLifecycle = new(errors);
+    private readonly IErrorHandler _errors;
+    private readonly TiptapDocumentMapper _mapper;
+    private readonly EditorWebViewLifecycle _webViewLifecycle;
     private JsonObject? _themePayload;
     private long _editorRevision;
     private bool _disposed;
-    private readonly EditorUiTaskRunner _tasks = new((exception, operation, notifyUser) =>
-        errors.Report(exception, operation, notifyUser));
+    private readonly EditorUiTaskRunner _tasks;
+    private readonly EditorRecoveryCoordinator _recovery;
+    private readonly EditorMessageTransport _transport;
+
+    public NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentMapper mapper)
+    {
+        _errors = errors;
+        _mapper = mapper;
+        _webViewLifecycle = new EditorWebViewLifecycle(errors);
+        _tasks = new EditorUiTaskRunner((exception, operation, notifyUser) =>
+            errors.Report(exception, operation, notifyUser));
+        _recovery = new EditorRecoveryCoordinator(
+            errors,
+            _pending,
+            _operations,
+            _pageSession,
+            _webViewLifecycle,
+            _snapshotTransfers,
+            () => _deferredInsertions.ToArray(),
+            insertions =>
+            {
+                _deferredInsertions.Clear();
+                foreach (var insertion in insertions) _deferredInsertions.Enqueue(insertion);
+            },
+            () => _themePayload is null
+                ? null
+                : new EditorEnvelope(EditorMessageTypes.SetTheme, _themePayload.DeepClone()));
+        _transport = new EditorMessageTransport(
+            errors,
+            _pending,
+            _pageSession,
+            _webViewLifecycle,
+            _tasks,
+            _sendLock,
+            _recovery,
+            () => _disposed);
+        _webViewLifecycle.WebMessageReceived += OnWebMessageReceived;
+    }
 
     private CancellationTokenSource? _pageLoadCancellation
     {
@@ -158,7 +196,7 @@ public sealed partial class NativeWebEditorGateway(IErrorHandler errors, TiptapD
         }
         catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
         {
-            RecoverFromTimeout();
+            _recovery.RecoverFromTimeout();
             throw new TimeoutException("The editor did not respond in time.", exception);
         }
         finally
@@ -191,7 +229,7 @@ public sealed partial class NativeWebEditorGateway(IErrorHandler errors, TiptapD
             Dispatcher.UIThread.Post(() => InsertContent(nodeCopy, assetsCopy, placement));
             return;
         }
-        var insertion = new PendingInsertion(
+        var insertion = new EditorPendingInsertion(
             node.DeepClone().AsObject(),
             assets?.DeepClone().AsObject(),
             placement,
@@ -202,7 +240,7 @@ public sealed partial class NativeWebEditorGateway(IErrorHandler errors, TiptapD
             {
                 var exception = new InvalidOperationException(
                     "The editor is still loading and cannot accept another insertion. No queued insertion was discarded.");
-                errors.Report(exception, "queue editor insertion");
+                _errors.Report(exception, "queue editor insertion");
                 throw exception;
             }
             _deferredInsertions.Enqueue(insertion);
@@ -279,7 +317,7 @@ public sealed partial class NativeWebEditorGateway(IErrorHandler errors, TiptapD
             _currentPage.Id,
             revision,
             block.Id,
-            mapper.ToNode(block));
+            _mapper.ToNode(block));
         _editorRevision = revision;
         Send(new EditorEnvelope(EditorMessageTypes.ApplyIncrementalUpdate, payload.ToJson()));
         return true;
@@ -395,126 +433,25 @@ public sealed partial class NativeWebEditorGateway(IErrorHandler errors, TiptapD
         => _pageSession.CancelTransfer();
 
     private void Send(EditorEnvelope envelope)
-    {
-        if (_disposed) return;
-        EnsureEnvelopeSize(envelope);
-        if (!_ready || _webView is null)
-        {
-            if (envelope.Type is not EditorMessageTypes.Focus)
-            {
-                try
-                {
-                    _pending.Enqueue(envelope, _generation);
-                }
-                catch (InvalidOperationException exception)
-                {
-                    errors.Report(exception, $"queue editor message '{envelope.Type}'");
-                    throw;
-                }
-            }
-            return;
-        }
+        => _transport.Send(envelope);
 
-        Track(SendCoreAsync(envelope), envelope.Type);
-    }
-
-    private async Task SendCoreAsync(
+    private Task SendCoreAsync(
         EditorEnvelope envelope,
         int? expectedGeneration = null,
         CancellationToken cancellationToken = default)
-    {
-        var generation = expectedGeneration ?? _generation;
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(EditorProtocol.OperationTimeout);
-        var lockTaken = false;
-        try
-        {
-            await _sendLock.WaitAsync(timeout.Token).ConfigureAwait(true);
-            lockTaken = true;
-            if (_disposed || generation != _generation || !_ready || _webView is null)
-            {
-                return;
-            }
-            var json = JsonSerializer.Serialize(envelope, JsonOptions);
-            if (json.Length > EditorProtocol.MaxMessageCharacters)
-            {
-                throw new InvalidDataException("The editor message exceeds the allowed size.");
-            }
-            var script = $"window.merdHost && window.merdHost.receive({json});";
-            await _webView.InvokeScript(script).WaitAsync(timeout.Token).ConfigureAwait(true);
-        }
-        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
-        {
-            RecoverFromTimeout();
-            throw new TimeoutException("The editor did not respond in time.", exception);
-        }
-        finally
-        {
-            if (lockTaken) _sendLock.Release();
-        }
-    }
+        => _transport.SendCoreAsync(envelope, expectedGeneration, cancellationToken);
 
     private static void EnsureEnvelopeSize(EditorEnvelope envelope)
-    {
-        if (JsonSerializer.Serialize(envelope, JsonOptions).Length > EditorProtocol.MaxMessageCharacters)
-        {
-            throw new InvalidDataException("The editor message exceeds the allowed size.");
-        }
-    }
+        => EditorMessageTransport.EnsureEnvelopeSize(envelope);
 
     private void RecoverFromTimeout()
-    {
-        var nextGeneration = _generation + 1;
-        var rejectedCount = _pending.PrepareForRecovery(nextGeneration);
-        var deferred = _deferredInsertions
-            .Select(item => item with { Generation = nextGeneration })
-            .ToArray();
-        _ready = false;
-        _trustedNavigation = false;
-        _generation = nextGeneration;
-        CancelPageLoad();
-        _deferredInsertions.Clear();
-        foreach (var item in deferred) _deferredInsertions.Enqueue(item);
-        if (rejectedCount != 0)
-        {
-            errors.Report(
-                new InvalidOperationException(
-                    $"{rejectedCount} editor operation(s) could not be replayed after recovery."),
-                "recover editor operations");
-        }
-        _operations.FailSnapshots(new TimeoutException("The editor did not respond in time."));
-        _snapshotTransfers.Clear();
-
-        if (_themePayload is not null)
-        {
-            var theme = new EditorEnvelope(EditorMessageTypes.SetTheme, _themePayload.DeepClone());
-            EnsureEnvelopeSize(theme);
-            if (!_pending.Contains(EditorMessageTypes.SetTheme))
-            {
-                _pending.Enqueue(theme, _generation);
-            }
-        }
-        _webViewLifecycle.ReloadEditor();
-    }
+        => _recovery.RecoverFromTimeout();
 
     private void Track(Task task, string messageType)
-    {
-        var notifyUser = messageType is EditorMessageTypes.InsertContent
-            or EditorMessageTypes.ExecuteCommand
-            or EditorMessageTypes.PluginMessage;
-        _tasks.Run(task, $"send '{messageType}' to editor", notifyUser);
-    }
+        => _transport.Track(task, messageType);
 
     private async Task FlushPendingAsync()
-    {
-        while (_ready && _pending.TryDequeue(out var pending))
-        {
-            if (pending.Generation != _generation) continue;
-            await SendCoreAsync(
-                pending.Envelope,
-                expectedGeneration: pending.Generation).ConfigureAwait(true);
-        }
-    }
+        => await _transport.FlushPendingAsync().ConfigureAwait(true);
 
     private void DetachWebView()
     {
@@ -528,7 +465,7 @@ public sealed partial class NativeWebEditorGateway(IErrorHandler errors, TiptapD
         _disposed = true;
         CancelPageLoad();
         DetachWebView();
-        _pending.Clear();
+        _transport.Clear();
         _deferredInsertions.Clear();
         _operations.CancelAll();
         _tasks.Dispose();
@@ -538,9 +475,4 @@ public sealed partial class NativeWebEditorGateway(IErrorHandler errors, TiptapD
         _themePayload = null;
     }
 
-    private sealed record PendingInsertion(
-        JsonObject Node,
-        JsonObject? Assets,
-        MerdEditorInsertionPlacement Placement,
-        int Generation);
 }
