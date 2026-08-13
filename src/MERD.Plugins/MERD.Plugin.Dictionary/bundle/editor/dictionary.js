@@ -363,6 +363,27 @@
         }
       }
 
+      function activateReference(event) {
+        var target = event && event.target
+        var reference = target && typeof target.closest === 'function'
+          ? target.closest('.dictionary-reference')
+          : null
+        if (!reference && event && typeof event.composedPath === 'function') {
+          reference = event.composedPath().find(function (item) {
+            return item && item.classList && item.classList.contains('dictionary-reference')
+          })
+        }
+        var blockId = reference && reference.dataset.dictionaryEntryId
+        if (!blockId) return false
+        if (event.preventDefault) event.preventDefault()
+        if (event.stopPropagation) event.stopPropagation()
+        sdk.send('entryActivated', {
+          blockId: blockId,
+          pageId: sdk.getDocumentContext().pageId
+        })
+        return true
+      }
+
       function sendDefinitions() {
         if (!editorView) return
         var definitions = []
@@ -430,23 +451,9 @@
             },
             props: {
               decorations: function (state) { return dictionaryPluginKey.getState(state) },
-              handleClick: function (_, __, event) {
-                var target = event.target
-                var reference = target && typeof target.closest === 'function'
-                  ? target.closest('.dictionary-reference')
-                  : null
-                if (!reference && event && typeof event.composedPath === 'function') {
-                  reference = event.composedPath().find(function (item) {
-                    return item && item.classList && item.classList.contains('dictionary-reference')
-                  })
-                }
-                var blockId = reference && reference.dataset.dictionaryEntryId
-                if (!blockId) return false
-                sdk.send('entryActivated', {
-                  blockId: blockId,
-                  pageId: sdk.getDocumentContext().pageId
-                })
-                return true
+              handleClick: function (_, __, event) { return activateReference(event) },
+              handleDOMEvents: {
+                click: function (_, event) { return activateReference(event) }
               }
             },
             view: function (view) {
