@@ -15,6 +15,36 @@ namespace MERD.Avalonia.Editor;
 
 public sealed partial class TiptapDocumentMapper
 {
+    private static string RequiredString(JsonNode? node, string name)
+    {
+        var value = node?.GetValue<string>();
+        return !string.IsNullOrWhiteSpace(value)
+            ? value
+            : throw new InvalidDataException($"The editor content has no {name}.");
+    }
+
+    private static int PositiveInteger(JsonNode? node, string name)
+    {
+        var value = node?.GetValue<int?>();
+        return value is > 0
+            ? value.Value
+            : throw new InvalidDataException($"The editor content has an invalid {name}.");
+    }
+
+    private static JsonObject RequiredObject(JsonNode? node, string name)
+        => node is JsonObject value
+            ? value.DeepClone().AsObject()
+            : throw new InvalidDataException($"The editor content has invalid {name}.");
+
+    private static Guid ParseGuid(JsonNode? node)
+    {
+        if (Guid.TryParse(node?.GetValue<string>(), out var value) && value != Guid.Empty)
+        {
+            return value;
+        }
+        throw new InvalidDataException("The editor content has an invalid identifier.");
+    }
+
     private JsonObject ToPluginBlockNode(PluginBlock block)
     {
         if (_plugins.TryGetDocumentBlock(block.PluginId, block.TypeId, out var registered)
