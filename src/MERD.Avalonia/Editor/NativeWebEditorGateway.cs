@@ -38,9 +38,8 @@ public sealed partial class NativeWebEditorGateway(IErrorHandler errors, TiptapD
     private readonly EditorPageSession _pageSession = new();
     private readonly EditorSnapshotTransferBuffer _snapshotTransfers = new(8, MaxTransferCharacters);
     private readonly SemaphoreSlim _sendLock = new(1, 1);
-    private NativeWebView? _webView;
+    private readonly EditorWebViewLifecycle _webViewLifecycle = new(errors);
     private JsonObject? _themePayload;
-    private Uri? _editorUri;
     private long _editorRevision;
     private bool _disposed;
     private readonly EditorUiTaskRunner _tasks = new((exception, operation, notifyUser) =>
@@ -54,11 +53,17 @@ public sealed partial class NativeWebEditorGateway(IErrorHandler errors, TiptapD
     private PageContent? _currentPage { get => _pageSession.Page; set => _pageSession.Page = value; }
     private DocumentSnapshot? _currentSnapshot { get => _pageSession.Snapshot; set => _pageSession.Snapshot = value; }
     private int _generation { get => _pageSession.Generation; set => _pageSession.Generation = value; }
-    private bool _ready { get => _pageSession.IsReady; set => _pageSession.IsReady = value; }
+    private NativeWebView? _webView => _webViewLifecycle.WebView;
+    private Uri? _editorUri => _webViewLifecycle.EditorUri;
+    private bool _ready { get => _webViewLifecycle.IsReady; set => _webViewLifecycle.SetReady(value); }
     private bool _trustedNavigation
     {
-        get => _pageSession.IsTrustedNavigation;
-        set => _pageSession.IsTrustedNavigation = value;
+        get => _webViewLifecycle.IsTrustedNavigation;
+        set
+        {
+            if (value) _webViewLifecycle.SetTrustedNavigation();
+            else _webViewLifecycle.ResetTrust();
+        }
     }
 
     public bool IsAttached => _webView is not null;
@@ -78,19 +83,14 @@ public sealed partial class NativeWebEditorGateway(IErrorHandler errors, TiptapD
         ArgumentNullException.ThrowIfNull(webView);
         ArgumentNullException.ThrowIfNull(editorUri);
 
-        DetachWebView();
-        _webView = webView;
-        _editorUri = editorUri;
+        _webViewLifecycle.Attach(webView, editorUri);
         _generation++;
         _ready = false;
         _trustedNavigation = false;
         _deferredInsertions.Clear();
         _snapshotTransfers.Clear();
-        _webView.WebMessageReceived += OnWebMessageReceived;
-        _webView.NavigationStarted += OnNavigationStarted;
-        _webView.NavigationCompleted += OnNavigationCompleted;
-        _webView.NewWindowRequested += OnNewWindowRequested;
-        _webView.Source = editorUri;
+        _webViewLifecycle.WebMessageReceived -= OnWebMessageReceived;
+        _webViewLifecycle.WebMessageReceived += OnWebMessageReceived;
     }
 
     public void ShowPage(PageContent page, DocumentSnapshot snapshot)
@@ -391,50 +391,6 @@ public sealed partial class NativeWebEditorGateway(IErrorHandler errors, TiptapD
         Send(new EditorEnvelope(EditorMessageTypes.SetTheme, payload));
     }
 
-    private void OnNavigationStarted(object? sender, WebViewNavigationStartingEventArgs e)
-    {
-        _ready = false;
-        _trustedNavigation = false;
-        if (e.Request is null || !IsEditorUri(e.Request))
-        {
-            e.Cancel = true;
-            errors.Report(
-                new InvalidOperationException("The embedded editor blocked navigation outside its packaged page."),
-                "validate editor navigation",
-                notifyUser: false);
-            return;
-        }
-        _trustedNavigation = true;
-    }
-
-    private void OnNavigationCompleted(object? sender, WebViewNavigationCompletedEventArgs e)
-    {
-        if (!e.IsSuccess)
-        {
-            errors.Report(new InvalidOperationException("The embedded Tiptap editor could not be loaded."), "load editor");
-            return;
-        }
-        _trustedNavigation = _webView?.Source is { } source && IsEditorUri(source);
-    }
-
-    private void OnNewWindowRequested(object? sender, WebViewNewWindowRequestedEventArgs e)
-    {
-        e.Handled = true;
-        errors.Report(
-            new InvalidOperationException("The embedded editor blocked a new-window request."),
-            "validate editor navigation",
-            notifyUser: false);
-    }
-
-    private bool IsEditorUri(Uri candidate)
-        => _editorUri is not null
-            && Uri.Compare(
-                candidate,
-                _editorUri,
-                UriComponents.AbsoluteUri,
-                UriFormat.SafeUnescaped,
-                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) == 0;
-
     private void CancelPageLoad()
         => _pageSession.CancelTransfer();
 
@@ -538,10 +494,7 @@ public sealed partial class NativeWebEditorGateway(IErrorHandler errors, TiptapD
                 _pending.Enqueue(theme, _generation);
             }
         }
-        if (_webView is not null && _editorUri is not null)
-        {
-            _webView.Source = _editorUri;
-        }
+        _webViewLifecycle.ReloadEditor();
     }
 
     private void Track(Task task, string messageType)
@@ -565,11 +518,8 @@ public sealed partial class NativeWebEditorGateway(IErrorHandler errors, TiptapD
 
     private void DetachWebView()
     {
-        if (_webView is null) return;
-        _webView.WebMessageReceived -= OnWebMessageReceived;
-        _webView.NavigationStarted -= OnNavigationStarted;
-        _webView.NavigationCompleted -= OnNavigationCompleted;
-        _webView.NewWindowRequested -= OnNewWindowRequested;
+        _webViewLifecycle.WebMessageReceived -= OnWebMessageReceived;
+        _webViewLifecycle.Detach();
     }
 
     public void Dispose()
@@ -584,8 +534,7 @@ public sealed partial class NativeWebEditorGateway(IErrorHandler errors, TiptapD
         _tasks.Dispose();
         _pageSession.Dispose();
         _snapshotTransfers.Clear();
-        _webView = null;
-        _editorUri = null;
+        _webViewLifecycle.Dispose();
         _themePayload = null;
     }
 
