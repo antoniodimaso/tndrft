@@ -31,7 +31,6 @@ public static class MerdApplicationComposition
         theme.ApplyStoredTheme();
 
         var plugins = new MerdPluginRegistry();
-        var pluginRuntime = new MerdPluginLoader(Path.Combine(paths.CacheDirectory, "VerifiedPlugins"), clock);
         var documentComposition = DocumentCompositionFactory.Create(paths, errors, clock, dispatcher, plugins);
         var session = documentComposition.Session;
         var documentOperations = documentComposition.Operations;
@@ -39,49 +38,38 @@ public static class MerdApplicationComposition
         var documents = documentComposition.Documents;
         var structure = documentComposition.Structure;
         var assets = documentComposition.Assets;
-        var mapper = new TiptapDocumentMapper(plugins, errors);
-        var editor = new NativeWebEditorGateway(errors, mapper);
-        var stateCoordinator = new DocumentStateCoordinator();
-        stateCoordinator.Register(editor.FlushAsync);
-        var navigator = new WorkspaceNavigator(session, editor, stateCoordinator);
-        var toolPanels = new MerdToolPanelService();
-        IEmbeddedWebAssetProvider webAssets = new EditorAssetLocator(paths, clock, errors);
-
-        var nativePluginUi = new NativePluginUiAdapters(
-            session, structure, stateCoordinator, navigator, errors,
-            assets, dialogs, webAssets);
-        var hostAdapters = new PluginHostAdapters(
-            nativePluginUi,
-            new NativePluginFormatAdapters(),
-            nativePluginUi);
+        IMerdEditorHost? editorHost = null;
+        var editorComposition = EditorUiCompositionFactory.Create(
+            paths, clock, errors, plugins, session, assets);
+        var mapper = editorComposition.Mapper;
+        var editor = editorComposition.Editor;
+        var stateCoordinator = editorComposition.StateCoordinator;
+        var navigator = editorComposition.Navigator;
+        var toolPanels = editorComposition.ToolPanels;
+        var webAssets = editorComposition.WebAssets;
 
         var applicationVersion = typeof(App).Assembly.GetName().Version ?? new Version(0, 4, 0);
-        var settingsStore = new JsonPluginSettingsStore(paths);
-        IMerdEditorHost? editorHost = null;
-        var pluginContextFactory = new MerdPluginContextFactory(
-            session,
-            navigator,
-            assets,
-            editor,
-            () => editorHost ?? throw new InvalidOperationException("The editor host is not ready."),
-            dialogs,
-            dialogs,
-            toolPanels,
-            settingsStore,
+        var pluginComposition = PluginRuntimeCompositionFactory.Create(
+            paths,
+            clock,
             errors,
             diagnosticLog,
-            clock);
-        var catalog = await pluginRuntime.LoadAsync(
+            documentComposition,
+            editorComposition,
+            dialogs,
+            dialogs,
+            () => editorHost ?? throw new InvalidOperationException("The editor host is not ready."));
+        var catalog = await pluginComposition.Runtime.LoadAsync(
                 [
                     new MerdPluginSource(Path.Combine(AppContext.BaseDirectory, "plugins"), MerdPluginOrigin.Native),
                     new MerdPluginSource(paths.PluginsDirectory, MerdPluginOrigin.External, CreateIfMissing: true)
                 ],
                 applicationVersion,
                 plugins,
-                hostAdapters,
-                settingsStore,
-                (exception, operation) => errors.Report(exception, operation, notifyUser: false),
-                pluginContextFactory.Create)
+                 pluginComposition.HostAdapters,
+                 pluginComposition.Settings,
+                 (exception, operation) => errors.Report(exception, operation, notifyUser: false),
+                 pluginComposition.ContextFactory.Create)
             .ConfigureAwait(true);
         plugins.Seal();
 
@@ -129,7 +117,7 @@ public static class MerdApplicationComposition
             navigator,
             recovery,
             toolPanels,
-            pluginRuntime,
+            pluginComposition.Runtime,
             documentOperations);
         var window = new MainWindow(dependencies);
         windows.Attach(window);
