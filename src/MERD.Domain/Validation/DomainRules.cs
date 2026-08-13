@@ -113,14 +113,14 @@ public static partial class DomainRules
         long totalAssetBytes = 0;
         foreach (var (assetKey, asset) in project.Assets)
         {
-            totalAssetBytes = checked(totalAssetBytes + asset.Data.Length);
+            totalAssetBytes = checked(totalAssetBytes + asset.Length);
             if (asset.Id == Guid.Empty || asset.Id != assetKey || string.IsNullOrWhiteSpace(asset.FileName)
                 || asset.FileName.Length > 260 || Path.GetFileName(asset.FileName) != asset.FileName
                 || string.IsNullOrWhiteSpace(asset.MediaType) || asset.MediaType.Length > 255)
             {
                 errors.Add("The project contains an asset with invalid metadata.");
             }
-            if (asset.Data.Length > MaxAssetBytes)
+            if (asset.Length > MaxAssetBytes)
             {
                 errors.Add($"Asset '{asset.FileName}' exceeds the {MaxAssetBytes}-byte limit.");
             }

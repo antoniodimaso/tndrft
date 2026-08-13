@@ -322,7 +322,7 @@ public sealed partial class LecternView
             return;
         }
 
-        if (asset.Data.Length <= 0 || asset.Data.Length > DomainRules.MaxAssetBytes)
+        if (asset.Length <= 0 || asset.Length > DomainRules.MaxAssetBytes)
         {
             throw new InvalidDataException("Lectern supports PDF files between 1 byte and 100 MiB.");
         }
@@ -352,11 +352,14 @@ public sealed partial class LecternView
                 $"if (!window.lecternHost) throw new Error('Lectern host is unavailable.'); window.lecternHost.beginLoad({options});",
                 cancellationToken);
 
-            for (var offset = 0; offset < asset.Data.Length; offset += TransferChunkBytes)
+            await using var assetStream = await asset.Content.OpenReadAsync(cancellationToken);
+            var buffer = new byte[TransferChunkBytes];
+            while (true)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var count = Math.Min(TransferChunkBytes, asset.Data.Length - offset);
-                var base64 = Convert.ToBase64String(asset.Data.Span.Slice(offset, count));
+                var count = await assetStream.ReadAsync(buffer, cancellationToken);
+                if (count == 0) break;
+                var base64 = Convert.ToBase64String(buffer, 0, count);
                 var encoded = JsonSerializer.Serialize(base64, JsonOptions);
                 await InvokeScriptAsync($"window.lecternHost.appendChunk({encoded});", cancellationToken);
             }

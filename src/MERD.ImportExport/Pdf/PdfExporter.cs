@@ -162,7 +162,7 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
 
             case PluginBlock plugin when BuiltInPluginContent.Is(plugin, BuiltInPluginContent.MediaPluginId, "image")
                                                && project.FindAsset(BuiltInPluginContent.AssetId(plugin)) is { } pluginImage:
-                column.Item().AlignCenter().Image(pluginImage.Data.ToArray()).FitArea();
+                column.Item().AlignCenter().Image(Materialize(pluginImage)).FitArea();
                 if (plugin.Data["caption"]?.GetValue<string>() is { Length: > 0 } pluginCaption)
                     column.Item().AlignCenter().Text(pluginCaption).FontSize(9).Italic().FontColor(Colors.Grey.Darken1);
                 break;
@@ -189,7 +189,7 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
                     && project.FindAsset(previewId) is { } previewAsset
                     && previewAsset.MediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
                 {
-                    column.Item().AlignCenter().Image(previewAsset.Data.ToArray()).FitWidth();
+                    column.Item().AlignCenter().Image(Materialize(previewAsset)).FitWidth();
                 }
                 else
                 {
@@ -242,6 +242,17 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
     private static IEnumerable<DocumentBlock> TraverseBlocks(DocumentBlock block)
     {
         yield return block;
+    }
+
+    private static byte[] Materialize(MERD.Domain.Assets.ProjectAsset asset)
+    {
+        if (asset.Length > MERD.Domain.Validation.DomainRules.MaxAssetBytes)
+            throw new InvalidDataException("The PDF image exceeds the asset limit.");
+        if (asset.Content.TryGetMemory() is { } memory) return memory.ToArray();
+        using var stream = asset.Content.OpenReadAsync().AsTask().GetAwaiter().GetResult();
+        var bytes = GC.AllocateUninitializedArray<byte>(checked((int)asset.Length));
+        stream.ReadExactly(bytes);
+        return bytes;
     }
 
     private static void EnsurePortableFonts()

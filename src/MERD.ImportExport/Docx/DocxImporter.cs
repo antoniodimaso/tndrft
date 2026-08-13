@@ -210,7 +210,7 @@ public sealed class DocxImporter : IDocumentImporter, IBackgroundDocumentConvert
                 "image/bmp" => ".bmp",
                 _ => ".bin"
             };
-            var asset = ProjectAsset.FromOwnedBytes(
+            var asset = ProjectAsset.Create(
                 Guid.NewGuid(),
                 $"word-image-{assets.Count + 1}{extension}",
                 imagePart.ContentType,

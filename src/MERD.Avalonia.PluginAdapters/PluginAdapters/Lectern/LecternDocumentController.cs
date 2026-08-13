@@ -35,7 +35,7 @@ internal sealed class LecternDocumentController : IDisposable
         CancellationToken cancellationToken = default)
     {
         var prepared = await _assets.PrepareFileAsync(path, cancellationToken).ConfigureAwait(false);
-        if (prepared.Data.Length <= 0 || prepared.Data.Length > DomainRules.MaxAssetBytes)
+        if (prepared.Length <= 0 || prepared.Length > DomainRules.MaxAssetBytes)
             throw new InvalidDataException("Lectern supports PDF files between 1 byte and 100 MiB.");
         return new PreparedLecternPdf(
             new LecternViewState

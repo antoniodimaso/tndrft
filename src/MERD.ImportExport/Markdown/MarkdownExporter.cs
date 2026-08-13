@@ -2,6 +2,7 @@ using System.Text;
 using MERD.Application.Abstractions;
 using MERD.Application.Results;
 using MERD.Domain;
+using MERD.Domain.Assets;
 using MERD.Domain.Blocks;
 using MERD.Domain.Documents;
 
@@ -174,7 +175,7 @@ public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifac
         {
             Directory.CreateDirectory(assetDirectory);
             var outputName = $"{image.Id:N}{Path.GetExtension(image.FileName).ToLowerInvariant()}";
-            await File.WriteAllBytesAsync(Path.Combine(assetDirectory, outputName), image.Data, cancellationToken).ConfigureAwait(false);
+            await WriteAssetAsync(image, Path.Combine(assetDirectory, outputName), cancellationToken).ConfigureAwait(false);
             var relative = Path.Combine(assetDirectoryName, outputName).Replace('\\', '/');
             var alt = plugin.Data["alt"]?.GetValue<string>() ?? plugin.Fallback?.PlainText ?? string.Empty;
             builder.Append("![").Append(MarkdownEscaping.Text(alt)).Append("](").Append(relative).AppendLine(")").AppendLine();
@@ -201,10 +202,7 @@ public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifac
             Directory.CreateDirectory(assetDirectory);
             var extension = Path.GetExtension(preview.FileName).ToLowerInvariant();
             var outputName = $"{preview.Id:N}{extension}";
-            await File.WriteAllBytesAsync(
-                Path.Combine(assetDirectory, outputName),
-                preview.Data,
-                cancellationToken).ConfigureAwait(false);
+            await WriteAssetAsync(preview, Path.Combine(assetDirectory, outputName), cancellationToken).ConfigureAwait(false);
             var relative = Path.Combine(assetDirectoryName, outputName).Replace('\\', '/');
             builder.Append("![")
                 .Append(MarkdownEscaping.Text(fallback.Label))
@@ -228,6 +226,18 @@ public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifac
             .Append(MarkdownEscaping.Text(plugin.TypeId))
             .AppendLine("]")
             .AppendLine();
+    }
+
+    private static async Task WriteAssetAsync(
+        ProjectAsset asset,
+        string path,
+        CancellationToken cancellationToken)
+    {
+        await using var source = await asset.Content.OpenReadAsync(cancellationToken).ConfigureAwait(false);
+        await using var destination = new FileStream(
+            path, FileMode.Create, FileAccess.Write, FileShare.None, 64 * 1024,
+            FileOptions.Asynchronous | FileOptions.SequentialScan);
+        await source.CopyToAsync(destination, 64 * 1024, cancellationToken).ConfigureAwait(false);
     }
 
     private static IEnumerable<DocumentBlock> EnumerateBlocks(MerdDocument document)

@@ -27,3 +27,23 @@ public interface IAssetContent
     ReadOnlyMemory<byte>? TryGetMemory();
     ValueTask<Stream> OpenReadAsync(CancellationToken cancellationToken = default);
 }
+
+public sealed class MemoryAssetContent : IAssetContent
+{
+    private readonly byte[] _bytes;
+
+    public MemoryAssetContent(ReadOnlySpan<byte> bytes)
+    {
+        _bytes = bytes.ToArray();
+        Hash = ContentHash.FromBytes(_bytes);
+    }
+
+    public long Length => _bytes.LongLength;
+    public ContentHash Hash { get; }
+    public ReadOnlyMemory<byte>? TryGetMemory() => _bytes;
+    public ValueTask<Stream> OpenReadAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult<Stream>(new MemoryStream(_bytes, writable: false));
+    }
+}

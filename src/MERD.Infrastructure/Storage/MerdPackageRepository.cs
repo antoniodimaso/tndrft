@@ -14,7 +14,6 @@ namespace MERD.Infrastructure.Storage;
 
 public sealed class MerdPackageRepository : IProjectRepository
 {
-    private const string ManifestEntryName = "manifest.json";
     private const long MaxPackageBytes = 512L * 1024L * 1024L;
     private const long MaxManifestEntryBytes = 1024L * 1024L;
     private const long MaxDocumentEntryBytes = 128L * 1024L * 1024L;
@@ -106,24 +105,19 @@ public sealed class MerdPackageRepository : IProjectRepository
         var assets = System.Collections.Immutable.ImmutableDictionary.CreateBuilder<Guid, ProjectAsset>();
         var assetIds = new HashSet<Guid>();
         var assetEntries = new Dictionary<string, MerdAssetEntry>(StringComparer.Ordinal);
-        var loadedBlobs = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
         foreach (var assetEntry in manifest.Assets)
         {
             cancellationToken.ThrowIfCancellationRequested();
             ValidateAssetEntry(assetEntry, assetIds, assetEntries);
-            if (!loadedBlobs.TryGetValue(assetEntry.Sha256, out var data))
-            {
-                data = await _revisionStore.ReadEntryAsync(
-                    path, index, assetEntry.Entry, DomainRules.MaxAssetBytes, cancellationToken).ConfigureAwait(false);
-                if (data.LongLength != assetEntry.Length)
-                    throw new InvalidDataException($"Invalid ZIP length for asset '{assetEntry.FileName}'.");
-                var hash = Convert.ToHexString(SHA256.HashData(data));
-                if (!string.Equals(hash, assetEntry.Sha256, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException($"Invalid checksum for asset '{assetEntry.FileName}'.");
-                loadedBlobs.Add(assetEntry.Sha256, data);
-            }
-            assets.Add(assetEntry.Id, ProjectAsset.FromOwnedBytes(
-                assetEntry.Id, assetEntry.FileName, assetEntry.MediaType, data));
+            var content = new ZipAssetContent(
+                path,
+                index,
+                assetEntry.Entry,
+                assetEntry.Length,
+                new ContentHash(assetEntry.Sha256),
+                _revisionStore);
+            assets.Add(assetEntry.Id, ProjectAsset.FromContent(
+                assetEntry.Id, assetEntry.FileName, assetEntry.MediaType, content));
         }
 
         var project = new MerdProject { Document = document, Assets = assets.ToImmutable() };
@@ -250,7 +244,7 @@ public sealed class MerdPackageRepository : IProjectRepository
             var asset = project.Assets[assetEntry.Id];
             entries.Add(new ZipRevisionEntrySource(
                 assetEntry.Entry,
-                token => asset.OpenReadAsync(token),
+                token => asset.Content.OpenReadAsync(token),
                 CompressionLevel.Optimal));
         }
         entries.Add(ByteEntry($"{root}/commit.json", commitBytes));
@@ -367,80 +361,6 @@ public sealed class MerdPackageRepository : IProjectRepository
             File.Move(temporaryPath, destinationPath);
     }
 
-    internal async Task WritePackageAsync(
-        string path,
-        MerdProject project,
-        CancellationToken cancellationToken)
-    {
-        var manifest = new MerdManifest
-        {
-            Format = PersistenceFormatV9.Identifier,
-            Version = PersistenceFormatV9.Version,
-            DocumentId = project.Document.Id,
-            Title = project.Document.Title,
-            SavedUtc = _clock.UtcNow
-        };
-        foreach (var requirement in DocumentPluginReferences.Collect(project.Document))
-        {
-            manifest.Plugins.Add(new MerdPluginRequirementEntry
-            {
-                PluginId = requirement.PluginId,
-                TypeId = requirement.TypeId,
-                SchemaVersion = requirement.SchemaVersion,
-                Inline = requirement.Scope == PluginDataScope.Inline,
-                Scope = ScopeName(requirement.Scope)
-            });
-        }
-
-        foreach (var asset in project.Assets.Values.OrderBy(asset => asset.Id))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var hash = asset.Sha256;
-            var entryName = $"blobs/sha256/{hash[..2].ToLowerInvariant()}/{hash.ToLowerInvariant()}";
-            manifest.Assets.Add(new MerdAssetEntry
-            {
-                Id = asset.Id,
-                Entry = entryName,
-                FileName = Path.GetFileName(asset.FileName),
-                MediaType = asset.MediaType,
-                Sha256 = hash,
-                Length = asset.Data.Length
-            });
-        }
-
-        var documentBytes = SerializeLimited(
-            PersistenceProjectV9Mapper.FromDomain(project.Document),
-            MaxDocumentEntryBytes,
-            "The MERD document exceeds the maximum allowed size.");
-        var manifestBytes = SerializeLimited(
-            manifest,
-            MaxManifestEntryBytes,
-            "The MERD manifest exceeds the maximum allowed size.");
-        ValidateWritablePackage(project, documentBytes.LongLength, manifestBytes.LongLength);
-
-        await using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 64 * 1024, FileOptions.Asynchronous | FileOptions.WriteThrough);
-        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
-        {
-            foreach (var assetEntry in manifest.Assets
-                         .GroupBy(asset => asset.Sha256, StringComparer.OrdinalIgnoreCase)
-                         .Select(group => group.First()))
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                await WriteEntryAsync(
-                    archive,
-                    assetEntry.Entry,
-                    project.Assets[assetEntry.Id].Data,
-                    cancellationToken).ConfigureAwait(false);
-            }
-
-            await WriteEntryAsync(archive, manifest.DocumentEntry, documentBytes, cancellationToken).ConfigureAwait(false);
-            await WriteEntryAsync(archive, ManifestEntryName, manifestBytes, cancellationToken).ConfigureAwait(false);
-        }
-
-        await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
-        stream.Flush(flushToDisk: true);
-    }
-
     private static void ValidateWritablePackage(MerdProject project, long documentLength, long manifestLength)
     {
         if (project.Assets.Count > DomainRules.MaxAssets || project.Assets.Count + 2 > MaxEntries)
@@ -459,7 +379,7 @@ public sealed class MerdPackageRepository : IProjectRepository
         var expandedLength = checked(documentLength + manifestLength);
         foreach (var asset in project.Assets.Values)
         {
-            expandedLength = checked(expandedLength + asset.Data.Length);
+            expandedLength = checked(expandedLength + asset.Length);
             if (expandedLength > MaxPackageBytes)
             {
                 throw new InvalidDataException("The expanded MERD project exceeds the maximum allowed size.");
@@ -617,17 +537,6 @@ public sealed class MerdPackageRepository : IProjectRepository
         {
             throw new InvalidDataException($"Invalid internal package path: {name}");
         }
-    }
-
-    private static async Task WriteEntryAsync(
-        ZipArchive archive,
-        string name,
-        ReadOnlyMemory<byte> data,
-        CancellationToken cancellationToken)
-    {
-        var entry = archive.CreateEntry(name, CompressionLevel.Optimal);
-        await using var stream = entry.Open();
-        await stream.WriteAsync(data, cancellationToken).ConfigureAwait(false);
     }
 
     private byte[] SerializeLimited<T>(T value, long maximumBytes, string limitMessage)

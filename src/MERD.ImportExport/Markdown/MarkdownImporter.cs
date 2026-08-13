@@ -140,7 +140,7 @@ public sealed class MarkdownImporter : IDocumentImporter
         {
             ImportSafety.ValidateSourceFile(imagePath, DomainRules.MaxAssetBytes);
             var data = await File.ReadAllBytesAsync(imagePath, cancellationToken).ConfigureAwait(false);
-            var asset = ProjectAsset.FromOwnedBytes(
+            var asset = ProjectAsset.Create(
                 Guid.NewGuid(),
                 Path.GetFileName(imagePath),
                 GetMediaType(imagePath),

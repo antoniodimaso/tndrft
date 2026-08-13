@@ -1,49 +1,35 @@
-using System.Security.Cryptography;
-
 namespace MERD.Domain.Assets;
 
-public sealed class ProjectAsset : IAssetContent
+public sealed class ProjectAsset
 {
-    private readonly byte[] _data;
-
-    private ProjectAsset(Guid id, string fileName, string mediaType, byte[] data)
+    private ProjectAsset(Guid id, string fileName, string mediaType, IAssetContent content)
     {
         if (id == Guid.Empty) throw new ArgumentException("The asset identifier cannot be empty.", nameof(id));
         ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
         ArgumentException.ThrowIfNullOrWhiteSpace(mediaType);
-        ArgumentNullException.ThrowIfNull(data);
+        ArgumentNullException.ThrowIfNull(content);
+        if (content.Length < 0) throw new ArgumentOutOfRangeException(nameof(content));
 
         Id = id;
         FileName = fileName;
         MediaType = mediaType;
-        _data = data;
-        Sha256 = Convert.ToHexString(SHA256.HashData(data));
+        Content = content;
     }
 
     public Guid Id { get; }
     public string FileName { get; }
     public string MediaType { get; }
-    public string Sha256 { get; }
-    public ContentHash Hash => new(Sha256);
-
-    public ReadOnlyMemory<byte> Data => _data;
-
-    public long Length => _data.LongLength;
-
-    public ReadOnlyMemory<byte>? TryGetMemory() => _data;
-
-    public ValueTask<Stream> OpenReadAsync(CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        return ValueTask.FromResult<Stream>(new MemoryStream(_data, writable: false));
-    }
+    public IAssetContent Content { get; }
+    public string Sha256 => Content.Hash.Value;
+    public ContentHash Hash => Content.Hash;
+    public long Length => Content.Length;
 
     public static ProjectAsset Create(
         Guid id,
         string fileName,
         string mediaType,
         ReadOnlySpan<byte> data)
-        => new(id, fileName, mediaType, data.ToArray());
+        => new(id, fileName, mediaType, new MemoryAssetContent(data));
 
     public static ProjectAsset Create(
         string fileName,
@@ -51,10 +37,10 @@ public sealed class ProjectAsset : IAssetContent
         ReadOnlySpan<byte> data)
         => Create(Guid.NewGuid(), fileName, mediaType, data);
 
-    internal static ProjectAsset FromOwnedBytes(
+    internal static ProjectAsset FromContent(
         Guid id,
         string fileName,
         string mediaType,
-        byte[] data)
-        => new(id, fileName, mediaType, data);
+        IAssetContent content)
+        => new(id, fileName, mediaType, content);
 }

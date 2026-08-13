@@ -81,7 +81,7 @@ public sealed partial class NativeWebEditorGateway
         int generation,
         CancellationToken cancellationToken)
     {
-        if (asset.Data.Length > MaxEditorAssetBytes)
+        if (asset.Length > MaxEditorAssetBytes)
         {
             throw new InvalidDataException(
                 $"Asset '{asset.FileName}' exceeds the {MaxEditorAssetBytes / (1024 * 1024)} MiB editor-transfer limit.");
@@ -93,7 +93,7 @@ public sealed partial class NativeWebEditorGateway
             $"data:{asset.MediaType};base64,",
             generation,
             cancellationToken).ConfigureAwait(true);
-        await using var stream = await asset.OpenReadAsync(cancellationToken).ConfigureAwait(true);
+        await using var stream = await asset.Content.OpenReadAsync(cancellationToken).ConfigureAwait(true);
         var buffer = new byte[192 * 1024];
         while (true)
         {

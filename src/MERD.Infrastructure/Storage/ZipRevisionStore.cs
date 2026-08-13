@@ -15,6 +15,12 @@ public interface IZipRevisionStore
         string entryName,
         long maximumBytes,
         CancellationToken cancellationToken = default);
+    ValueTask<Stream> OpenEntryAsync(
+        string path,
+        ZipRevisionIndex index,
+        string entryName,
+        long maximumBytes,
+        CancellationToken cancellationToken = default);
     Task<IReadOnlySet<string>> ListEntriesAsync(
         string path,
         ZipRevisionIndex index,
@@ -50,6 +56,39 @@ public sealed record ZipRevisionStorageOptions(
     long MinimumUnusedBytes = 16L * 1024L * 1024L)
 {
     public static ZipRevisionStorageOptions Default { get; } = new();
+}
+
+internal sealed class OwnedZipEntryStream(Stream inner, ZipArchive owner) : Stream
+{
+    public override bool CanRead => inner.CanRead;
+    public override bool CanSeek => inner.CanSeek;
+    public override bool CanWrite => false;
+    public override long Length => inner.Length;
+    public override long Position { get => inner.Position; set => inner.Position = value; }
+    public override void Flush() => inner.Flush();
+    public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);
+    public override int Read(Span<byte> buffer) => inner.Read(buffer);
+    public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        => inner.ReadAsync(buffer, cancellationToken);
+    public override long Seek(long offset, SeekOrigin origin) => inner.Seek(offset, origin);
+    public override void SetLength(long value) => throw new NotSupportedException();
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            inner.Dispose();
+            owner.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+    public override async ValueTask DisposeAsync()
+    {
+        await inner.DisposeAsync().ConfigureAwait(false);
+        owner.Dispose();
+        await base.DisposeAsync().ConfigureAwait(false);
+        GC.SuppressFinalize(this);
+    }
 }
 
 /// <summary>
@@ -176,6 +215,48 @@ public sealed class MerdZipRevisionStore : IZipRevisionStore
             await using var source = entry.Open();
             await source.ReadExactlyAsync(bytes, cancellationToken).ConfigureAwait(false);
             return bytes;
+        }
+        throw new InvalidDataException($"Missing revision entry: {entryName}");
+    }
+
+    public ValueTask<Stream> OpenEntryAsync(
+        string path,
+        ZipRevisionIndex index,
+        string entryName,
+        long maximumBytes,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        foreach (var segment in index.Segments)
+        {
+            var file = new FileStream(
+                path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite,
+                64 * 1024, FileOptions.Asynchronous | FileOptions.RandomAccess);
+            SegmentReadStream? bounded = null;
+            ZipArchive? archive = null;
+            try
+            {
+                bounded = new SegmentReadStream(file, segment.SegmentOffset, segment.SegmentLength);
+                archive = new ZipArchive(bounded, ZipArchiveMode.Read, leaveOpen: false);
+                var entry = archive.GetEntry(entryName);
+                if (entry is null)
+                {
+                    archive.Dispose();
+                    archive = null;
+                    bounded = null;
+                    continue;
+                }
+                if (entry.Length < 0 || entry.Length > maximumBytes)
+                    throw new InvalidDataException($"Revision entry is too large: {entryName}");
+                return ValueTask.FromResult<Stream>(new OwnedZipEntryStream(entry.Open(), archive));
+            }
+            catch
+            {
+                archive?.Dispose();
+                if (archive is null) bounded?.Dispose();
+                file.Dispose();
+                throw;
+            }
         }
         throw new InvalidDataException($"Missing revision entry: {entryName}");
     }

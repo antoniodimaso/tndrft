@@ -701,9 +701,11 @@ public sealed class MerdArchitectureTests : IDisposable
                 && JsonNode.DeepEquals(opaque, loaded.Document.PluginStates.Single().Data.ToJsonObject()),
                 "Unknown plug-in data changed after package load.");
             Assert(loaded.Assets.Count == 2
-                && loaded.Assets[firstAsset.Id].Data.Span.SequenceEqual(sharedBytes)
-                && loaded.Assets[secondAsset.Id].Data.Span.SequenceEqual(sharedBytes),
+                && ReadAssetBytes(loaded.Assets[firstAsset.Id]).AsSpan().SequenceEqual(sharedBytes)
+                && ReadAssetBytes(loaded.Assets[secondAsset.Id]).AsSpan().SequenceEqual(sharedBytes),
                 "Content-addressed assets did not preserve their logical identifiers.");
+            Assert(loaded.Assets.Values.All(asset => asset.Content.TryGetMemory() is null),
+                "Loading a package eagerly materialized its ZIP assets.");
             repository.SaveAsync(path, loaded).GetAwaiter().GetResult();
             var secondIndex = revisionStore.TryOpenLatestAsync(path).GetAwaiter().GetResult()!;
             var secondEntries = revisionStore.ListEntriesAsync(path, secondIndex).GetAwaiter().GetResult();
@@ -1182,7 +1184,7 @@ public sealed class MerdArchitectureTests : IDisposable
             var result = coordinator.ExportAsync(Path.Combine(root, "document.mutating")).GetAwaiter().GetResult();
             Assert(result.Succeeded
                 && session.Snapshot.Title == "Original"
-                && session.Snapshot.Assets[assetId].Data.Span.SequenceEqual(new byte[] { 1, 2, 3 }),
+                && ReadAssetBytes(session.Snapshot.Assets[assetId]).AsSpan().SequenceEqual(new byte[] { 1, 2, 3 }),
                 "An exporter changed the active document session.");
         }
         finally { Directory.Delete(root, true); }
@@ -1487,12 +1489,12 @@ public sealed class MerdArchitectureTests : IDisposable
         Assert(allocated < sourceBytes.Length / 4,
             $"Snapshot creation allocated {allocated} bytes for an immutable {sourceBytes.Length}-byte asset.");
         sourceBytes[0] = 9;
-        Assert(asset.Data.Span[0] == 1, "ProjectAsset retained a mutable caller-owned buffer.");
+        Assert(asset.Content.TryGetMemory()!.Value.Span[0] == 1, "ProjectAsset retained a mutable caller-owned buffer.");
     }
 
     static async Task CheckAssetStreamingContent()
     {
-        IAssetContent asset = ProjectAsset.Create("stream.bin", "application/octet-stream", [1, 2, 3]);
+        IAssetContent asset = ProjectAsset.Create("stream.bin", "application/octet-stream", [1, 2, 3]).Content;
         await using var stream = await asset.OpenReadAsync();
         using var copy = new MemoryStream();
         await stream.CopyToAsync(copy);
@@ -1986,6 +1988,15 @@ public sealed class MerdArchitectureTests : IDisposable
         ["inline"] = scope == "inline",
         ["scope"] = scope
     };
+
+    static byte[] ReadAssetBytes(ProjectAsset asset)
+    {
+        if (asset.Content.TryGetMemory() is { } memory) return memory.ToArray();
+        using var stream = asset.Content.OpenReadAsync().AsTask().GetAwaiter().GetResult();
+        using var copy = new MemoryStream();
+        stream.CopyTo(copy);
+        return copy.ToArray();
+    }
 
     static void Assert(bool condition, string message)
     {

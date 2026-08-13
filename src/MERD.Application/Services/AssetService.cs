@@ -44,7 +44,7 @@ public sealed class AssetService(
             var existing = session.Snapshot.Assets.Values.FirstOrDefault(asset => asset.Sha256 == hash);
             var currentBytes = session.Snapshot.Assets.Values.Aggregate(
                 0L,
-                static (total, asset) => checked(total + asset.Data.Length));
+                static (total, asset) => checked(total + asset.Length));
             return (Existing: existing, CurrentBytes: currentBytes);
         }, cancellationToken).ConfigureAwait(false);
         if (inventory.Existing is not null)
@@ -81,8 +81,8 @@ public sealed class AssetService(
 
         var currentBytes = session.Snapshot.Assets.Values.Aggregate(
             0L,
-            static (total, candidate) => checked(total + candidate.Data.Length));
-        if (currentBytes > DomainRules.MaxProjectAssetBytes - asset.Data.Length)
+            static (total, candidate) => checked(total + candidate.Length));
+        if (currentBytes > DomainRules.MaxProjectAssetBytes - asset.Length)
         {
             throw new InvalidDataException(
                 $"The project assets would exceed the {DomainRules.MaxProjectAssetBytes}-byte total limit.");
@@ -99,7 +99,7 @@ public sealed class AssetService(
     private static void ValidatePrepared(ProjectAsset asset)
     {
         if (asset.Id == Guid.Empty
-            || asset.Data.Length > DomainRules.MaxAssetBytes
+            || asset.Length > DomainRules.MaxAssetBytes
             || string.IsNullOrWhiteSpace(asset.FileName)
             || asset.FileName.Length > 260
             || Path.GetFileName(asset.FileName) != asset.FileName
@@ -109,8 +109,7 @@ public sealed class AssetService(
             throw new InvalidDataException("The prepared asset is invalid.");
         }
 
-        var hash = Convert.ToHexString(SHA256.HashData(asset.Data.Span));
-        if (!string.Equals(hash, asset.Sha256, StringComparison.OrdinalIgnoreCase))
+        if (asset.Hash != asset.Content.Hash)
         {
             throw new InvalidDataException("The prepared asset checksum is invalid.");
         }
