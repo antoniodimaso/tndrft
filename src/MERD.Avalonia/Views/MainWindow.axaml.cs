@@ -20,23 +20,20 @@ namespace MERD.Avalonia.Views;
 public sealed partial class MainWindow : Window, IDisposable
 {
     private readonly MainWindowViewModel _viewModel;
-    private readonly UiThemeService _themeService;
-    private readonly IMessageService _messages;
     private readonly IErrorHandler _errors;
     private readonly NativeWebEditorGateway _editorGateway;
     private readonly IEmbeddedWebAssetProvider _webAssets;
-    private readonly DispatcherTimer _editorThemeTimer;
     private readonly DesktopDocumentRecoveryCoordinator _documentRecovery;
     private readonly ToolPanelManager _toolPanels;
     private readonly IReadOnlyMerdPluginRegistry _plugins;
-    private readonly IMerdPluginCatalog _pluginCatalog;
     private readonly PluginUiCoordinator _pluginUi;
     private readonly MainWindowLifecycleCoordinator _lifecycle;
     private readonly MainWindowBindingCoordinator _bindings;
+    private readonly MainWindowThemeCoordinator _themeCoordinator;
+    private readonly MainWindowCommandCoordinator _commandCoordinator;
     private readonly DocumentOperationGate _documentOperations;
     private readonly IDocumentStateCoordinator _stateCoordinator;
     private readonly MERD.Presentation.Services.WorkspaceNavigator _navigator;
-    private readonly IMerdToolPanelService _toolPanelRequests;
     private bool _started;
     private bool _disposed;
 
@@ -46,32 +43,22 @@ public sealed partial class MainWindow : Window, IDisposable
         InitializeComponent();
 
         _viewModel = dependencies.ViewModel;
-        _themeService = dependencies.ThemeService;
-        _messages = dependencies.Messages;
         _errors = dependencies.Errors;
         _editorGateway = dependencies.EditorGateway;
         _webAssets = dependencies.WebAssets;
         _plugins = dependencies.Plugins;
-        _pluginCatalog = dependencies.PluginCatalog;
         _documentOperations = dependencies.DocumentOperations;
         _stateCoordinator = dependencies.StateCoordinator;
         _navigator = dependencies.Navigator;
-        _toolPanelRequests = dependencies.ToolPanels;
         _documentRecovery = new DesktopDocumentRecoveryCoordinator(
             dependencies.Session,
             _stateCoordinator,
             dependencies.Recovery,
-            _messages,
+            dependencies.Messages,
             _errors,
             dependencies.DocumentOperations,
             () => _viewModel.IsBusy);
-        UpdateThemeMenuHeaders();
-        _editorThemeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
-        _editorThemeTimer.Tick += OnEditorThemeTimerTick;
-        _themeService.ThemeChanged += OnThemeChanged;
-
         DataContext = _viewModel;
-        _toolPanelRequests.PanelRequested += OnToolPanelRequested;
 
         _toolPanels = new ToolPanelManager(
             this,
@@ -114,8 +101,24 @@ public sealed partial class MainWindow : Window, IDisposable
             _stateCoordinator,
             status => _viewModel.StatusText = status);
         _pluginUi.Build();
-        _toolPanels.LayoutChanged += OnToolPanelLayoutChanged;
         _pluginUi.UpdatePanelMenuHeaders();
+
+        _themeCoordinator = new MainWindowThemeCoordinator(
+            this,
+            dependencies.ThemeService,
+            _editorGateway,
+            _pluginUi,
+            ModernThemeMenuItem,
+            CustomizedThemeMenuItem);
+        _themeCoordinator.Initialize();
+        _commandCoordinator = new MainWindowCommandCoordinator(
+            this,
+            _toolPanels,
+            _pluginUi,
+            dependencies.ToolPanels,
+            dependencies.PluginCatalog,
+            _errors,
+            dependencies.Messages);
 
         _bindings = new MainWindowBindingCoordinator(
             _viewModel,
@@ -144,7 +147,7 @@ public sealed partial class MainWindow : Window, IDisposable
             _toolPanels.Initialize();
             _pluginUi.UpdatePanelMenuHeaders();
             _editorGateway.Attach(EditorWebView, _webAssets.GetEditorUri(CreateEditorPluginAssets(_plugins)));
-            ApplyEditorTheme();
+            _themeCoordinator.ApplyEditorTheme();
             await _documentRecovery.OfferLatestRecoveryAsync();
             await _viewModel.InitializeAsync();
             SyncToolbarFromViewModel();
@@ -188,15 +191,12 @@ public sealed partial class MainWindow : Window, IDisposable
 
         _disposed = true;
         _documentRecovery.Dispose();
-        _editorThemeTimer.Stop();
-        _editorThemeTimer.Tick -= OnEditorThemeTimerTick;
+        _themeCoordinator.Dispose();
+        _commandCoordinator.Dispose();
         Opened -= OnOpened;
         Closed -= OnClosed;
         Dispatcher.UIThread.UnhandledException -= OnUnhandledUiException;
         _bindings.Dispose();
-        _toolPanelRequests.PanelRequested -= OnToolPanelRequested;
-        _themeService.ThemeChanged -= OnThemeChanged;
-        _toolPanels.LayoutChanged -= OnToolPanelLayoutChanged;
         _toolPanels.Dispose();
         _pluginUi.Dispose();
         _editorGateway.Dispose();
@@ -205,14 +205,10 @@ public sealed partial class MainWindow : Window, IDisposable
             stateCoordinatorDisposable.Dispose();
         }
         _navigator.Dispose();
-        _pluginCatalog.Dispose();
         _documentOperations.Dispose();
         GC.SuppressFinalize(this);
     }
 
-
-    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
-        => _bindings.HandleViewModelPropertyChanged(sender, e);
 
     private void SyncToolbarFromViewModel() => _bindings.SyncToolbarFromViewModel();
 
@@ -251,93 +247,23 @@ public sealed partial class MainWindow : Window, IDisposable
     private void OnZoom100Click(object? sender, RoutedEventArgs e) => _viewModel.SetZoom(100);
 
     private void OnResetPanelLayoutClick(object? sender, RoutedEventArgs e)
-        => _toolPanels.ResetLayout();
-
-    private void OnToolPanelRequested(object? sender, MerdToolPanelRequestedEventArgs e)
-    {
-        void Show() => _toolPanels.Show(e.PanelId);
-        if (Dispatcher.UIThread.CheckAccess()) Show();
-        else Dispatcher.UIThread.Post(Show);
-    }
-
-    private void OnToolPanelLayoutChanged(object? sender, EventArgs e)
-        => _pluginUi.UpdatePanelMenuHeaders();
+        => _commandCoordinator.ResetPanelLayout();
 
     private void OnModernThemeClick(object? sender, RoutedEventArgs e)
-    {
-        _themeService.Apply(MerdUiTheme.Modern);
-        UpdateThemeMenuHeaders();
-    }
+        => _themeCoordinator.HandleModernThemeClick(sender, e);
 
     private async void OnCustomizedThemeClick(object? sender, RoutedEventArgs e)
-    {
-        if (_themeService.HasCustomizedPalette)
-        {
-            _themeService.Apply(MerdUiTheme.Customized);
-            UpdateThemeMenuHeaders();
-            return;
-        }
-
-        await ShowCustomizationDialogAsync();
-    }
+        => await _themeCoordinator.HandleCustomizedThemeClickAsync(sender, e);
 
     private async void OnCustomizeColorsClick(object? sender, RoutedEventArgs e)
-        => await ShowCustomizationDialogAsync();
-
-    private async Task ShowCustomizationDialogAsync()
-    {
-        var dialog = new UiCustomizationWindow(_themeService);
-        await dialog.ShowDialog<bool>(this);
-    }
-
-    private void OnThemeChanged(object? sender, EventArgs e)
-    {
-        void Apply()
-        {
-            UpdateThemeMenuHeaders();
-            _editorThemeTimer.Stop();
-            _editorThemeTimer.Start();
-        }
-
-        if (Dispatcher.UIThread.CheckAccess())
-        {
-            Apply();
-        }
-        else
-        {
-            Dispatcher.UIThread.Post(Apply);
-        }
-    }
-
-    private void OnEditorThemeTimerTick(object? sender, EventArgs e)
-    {
-        _editorThemeTimer.Stop();
-        ApplyEditorTheme();
-    }
-
-    private void ApplyEditorTheme()
-    {
-        var palette = _themeService.CreateEditorPalette();
-        _editorGateway.SetTheme(palette);
-        _pluginUi.ApplyTheme(palette);
-    }
+        => await _themeCoordinator.HandleCustomizeColorsClickAsync(sender, e);
 
     private void UpdateThemeMenuHeaders()
-    {
-        ModernThemeMenuItem.Header = _themeService.CurrentTheme == MerdUiTheme.Modern
-            ? "✓ Modern"
-            : "Modern";
-        CustomizedThemeMenuItem.Header = _themeService.CurrentTheme == MerdUiTheme.Customized
-            ? "✓ Customized"
-            : "Customized";
-    }
+        => _themeCoordinator.UpdateThemeMenuHeaders();
 
-    private void OnExitClick(object? sender, RoutedEventArgs e) => Close();
+    private void OnExitClick(object? sender, RoutedEventArgs e) => _commandCoordinator.Exit();
 
     private async void OnOpenPluginsListClick(object? sender, RoutedEventArgs e)
-    {
-        var window = new PluginsWindow(_pluginCatalog, _errors, _messages);
-        await window.ShowDialog(this);
-    }
+        => await _commandCoordinator.OpenPluginsListAsync();
 
 }
