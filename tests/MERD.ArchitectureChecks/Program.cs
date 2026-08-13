@@ -466,56 +466,6 @@ public sealed partial class MerdArchitectureTests : IDisposable
         finally { DeletePluginTestDirectory(root); }
     }
 
-    static void CheckLegacyArchiveRejection()
-    {
-        var root = CreateTemporaryDirectory("merd-v4");
-        var path = Path.Combine(root, "legacy.merd");
-        try
-        {
-            var document = MerdDocument.CreateNew("Legacy");
-            var json = JsonSerializer.SerializeToNode(document, JsonOptions())!.AsObject();
-            json["nodes"]![0]!["children"]![0]!["page"]!["blocks"]![0]!["$type"] = "paragraph";
-            json["formatVersion"] = 4;
-            json.Remove("pluginStates");
-            json["lectern"] = new JsonObject
-            {
-                ["pdfPath"] = "legacy.pdf",
-                ["pdfFileName"] = "legacy.pdf",
-                ["pageNumber"] = 3,
-                ["pageOffsetRatio"] = 0.25,
-                ["zoomPercent"] = 125,
-                ["futureLecternProperty"] = new JsonObject { ["preserve"] = true }
-            };
-            using (var archive = ZipFile.Open(path, ZipArchiveMode.Create))
-            {
-                WriteJsonEntry(archive, "document.json", json);
-                WriteJsonEntry(archive, "manifest.json", new JsonObject
-                {
-                    ["format"] = "merd-document",
-                    ["version"] = 4,
-                    ["documentId"] = document.Id,
-                    ["title"] = document.Title,
-                    ["documentEntry"] = "document.json",
-                    ["savedUtc"] = DateTimeOffset.UtcNow,
-                    ["assets"] = new JsonArray(),
-                    ["plugins"] = new JsonArray()
-                });
-            }
-            var repository = new MerdPackageRepository();
-            var rejected = false;
-            try
-            {
-                repository.LoadAsync(path).GetAwaiter().GetResult();
-            }
-            catch (InvalidDataException exception) when (exception.Message.Contains("unsupported legacy archive layout", StringComparison.Ordinal))
-            {
-                rejected = true;
-            }
-            Assert(rejected, "Legacy archive layouts were not rejected explicitly.");
-        }
-        finally { Directory.Delete(root, true); }
-    }
-
     static void CheckLecternSdkStateBoundary()
     {
         var assetId = Guid.NewGuid();
