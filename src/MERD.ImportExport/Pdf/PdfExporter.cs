@@ -1,4 +1,5 @@
 using MERD.Application.Abstractions;
+using MERD.Application.Results;
 using MERD.Domain;
 using MERD.Domain.Blocks;
 using MERD.Domain.Documents;
@@ -18,9 +19,10 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
 
     public IReadOnlyCollection<string> SupportedExtensions { get; } = [".pdf"];
 
-    public IReadOnlyList<DocumentExportWarning> Analyze(MerdProject project)
+    public IReadOnlyList<DocumentExportWarning> Analyze(DocumentSnapshot snapshot)
     {
-        var blocks = project.Document.Traverse()
+        ArgumentNullException.ThrowIfNull(snapshot);
+        var blocks = snapshot.Document.Traverse()
             .Where(node => node.Page is not null)
             .SelectMany(node => node.Page!.Blocks)
             .SelectMany(TraverseBlocks)
@@ -46,12 +48,12 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
             warnings.Add(new("pdf.plugin-fallback", "Plug-in content is exported using its preview or fallback."));
         }
 
-        if (project.Document.PluginStates.Length > 0)
+        if (snapshot.Document.PluginStates.Length > 0)
         {
             warnings.Add(new("pdf.plugin-state", "Plug-in document state is not included."));
         }
 
-        if (!string.Equals(project.Document.Settings.DefaultFontFamily, PortableFontFamily, StringComparison.OrdinalIgnoreCase)
+        if (!string.Equals(snapshot.Document.Settings.DefaultFontFamily, PortableFontFamily, StringComparison.OrdinalIgnoreCase)
             || runs.Any(run => !string.Equals(run.Style.FontFamily, PortableFontFamily, StringComparison.OrdinalIgnoreCase)))
         {
             warnings.Add(new("pdf.font-substitution", $"Fonts are replaced with the bundled {PortableFontFamily} family."));

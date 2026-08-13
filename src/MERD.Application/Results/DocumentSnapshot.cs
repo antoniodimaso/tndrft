@@ -15,7 +15,9 @@ public sealed class DocumentSnapshot
     public DateTimeOffset ModifiedUtc => _project.Document.ModifiedUtc;
     public MerdDocument Document => _project.Document;
     public IReadOnlyDictionary<Guid, ProjectAsset> Assets => _project.Assets;
-    public MerdProject Project => _project;
+    public DocumentNode? FindNode(Guid nodeId) => _project.Document.FindNode(nodeId);
+    public DocumentNode? FindFirstPage() => _project.Document.FindFirstPage();
+    public ProjectAsset? FindAsset(Guid assetId) => _project.FindAsset(assetId);
     public static DocumentSnapshot Create(MerdProject source, long revision = 0)
         => new(source ?? throw new ArgumentNullException(nameof(source)), revision);
     internal MerdProject MaterializeForPersistence() => _project;

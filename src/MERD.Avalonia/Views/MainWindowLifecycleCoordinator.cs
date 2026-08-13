@@ -55,7 +55,7 @@ internal sealed class MainWindowLifecycleCoordinator(
     {
         try
         {
-            var snapshot = session.CreatePersistenceProjection(session.Snapshot.Project);
+            var snapshot = session.CreatePersistenceProjection();
             snapshot = DocumentAssetReferences.RemoveUnreferenced(snapshot);
             var recoveryTask = Task.Run(() => recovery.SaveAsync(snapshot));
             if (!recoveryTask.Wait(TimeSpan.FromSeconds(5)))

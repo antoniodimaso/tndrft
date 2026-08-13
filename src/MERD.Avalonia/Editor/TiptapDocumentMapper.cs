@@ -29,7 +29,7 @@ public sealed partial class TiptapDocumentMapper : IMerdEditorMappingContext
         _errors = errors;
         _inline = new TiptapInlineMapper(this);
     }
-    public JsonObject CreateLoadPayload(PageContent page, MerdProject project)
+    public JsonObject CreateLoadPayload(PageContent page)
     {
         return new JsonObject
         {

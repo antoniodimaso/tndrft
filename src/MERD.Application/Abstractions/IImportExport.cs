@@ -1,4 +1,5 @@
 using MERD.Domain;
+using MERD.Application.Results;
 
 namespace MERD.Application.Abstractions;
 
@@ -21,7 +22,7 @@ public sealed record DocumentExportWarning(string Code, string Message);
 
 public interface IDocumentExportAnalyzer
 {
-    IReadOnlyList<DocumentExportWarning> Analyze(MerdProject project);
+    IReadOnlyList<DocumentExportWarning> Analyze(DocumentSnapshot snapshot);
 }
 
 public interface IMathRenderer

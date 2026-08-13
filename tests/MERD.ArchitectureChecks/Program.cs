@@ -928,18 +928,18 @@ public sealed class MerdArchitectureTests : IDisposable
         var snapshot = session.Snapshot;
         var originalTitle = snapshot.Title;
         var secondRead = session.Snapshot;
-        var changedCopy = snapshot.Project with
-        {
-            Document = snapshot.Project.Document with { Title = "Changed only in a new value" },
-            Assets = snapshot.Project.Assets.Add(
-                Guid.NewGuid(),
-                ProjectAsset.Create("snapshot.bin", "application/octet-stream", [1, 2, 3]))
-        };
 
-        Assert(session.Snapshot.Title == originalTitle && changedCopy.Document.Title != originalTitle,
-            "Creating a modified immutable value changed the live aggregate.");
-        Assert(ReferenceEquals(snapshot.Project, secondRead.Project),
-            "An unchanged immutable snapshot was needlessly deep-cloned.");
+        Assert(session.Snapshot.Title == originalTitle,
+            "Reading an immutable snapshot changed the live aggregate.");
+        Assert(ReferenceEquals(snapshot, secondRead) && ReferenceEquals(snapshot.Document, secondRead.Document),
+            "An unchanged immutable snapshot was needlessly recreated or deep-cloned.");
+        Assert(typeof(DocumentSnapshot).GetProperty("Project") is null,
+            "DocumentSnapshot exposes the complete MerdProject aggregate.");
+        Assert(!typeof(DocumentSession).GetMethods().Any(method => method.IsPublic
+            && (method.ReturnType == typeof(MerdProject)
+                || method.GetParameters().Any(parameter => parameter.ParameterType == typeof(MerdProject))
+                    && !string.Equals(method.Name, nameof(DocumentSession.LoadDocument), StringComparison.Ordinal))),
+            "DocumentSession publicly exposes the live MerdProject outside the explicit load boundary.");
         Assert(snapshot.Assets.Count == 0, "A document snapshot exposed mutable asset state.");
     }
 
@@ -1210,7 +1210,7 @@ public sealed class MerdArchitectureTests : IDisposable
         ]);
         var page = project.Document.FindFirstPage()!.Page!;
 
-        var payload = mapper.CreateLoadPayload(page, project);
+        var payload = mapper.CreateLoadPayload(page);
         Assert(!payload.ContainsKey("assets") && payload.ToJsonString().Length < 100_000,
             "The editor load payload embedded project asset bytes instead of using the chunked bridge.");
     }
@@ -1573,7 +1573,7 @@ public sealed class MerdArchitectureTests : IDisposable
                     })
                 }
             };
-            var warnings = new MarkdownExporter().Analyze(project);
+            var warnings = new MarkdownExporter().Analyze(DocumentSnapshot.Create(project));
             Assert(warnings.Any(item => item.Code == "page-layout")
                    && warnings.Any(item => item.Code == "plugin-state"),
                 "The Markdown exporter did not disclose known lossy conversions.");
@@ -2037,7 +2037,7 @@ public sealed class MerdArchitectureTests : IDisposable
         public event EventHandler<EditorStatusChangedEventArgs>? StatusChanged { add { } remove { } }
         public event EventHandler<MerdEditorPluginMessageEventArgs>? MessageReceived { add { } remove { } }
 
-        public void ShowPage(PageContent page, MerdProject project) => LastPageId = page.Id;
+        public void ShowPage(PageContent page, DocumentSnapshot snapshot) => LastPageId = page.Id;
         public void Clear() => LastPageId = null;
         public Task FlushAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
         public void Focus() { }

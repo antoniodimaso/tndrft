@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using Avalonia.Controls;
 using Avalonia.Threading;
 using MERD.Application.Abstractions;
+using MERD.Application.Results;
 using MERD.Application.Services;
 using MERD.Avalonia.Services;
 using MERD.Domain;
@@ -20,17 +21,17 @@ namespace MERD.Avalonia.Editor;
 
 public sealed partial class NativeWebEditorGateway
 {
-    private void StartPageLoad(PageContent page, MerdProject project, int generation)
+    private void StartPageLoad(PageContent page, DocumentSnapshot snapshot, int generation)
     {
         CancelPageLoad();
         var cancellation = new CancellationTokenSource();
         _pageLoadCancellation = cancellation;
-        Forget(SendPageLoadAsync(page, project, generation, cancellation.Token), EditorMessageTypes.LoadDocument);
+        Forget(SendPageLoadAsync(page, snapshot, generation, cancellation.Token), EditorMessageTypes.LoadDocument);
     }
 
     private async Task SendPageLoadAsync(
         PageContent page,
-        MerdProject project,
+        DocumentSnapshot snapshot,
         int generation,
         CancellationToken cancellationToken)
     {
@@ -47,13 +48,13 @@ public sealed partial class NativeWebEditorGateway
         foreach (var assetId in DocumentAssetReferences.Collect(page).OrderBy(id => id))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (project.Assets.TryGetValue(assetId, out var asset))
+            if (snapshot.Assets.TryGetValue(assetId, out var asset))
             {
                 await SendAssetBytesAsync(asset, generation, cancellationToken).ConfigureAwait(true);
             }
         }
 
-        var documentJson = JsonSerializer.Serialize(mapper.CreateLoadPayload(page, project), JsonOptions);
+        var documentJson = JsonSerializer.Serialize(mapper.CreateLoadPayload(page), JsonOptions);
         if (documentJson.Length > MaxTransferCharacters)
         {
             throw new InvalidDataException("The selected page exceeds the editor-transfer limit.");
@@ -117,7 +118,7 @@ public sealed partial class NativeWebEditorGateway
             {
                 if (sourceNode is JsonObject assetReference
                     && Guid.TryParse(assetReference["projectAssetId"]?.GetValue<string>(), out var projectAssetId)
-                    && _currentProject?.FindAsset(projectAssetId) is { } projectAsset)
+                    && _currentSnapshot?.FindAsset(projectAssetId) is { } projectAsset)
                 {
                     await SendAssetBytesAsync(
                         projectAsset,
@@ -205,14 +206,14 @@ public sealed partial class NativeWebEditorGateway
     {
         await FlushPendingAsync().ConfigureAwait(true);
         var generation = _generation;
-        if (_currentPage is not null && _currentProject is not null)
+        if (_currentPage is not null && _currentSnapshot is not null)
         {
             CancelPageLoad();
             var cancellation = new CancellationTokenSource();
             _pageLoadCancellation = cancellation;
             await SendPageLoadAsync(
                 _currentPage,
-                _currentProject,
+                _currentSnapshot,
                 generation,
                 cancellation.Token).ConfigureAwait(true);
         }
@@ -232,4 +233,3 @@ public sealed partial class NativeWebEditorGateway
     }
 
 }
-

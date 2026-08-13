@@ -118,7 +118,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IMerdEditorH
 
     public async Task InitializeAsync()
     {
-        var pageId = _session.CurrentPageNodeId ?? _session.Snapshot.Project.Document.FindFirstPage()?.Id;
+        var pageId = _session.CurrentPageNodeId ?? _session.Snapshot.FindFirstPage()?.Id;
         await _navigator.NavigateAsync(pageId);
     }
 
@@ -205,7 +205,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IMerdEditorH
     {
         if (!await ConfirmPendingChangesAsync()) return;
         _documents.New();
-        await _navigator.NavigateAsync(_session.CurrentPageNodeId ?? _session.Snapshot.Project.Document.FindFirstPage()?.Id);
+        await _navigator.NavigateAsync(_session.CurrentPageNodeId ?? _session.Snapshot.FindFirstPage()?.Id);
         StatusText = "New document";
     }
 
@@ -227,7 +227,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IMerdEditorH
                 await _messages.ShowErrorAsync(result.Error ?? "Could not open the document.");
                 return;
             }
-            await _navigator.NavigateAsync(_session.CurrentPageNodeId ?? _session.Snapshot.Project.Document.FindFirstPage()?.Id);
+            await _navigator.NavigateAsync(_session.CurrentPageNodeId ?? _session.Snapshot.FindFirstPage()?.Id);
             StatusText = "Document opened";
         }
         finally
@@ -296,7 +296,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IMerdEditorH
                 await _messages.ShowErrorAsync(result.Error ?? "Could not import the document.");
                 return;
             }
-            await _navigator.NavigateAsync(_session.CurrentPageNodeId ?? _session.Snapshot.Project.Document.FindFirstPage()?.Id);
+            await _navigator.NavigateAsync(_session.CurrentPageNodeId ?? _session.Snapshot.FindFirstPage()?.Id);
             StatusText = "Imported — save as .merd";
         }
         finally

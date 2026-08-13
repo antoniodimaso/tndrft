@@ -43,7 +43,7 @@ public sealed class DesktopExportCoordinator(
 
             if (exporter is IDocumentExportAnalyzer analyzer)
             {
-                var warnings = analyzer.Analyze(session.Snapshot.Project);
+                var warnings = analyzer.Analyze(session.Snapshot);
                 if (warnings.Count > 0 && !await ConfirmLimitationsAsync(warnings)) return;
             }
 

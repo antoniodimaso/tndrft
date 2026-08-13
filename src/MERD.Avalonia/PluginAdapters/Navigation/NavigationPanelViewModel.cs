@@ -116,7 +116,7 @@ internal sealed partial class NavigationPanelViewModel : ObservableObject, IDisp
             await _context.Interactions.ShowInfoAsync("The last page cannot be deleted.");
             return;
         }
-        var pageId = _session.Snapshot.Project.Document.FindFirstPage()?.Id;
+        var pageId = _session.Snapshot.FindFirstPage()?.Id;
         RebuildTree(pageId);
         await _navigator.NavigateAsync(pageId);
     }
@@ -154,18 +154,18 @@ internal sealed partial class NavigationPanelViewModel : ObservableObject, IDisp
     private void RebuildTree(Guid? selectedId)
     {
         CaptureExpansion();
-        var project = _session.Snapshot.Project;
-        _activeDocumentId = project.Document.Id;
+        var snapshot = _session.Snapshot;
+        _activeDocumentId = snapshot.DocumentId;
         _expansion.Clear();
         if (_collapsedByDocument.TryGetValue(_activeDocumentId, out var collapsed))
             foreach (var id in collapsed) _expansion[id] = false;
-        var valid = project.Document.Traverse().Where(node => node.IsContainer).Select(node => node.Id).ToHashSet();
+        var valid = snapshot.Document.Traverse().Where(node => node.IsContainer).Select(node => node.Id).ToHashSet();
         foreach (var stale in _expansion.Keys.Where(id => !valid.Contains(id)).ToArray()) _expansion.Remove(stale);
         UnsubscribeExpansion();
         RootNodes.Clear();
-        for (var index = 0; index < project.Document.Nodes.Length; index++)
+        for (var index = 0; index < snapshot.Document.Nodes.Length; index++)
             RootNodes.Add(new NavigationNodeViewModel(
-                project.Document.Nodes[index], null, index == project.Document.Nodes.Length - 1, _expansion));
+                snapshot.Document.Nodes[index], null, index == snapshot.Document.Nodes.Length - 1, _expansion));
         SubscribeExpansion();
         SelectedNode = Find(selectedId);
     }

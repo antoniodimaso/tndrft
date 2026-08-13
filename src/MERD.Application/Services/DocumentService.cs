@@ -74,7 +74,7 @@ public sealed class DocumentService(
                 {
                     var savedChangeVersion = session.ChangeVersion;
                     var documentSnapshot = session.Snapshot;
-                    var snapshot = session.CreatePersistenceProjection(documentSnapshot.MaterializeForPersistence());
+                    var snapshot = session.CreatePersistenceProjection();
                     snapshot = DocumentAssetReferences.RemoveUnreferenced(snapshot);
                     snapshot = snapshot with { Document = snapshot.Document with { ModifiedUtc = modifiedUtc } };
                     return (SavedChangeVersion: savedChangeVersion, Snapshot: snapshot);

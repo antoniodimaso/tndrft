@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Avalonia.Controls;
 using Avalonia.Threading;
 using MERD.Application.Abstractions;
+using MERD.Application.Results;
 using MERD.Application.Services;
 using MERD.Avalonia.Services;
 using MERD.Domain;
@@ -39,7 +40,7 @@ public sealed partial class NativeWebEditorGateway(IErrorHandler errors, TiptapD
     private CancellationTokenSource? _pageLoadCancellation;
     private NativeWebView? _webView;
     private PageContent? _currentPage;
-    private MerdProject? _currentProject;
+    private DocumentSnapshot? _currentSnapshot;
     private JsonObject? _themePayload;
     private Uri? _editorUri;
     private int _generation;
@@ -80,29 +81,28 @@ public sealed partial class NativeWebEditorGateway(IErrorHandler errors, TiptapD
         _webView.Source = editorUri;
     }
 
-    public void ShowPage(PageContent page, MerdProject project)
+    public void ShowPage(PageContent page, DocumentSnapshot snapshot)
     {
         if (!Dispatcher.UIThread.CheckAccess())
         {
-            Dispatcher.UIThread.Post(() => ShowPage(page, project));
+            Dispatcher.UIThread.Post(() => ShowPage(page, snapshot));
             return;
         }
         ArgumentNullException.ThrowIfNull(page);
-        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(snapshot);
         _generation++;
         _deferredInsertions.Clear();
         _snapshotTransfers.Clear();
-        var detached = project;
-        _currentPage = detached.Document.Traverse()
+        _currentPage = snapshot.Document.Traverse()
             .Select(node => node.Page)
             .FirstOrDefault(candidate => candidate?.Id == page.Id)
             ?? throw new InvalidOperationException("The selected page is not part of the supplied project.");
-        _currentProject = detached;
+        _currentSnapshot = snapshot;
         _editorRevision = 0;
         CancelPageLoad();
         if (_ready)
         {
-            StartPageLoad(_currentPage, _currentProject, _generation);
+            StartPageLoad(_currentPage, _currentSnapshot, _generation);
         }
         if (_themePayload is not null)
         {
@@ -122,7 +122,7 @@ public sealed partial class NativeWebEditorGateway(IErrorHandler errors, TiptapD
         _deferredInsertions.Clear();
         _snapshotTransfers.Clear();
         _currentPage = null;
-        _currentProject = null;
+        _currentSnapshot = null;
         Send(new EditorEnvelope(EditorMessageTypes.Clear));
     }
 

@@ -32,7 +32,7 @@ public sealed class DocumentStructureService(DocumentSession session)
     public bool CanMove(DocumentNode node, DocumentNode? target, DocumentNodeMovePlacement placement)
     {
         ArgumentNullException.ThrowIfNull(node);
-        return DocumentTreeEditor.Create(session.Snapshot.Project).CanMove(node.Id, target?.Id, placement);
+        return DocumentTreeEditor.Create(session.Snapshot.MaterializeForPersistence()).CanMove(node.Id, target?.Id, placement);
     }
 
     public bool Move(DocumentNode node, DocumentNode? target, DocumentNodeMovePlacement placement)

@@ -1,5 +1,6 @@
 using System.Text;
 using MERD.Application.Abstractions;
+using MERD.Application.Results;
 using MERD.Domain;
 using MERD.Domain.Blocks;
 using MERD.Domain.Documents;
@@ -35,21 +36,21 @@ public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifac
         }
     }
 
-    public IReadOnlyList<DocumentExportWarning> Analyze(MerdProject project)
+    public IReadOnlyList<DocumentExportWarning> Analyze(DocumentSnapshot snapshot)
     {
-        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(snapshot);
         var warnings = new List<DocumentExportWarning>
         {
             new("page-layout", "Page layout and pagination are not preserved.")
         };
-        var blocks = EnumerateBlocks(project).ToArray();
+        var blocks = EnumerateBlocks(snapshot.Document).ToArray();
         if (blocks.Any(block => block is PluginBlock plugin && BuiltInPluginContent.Is(plugin, BuiltInPluginContent.MediaPluginId, "canvas")))
             warnings.Add(new("drawings", "Drawings are replaced by a text notice."));
         if (blocks.Any(block => block is PluginBlock)
             || blocks.OfType<ParagraphBlock>().SelectMany(block => block.Runs).Any(run => run.PluginContent is not null)
             || blocks.OfType<ListBlock>().SelectMany(block => block.Items).SelectMany(item => item.Runs).Any(run => run.PluginContent is not null))
             warnings.Add(new("plugin-content", "Plug-in content is reduced to its fallback representation."));
-        if (project.Document.PluginStates.Length != 0)
+        if (snapshot.Document.PluginStates.Length != 0)
             warnings.Add(new("plugin-state", "Plug-in document state is not included."));
         if (blocks.OfType<ParagraphBlock>().Any(HasUnsupportedFormatting)
             || blocks.OfType<ListBlock>().SelectMany(block => block.Items).SelectMany(item => item.Runs).Any(HasUnsupportedFormatting))
@@ -229,9 +230,9 @@ public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifac
             .AppendLine();
     }
 
-    private static IEnumerable<DocumentBlock> EnumerateBlocks(MerdProject project)
+    private static IEnumerable<DocumentBlock> EnumerateBlocks(MerdDocument document)
     {
-        var pending = new Stack<DocumentBlock>(project.Document.Traverse()
+        var pending = new Stack<DocumentBlock>(document.Traverse()
             .Where(node => node.Page is not null)
             .SelectMany(node => node.Page!.Blocks)
             .Reverse());

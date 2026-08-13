@@ -23,7 +23,7 @@ internal sealed class LecternDocumentController : IDisposable
         _session = session;
         _assets = assets;
         _documentId = session.Snapshot.DocumentId;
-        State = LecternDocumentStateStore.Read(session.Snapshot.Project.Document);
+        State = LecternDocumentStateStore.Read(session.Snapshot.Document);
         session.StateChanged += OnSessionStateChanged;
     }
 
@@ -64,7 +64,7 @@ internal sealed class LecternDocumentController : IDisposable
             _session.Execute(new RemoveUnreferencedAssetCommand(previous));
     }
 
-    public ProjectAsset? FindAsset(Guid assetId) => _session.Snapshot.Project.FindAsset(assetId);
+    public ProjectAsset? FindAsset(Guid assetId) => _session.Snapshot.FindAsset(assetId);
 
     public void PersistState()
     {
@@ -75,7 +75,7 @@ internal sealed class LecternDocumentController : IDisposable
 
     private void OnSessionStateChanged(object? sender, EventArgs e)
     {
-        var document = _session.Snapshot.Project.Document;
+        var document = _session.Snapshot.Document;
         if (document.Id == _documentId) return;
         _documentId = document.Id;
         State = LecternDocumentStateStore.Read(document);

@@ -266,7 +266,7 @@ internal sealed class MerdPluginContextFactory(
             CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var asset = session.Snapshot.Project.FindAsset(assetId);
+            var asset = session.Snapshot.FindAsset(assetId);
             return ValueTask.FromResult(asset is null
                 ? null
                 : new PluginAssetInfo(asset.Id, asset.FileName, asset.MediaType, asset.Data.Length, asset.Sha256));
@@ -292,7 +292,7 @@ internal sealed class MerdPluginContextFactory(
             CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var asset = session.Snapshot.Project.FindAsset(assetId);
+            var asset = session.Snapshot.FindAsset(assetId);
             return asset is null ? null : await asset.OpenReadAsync(cancellationToken).ConfigureAwait(false);
         }
     }

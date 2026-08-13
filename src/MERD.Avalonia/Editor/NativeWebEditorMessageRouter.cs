@@ -151,10 +151,6 @@ public sealed partial class NativeWebEditorGateway
         }
 
         _currentPage = mapper.ApplyTiptapDocument(objectPayload["document"], _currentPage);
-        if (_currentProject is not null)
-        {
-            DocumentAssetReferences.RemoveUnreferenced(_currentProject);
-        }
         SnapshotCommitted?.Invoke(this, new EditorPageSnapshotEventArgs(_currentPage.Id, _currentPage));
         return true;
     }

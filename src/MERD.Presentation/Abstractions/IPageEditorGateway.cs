@@ -1,6 +1,7 @@
 using MERD.Domain;
 using System.Text.Json.Nodes;
 using MERD.Domain.Documents;
+using MERD.Application.Results;
 using MERD.Extensibility.Contracts;
 
 namespace MERD.Presentation.Abstractions;
@@ -11,7 +12,7 @@ public interface IPageEditorGateway : IMerdEditorPluginChannel
     event EventHandler<EditorPageSnapshotEventArgs>? SnapshotCommitted;
     event EventHandler<EditorStatusChangedEventArgs>? StatusChanged;
 
-    void ShowPage(PageContent page, MerdProject project);
+    void ShowPage(PageContent page, DocumentSnapshot snapshot);
     void Clear();
     Task FlushAsync(CancellationToken cancellationToken = default);
     void Focus();

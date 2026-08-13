@@ -50,8 +50,8 @@ public sealed class DocumentSession
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    public MerdProject CreatePersistenceProjection(MerdProject target)
-        => DocumentLifecycle.CreatePersistenceProjection(target, _selection.CurrentPageNodeId);
+    internal MerdProject CreatePersistenceProjection()
+        => DocumentLifecycle.CreatePersistenceProjection(_store.Project, _selection.CurrentPageNodeId);
 
     public void NotifyPendingEditorChanges()
     {
