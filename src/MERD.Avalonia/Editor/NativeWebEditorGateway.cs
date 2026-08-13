@@ -1,5 +1,4 @@
 
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using Avalonia.Controls;
 using Avalonia.Threading;
@@ -24,16 +23,9 @@ namespace MERD.Avalonia.Editor;
 /// </summary>
 public sealed partial class NativeWebEditorGateway : IPageEditorGateway, IEditorTransport, IEditorTransferManager, IDisposable
 {
-    private const int TransferChunkCharacters = EditorProtocol.TransferChunkCharacters;
     private const int MaxTransferCharacters = EditorProtocol.MaxDocumentTransferCharacters;
-    private const int MaxEditorAssetBytes = EditorProtocol.MaxAssetBytes;
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
-    {
-        PropertyNameCaseInsensitive = true
-    };
 
     private readonly EditorPendingMessageQueue _pending = new(1_000);
-    private readonly Queue<EditorPendingInsertion> _deferredInsertions = new();
     private readonly EditorOperationRegistry _operations = new();
     private readonly EditorPageSession _pageSession = new();
     private readonly EditorSnapshotTransferBuffer _snapshotTransfers = new(8, MaxTransferCharacters);
@@ -41,12 +33,13 @@ public sealed partial class NativeWebEditorGateway : IPageEditorGateway, IEditor
     private readonly IErrorHandler _errors;
     private readonly TiptapDocumentMapper _mapper;
     private readonly EditorWebViewLifecycle _webViewLifecycle;
-    private JsonObject? _themePayload;
     private long _editorRevision;
     private bool _disposed;
     private readonly EditorUiTaskRunner _tasks;
     private readonly EditorRecoveryCoordinator _recovery;
     private readonly EditorMessageTransport _transport;
+    private readonly EditorCommandCoordinator _commands;
+    private readonly EditorTransferCoordinator _transfer;
 
     public NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentMapper mapper)
     {
@@ -55,6 +48,28 @@ public sealed partial class NativeWebEditorGateway : IPageEditorGateway, IEditor
         _webViewLifecycle = new EditorWebViewLifecycle(errors);
         _tasks = new EditorUiTaskRunner((exception, operation, notifyUser) =>
             errors.Report(exception, operation, notifyUser));
+        EditorCommandCoordinator? commands = null;
+        EditorTransferCoordinator? transfer = null;
+        transfer = new EditorTransferCoordinator(
+            _pageSession,
+            _webViewLifecycle,
+            mapper,
+            SendCoreAsync,
+            Track,
+            FlushPendingAsync,
+            () => commands?.TryDequeueDeferred(out var insertion) == true ? insertion : null,
+            () => _currentPage,
+            () => _currentSnapshot);
+        commands = new EditorCommandCoordinator(
+            errors,
+            _webViewLifecycle,
+            Send,
+            Track,
+            insertion => transfer is null
+                ? Task.FromException(new InvalidOperationException("The editor transfer coordinator is not initialized."))
+                : transfer.SendInsertionAsync(insertion));
+        _commands = commands;
+        _transfer = transfer;
         _recovery = new EditorRecoveryCoordinator(
             errors,
             _pending,
@@ -62,15 +77,11 @@ public sealed partial class NativeWebEditorGateway : IPageEditorGateway, IEditor
             _pageSession,
             _webViewLifecycle,
             _snapshotTransfers,
-            () => _deferredInsertions.ToArray(),
-            insertions =>
-            {
-                _deferredInsertions.Clear();
-                foreach (var insertion in insertions) _deferredInsertions.Enqueue(insertion);
-            },
-            () => _themePayload is null
-                ? null
-                : new EditorEnvelope(EditorMessageTypes.SetTheme, _themePayload.DeepClone()));
+            _commands.CaptureDeferredInsertions,
+            _commands.RestoreDeferredInsertions,
+            () => _commands.ThemePayload is { } theme
+                ? new EditorEnvelope(EditorMessageTypes.SetTheme, theme)
+                : null);
         _transport = new EditorMessageTransport(
             errors,
             _pending,
@@ -83,11 +94,6 @@ public sealed partial class NativeWebEditorGateway : IPageEditorGateway, IEditor
         _webViewLifecycle.WebMessageReceived += OnWebMessageReceived;
     }
 
-    private CancellationTokenSource? _pageLoadCancellation
-    {
-        get => _pageSession.TransferCancellation;
-        set => _pageSession.TransferCancellation = value;
-    }
     private PageContent? _currentPage { get => _pageSession.Page; set => _pageSession.Page = value; }
     private DocumentSnapshot? _currentSnapshot { get => _pageSession.Snapshot; set => _pageSession.Snapshot = value; }
     private int _generation { get => _pageSession.Generation; set => _pageSession.Generation = value; }
@@ -125,7 +131,7 @@ public sealed partial class NativeWebEditorGateway : IPageEditorGateway, IEditor
         _generation++;
         _ready = false;
         _trustedNavigation = false;
-        _deferredInsertions.Clear();
+        _commands.Clear();
         _snapshotTransfers.Clear();
         _webViewLifecycle.WebMessageReceived -= OnWebMessageReceived;
         _webViewLifecycle.WebMessageReceived += OnWebMessageReceived;
@@ -141,7 +147,7 @@ public sealed partial class NativeWebEditorGateway : IPageEditorGateway, IEditor
         ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(snapshot);
         _generation++;
-        _deferredInsertions.Clear();
+        _commands.Clear();
         _snapshotTransfers.Clear();
         _currentPage = snapshot.Document.Traverse()
             .Select(node => node.Page)
@@ -154,9 +160,9 @@ public sealed partial class NativeWebEditorGateway : IPageEditorGateway, IEditor
         {
             StartPageLoad(_currentPage, _currentSnapshot, _generation);
         }
-        if (_themePayload is not null)
+        if (_commands.ThemePayload is { } theme)
         {
-            Send(new EditorEnvelope(EditorMessageTypes.SetTheme, _themePayload.DeepClone()));
+            Send(new EditorEnvelope(EditorMessageTypes.SetTheme, theme));
         }
     }
 
@@ -169,7 +175,7 @@ public sealed partial class NativeWebEditorGateway : IPageEditorGateway, IEditor
         }
         _generation++;
         CancelPageLoad();
-        _deferredInsertions.Clear();
+        _commands.Clear();
         _snapshotTransfers.Clear();
         _currentPage = null;
         _currentSnapshot = null;
@@ -206,94 +212,19 @@ public sealed partial class NativeWebEditorGateway : IPageEditorGateway, IEditor
     }
 
     public void Focus()
-    {
-        if (!Dispatcher.UIThread.CheckAccess())
-        {
-            Dispatcher.UIThread.Post(Focus);
-            return;
-        }
-        Send(new EditorEnvelope(EditorMessageTypes.Focus));
-    }
+        => _commands.Focus();
 
     public void InsertContent(
         JsonObject node,
         JsonObject? assets = null,
         MerdEditorInsertionPlacement placement = MerdEditorInsertionPlacement.Selection)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        if (!Dispatcher.UIThread.CheckAccess())
-
-        {
-            var nodeCopy = node.DeepClone().AsObject();
-            var assetsCopy = assets?.DeepClone().AsObject();
-            Dispatcher.UIThread.Post(() => InsertContent(nodeCopy, assetsCopy, placement));
-            return;
-        }
-        var insertion = new EditorPendingInsertion(
-            node.DeepClone().AsObject(),
-            assets?.DeepClone().AsObject(),
-            placement,
-            _generation);
-        if (!_ready || _webView is null)
-        {
-            if (_deferredInsertions.Count >= 32)
-            {
-                var exception = new InvalidOperationException(
-                    "The editor is still loading and cannot accept another insertion. No queued insertion was discarded.");
-                _errors.Report(exception, "queue editor insertion");
-                throw exception;
-            }
-            _deferredInsertions.Enqueue(insertion);
-            return;
-        }
-
-        Track(SendInsertionAsync(insertion), EditorMessageTypes.InsertContent);
-    }
+        => _commands.InsertContent(node, assets, placement, _generation);
 
     public void ExecuteCommand(string command, object? argument = null)
-    {
-        if (!Dispatcher.UIThread.CheckAccess())
-        {
-            Dispatcher.UIThread.Post(() => ExecuteCommand(command, argument));
-            return;
-        }
-        if (TryExecuteNativeClipboardCommand(command))
-        {
-            return;
-        }
-
-        var payload = new EditorCommandPayload(
-            command,
-            argument is null ? null : JsonSerializer.SerializeToNode(argument, JsonOptions)).ToJson();
-        Send(new EditorEnvelope(EditorMessageTypes.ExecuteCommand, payload));
-    }
-
-    private bool TryExecuteNativeClipboardCommand(string command)
-    {
-        var manager = _webView?.TryGetCommandManager();
-        if (manager is null)
-        {
-            return false;
-        }
-
-        switch (command)
-        {
-            case "cut": manager.Cut(); return true;
-            case "copy": manager.Copy(); return true;
-            case "paste": manager.Paste(); return true;
-            default: return false;
-        }
-    }
+        => _commands.ExecuteCommand(command, argument);
 
     public void SetZoom(double zoomFactor)
-    {
-        if (!Dispatcher.UIThread.CheckAccess())
-        {
-            Dispatcher.UIThread.Post(() => SetZoom(zoomFactor));
-            return;
-        }
-        Send(new EditorEnvelope(EditorMessageTypes.SetZoom, new JsonObject { ["zoomFactor"] = zoomFactor }));
-    }
+        => _commands.SetZoom(zoomFactor);
 
     /// <summary>
     /// Sends a top-level block replacement/removal without replacing the
@@ -350,42 +281,7 @@ public sealed partial class NativeWebEditorGateway : IPageEditorGateway, IEditor
         IAssetContent content,
         string mediaType,
         CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(content);
-        ArgumentException.ThrowIfNullOrWhiteSpace(mediaType);
-        if (assetId == Guid.Empty) throw new ArgumentException("The asset identifier is invalid.", nameof(assetId));
-        if (content.Length > MaxEditorAssetBytes)
-        {
-            throw new InvalidDataException("The editor asset exceeds the transfer limit.");
-        }
-
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(
-            cancellationToken,
-            _pageLoadCancellation?.Token ?? CancellationToken.None);
-        var token = linked.Token;
-        var generation = _generation;
-        var transferId = Guid.NewGuid().ToString("N");
-        await BeginAssetTransferAsync(
-            transferId,
-            assetId.ToString("D"),
-            $"data:{mediaType};base64",
-            generation,
-            token).ConfigureAwait(true);
-
-        await using var stream = await content.OpenReadAsync(token).ConfigureAwait(true);
-        var buffer = new byte[192 * 1024];
-        while (true)
-        {
-            var read = await stream.ReadAsync(buffer, token).ConfigureAwait(true);
-            if (read == 0) break;
-            await AppendAssetChunkAsync(
-                transferId,
-                Convert.ToBase64String(buffer, 0, read),
-                generation,
-                token).ConfigureAwait(true);
-        }
-        await CommitAssetTransferAsync(transferId, generation, token).ConfigureAwait(true);
-    }
+        => await _transfer.TransferAssetAsync(assetId, content, mediaType, cancellationToken).ConfigureAwait(true);
 
     public void Send(string pluginId, string messageType, JsonNode? payload = null, int contractVersion = 1)
     {
@@ -412,22 +308,7 @@ public sealed partial class NativeWebEditorGateway : IPageEditorGateway, IEditor
     }
 
     public void SetTheme(IReadOnlyDictionary<string, string> colors)
-    {
-        if (!Dispatcher.UIThread.CheckAccess())
-        {
-            var copy = new Dictionary<string, string>(colors, StringComparer.Ordinal);
-            Dispatcher.UIThread.Post(() => SetTheme(copy));
-            return;
-        }
-        var payload = new JsonObject();
-        foreach (var (key, value) in colors)
-        {
-            payload[key] = value;
-        }
-
-        _themePayload = payload.DeepClone().AsObject();
-        Send(new EditorEnvelope(EditorMessageTypes.SetTheme, payload));
-    }
+        => _commands.SetTheme(colors);
 
     private void CancelPageLoad()
         => _pageSession.CancelTransfer();
@@ -466,13 +347,12 @@ public sealed partial class NativeWebEditorGateway : IPageEditorGateway, IEditor
         CancelPageLoad();
         DetachWebView();
         _transport.Clear();
-        _deferredInsertions.Clear();
+        _commands.Clear();
         _operations.CancelAll();
         _tasks.Dispose();
         _pageSession.Dispose();
         _snapshotTransfers.Clear();
         _webViewLifecycle.Dispose();
-        _themePayload = null;
     }
 
 }

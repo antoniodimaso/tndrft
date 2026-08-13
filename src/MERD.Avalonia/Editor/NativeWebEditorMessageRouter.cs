@@ -20,6 +20,11 @@ namespace MERD.Avalonia.Editor;
 
 public sealed partial class NativeWebEditorGateway
 {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        PropertyNameCaseInsensitive = true
+    };
+
     private void OnWebMessageReceived(object? sender, WebMessageReceivedEventArgs e)
     {
         if (!_trustedNavigation)
