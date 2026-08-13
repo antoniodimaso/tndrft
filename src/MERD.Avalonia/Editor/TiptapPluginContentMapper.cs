@@ -13,8 +13,22 @@ using static MERD.Avalonia.Editor.TiptapStyleMapper;
 
 namespace MERD.Avalonia.Editor;
 
-public sealed partial class TiptapDocumentMapper
+internal sealed class TiptapPluginContentMapper
 {
+    private readonly IReadOnlyMerdPluginRegistry _plugins;
+    private readonly IErrorHandler? _errors;
+    private readonly IMerdEditorMappingContext _context;
+
+    public TiptapPluginContentMapper(
+        IReadOnlyMerdPluginRegistry plugins,
+        IErrorHandler? errors,
+        IMerdEditorMappingContext context)
+    {
+        _plugins = plugins;
+        _errors = errors;
+        _context = context;
+    }
+
     private static string RequiredString(JsonNode? node, string name)
     {
         var value = node?.GetValue<string>();
@@ -45,7 +59,7 @@ public sealed partial class TiptapDocumentMapper
         throw new InvalidDataException("The editor content has an invalid identifier.");
     }
 
-    private JsonObject ToPluginBlockNode(PluginBlock block)
+    internal JsonObject ToPluginBlockNode(PluginBlock block)
     {
         if (_plugins.TryGetDocumentBlock(block.PluginId, block.TypeId, out var registered)
             && registered is not null
@@ -55,7 +69,7 @@ public sealed partial class TiptapDocumentMapper
             try
             {
                 var node = registered.Contribution.ToEditorNodeWithContext is { } contextualMapper
-                    ? contextualMapper(block, this)
+                    ? contextualMapper(block, _context)
                     : registered.Contribution.ToEditorNode!(block)
                     ?? throw new InvalidDataException("The plug-in block mapper returned no editor node.");
                 ValidateMappedNode(node, registered.Contribution.EditorNodeType, registered.Contribution.Id);
@@ -87,7 +101,7 @@ public sealed partial class TiptapDocumentMapper
         };
     }
 
-    private static PluginBlock FromPluginBlockNode(JsonObject node)
+    internal static PluginBlock FromPluginBlockNode(JsonObject node)
     {
         var attrs = node["attrs"] as JsonObject
             ?? throw new InvalidDataException("The plug-in block has no attributes.");
@@ -104,7 +118,7 @@ public sealed partial class TiptapDocumentMapper
         };
     }
 
-    private DocumentBlock? FromRegisteredPluginNode(string? nodeType, JsonObject node)
+    internal DocumentBlock? FromRegisteredPluginNode(string? nodeType, JsonObject node)
     {
         if (string.IsNullOrWhiteSpace(nodeType))
         {
@@ -123,7 +137,7 @@ public sealed partial class TiptapDocumentMapper
         {
             var original = ParsePluginBlockState(node);
             var block = registration.Contribution.FromEditorNodeWithContext is { } contextualMapper
-                ? contextualMapper(node, this)
+                ? contextualMapper(node, _context)
                 : registration.Contribution.FromEditorNode!(node)
                 ?? throw new InvalidDataException("The plug-in block mapper returned no content.");
             block = block with
@@ -164,7 +178,7 @@ public sealed partial class TiptapDocumentMapper
             try
             {
                 var node = registered.Contribution.ToEditorNodeWithContext is { } contextualMapper
-                    ? contextualMapper(content, this)
+                    ? contextualMapper(content, _context)
                     : registered.Contribution.ToEditorNode!(content)
                     ?? throw new InvalidDataException("The plug-in inline mapper returned no editor node.");
                 ValidateMappedNode(node, registered.Contribution.EditorNodeType, registered.Contribution.Id);
@@ -231,7 +245,7 @@ public sealed partial class TiptapDocumentMapper
         {
             var original = ParsePluginInlineState(node);
             var content = registration.Contribution.FromEditorNodeWithContext is { } contextualMapper
-                ? contextualMapper(node, this)
+                ? contextualMapper(node, _context)
                 : registration.Contribution.FromEditorNode!(node)
                 ?? throw new InvalidDataException("The plug-in inline mapper returned no content.");
             content = content with

@@ -42,14 +42,14 @@ public sealed partial class MerdArchitectureTests
         foreach (var file in new[]
                  {
                      "EditorPageSession.cs", "EditorUiTaskRunner.cs", "EditorSnapshotTransferBuffer.cs",
-                     "NativeWebEditorMessageRouter.cs", "NativeWebEditorTransferCoordinator.cs",
-                     "TiptapInlineMapper.cs", "TiptapPluginContentMapper.cs", "TiptapStyleMapper.cs"
+                     "EditorMessageRouter.cs", "TiptapInlineMapper.cs",
+                     "TiptapPluginContentMapper.cs", "TiptapStyleMapper.cs"
                  })
         {
             Xunit.Assert.True(File.Exists(Path.Combine(editorRoot, file)), $"Missing existing editor boundary: {file}");
         }
 
-        foreach (var file in new[] { "LecternDocumentController.cs", "LecternWebViewCoordinator.cs", "LecternDocumentStateStore.cs" })
+        foreach (var file in new[] { "LecternDocumentController.cs", "LecternWorkflowCoordinator.cs", "LecternDocumentStateStore.cs" })
         {
             Xunit.Assert.True(File.Exists(Path.Combine(lecternRoot, file)), $"Missing existing Lectern boundary: {file}");
         }

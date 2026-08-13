@@ -1,5 +1,3 @@
-
-using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Avalonia.Controls;
@@ -8,8 +6,6 @@ using MERD.Application.Abstractions;
 using MERD.Application.Services;
 using MERD.Avalonia.Services;
 using MERD.Domain;
-using MERD.Domain.Assets;
-using MERD.Domain.Blocks;
 using MERD.Domain.Documents;
 using MERD.Domain.Validation;
 using MERD.Editor.Contracts;
@@ -18,16 +14,54 @@ using MERD.Presentation.Abstractions;
 
 namespace MERD.Avalonia.Editor;
 
-public sealed partial class NativeWebEditorGateway
+/// <summary>
+/// Owns validation and routing of messages coming from the embedded editor.
+/// It deliberately exposes only events and callbacks to the gateway facade.
+/// </summary>
+internal sealed class EditorMessageRouter
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         PropertyNameCaseInsensitive = true
     };
 
-    private void OnWebMessageReceived(object? sender, WebMessageReceivedEventArgs e)
+    private readonly IErrorHandler _errors;
+    private readonly EditorWebViewLifecycle _webViewLifecycle;
+    private readonly EditorPageSession _pageSession;
+    private readonly TiptapDocumentMapper _mapper;
+    private readonly EditorOperationRegistry _operations;
+    private readonly EditorSnapshotTransferBuffer _snapshotTransfers;
+    private readonly Func<Task> _initializeReadyEditorAsync;
+    private readonly Action<Task, string> _track;
+
+    public EditorMessageRouter(
+        IErrorHandler errors,
+        EditorWebViewLifecycle webViewLifecycle,
+        EditorPageSession pageSession,
+        TiptapDocumentMapper mapper,
+        EditorOperationRegistry operations,
+        EditorSnapshotTransferBuffer snapshotTransfers,
+        Func<Task> initializeReadyEditorAsync,
+        Action<Task, string> track)
     {
-        if (!_trustedNavigation)
+        _errors = errors;
+        _webViewLifecycle = webViewLifecycle;
+        _pageSession = pageSession;
+        _mapper = mapper;
+        _operations = operations;
+        _snapshotTransfers = snapshotTransfers;
+        _initializeReadyEditorAsync = initializeReadyEditorAsync;
+        _track = track;
+    }
+
+    public event EventHandler? ContentChanged;
+    public event EventHandler<EditorPageSnapshotEventArgs>? SnapshotCommitted;
+    public event EventHandler<EditorStatusChangedEventArgs>? StatusChanged;
+    public event EventHandler<MerdEditorPluginMessageEventArgs>? MessageReceived;
+
+    public void OnWebMessageReceived(object? sender, WebMessageReceivedEventArgs e)
+    {
+        if (!_webViewLifecycle.IsTrustedNavigation)
         {
             _errors.Report(
                 new InvalidDataException("A message from an untrusted editor navigation was rejected."),
@@ -35,6 +69,7 @@ public sealed partial class NativeWebEditorGateway
                 notifyUser: false);
             return;
         }
+
         var body = e.Body;
         if (string.IsNullOrWhiteSpace(body))
         {
@@ -74,8 +109,8 @@ public sealed partial class NativeWebEditorGateway
             switch (envelope.Type)
             {
                 case EditorMessageTypes.Ready:
-                    _ready = true;
-                    Track(InitializeReadyEditorAsync(), "initialize editor content");
+                    _webViewLifecycle.SetReady(true);
+                    _track(_initializeReadyEditorAsync(), "initialize editor content");
                     break;
 
                 case EditorMessageTypes.ContentChanged:
@@ -136,27 +171,26 @@ public sealed partial class NativeWebEditorGateway
         catch (Exception exception) when (exception is JsonException or InvalidDataException or InvalidOperationException or FormatException)
         {
             _errors.Report(exception, "process editor message");
-
         }
     }
 
     private bool ApplyContent(JsonNode? payload)
     {
-        if (_currentPage is null || payload is not JsonObject objectPayload)
+        if (_pageSession.Page is null || payload is not JsonObject objectPayload)
         {
             return false;
         }
 
         var pageIdText = objectPayload["pageId"]?.GetValue<string>();
-        if (!Guid.TryParse(pageIdText, out var pageId) || pageId != _currentPage.Id)
+        if (!Guid.TryParse(pageIdText, out var pageId) || pageId != _pageSession.Page.Id)
         {
             // A delayed message from a previously displayed page must never overwrite
             // the page that is currently selected in the desktop shell.
             return false;
         }
 
-        _currentPage = _mapper.ApplyTiptapDocument(objectPayload["document"], _currentPage);
-        SnapshotCommitted?.Invoke(this, new EditorPageSnapshotEventArgs(_currentPage.Id, _currentPage));
+        _pageSession.Page = _mapper.ApplyTiptapDocument(objectPayload["document"], _pageSession.Page);
+        SnapshotCommitted?.Invoke(this, new EditorPageSnapshotEventArgs(_pageSession.Page.Id, _pageSession.Page));
         return true;
     }
 
@@ -182,13 +216,13 @@ public sealed partial class NativeWebEditorGateway
 
     private bool IsCurrentPage(JsonNode? payload)
     {
-        if (_currentPage is null || payload is not JsonObject objectPayload)
+        if (_pageSession.Page is null || payload is not JsonObject objectPayload)
         {
             return false;
         }
 
         return Guid.TryParse(objectPayload["pageId"]?.GetValue<string>(), out var pageId)
-            && pageId == _currentPage.Id;
+            && pageId == _pageSession.Page.Id;
     }
 
     private void ApplyPluginMessage(JsonNode? payload)
@@ -206,8 +240,8 @@ public sealed partial class NativeWebEditorGateway
         var pageIdText = value["pageId"]?.GetValue<string>();
         if (string.IsNullOrWhiteSpace(pluginId) || string.IsNullOrWhiteSpace(messageType)
             || string.IsNullOrWhiteSpace(messageId) || contractVersion is null or <= 0
-            || generation != _generation || _currentPage is null
-            || !Guid.TryParse(pageIdText, out var pageId) || pageId != _currentPage.Id)
+            || generation is null or < 0 || _pageSession.Page is null
+            || !Guid.TryParse(pageIdText, out var pageId) || pageId != _pageSession.Page.Id)
         {
             throw new InvalidDataException("The editor sent an invalid or stale plug-in message.");
         }
@@ -235,11 +269,11 @@ public sealed partial class NativeWebEditorGateway
             if (payload is JsonObject statusPayload && statusPayload.TryGetPropertyValue("pageId", out var pageIdNode))
             {
                 var pageIdText = pageIdNode?.GetValue<string>();
-                if (_currentPage is null)
+                if (_pageSession.Page is null)
                 {
                     if (!string.IsNullOrWhiteSpace(pageIdText)) return;
                 }
-                else if (!Guid.TryParse(pageIdText, out var pageId) || pageId != _currentPage.Id)
+                else if (!Guid.TryParse(pageIdText, out var pageId) || pageId != _pageSession.Page.Id)
                 {
                     return;
                 }
@@ -301,5 +335,4 @@ public sealed partial class NativeWebEditorGateway
         }
         return null;
     }
-
 }

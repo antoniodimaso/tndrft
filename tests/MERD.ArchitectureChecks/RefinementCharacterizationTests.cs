@@ -47,15 +47,15 @@ public sealed partial class MerdArchitectureTests
         var root = FindRepositoryRoot();
         var expected = new[]
         {
-            Path.Combine(root, "src", "MERD.Avalonia", "Editor", "NativeWebEditorMessageRouter.cs"),
-            Path.Combine(root, "src", "MERD.Avalonia", "Editor", "NativeWebEditorTransferCoordinator.cs"),
+            Path.Combine(root, "src", "MERD.Avalonia", "Editor", "EditorMessageRouter.cs"),
             Path.Combine(root, "src", "MERD.Avalonia", "Editor", "TiptapPluginContentMapper.cs"),
-            Path.Combine(root, "src", "MERD.Avalonia.PluginAdapters", "PluginAdapters", "Lectern", "LecternWebViewCoordinator.cs")
+            Path.Combine(root, "src", "MERD.Avalonia.PluginAdapters", "PluginAdapters", "Lectern", "LecternWorkflowCoordinator.cs")
         };
 
         foreach (var path in expected)
         {
-            Xunit.Assert.Contains("partial class", File.ReadAllText(path), StringComparison.Ordinal);
+            Xunit.Assert.False(File.ReadAllText(path).Contains("partial class", StringComparison.Ordinal),
+                $"The extracted collaborator still uses a manual partial declaration: {path}");
         }
     }
 

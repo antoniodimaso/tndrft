@@ -1241,14 +1241,12 @@ public sealed partial class MerdArchitectureTests : IDisposable
             && editor.Contains("content: 'paragraph'", StringComparison.Ordinal),
             "The editor still allows block content inside MERD list items.");
 
-        var gateway = string.Join(Environment.NewLine, Directory.EnumerateFiles(
-                Path.Combine(root, "src", "MERD.Avalonia", "Editor"),
-                "NativeWebEditor*.cs")
-            .Select(File.ReadAllText));
+        var router = File.ReadAllText(Path.Combine(
+            root, "src", "MERD.Avalonia", "Editor", "EditorMessageRouter.cs"));
         var operations = File.ReadAllText(Path.Combine(
             root, "src", "MERD.Avalonia", "Editor", "EditorOperationRegistry.cs"));
-        Assert(gateway.Contains("FailSnapshot(payload, exception)", StringComparison.Ordinal)
-            && gateway.Contains("_operations.FailSnapshot", StringComparison.Ordinal)
+        Assert(router.Contains("FailSnapshot(payload, exception)", StringComparison.Ordinal)
+            && router.Contains("_operations.FailSnapshot", StringComparison.Ordinal)
             && operations.Contains("completion.TrySetException(exception)", StringComparison.Ordinal),
             "A rejected editor snapshot can still leave FlushAsync waiting for a timeout.");
     }
@@ -1797,8 +1795,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
 
         var editorRootFiles = Path.Combine(root, "src", "MERD.Avalonia", "Editor");
         Assert(File.ReadLines(Path.Combine(editorRootFiles, "NativeWebEditorGateway.cs")).Count() < 700
-               && File.Exists(Path.Combine(editorRootFiles, "NativeWebEditorMessageRouter.cs"))
-               && File.Exists(Path.Combine(editorRootFiles, "NativeWebEditorTransferCoordinator.cs"))
+               && File.Exists(Path.Combine(editorRootFiles, "EditorMessageRouter.cs"))
                && File.ReadLines(Path.Combine(editorRootFiles, "TiptapDocumentMapper.cs")).Count() < 550
                && File.Exists(Path.Combine(editorRootFiles, "TiptapPluginContentMapper.cs")),
             "Editor transport, routing, transfer, structural mapping, and plug-in mapping responsibilities were recombined.");

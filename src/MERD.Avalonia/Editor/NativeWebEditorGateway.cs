@@ -21,7 +21,7 @@ namespace MERD.Avalonia.Editor;
 /// Adapter between the platform-neutral editor gateway and Avalonia NativeWebView.
 /// Tiptap only exchanges versioned JSON messages with this class.
 /// </summary>
-public sealed partial class NativeWebEditorGateway : IPageEditorGateway, IEditorTransport, IEditorTransferManager, IDisposable
+public sealed class NativeWebEditorGateway : IPageEditorGateway, IEditorTransport, IEditorTransferManager, IDisposable
 {
     private const int MaxTransferCharacters = EditorProtocol.MaxDocumentTransferCharacters;
 
@@ -40,6 +40,7 @@ public sealed partial class NativeWebEditorGateway : IPageEditorGateway, IEditor
     private readonly EditorMessageTransport _transport;
     private readonly EditorCommandCoordinator _commands;
     private readonly EditorTransferCoordinator _transfer;
+    private readonly EditorMessageRouter _messageRouter;
 
     public NativeWebEditorGateway(IErrorHandler errors, TiptapDocumentMapper mapper)
     {
@@ -91,7 +92,20 @@ public sealed partial class NativeWebEditorGateway : IPageEditorGateway, IEditor
             _sendLock,
             _recovery,
             () => _disposed);
-        _webViewLifecycle.WebMessageReceived += OnWebMessageReceived;
+        _messageRouter = new EditorMessageRouter(
+            errors,
+            _webViewLifecycle,
+            _pageSession,
+            mapper,
+            _operations,
+            _snapshotTransfers,
+            () => _transfer.InitializeReadyEditorAsync(),
+            Track);
+        _messageRouter.ContentChanged += (_, args) => ContentChanged?.Invoke(this, args);
+        _messageRouter.SnapshotCommitted += (_, args) => SnapshotCommitted?.Invoke(this, args);
+        _messageRouter.StatusChanged += (_, args) => StatusChanged?.Invoke(this, args);
+        _messageRouter.MessageReceived += (_, args) => MessageReceived?.Invoke(this, args);
+        _webViewLifecycle.WebMessageReceived += _messageRouter.OnWebMessageReceived;
     }
 
     private PageContent? _currentPage { get => _pageSession.Page; set => _pageSession.Page = value; }
@@ -99,16 +113,6 @@ public sealed partial class NativeWebEditorGateway : IPageEditorGateway, IEditor
     private int _generation { get => _pageSession.Generation; set => _pageSession.Generation = value; }
     private NativeWebView? _webView => _webViewLifecycle.WebView;
     private Uri? _editorUri => _webViewLifecycle.EditorUri;
-    private bool _ready { get => _webViewLifecycle.IsReady; set => _webViewLifecycle.SetReady(value); }
-    private bool _trustedNavigation
-    {
-        get => _webViewLifecycle.IsTrustedNavigation;
-        set
-        {
-            if (value) _webViewLifecycle.SetTrustedNavigation();
-            else _webViewLifecycle.ResetTrust();
-        }
-    }
 
     public bool IsAttached => _webView is not null;
     public event EventHandler? ContentChanged;
@@ -129,12 +133,8 @@ public sealed partial class NativeWebEditorGateway : IPageEditorGateway, IEditor
 
         _webViewLifecycle.Attach(webView, editorUri);
         _generation++;
-        _ready = false;
-        _trustedNavigation = false;
         _commands.Clear();
         _snapshotTransfers.Clear();
-        _webViewLifecycle.WebMessageReceived -= OnWebMessageReceived;
-        _webViewLifecycle.WebMessageReceived += OnWebMessageReceived;
     }
 
     public void ShowPage(PageContent page, DocumentSnapshot snapshot)
@@ -156,9 +156,9 @@ public sealed partial class NativeWebEditorGateway : IPageEditorGateway, IEditor
         _currentSnapshot = snapshot;
         _editorRevision = 0;
         CancelPageLoad();
-        if (_ready)
+        if (_webViewLifecycle.IsReady)
         {
-            StartPageLoad(_currentPage, _currentSnapshot, _generation);
+            _transfer.StartPageLoad(_currentPage, _currentSnapshot, _generation);
         }
         if (_commands.ThemePayload is { } theme)
         {
@@ -184,7 +184,7 @@ public sealed partial class NativeWebEditorGateway : IPageEditorGateway, IEditor
 
     public async Task FlushAsync(CancellationToken cancellationToken = default)
     {
-        if (_disposed || !_ready || _webView is null || _currentPage is null)
+        if (_disposed || !_webViewLifecycle.IsReady || _webView is null || _currentPage is null)
         {
             return;
         }
@@ -239,7 +239,7 @@ public sealed partial class NativeWebEditorGateway : IPageEditorGateway, IEditor
             Dispatcher.UIThread.Post(() => TryApplyIncrementalUpdate(block, revision));
             return true;
         }
-        if (_currentPage is null || !_ready || _webView is null || revision <= _editorRevision)
+        if (_currentPage is null || !_webViewLifecycle.IsReady || _webView is null || revision <= _editorRevision)
         {
             return false;
         }
@@ -322,12 +322,6 @@ public sealed partial class NativeWebEditorGateway : IPageEditorGateway, IEditor
         CancellationToken cancellationToken = default)
         => _transport.SendCoreAsync(envelope, expectedGeneration, cancellationToken);
 
-    private static void EnsureEnvelopeSize(EditorEnvelope envelope)
-        => EditorMessageTransport.EnsureEnvelopeSize(envelope);
-
-    private void RecoverFromTimeout()
-        => _recovery.RecoverFromTimeout();
-
     private void Track(Task task, string messageType)
         => _transport.Track(task, messageType);
 
@@ -336,7 +330,7 @@ public sealed partial class NativeWebEditorGateway : IPageEditorGateway, IEditor
 
     private void DetachWebView()
     {
-        _webViewLifecycle.WebMessageReceived -= OnWebMessageReceived;
+        _webViewLifecycle.WebMessageReceived -= _messageRouter.OnWebMessageReceived;
         _webViewLifecycle.Detach();
     }
 

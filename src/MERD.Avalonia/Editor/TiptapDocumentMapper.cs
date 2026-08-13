@@ -16,23 +16,21 @@ namespace MERD.Avalonia.Editor;
 /// Converts the platform-neutral MERD document model to and from Tiptap JSON.
 /// No Avalonia or WebView types cross this boundary.
 /// </summary>
-public sealed partial class TiptapDocumentMapper : IMerdEditorMappingContext
+public sealed class TiptapDocumentMapper : IMerdEditorMappingContext
 {
-    private readonly IReadOnlyMerdPluginRegistry _plugins;
-    private readonly IErrorHandler? _errors;
+    private readonly TiptapPluginContentMapper _pluginContent;
     private readonly TiptapInlineMapper _inline;
     private readonly TiptapStructureMapper _structure;
 
     public TiptapDocumentMapper(IReadOnlyMerdPluginRegistry plugins, IErrorHandler? errors = null)
     {
-        _plugins = plugins;
-        _errors = errors;
-        _inline = new TiptapInlineMapper(this);
+        _pluginContent = new TiptapPluginContentMapper(plugins, errors, this);
+        _inline = new TiptapInlineMapper(_pluginContent);
         _structure = new TiptapStructureMapper(
             _inline,
-            ToPluginBlockNode,
-            FromRegisteredPluginNode,
-            FromPluginBlockNode);
+            _pluginContent.ToPluginBlockNode,
+            _pluginContent.FromRegisteredPluginNode,
+            TiptapPluginContentMapper.FromPluginBlockNode);
     }
     public JsonObject CreateLoadPayload(PageContent page)
     {
