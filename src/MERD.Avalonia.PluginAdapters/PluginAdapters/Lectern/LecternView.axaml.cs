@@ -1,5 +1,4 @@
 
-using System.Diagnostics;
 using System.Text.Json;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
@@ -16,7 +15,6 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
 {
     private static readonly int[] ZoomLevels = [25, 50, 75, 85, 100, 125, 150, 175, 200];
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-    private const int TransferChunkBytes = 64 * 1024;
     private const int ViewerReadyAttempts = 120;
     private static readonly TimeSpan ViewerReadyRetryDelay = TimeSpan.FromMilliseconds(100);
     private static readonly TimeSpan ViewerLoadTimeout = TimeSpan.FromSeconds(60);
@@ -25,21 +23,17 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
     private readonly IFileDialogService _files;
     private readonly IErrorHandler _errors;
     private readonly UiTaskRunner _tasks;
-    private readonly Uri _viewerUri;
-    private readonly SemaphoreSlim _scriptLock = new(1, 1);
+    private readonly LecternWebViewLifecycleCoordinator _webViewLifecycle;
+    private readonly LecternAssetStreamCoordinator _assetStream;
     private LecternViewState _state;
     private CancellationTokenSource? _loadCancellation;
     private TaskCompletionSource<bool>? _stateSnapshotCompletion;
     private TaskCompletionSource<bool>? _viewerLoadCompletion;
-    private TaskCompletionSource<bool> _navigationCompletion = CreateNavigationCompletion();
     private IReadOnlyDictionary<string, string>? _pendingTheme;
     private Guid? _loadedAssetId;
     private string? _activeLoadId;
     private string? _viewerStartupError;
     private bool _ready;
-    private bool _viewerStarted;
-    private bool _navigationCompleted;
-    private bool _trustedNavigation;
     private int _loadsWaitingForReady;
     private bool _syncingZoom;
     private bool _disposed;
@@ -56,19 +50,18 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
         _files = files;
         _errors = errors;
         _tasks = new UiTaskRunner(errors);
-        _viewerUri = webAssets.GetLecternUri();
         _state = _document.State;
 
         InitializeComponent();
+        _webViewLifecycle = new LecternWebViewLifecycleCoordinator(LecternWebView, webAssets.GetLecternUri(), errors);
+        _assetStream = new LecternAssetStreamCoordinator(InvokeScriptAsync);
         LecternZoomBox.ItemsSource = ZoomLevels;
         SetZoomSelection(_state.ZoomPercent);
 
         _document.DocumentChanged += OnDocumentChanged;
-        LecternWebView.NavigationCompleted += OnNavigationCompleted;
         LecternWebView.WebMessageReceived += OnWebMessageReceived;
-        LecternWebView.NavigationStarted += OnNavigationStarted;
-        LecternWebView.NewWindowRequested += OnNewWindowRequested;
-        LecternWebView.Loaded += OnWebViewLoaded;
+        _webViewLifecycle.NavigationReady += OnNavigationReady;
+        _webViewLifecycle.NavigationReplaced += OnNavigationReplaced;
         UpdateChrome(_state);
     }
 
@@ -99,7 +92,7 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
 
     public void OnPanelShown()
     {
-        EnsureViewerStarted();
+        _webViewLifecycle.EnsureViewerStarted();
         if (!_ready)
         {
             // InvokeScriptAsync waits for NavigationCompleted, so showing the
@@ -252,96 +245,19 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
 
     private async Task InvokeScriptAsync(string script, CancellationToken cancellationToken = default)
     {
-        EnsureViewerStarted();
-        var navigation = _navigationCompletion;
-        await navigation.Task.WaitAsync(cancellationToken);
-
-        await _scriptLock.WaitAsync(cancellationToken);
-        try
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (!_navigationCompleted || !ReferenceEquals(navigation, _navigationCompletion))
-            {
-                throw new OperationCanceledException("Lectern navigation changed before the script could run.", cancellationToken);
-            }
-            await LecternWebView.InvokeScript(script);
-        }
-        finally
-        {
-            _scriptLock.Release();
-        }
+        _webViewLifecycle.EnsureViewerStarted();
+        await _webViewLifecycle.InvokeScriptAsync(script, cancellationToken);
     }
 
-    private static TaskCompletionSource<bool> CreateNavigationCompletion()
-        => new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private void OnNavigationReady(object? sender, EventArgs e)
+        => _tasks.Run(RequestLecternReadyAsync(), "initialize Lectern bridge");
 
-    private void OnNavigationStarted(object? sender, WebViewNavigationStartingEventArgs e)
+    private void OnNavigationReplaced(object? sender, EventArgs e)
     {
-        _trustedNavigation = false;
-        var request = e.Request;
-        if (request is null || !IsViewerUri(request))
-        {
-            e.Cancel = true;
-            if (request is not null && IsExternal(request))
-            {
-                OpenExternal(request);
-            }
-            else
-            {
-                _errors.Report(
-                    new InvalidOperationException("Lectern blocked navigation outside its packaged viewer."),
-                    "validate Lectern navigation",
-                    notifyUser: false);
-            }
-            return;
-        }
-        _trustedNavigation = true;
-
-        var replacingLoadedPage = _navigationCompleted;
         _ready = false;
-        _navigationCompleted = false;
-        if (_navigationCompletion.Task.IsCompleted)
-        {
-            _navigationCompletion = CreateNavigationCompletion();
-        }
         _viewerStartupError = null;
-        if (replacingLoadedPage)
-        {
-            _viewerLoadCompletion?.TrySetCanceled();
-            _loadCancellation?.Cancel();
-        }
-    }
-
-    private void OnNewWindowRequested(object? sender, WebViewNewWindowRequestedEventArgs e)
-    {
-        e.Handled = true;
-        if (e.Request is { } request && IsExternal(request))
-        {
-            OpenExternal(request);
-        }
-    }
-
-    private bool IsViewerUri(Uri candidate)
-        => Uri.Compare(
-            candidate,
-            _viewerUri,
-            UriComponents.AbsoluteUri,
-            UriFormat.SafeUnescaped,
-            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) == 0;
-
-    private static bool IsExternal(Uri uri)
-        => uri.Scheme is "http" or "https" or "mailto";
-
-    private void OpenExternal(Uri uri)
-    {
-        try
-        {
-            Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
-        }
-        catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception)
-        {
-            _errors.Report(exception, "open a PDF hyperlink");
-        }
+        _viewerLoadCompletion?.TrySetCanceled();
+        _loadCancellation?.Cancel();
     }
 
     public void Dispose()
@@ -353,13 +269,10 @@ public sealed partial class LecternView : UserControl, IToolPanelHeaderActionPro
         _tasks.Dispose();
         _document.DocumentChanged -= OnDocumentChanged;
         _document.Dispose();
-        LecternWebView.NavigationCompleted -= OnNavigationCompleted;
         LecternWebView.WebMessageReceived -= OnWebMessageReceived;
-        LecternWebView.NavigationStarted -= OnNavigationStarted;
-        LecternWebView.NewWindowRequested -= OnNewWindowRequested;
-        LecternWebView.Loaded -= OnWebViewLoaded;
+        _webViewLifecycle.NavigationReady -= OnNavigationReady;
+        _webViewLifecycle.NavigationReplaced -= OnNavigationReplaced;
         _viewerLoadCompletion?.TrySetCanceled();
-        _navigationCompletion.TrySetCanceled();
-        _scriptLock.Dispose();
+        _webViewLifecycle.Dispose();
     }
 }

@@ -17,45 +17,6 @@ namespace MERD.Avalonia.PluginAdapters.Lectern;
 
 public sealed partial class LecternView
 {
-    private void OnWebViewLoaded(object? sender, RoutedEventArgs e)
-        => EnsureViewerStarted();
-
-    private void EnsureViewerStarted()
-    {
-        if (_disposed || _viewerStarted)
-        {
-            return;
-        }
-
-        _navigationCompleted = false;
-        _navigationCompletion = CreateNavigationCompletion();
-        _viewerStarted = true;
-        LecternWebView.Source = _viewerUri;
-    }
-
-    private void OnNavigationCompleted(object? sender, WebViewNavigationCompletedEventArgs e)
-    {
-        if (!e.IsSuccess)
-        {
-            _viewerStarted = false;
-            _navigationCompleted = false;
-            _viewerStartupError = "The embedded Lectern viewer could not be loaded.";
-            var exception = new InvalidOperationException(_viewerStartupError);
-            _navigationCompletion.TrySetException(exception);
-            _errors.Report(exception, "load Lectern");
-            return;
-        }
-
-        _trustedNavigation = LecternWebView.Source is { } source && IsViewerUri(source);
-        _navigationCompleted = true;
-        _navigationCompletion.TrySetResult(true);
-
-        // Ask for the ready handshake only after native navigation has completed.
-        // The page also retries on its side, so neither bridge nor module timing can
-        // silently leave Lectern in an uninitialized state.
-        _tasks.Run(RequestLecternReadyAsync(), "initialize Lectern bridge");
-    }
-
     private Task RequestLecternReadyAsync()
         => InvokeScriptAsync(
             """
@@ -75,7 +36,7 @@ public sealed partial class LecternView
 
     private async Task EnsureLecternReadyAsync(CancellationToken cancellationToken)
     {
-        EnsureViewerStarted();
+        _webViewLifecycle.EnsureViewerStarted();
         Interlocked.Increment(ref _loadsWaitingForReady);
         try
         {
@@ -138,7 +99,7 @@ public sealed partial class LecternView
 
     private void OnWebMessageReceived(object? sender, WebMessageReceivedEventArgs e)
     {
-        if (!_trustedNavigation)
+        if (!_webViewLifecycle.IsTrustedNavigation)
         {
             _errors.Report(
                 new InvalidDataException("A message from an untrusted Lectern navigation was rejected."),
@@ -352,17 +313,7 @@ public sealed partial class LecternView
                 $"if (!window.lecternHost) throw new Error('Lectern host is unavailable.'); window.lecternHost.beginLoad({options});",
                 cancellationToken);
 
-            await using var assetStream = await asset.Content.OpenReadAsync(cancellationToken);
-            var buffer = new byte[TransferChunkBytes];
-            while (true)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var count = await assetStream.ReadAsync(buffer, cancellationToken);
-                if (count == 0) break;
-                var base64 = Convert.ToBase64String(buffer, 0, count);
-                var encoded = JsonSerializer.Serialize(base64, JsonOptions);
-                await InvokeScriptAsync($"window.lecternHost.appendChunk({encoded});", cancellationToken);
-            }
+            await _assetStream.TransferAsync(asset, cancellationToken);
             await InvokeScriptAsync("window.lecternHost.commitLoad();", cancellationToken);
             await completion.Task.WaitAsync(ViewerLoadTimeout, cancellationToken);
             _loadedAssetId = asset.Id;
