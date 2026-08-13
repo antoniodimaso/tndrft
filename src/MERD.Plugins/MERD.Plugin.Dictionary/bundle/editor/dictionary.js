@@ -432,11 +432,20 @@
               decorations: function (state) { return dictionaryPluginKey.getState(state) },
               handleClick: function (_, __, event) {
                 var target = event.target
-                if (!(target instanceof Element)) return false
-                var reference = target.closest('.dictionary-reference')
+                var reference = target && typeof target.closest === 'function'
+                  ? target.closest('.dictionary-reference')
+                  : null
+                if (!reference && event && typeof event.composedPath === 'function') {
+                  reference = event.composedPath().find(function (item) {
+                    return item && item.classList && item.classList.contains('dictionary-reference')
+                  })
+                }
                 var blockId = reference && reference.dataset.dictionaryEntryId
                 if (!blockId) return false
-                sdk.send('entryActivated', { blockId: blockId })
+                sdk.send('entryActivated', {
+                  blockId: blockId,
+                  pageId: sdk.getDocumentContext().pageId
+                })
                 return true
               }
             },

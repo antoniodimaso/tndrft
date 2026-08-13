@@ -127,6 +127,8 @@ internal sealed partial class DictionaryPanelViewModel : ObservableObject, IDisp
     private async Task OpenSourceAsync()
     {
         if (SelectedEntry is not { } entry) return;
+        var snapshot = await _context.Documents.GetSnapshotAsync(_context.ShutdownToken);
+        _revision = snapshot.Revision;
         var selected = await _context.Documents.ExecuteAsync(
             new SelectPluginPageRequest(entry.PageNodeId, _revision), _context.ShutdownToken);
         if (!selected.Succeeded)
