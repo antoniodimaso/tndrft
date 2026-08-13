@@ -9,7 +9,7 @@ public sealed record MerdPluginMetadata(
 {
     public void Validate()
     {
-        if (!MerdIdentifiers.IsValid(Id) && !MerdIdentifiers.IsLegacyValid(Id))
+        if (!MerdIdentifiers.IsValid(Id))
         {
             throw new InvalidDataException($"Invalid plug-in identifier '{Id}'.");
         }
@@ -41,14 +41,5 @@ public static class MerdIdentifiers
             return false;
         }
         return value.All(character => char.IsLetterOrDigit(character) || character is '.' or '-' or '_');
-    }
-
-    public static bool IsLegacyValid(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value) || value.Length > 160 || !char.IsLetterOrDigit(value[0]))
-        {
-            return false;
-        }
-        return value.All(character => char.IsLetterOrDigit(character) || character is '.' or '-' or '_' or ':');
     }
 }

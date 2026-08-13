@@ -33,7 +33,7 @@ public sealed class JsonPluginSettingsStore(IAppPaths paths) : IMerdPluginSettin
                 item => item.Key,
                 item => new Dictionary<string, string?>(item.Value ?? [], StringComparer.Ordinal),
                 StringComparer.Ordinal);
-        if (settings.Enabled.Keys.Any(id => !MerdIdentifiers.IsValid(id) && !MerdIdentifiers.IsLegacyValid(id)))
+        if (settings.Enabled.Keys.Any(id => !MerdIdentifiers.IsValid(id)))
         {
             throw new InvalidDataException("Plug-in settings contain an invalid identifier.");
         }
@@ -42,14 +42,13 @@ public sealed class JsonPluginSettingsStore(IAppPaths paths) : IMerdPluginSettin
             throw new InvalidDataException("Plug-in settings contain too many entries.");
         }
         if (settings.Values.Any(item =>
-                (!MerdIdentifiers.IsValid(item.Key) && !MerdIdentifiers.IsLegacyValid(item.Key))
+                !MerdIdentifiers.IsValid(item.Key)
                 || item.Value.Count > 1_000
                 || item.Value.Any(setting => !IsValidValueKey(setting.Key) || setting.Value?.Length > 1_048_576)))
         {
             throw new InvalidDataException("Plug-in settings contain an invalid namespaced value.");
         }
         if (settings.TrustedPackageHashes.Any(item => !MerdIdentifiers.IsValid(item.Key)
-            && !MerdIdentifiers.IsLegacyValid(item.Key)
             || item.Value.Length != 64
             || item.Value.Any(character => !Uri.IsHexDigit(character))))
         {
@@ -116,7 +115,7 @@ public sealed class JsonPluginSettingsStore(IAppPaths paths) : IMerdPluginSettin
 
     private static void ValidateValueKey(string pluginId, string key)
     {
-        if (!MerdIdentifiers.IsValid(pluginId) && !MerdIdentifiers.IsLegacyValid(pluginId))
+        if (!MerdIdentifiers.IsValid(pluginId))
         {
             throw new ArgumentException("The plug-in identifier is invalid.", nameof(pluginId));
         }

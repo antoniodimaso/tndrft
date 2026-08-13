@@ -74,7 +74,7 @@ public sealed class MerdArchitectureTests : IDisposable
     [Fact] public void DocumentIndexTracksAndSharesRevisions() => CheckRevisionAwareDocumentIndex();
     [Fact] public void DocumentSnapshotIsDetachedAndReadOnly() => CheckDocumentSnapshotBoundary();
     [Fact] public void DrawingLimitsAreEnforced() => CheckDrawingLimits();
-    [Fact] public void LegacyPluginIdentifiersRemainReadableButNotNew() => CheckPluginIdentifierPolicy();
+    [Fact] public void PluginIdentifiersAreFilesystemSafe() => CheckPluginIdentifierPolicy();
     [Fact] public void PluginQuarantineRoundTrips() => CheckPluginQuarantineRoundTrip();
     [Fact] public void ImportValidationBeforeSessionReplacement() => CheckImportValidation();
     [Fact] public void AssetPreparationIsTransactional() => CheckAssetPreparation();
@@ -975,9 +975,11 @@ public sealed class MerdArchitectureTests : IDisposable
     {
         Assert(MerdIdentifiers.IsValid("com.example.plugin"),
             "A normal plug-in identifier was rejected.");
-        Assert(!MerdIdentifiers.IsValid("legacy:plugin") && MerdIdentifiers.IsLegacyValid("legacy:plugin"),
-            "The identifier policy did not distinguish new and legacy plug-in IDs.");
-        new MerdPluginMetadata("legacy:plugin", "Legacy", "Tests", new Version(1, 0)).Validate();
+        Assert(!MerdIdentifiers.IsValid("invalid:plugin"),
+            "The identifier policy accepted a Windows-incompatible plug-in ID.");
+        AssertThrows<InvalidDataException>(
+            () => new MerdPluginMetadata("invalid:plugin", "Invalid", "Tests", new Version(1, 0)).Validate(),
+            "Invalid plug-in metadata was accepted.");
     }
 
     static void CheckPluginQuarantineRoundTrip()

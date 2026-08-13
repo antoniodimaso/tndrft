@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json.Serialization;
 using MERD.Extensibility.Contracts;
 
@@ -99,14 +97,6 @@ public sealed class MerdPluginManifest
             }
         }
         return fullPath;
-    }
-
-    internal static string GetCacheDirectoryName(string pluginId)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(pluginId);
-        if (MerdIdentifiers.IsValid(pluginId)) return pluginId;
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(pluginId));
-        return "legacy-" + Convert.ToHexString(hash).ToLowerInvariant();
     }
 
     private static System.Version ParseVersion(string? value, string label)

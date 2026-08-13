@@ -223,9 +223,9 @@ public sealed class MerdPluginLoader : IAsyncDisposable
             throw new InvalidDataException("The trusted plug-in fingerprint is invalid.");
         }
 
-        var pluginCache = Path.Combine(
-            _verifiedCacheDirectory,
-            MerdPluginManifest.GetCacheDirectoryName(pluginId));
+        if (!MerdIdentifiers.IsValid(pluginId))
+            throw new InvalidDataException($"Invalid plug-in identifier '{pluginId}'.");
+        var pluginCache = Path.Combine(_verifiedCacheDirectory, pluginId);
         var destination = Path.Combine(pluginCache, trustedHash.ToUpperInvariant());
         Directory.CreateDirectory(pluginCache);
         if (Directory.Exists(destination))
