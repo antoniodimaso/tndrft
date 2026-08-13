@@ -99,6 +99,7 @@ public sealed class MerdArchitectureTests : IDisposable
     [Fact] public void EditorCommandsUseAValidatedSchema() => CheckEditorCommandSchema();
     [Fact] public void EditorIncrementalUpdatesUseAValidatedSchema() => CheckEditorIncrementalUpdateSchema();
     [Fact] public void EditorQueueAppliesBackpressureAndRecoveryPolicy() => CheckEditorQueuePolicy();
+    [Fact] public void EditorGatewayOwnsPageStateAndTasksExplicitly() => CheckEditorGatewayResponsibilities();
     [Fact] public void EditorSnapshotTransfersAreBounded() => CheckEditorSnapshotTransfers();
     [Fact] public void AtomicExportWithSidecarArtifacts() => CheckAtomicSidecarExport();
     [Fact] public void PdfExportUsesBundledFonts() => CheckPortablePdfExport();
@@ -1652,6 +1653,16 @@ public sealed class MerdArchitectureTests : IDisposable
                && editor.Contains("generation: currentGeneration", StringComparison.Ordinal)
                && dictionary.Contains("sdk.send('entryActivated'", StringComparison.Ordinal),
             "Dictionary activation is not carried by the versioned, page-scoped editor envelope.");
+    }
+
+    static void CheckEditorGatewayResponsibilities()
+    {
+        var root = FindRepositoryRoot();
+        var gateway = File.ReadAllText(Path.Combine(root, "src", "MERD.Avalonia", "Editor", "NativeWebEditorGateway.cs"));
+        Assert(gateway.Contains("EditorPageSession _pageSession", StringComparison.Ordinal)
+               && gateway.Contains("EditorUiTaskRunner _tasks", StringComparison.Ordinal)
+               && !gateway.Contains("async void Forget", StringComparison.Ordinal),
+            "The WebView facade still owns raw page state or abandons asynchronous operations.");
     }
 
     static void CheckPluginPanelLifetime()

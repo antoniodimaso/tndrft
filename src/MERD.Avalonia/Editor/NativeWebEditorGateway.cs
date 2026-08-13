@@ -35,19 +35,31 @@ public sealed partial class NativeWebEditorGateway(IErrorHandler errors, TiptapD
     private readonly EditorPendingMessageQueue _pending = new(1_000);
     private readonly Queue<PendingInsertion> _deferredInsertions = new();
     private readonly EditorOperationRegistry _operations = new();
+    private readonly EditorPageSession _pageSession = new();
     private readonly EditorSnapshotTransferBuffer _snapshotTransfers = new(8, MaxTransferCharacters);
     private readonly SemaphoreSlim _sendLock = new(1, 1);
-    private CancellationTokenSource? _pageLoadCancellation;
     private NativeWebView? _webView;
-    private PageContent? _currentPage;
-    private DocumentSnapshot? _currentSnapshot;
     private JsonObject? _themePayload;
     private Uri? _editorUri;
-    private int _generation;
     private long _editorRevision;
-    private bool _ready;
-    private bool _trustedNavigation;
     private bool _disposed;
+    private readonly EditorUiTaskRunner _tasks = new((exception, operation, notifyUser) =>
+        errors.Report(exception, operation, notifyUser));
+
+    private CancellationTokenSource? _pageLoadCancellation
+    {
+        get => _pageSession.TransferCancellation;
+        set => _pageSession.TransferCancellation = value;
+    }
+    private PageContent? _currentPage { get => _pageSession.Page; set => _pageSession.Page = value; }
+    private DocumentSnapshot? _currentSnapshot { get => _pageSession.Snapshot; set => _pageSession.Snapshot = value; }
+    private int _generation { get => _pageSession.Generation; set => _pageSession.Generation = value; }
+    private bool _ready { get => _pageSession.IsReady; set => _pageSession.IsReady = value; }
+    private bool _trustedNavigation
+    {
+        get => _pageSession.IsTrustedNavigation;
+        set => _pageSession.IsTrustedNavigation = value;
+    }
 
     public bool IsAttached => _webView is not null;
     public event EventHandler? ContentChanged;
@@ -197,7 +209,7 @@ public sealed partial class NativeWebEditorGateway(IErrorHandler errors, TiptapD
             return;
         }
 
-        Forget(SendInsertionAsync(insertion), EditorMessageTypes.InsertContent);
+        Track(SendInsertionAsync(insertion), EditorMessageTypes.InsertContent);
     }
 
     public void ExecuteCommand(string command, object? argument = null)
@@ -424,11 +436,7 @@ public sealed partial class NativeWebEditorGateway(IErrorHandler errors, TiptapD
                 OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) == 0;
 
     private void CancelPageLoad()
-    {
-        _pageLoadCancellation?.Cancel();
-        _pageLoadCancellation?.Dispose();
-        _pageLoadCancellation = null;
-    }
+        => _pageSession.CancelTransfer();
 
     private void Send(EditorEnvelope envelope)
     {
@@ -451,7 +459,7 @@ public sealed partial class NativeWebEditorGateway(IErrorHandler errors, TiptapD
             return;
         }
 
-        Forget(SendCoreAsync(envelope), envelope.Type);
+        Track(SendCoreAsync(envelope), envelope.Type);
     }
 
     private async Task SendCoreAsync(
@@ -536,23 +544,12 @@ public sealed partial class NativeWebEditorGateway(IErrorHandler errors, TiptapD
         }
     }
 
-    private async void Forget(Task task, string messageType)
+    private void Track(Task task, string messageType)
     {
-        try
-        {
-            await task;
-        }
-        catch (OperationCanceledException)
-        {
-            // Superseded page transfers are expected during navigation and shutdown.
-        }
-        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
-        {
-            var notifyUser = messageType is EditorMessageTypes.InsertContent
-                or EditorMessageTypes.ExecuteCommand
-                or EditorMessageTypes.PluginMessage;
-            errors.Report(exception, $"send '{messageType}' to editor", notifyUser);
-        }
+        var notifyUser = messageType is EditorMessageTypes.InsertContent
+            or EditorMessageTypes.ExecuteCommand
+            or EditorMessageTypes.PluginMessage;
+        _tasks.Run(task, $"send '{messageType}' to editor", notifyUser);
     }
 
     private async Task FlushPendingAsync()
@@ -584,6 +581,8 @@ public sealed partial class NativeWebEditorGateway(IErrorHandler errors, TiptapD
         _pending.Clear();
         _deferredInsertions.Clear();
         _operations.CancelAll();
+        _tasks.Dispose();
+        _pageSession.Dispose();
         _snapshotTransfers.Clear();
         _webView = null;
         _editorUri = null;

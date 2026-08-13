@@ -70,7 +70,7 @@ public sealed partial class NativeWebEditorGateway
             {
                 case EditorMessageTypes.Ready:
                     _ready = true;
-                    Forget(InitializeReadyEditorAsync(), "initialize editor content");
+                    Track(InitializeReadyEditorAsync(), "initialize editor content");
                     break;
 
                 case EditorMessageTypes.ContentChanged:

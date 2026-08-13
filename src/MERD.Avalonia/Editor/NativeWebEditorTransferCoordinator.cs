@@ -26,7 +26,7 @@ public sealed partial class NativeWebEditorGateway
         CancelPageLoad();
         var cancellation = new CancellationTokenSource();
         _pageLoadCancellation = cancellation;
-        Forget(SendPageLoadAsync(page, snapshot, generation, cancellation.Token), EditorMessageTypes.LoadDocument);
+        Track(SendPageLoadAsync(page, snapshot, generation, cancellation.Token), EditorMessageTypes.LoadDocument);
     }
 
     private async Task SendPageLoadAsync(
