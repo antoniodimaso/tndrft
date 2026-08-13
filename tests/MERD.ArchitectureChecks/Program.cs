@@ -67,6 +67,7 @@ public sealed class MerdArchitectureTests : IDisposable
     [Fact] public void DocumentCommandsRefreshSessionIndex() => CheckDocumentCommandBoundary();
     [Fact] public void FailedDocumentCommandsAreAtomic() => CheckFailedDocumentCommandRollback();
     [Fact] public void StaleDocumentCommandsAreRejected() => CheckDocumentRevisionConflict();
+    [Fact] public void PageSelectionDoesNotChangeDocumentRevision() => CheckSelectionRevisionIndependence();
     [Fact] public void DocumentIndexTracksAndSharesRevisions() => CheckRevisionAwareDocumentIndex();
     [Fact] public void DocumentSnapshotIsDetachedAndReadOnly() => CheckDocumentSnapshotBoundary();
     [Fact] public void DrawingLimitsAreEnforced() => CheckDrawingLimits();
@@ -153,6 +154,28 @@ public sealed class MerdArchitectureTests : IDisposable
             "A throwing contribution provider must fail.");
         Assert(failing.Commands.Count == 0 && failing.Plugins.Single().State == MerdPluginState.Failed,
             "Failed contributions were not rolled back.");
+    }
+
+    static void CheckSelectionRevisionIndependence()
+    {
+        var first = DocumentNode.PageNode("First");
+        var second = DocumentNode.PageNode("Second");
+        var session = new DocumentSession(new FixedClock(DateTimeOffset.UtcNow));
+        session.Replace(new MerdProject
+        {
+            Document = new MerdDocument { Nodes = [first, second] }
+        }, path: null, isDirty: false);
+        var revision = session.ChangeVersion;
+        var index = session.Index;
+
+        var selected = session.SelectPage(second.Id);
+
+        Assert(selected.Succeeded && session.CurrentPageNodeId == second.Id,
+            "A page present in the current document could not be selected.");
+        Assert(session.ChangeVersion == revision && ReferenceEquals(session.Index, index) && !session.IsDirty,
+            "UI page selection changed the document revision, index or dirty state.");
+        Assert(typeof(SelectPluginPageRequest).GetProperty("ExpectedRevision") is null,
+            "Navigation requests must not carry a stale document revision precondition.");
     }
 
     static void CheckRegistryValidation()

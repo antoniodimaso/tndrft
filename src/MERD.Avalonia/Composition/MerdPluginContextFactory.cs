@@ -86,14 +86,7 @@ internal sealed class MerdPluginContextFactory(
         }
 
         private ValueTask<PluginOperationResult> SelectPage(SelectPluginPageRequest request)
-        {
-            if (request.ExpectedRevision != _session.ChangeVersion)
-            {
-                return ValueTask.FromResult(PluginOperationResult.Failure(
-                    "The document changed before the page selection request was applied."));
-            }
-            return NavigateAsync(request);
-        }
+            => NavigateAsync(request);
 
         private async ValueTask<PluginOperationResult> NavigateAsync(SelectPluginPageRequest request)
         {

@@ -134,7 +134,7 @@ internal sealed partial class DictionaryPanelViewModel : ObservableObject, IDisp
         var snapshot = await _context.Documents.GetSnapshotAsync(_context.ShutdownToken);
         _revision = snapshot.Revision;
         var selected = await _context.Documents.ExecuteAsync(
-            new SelectPluginPageRequest(entry.PageNodeId, _revision), _context.ShutdownToken);
+            new SelectPluginPageRequest(entry.PageNodeId), _context.ShutdownToken);
         if (!selected.Succeeded)
         {
             await _context.Interactions.ShowInfoAsync(selected.Error ?? "The source page is unavailable.");

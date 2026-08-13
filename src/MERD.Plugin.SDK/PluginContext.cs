@@ -24,7 +24,7 @@ public interface IPluginDocumentCapability
 }
 
 public abstract record PluginDocumentRequest(int ContractVersion = 1);
-public sealed record SelectPluginPageRequest(Guid PageNodeId, long ExpectedRevision, int ContractVersion = 1)
+public sealed record SelectPluginPageRequest(Guid PageNodeId, int ContractVersion = 1)
     : PluginDocumentRequest(ContractVersion);
 public sealed record UpsertPluginStateRequest(
     string TypeId,
