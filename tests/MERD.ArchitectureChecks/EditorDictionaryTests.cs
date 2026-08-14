@@ -17,4 +17,5 @@ public sealed partial class MerdArchitectureTests
     [Fact] public void EditorQueueAppliesBackpressureAndRecoveryPolicy() => CheckEditorQueuePolicy();
     [Fact] public void EditorGatewayOwnsPageStateAndTasksExplicitly() => CheckEditorGatewayResponsibilities();
     [Fact] public void EditorSnapshotTransfersAreBounded() => CheckEditorSnapshotTransfers();
+    [Fact] public void EquivalentTiptapRoundTripKeepsPageClean() => CheckEquivalentTiptapRoundTripKeepsPageInstance();
 }

@@ -761,6 +761,30 @@ public sealed partial class MerdArchitectureTests : IDisposable
             "The document index did not contain the command-created node.");
     }
 
+    static void CheckEquivalentPageSnapshotDoesNotDirtySession()
+    {
+        var session = new DocumentSession();
+        var page = session.Snapshot.Document.FindFirstPage()!;
+        var revision = session.ChangeVersion;
+
+        var result = session.Execute(new ReplacePageContentCommand(page.Page!.Id, page.Page), revision);
+
+        Assert(result.Succeeded
+               && session.ChangeVersion == revision
+               && !session.IsDirty,
+            "Applying an unchanged editor snapshot incorrectly marked the document dirty.");
+    }
+
+    static void CheckEquivalentTiptapRoundTripKeepsPageInstance()
+    {
+        var page = new PageContent();
+        var mapper = new TiptapDocumentMapper(new MerdPluginRegistry());
+        var roundTrip = mapper.ApplyTiptapDocument(mapper.ToTiptapDocument(page), page);
+
+        Assert(ReferenceEquals(roundTrip, page),
+            "An unchanged Tiptap round-trip created a replacement page content instance.");
+    }
+
     static void CheckFailedDocumentCommandRollback()
     {
         var session = new DocumentSession();

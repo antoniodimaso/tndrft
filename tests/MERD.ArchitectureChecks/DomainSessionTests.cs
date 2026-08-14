@@ -7,6 +7,9 @@ public sealed partial class MerdArchitectureTests
     [Fact] public void DomainNumericValidation() => CheckDomainNumericValidation();
     [Fact] public void DomainPublicApiCannotConstructOrMutateState() => CheckDomainConstructionBoundary();
     [Fact] public void DocumentCommandsRefreshSessionIndex() => CheckDocumentCommandBoundary();
+
+    [Fact] public void EquivalentEditorSnapshotDoesNotMarkDocumentDirty()
+        => CheckEquivalentPageSnapshotDoesNotDirtySession();
     [Fact] public void FailedDocumentCommandsAreAtomic() => CheckFailedDocumentCommandRollback();
     [Fact] public void StaleDocumentCommandsAreRejected() => CheckDocumentRevisionConflict();
     [Fact] public void PageSelectionDoesNotChangeDocumentRevision() => CheckSelectionRevisionIndependence();

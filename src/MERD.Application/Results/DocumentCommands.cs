@@ -30,6 +30,14 @@ public sealed class ReplacePageContentCommand(Guid pageContentId, PageContent co
 
     public DocumentCommandResult<bool> Execute(MerdProject project)
     {
+        var current = project.Document.Traverse()
+            .Select(node => node.Page)
+            .FirstOrDefault(page => page?.Id == pageContentId);
+        if (ReferenceEquals(current, content))
+        {
+            return DocumentCommandResult.Success(project, true);
+        }
+
         if (!TryReplace(project.Document.Nodes, pageContentId, content, out var nodes))
             return DocumentCommandResult.Failure<bool>(project, "The edited page no longer exists.");
         var updated = project with { Document = project.Document with { Nodes = nodes } };

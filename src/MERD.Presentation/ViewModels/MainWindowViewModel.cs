@@ -343,7 +343,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IMerdEditorH
     }
 
     private void UpdateWindowState()
-        => WindowTitle = $"{(_session.IsDirty ? "*" : string.Empty)}{_session.Snapshot.Title} — MERD";
+    {
+        var title = _session.CurrentPath is { Length: > 0 } path
+            ? Path.GetFileNameWithoutExtension(path)
+            : _session.Snapshot.Title;
+        if (string.IsNullOrWhiteSpace(title)) title = "Untitled document";
+        WindowTitle = $"{(_session.IsDirty ? "*" : string.Empty)}{title} — MERD";
+    }
 
     private static string DisplayRole(string value) => value switch
     {
