@@ -22,7 +22,7 @@ public sealed class JsonPluginSettingsStore(IAppPaths paths) :
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return await LoadCoreAsync(cancellationToken).ConfigureAwait(false);
+            return Clone(await LoadCoreAsync(cancellationToken).ConfigureAwait(false));
         }
         finally
         {
@@ -138,7 +138,14 @@ public sealed class JsonPluginSettingsStore(IAppPaths paths) :
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            await SaveCoreAsync(settings, cancellationToken).ConfigureAwait(false);
+            var current = await LoadCoreAsync(cancellationToken).ConfigureAwait(false);
+            // The catalog owns only enablement and trust. Namespaced plug-in values
+            // are written through SetValueAsync and must survive a stale catalog save.
+            current.Version = settings.Version;
+            current.Enabled = new Dictionary<string, bool>(settings.Enabled, StringComparer.Ordinal);
+            current.TrustedPackageHashes = new Dictionary<string, string>(
+                settings.TrustedPackageHashes, StringComparer.Ordinal);
+            await SaveCoreAsync(current, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -169,6 +176,19 @@ public sealed class JsonPluginSettingsStore(IAppPaths paths) :
             if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
         }
     }
+
+    private static MerdPluginSettings Clone(MerdPluginSettings settings)
+        => new()
+        {
+            Version = settings.Version,
+            Enabled = new Dictionary<string, bool>(settings.Enabled, StringComparer.Ordinal),
+            TrustedPackageHashes = new Dictionary<string, string>(
+                settings.TrustedPackageHashes, StringComparer.Ordinal),
+            Values = settings.Values.ToDictionary(
+                item => item.Key,
+                item => new Dictionary<string, string?>(item.Value, StringComparer.Ordinal),
+                StringComparer.Ordinal)
+        };
 
     private static void ValidateValueKey(string pluginId, string key)
     {
