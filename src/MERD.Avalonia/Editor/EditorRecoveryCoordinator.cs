@@ -24,6 +24,7 @@ internal sealed class EditorRecoveryCoordinator(
             .ToArray();
 
         pageSession.Generation = nextGeneration;
+        pageSession.IsDocumentReady = false;
         pageSession.CancelTransfer();
         lifecycle.ResetTrust();
         restoreInsertions(deferred);

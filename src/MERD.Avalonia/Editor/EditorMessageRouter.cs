@@ -172,7 +172,8 @@ internal sealed class EditorMessageRouter
                     _errors.Report(
                         new InvalidOperationException(diagnostic),
                         string.IsNullOrWhiteSpace(pluginId) ? "Tiptap editor" : $"Tiptap plug-in '{pluginId}'",
-                        notifyUser: !string.Equals(kind, "runtime", StringComparison.OrdinalIgnoreCase));
+                        notifyUser: !string.Equals(kind, "runtime", StringComparison.OrdinalIgnoreCase)
+                            && !IsExpectedStaleMessage(message));
                     break;
 
                 default:
@@ -184,6 +185,12 @@ internal sealed class EditorMessageRouter
             _errors.Report(exception, "process editor message");
         }
     }
+
+    private static bool IsExpectedStaleMessage(string message)
+        => string.Equals(
+            message,
+            "The plug-in message targets a stale editor page or generation.",
+            StringComparison.Ordinal);
 
     private bool ApplyContent(JsonNode? payload)
     {

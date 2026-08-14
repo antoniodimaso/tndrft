@@ -24,7 +24,8 @@ internal sealed class EditorMessageTransport(
     {
         if (isDisposed()) return;
         EnsureEnvelopeSize(envelope);
-        if (!lifecycle.IsReady || lifecycle.WebView is null)
+        if (!lifecycle.IsReady || lifecycle.WebView is null
+            || envelope.Type == EditorMessageTypes.PluginMessage && !pageSession.IsDocumentReady)
         {
             if (envelope.Type is not EditorMessageTypes.Focus)
             {
@@ -97,6 +98,11 @@ internal sealed class EditorMessageTransport(
     {
         while (lifecycle.IsReady && pending.TryDequeue(out var queued))
         {
+            if (queued.Envelope.Type == EditorMessageTypes.PluginMessage && !pageSession.IsDocumentReady)
+            {
+                pending.Enqueue(queued.Envelope, queued.Generation);
+                return;
+            }
             if (queued.Generation != pageSession.Generation) continue;
             await SendCoreAsync(queued.Envelope, queued.Generation).ConfigureAwait(true);
         }

@@ -130,6 +130,7 @@ public sealed class NativeWebEditorGateway : IPageEditorGateway, IEditorTranspor
 
         _webViewLifecycle.Attach(webView, editorUri);
         _generation++;
+        _pageSession.IsDocumentReady = false;
         _commands.Clear();
         _snapshotTransfers.Clear();
     }
@@ -144,6 +145,7 @@ public sealed class NativeWebEditorGateway : IPageEditorGateway, IEditorTranspor
         ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(snapshot);
         _generation++;
+        _pageSession.IsDocumentReady = false;
         _commands.Clear();
         _snapshotTransfers.Clear();
         _currentPage = snapshot.Document.Traverse()
@@ -171,6 +173,7 @@ public sealed class NativeWebEditorGateway : IPageEditorGateway, IEditorTranspor
             return;
         }
         _generation++;
+        _pageSession.IsDocumentReady = false;
         _pageSession.CancelTransfer();
         _commands.Clear();
         _snapshotTransfers.Clear();

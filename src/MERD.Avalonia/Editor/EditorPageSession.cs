@@ -7,6 +7,7 @@ namespace MERD.Avalonia.Editor;
 internal sealed class EditorPageSession : IDisposable
 {
     public int Generation { get; set; }
+    public bool IsDocumentReady { get; set; }
     public bool IsReady { get; set; }
     public bool IsTrustedNavigation { get; set; }
     public PageContent? Page { get; set; }

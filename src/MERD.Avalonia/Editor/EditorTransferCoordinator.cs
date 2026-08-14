@@ -32,9 +32,10 @@ internal sealed class EditorTransferCoordinator(
     public void StartPageLoad(PageContent page, DocumentSnapshot snapshot, int generation)
     {
         pageSession.CancelTransfer();
+        pageSession.IsDocumentReady = false;
         var cancellation = new CancellationTokenSource();
         pageSession.TransferCancellation = cancellation;
-        track(SendPageLoadAsync(page, snapshot, generation, cancellation.Token), EditorMessageTypes.LoadDocument);
+        track(SendPageLoadAndFlushAsync(page, snapshot, generation, cancellation.Token), EditorMessageTypes.LoadDocument);
     }
 
     public async Task TransferAssetAsync(
@@ -133,15 +134,29 @@ internal sealed class EditorTransferCoordinator(
         if (currentPage() is { } page && currentSnapshot() is { } snapshot)
         {
             pageSession.CancelTransfer();
+            pageSession.IsDocumentReady = false;
             var cancellation = new CancellationTokenSource();
             pageSession.TransferCancellation = cancellation;
-            await SendPageLoadAsync(page, snapshot, generation, cancellation.Token).ConfigureAwait(true);
+            await SendPageLoadAndFlushAsync(page, snapshot, generation, cancellation.Token).ConfigureAwait(true);
         }
 
         while (lifecycle.IsReady && takeDeferredInsertion() is { } insertion)
         {
             await SendInsertionAsync(insertion).ConfigureAwait(true);
         }
+    }
+
+    private async Task SendPageLoadAndFlushAsync(
+        PageContent page,
+        DocumentSnapshot snapshot,
+        int generation,
+        CancellationToken cancellationToken)
+    {
+        await SendPageLoadAsync(page, snapshot, generation, cancellationToken).ConfigureAwait(true);
+        if (generation != pageSession.Generation || cancellationToken.IsCancellationRequested) return;
+
+        pageSession.IsDocumentReady = true;
+        await flushPending().ConfigureAwait(true);
     }
 
     private async Task SendPageLoadAsync(

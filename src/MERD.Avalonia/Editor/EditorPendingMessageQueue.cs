@@ -28,6 +28,18 @@ internal sealed class EditorPendingMessageQueue(int capacity)
     public bool TryDequeue(out PendingEditorMessage message)
         => _messages.TryDequeue(out message!);
 
+    public bool TryPeek(out PendingEditorMessage message)
+    {
+        if (_messages.TryPeek(out var pending))
+        {
+            message = pending;
+            return true;
+        }
+
+        message = null!;
+        return false;
+    }
+
     public bool Contains(string messageType)
         => _messages.Any(message => message.Envelope.Type == messageType);
 
