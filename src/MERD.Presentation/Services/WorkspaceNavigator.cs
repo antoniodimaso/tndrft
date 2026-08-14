@@ -49,7 +49,8 @@ public sealed class WorkspaceNavigator : IMerdWorkspaceNavigator, IDisposable
                 return;
             }
             var snapshot = _session.Snapshot;
-            var node = nodeId is { } id ? snapshot.FindNode(id) : null;
+            var node = nodeId is { } id && _session.Index.TryGetNode(id, out var indexedNode)
+                ? indexedNode : null;
             SelectedNodeId = node?.Id;
             IsPageSelected = node?.IsPage == true;
 

@@ -21,16 +21,19 @@ public sealed class DocumentIndex
         ImmutableDictionary<Guid, DocumentNode> nodes,
         ImmutableDictionary<Guid, Guid?> parents,
         ImmutableDictionary<Guid, Guid> pages,
-        ImmutableDictionary<Guid, ImmutableHashSet<Guid>> assetReferences)
+        ImmutableDictionary<Guid, ImmutableHashSet<Guid>> assetReferences,
+        Guid? firstPageId)
     {
         Revision = revision;
         _nodes = nodes;
         _parents = parents;
         _pages = pages;
         _assetReferences = assetReferences;
+        FirstPageId = firstPageId;
     }
 
     public long Revision { get; }
+    public Guid? FirstPageId { get; }
     public IReadOnlyDictionary<Guid, DocumentNode> Nodes => _nodes;
     public IReadOnlyDictionary<Guid, Guid?> Parents => _parents;
     public IReadOnlyDictionary<Guid, Guid> Pages => _pages;
@@ -60,7 +63,7 @@ public sealed class DocumentIndex
                 nodes, parents, pages, assetReferences);
 
         return new DocumentIndex(revision, nodes.ToImmutable(), parents.ToImmutable(), pages.ToImmutable(),
-            assetReferences.ToImmutable());
+            assetReferences.ToImmutable(), project.Document.FindFirstPage()?.Id);
     }
 
     public DocumentIndex Update(MerdProject project, DocumentChangeSet changes, long revision)
@@ -80,13 +83,13 @@ public sealed class DocumentIndex
                 nodes, parents, pages, assetReferences);
 
         return new DocumentIndex(revision, nodes.ToImmutable(), parents.ToImmutable(), pages.ToImmutable(),
-            assetReferences.ToImmutable());
+            assetReferences.ToImmutable(), FirstPageId);
     }
 
     internal DocumentIndex WithRevision(long revision)
         => revision == Revision
             ? this
-            : new DocumentIndex(revision, _nodes, _parents, _pages, _assetReferences);
+            : new DocumentIndex(revision, _nodes, _parents, _pages, _assetReferences, FirstPageId);
 
     private void RefreshChangedBranch(
         DocumentNode node,

@@ -7,11 +7,12 @@ internal sealed class DocumentSelectionState
 {
     public Guid? CurrentPageNodeId { get; private set; }
 
-    public void Reset(MerdProject project) => CurrentPageNodeId = ResolveSavedPage(project);
+    public void Reset(MerdProject project, DocumentIndex index)
+        => CurrentPageNodeId = ResolveSavedPage(project, index);
 
-    public OperationResult Select(MerdProject project, Guid pageNodeId, out bool changed)
+    public OperationResult Select(DocumentIndex index, Guid pageNodeId, out bool changed)
     {
-        if (project.Document.FindNode(pageNodeId) is not { IsPage: true })
+        if (!index.TryGetNode(pageNodeId, out var node) || node?.IsPage != true)
         {
             changed = false;
             return OperationResult.Failure("The selected node is not a page in the current document.");
@@ -22,14 +23,15 @@ internal sealed class DocumentSelectionState
         return OperationResult.Success();
     }
 
-    private static Guid? ResolveSavedPage(MerdProject project)
+    private static Guid? ResolveSavedPage(MerdProject project, DocumentIndex index)
     {
         if (project.Document.LastActivePageNodeId is { } savedId
-            && project.Document.FindNode(savedId)?.IsPage == true)
+            && index.TryGetNode(savedId, out var savedNode)
+            && savedNode?.IsPage == true)
         {
             return savedId;
         }
 
-        return project.Document.FindFirstPage()?.Id;
+        return index.FirstPageId;
     }
 }

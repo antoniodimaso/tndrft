@@ -37,14 +37,14 @@ public sealed class DocumentSession
         _commands = new DocumentCommandDispatcher(_store, _clock);
         _queries = new DocumentQueries(_store);
         _lifecycle = new DocumentLifecycle(_clock);
-        _selection.Reset(_store.Project);
+        _selection.Reset(_store.Project, _store.Index);
     }
 
     public void LoadDocument(MerdProject project, string? path, bool isDirty)
     {
         ArgumentNullException.ThrowIfNull(project);
         _store.Replace(project);
-        _selection.Reset(project);
+        _selection.Reset(project, _store.Index);
         _lifecycle.Replaced(path, isDirty);
         ProjectChanged?.Invoke(this, EventArgs.Empty);
         StateChanged?.Invoke(this, EventArgs.Empty);
@@ -61,7 +61,7 @@ public sealed class DocumentSession
 
     public OperationResult SelectPage(Guid pageNodeId)
     {
-        var result = _selection.Select(_store.Project, pageNodeId, out var changed);
+        var result = _selection.Select(_store.Index, pageNodeId, out var changed);
         if (result.Succeeded && changed) StateChanged?.Invoke(this, EventArgs.Empty);
         return result;
     }
