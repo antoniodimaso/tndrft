@@ -108,6 +108,12 @@ internal sealed class PluginPanelStateWriter
             {
                 return;
             }
+            catch (ObjectDisposedException)
+            {
+                // The host may dispose the settings store immediately after the
+                // final state flush during shutdown. There is no work left to retry.
+                return;
+            }
             catch (Exception exception)
             {
                 _logger.LogError(exception, $"save plug-in panel state '{_key}'");

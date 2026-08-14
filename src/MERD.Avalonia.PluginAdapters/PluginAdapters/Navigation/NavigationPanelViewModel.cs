@@ -227,7 +227,6 @@ internal sealed partial class NavigationPanelViewModel : ObservableObject, IDisp
         _navigator.NavigationChanged -= OnNavigationChanged;
         UnsubscribeExpansion();
         CaptureExpansion();
-        SchedulePersistedExpansion();
     }
 }
 

@@ -141,11 +141,9 @@ internal sealed partial class DictionaryPanelViewModel : ObservableObject, IDisp
         lock (_refreshGate)
         {
             _refreshCancellation?.Cancel();
-            _refreshCancellation?.Dispose();
             refreshCancellation = CancellationTokenSource.CreateLinkedTokenSource(_context.ShutdownToken);
             _refreshCancellation = refreshCancellation;
         }
-        using (refreshCancellation)
         try
         {
             if (_disposed) return;
@@ -178,6 +176,14 @@ internal sealed partial class DictionaryPanelViewModel : ObservableObject, IDisp
         }
         catch (OperationCanceledException) when (refreshCancellation.IsCancellationRequested) { }
         catch (Exception exception) { _context.Logger.LogError(exception, "refresh dictionary panel"); }
+        finally
+        {
+            lock (_refreshGate)
+            {
+                if (ReferenceEquals(_refreshCancellation, refreshCancellation)) _refreshCancellation = null;
+            }
+            refreshCancellation.Dispose();
+        }
     }
 
     private async Task RefreshPagesAsync(Guid[] pageIds)
@@ -188,11 +194,9 @@ internal sealed partial class DictionaryPanelViewModel : ObservableObject, IDisp
         lock (_refreshGate)
         {
             _refreshCancellation?.Cancel();
-            _refreshCancellation?.Dispose();
             refreshCancellation = CancellationTokenSource.CreateLinkedTokenSource(_context.ShutdownToken);
             _refreshCancellation = refreshCancellation;
         }
-        using (refreshCancellation)
         try
         {
             var snapshot = await _context.Documents.GetSnapshotAsync(refreshCancellation.Token);
@@ -220,6 +224,14 @@ internal sealed partial class DictionaryPanelViewModel : ObservableObject, IDisp
         }
         catch (OperationCanceledException) when (refreshCancellation.IsCancellationRequested) { }
         catch (Exception exception) { _context.Logger.LogError(exception, "refresh changed dictionary pages"); }
+        finally
+        {
+            lock (_refreshGate)
+            {
+                if (ReferenceEquals(_refreshCancellation, refreshCancellation)) _refreshCancellation = null;
+            }
+            refreshCancellation.Dispose();
+        }
     }
 
     private void ReplaceLiveDefinitions(IEnumerable<Guid>? pageFilter = null)
@@ -269,6 +281,7 @@ internal sealed partial class DictionaryPanelViewModel : ObservableObject, IDisp
         Groups.Clear();
         foreach (var group in visible.GroupBy(entry => entry.GroupKey)
                      .OrderBy(group => group.Key == "#" ? 1 : 0).ThenBy(group => group.Key))
+        {
             Groups.Add(new DictionaryLetterGroupViewModel(
                 group.Key,
                 group,
@@ -276,6 +289,7 @@ internal sealed partial class DictionaryPanelViewModel : ObservableObject, IDisp
                     ? !collapsed.Contains(group.Key)
                     : expanded.TryGetValue(group.Key, out var isExpanded) ? isExpanded : true));
             Groups[^1].ExpansionChanged += OnGroupExpansionChanged;
+        }
         _groupsDocumentId = _activeDocumentId;
         OnPropertyChanged(nameof(HasMatches));
         OnPropertyChanged(nameof(EmptyMessage));

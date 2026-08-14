@@ -347,7 +347,9 @@
 
       function hasDefinitionInRange(doc, range) {
         var found = false
-        doc.nodesBetween(range.from, range.to, function (node) {
+        var from = Math.max(0, Math.min(range.from, doc.content.size))
+        var to = Math.max(from, Math.min(range.to, doc.content.size))
+        doc.nodesBetween(from, to, function (node) {
           if (node.type.name === 'definitionBlock') {
             found = true
             return false
