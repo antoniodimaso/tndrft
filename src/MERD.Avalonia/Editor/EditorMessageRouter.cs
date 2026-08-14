@@ -159,9 +159,20 @@ internal sealed class EditorMessageRouter
                     var message = errorPayload?["message"]?.GetValue<string>() ?? "Unknown Tiptap error.";
                     var stack = errorPayload?["stack"]?.GetValue<string>();
                     var pluginId = errorPayload?["pluginId"]?.GetValue<string>();
+                    var kind = errorPayload?["kind"]?.GetValue<string>() ?? "runtime";
+                    var source = errorPayload?["source"]?.GetValue<string>();
+                    var line = errorPayload?["line"]?.GetValue<int?>();
+                    var column = errorPayload?["column"]?.GetValue<int?>();
+                    var context = string.IsNullOrWhiteSpace(source)
+                        ? string.Empty
+                        : $" ({source}:{line ?? 0}:{column ?? 0})";
+                    var diagnostic = string.IsNullOrWhiteSpace(stack)
+                        ? $"{message}{context}"
+                        : $"{message}{context}{Environment.NewLine}{stack}";
                     _errors.Report(
-                        new InvalidOperationException(string.IsNullOrWhiteSpace(stack) ? message : $"{message}{Environment.NewLine}{stack}"),
-                        string.IsNullOrWhiteSpace(pluginId) ? "Tiptap editor" : $"Tiptap plug-in '{pluginId}'");
+                        new InvalidOperationException(diagnostic),
+                        string.IsNullOrWhiteSpace(pluginId) ? "Tiptap editor" : $"Tiptap plug-in '{pluginId}'",
+                        notifyUser: !string.Equals(kind, "runtime", StringComparison.OrdinalIgnoreCase));
                     break;
 
                 default:

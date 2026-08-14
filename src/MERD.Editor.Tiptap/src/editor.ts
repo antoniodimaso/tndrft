@@ -50,6 +50,7 @@ let zoomFactor = 1
 let currentPageId: string | null = null
 let currentGeneration = 0
 let currentRevision = 0
+let lastInboundMessage: Envelope | null = null
 const pluginBlockNodeTypes = Array.from(new Set(window.__merdPluginBlockNodeTypes ?? []))
   .filter(type => typeof type === 'string' && type.trim().length > 0)
 const pluginEnvelopeNodeTypes = Array.from(new Set(window.__merdPluginNodeTypes ?? []))
@@ -126,8 +127,13 @@ function errorStack(error: unknown): string {
 
 function reportEditorError(context: string, error: unknown): void {
   send('error', {
+    kind: 'runtime',
     message: `${context}: ${errorMessage(error)}`,
     stack: errorStack(error),
+    pageId: currentPageId,
+    generation: currentGeneration,
+    lastMessageType: lastInboundMessage?.type ?? null,
+    lastMessageId: lastInboundMessage?.messageId ?? null,
   })
 }
 
@@ -886,6 +892,7 @@ function setParagraphRole(displayRole: string): void {
 }
 
 function receive(message: Envelope): void {
+  lastInboundMessage = message
   try {
     if (message.version !== undefined && message.version !== protocolVersion) {
       throw new Error(`Unsupported MERD editor protocol version: ${message.version}`)
@@ -944,7 +951,15 @@ function receive(message: Envelope): void {
     acknowledge(message, true)
   } catch (error) {
     acknowledge(message, false, error instanceof Error ? error.message : String(error))
-    send('error', { message: error instanceof Error ? error.message : String(error), stack: error instanceof Error ? error.stack ?? '' : '' })
+    send('error', {
+      kind: 'message',
+      message: error instanceof Error ? error.message : String(error),
+      stack: error instanceof Error ? error.stack ?? '' : '',
+      pageId: currentPageId,
+      generation: currentGeneration,
+      messageId: message.messageId ?? null,
+      messageType: message.type,
+    })
   }
 }
 
@@ -953,6 +968,7 @@ for (const bootstrapError of window.__merdPluginBootstrapErrors ?? []) {
   const file = bootstrapError.filename ?? ''
   const pluginFile = file.split('/plugins/').pop() ?? file
   send('error', {
+    kind: 'plugin-bootstrap',
     message: `Editor plug-in failed to initialize: ${bootstrapError.message ?? 'Unknown error'}`,
     stack: `${pluginFile}:${bootstrapError.line ?? 0}:${bootstrapError.column ?? 0}`,
     pluginId: pluginFile.replace(/\.(?:js|css)$/u, ''),
@@ -960,6 +976,7 @@ for (const bootstrapError of window.__merdPluginBootstrapErrors ?? []) {
 }
 window.__merdPluginBootstrapErrors = []
 window.addEventListener('error', event => {
+  if (event.target !== window) return
   const location = event.filename
     ? ` (${event.filename}:${event.lineno}:${event.colno})`
     : ''
@@ -967,9 +984,17 @@ window.addEventListener('error', event => {
     ? event.filename.split('/plugins/').pop() ?? ''
     : ''
   send('error', {
+    kind: 'runtime',
     message: `${event.message || 'JavaScript error'}${location}`,
     stack: event.error?.stack ?? '',
     pluginId: pluginFile ? pluginFile.replace(/\.(?:js|css)$/u, '') : null,
+    source: event.filename || null,
+    line: event.lineno || null,
+    column: event.colno || null,
+    pageId: currentPageId,
+    generation: currentGeneration,
+    lastMessageType: lastInboundMessage?.type ?? null,
+    lastMessageId: lastInboundMessage?.messageId ?? null,
   })
 })
 window.addEventListener('unhandledrejection', event => reportEditorError('Unhandled promise rejection', event.reason))
