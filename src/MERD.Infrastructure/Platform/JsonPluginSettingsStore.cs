@@ -4,17 +4,36 @@ using MERD.Extensibility.Contracts;
 
 namespace MERD.Infrastructure.Platform;
 
-public sealed class JsonPluginSettingsStore(IAppPaths paths) : IMerdPluginSettingsStore, IMerdPluginValueSettingsStore
+public sealed class JsonPluginSettingsStore(IAppPaths paths) :
+    IMerdPluginSettingsStore, IMerdPluginValueSettingsStore, IDisposable
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true,
         MaxDepth = 16
     };
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private MerdPluginSettings? _cached;
+    private bool _disposed;
 
     public async Task<MerdPluginSettings> LoadAsync(CancellationToken cancellationToken = default)
     {
-        if (!File.Exists(paths.PluginSettingsPath)) return new MerdPluginSettings();
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await LoadCoreAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private async Task<MerdPluginSettings> LoadCoreAsync(CancellationToken cancellationToken)
+    {
+        if (_cached is not null) return _cached;
+        if (!File.Exists(paths.PluginSettingsPath)) return _cached = new MerdPluginSettings();
         if (new FileInfo(paths.PluginSettingsPath).Length > 1024L * 1024L)
         {
             throw new InvalidDataException("Plug-in settings are too large.");
@@ -24,6 +43,12 @@ public sealed class JsonPluginSettingsStore(IAppPaths paths) : IMerdPluginSettin
             FileOptions.Asynchronous | FileOptions.SequentialScan);
         var settings = await JsonSerializer.DeserializeAsync<MerdPluginSettings>(stream, Json, cancellationToken)
             .ConfigureAwait(false) ?? throw new InvalidDataException("Plug-in settings are invalid.");
+        ValidateAndNormalize(settings);
+        return _cached = settings;
+    }
+
+    private static void ValidateAndNormalize(MerdPluginSettings settings)
+    {
         if (settings.Version is < 1 or > 2) throw new InvalidDataException($"Unsupported plug-in settings version {settings.Version}.");
         settings.Version = 2;
         settings.Enabled = new Dictionary<string, bool>(settings.Enabled ?? [], StringComparer.Ordinal);
@@ -54,7 +79,6 @@ public sealed class JsonPluginSettingsStore(IAppPaths paths) : IMerdPluginSettin
         {
             throw new InvalidDataException("Plug-in settings contain an invalid trust fingerprint.");
         }
-        return settings;
     }
 
     public async Task<string?> GetValueAsync(
@@ -62,12 +86,21 @@ public sealed class JsonPluginSettingsStore(IAppPaths paths) : IMerdPluginSettin
         string key,
         CancellationToken cancellationToken = default)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         ValidateValueKey(pluginId, key);
-        var settings = await LoadAsync(cancellationToken).ConfigureAwait(false);
-        return settings.Values.TryGetValue(pluginId, out var values)
-            && values.TryGetValue(key, out var value)
-            ? value
-            : null;
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var settings = await LoadCoreAsync(cancellationToken).ConfigureAwait(false);
+            return settings.Values.TryGetValue(pluginId, out var values)
+                && values.TryGetValue(key, out var value)
+                ? value
+                : null;
+        }
+        finally
+        {
+            _gate.Release();
+        }
     }
 
     public async Task SetValueAsync(
@@ -76,22 +109,46 @@ public sealed class JsonPluginSettingsStore(IAppPaths paths) : IMerdPluginSettin
         string? value,
         CancellationToken cancellationToken = default)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         ValidateValueKey(pluginId, key);
-        var settings = await LoadAsync(cancellationToken).ConfigureAwait(false);
-        if (!settings.Values.TryGetValue(pluginId, out var values))
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            values = new Dictionary<string, string?>(StringComparer.Ordinal);
-            settings.Values.Add(pluginId, values);
-        }
+            var settings = await LoadCoreAsync(cancellationToken).ConfigureAwait(false);
+            if (!settings.Values.TryGetValue(pluginId, out var values))
+            {
+                values = new Dictionary<string, string?>(StringComparer.Ordinal);
+                settings.Values.Add(pluginId, values);
+            }
 
-        if (value is null) values.Remove(key);
-        else values[key] = value;
-        await SaveAsync(settings, cancellationToken).ConfigureAwait(false);
+            if (value is null) values.Remove(key);
+            else values[key] = value;
+            await SaveCoreAsync(settings, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
     }
 
     public async Task SaveAsync(MerdPluginSettings settings, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await SaveCoreAsync(settings, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private async Task SaveCoreAsync(MerdPluginSettings settings, CancellationToken cancellationToken)
+    {
+        _cached = settings;
         var path = Path.GetFullPath(paths.PluginSettingsPath);
         var directory = Path.GetDirectoryName(path) ?? throw new InvalidOperationException("Invalid settings path.");
         Directory.CreateDirectory(directory);
@@ -130,4 +187,12 @@ public sealed class JsonPluginSettingsStore(IAppPaths paths) : IMerdPluginSettin
             && key.Length <= 256
             && !key.Contains('\n')
             && !key.Contains('\r');
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _gate.Dispose();
+        GC.SuppressFinalize(this);
+    }
 }

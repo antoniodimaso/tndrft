@@ -1,10 +1,11 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using MERD.Extensibility.Contracts;
 using MERD.Plugin.SDK;
 
 namespace MERD.Avalonia.PluginAdapters.Dictionary;
 
-internal sealed partial class DictionaryView : UserControl, IDisposable
+internal sealed partial class DictionaryView : UserControl, IMerdStateFlushParticipant, IDisposable
 {
     private readonly DictionaryPanelViewModel _viewModel;
 
@@ -28,4 +29,7 @@ internal sealed partial class DictionaryView : UserControl, IDisposable
     }
 
     public void Dispose() => _viewModel.Dispose();
+
+    public Task FlushStateAsync(CancellationToken cancellationToken = default)
+        => _viewModel.FlushStateAsync(cancellationToken);
 }

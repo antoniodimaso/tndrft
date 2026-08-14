@@ -12,7 +12,8 @@ using MERD.UI.Contracts;
 
 namespace MERD.Avalonia.PluginAdapters.Navigation;
 
-internal sealed partial class DocumentNavigatorView : UserControl, IToolPanelHeaderActionProvider, IDisposable
+internal sealed partial class DocumentNavigatorView :
+    UserControl, IToolPanelHeaderActionProvider, IMerdStateFlushParticipant, IDisposable
 {
     private readonly NavigationPanelViewModel _viewModel;
     private readonly IErrorHandler _errors;
@@ -42,6 +43,9 @@ internal sealed partial class DocumentNavigatorView : UserControl, IToolPanelHea
     }
 
     public void Dispose() => _viewModel.Dispose();
+
+    public Task FlushStateAsync(CancellationToken cancellationToken = default)
+        => _viewModel.FlushStateAsync(cancellationToken);
 
     public Control CreateHeaderAction()
     {

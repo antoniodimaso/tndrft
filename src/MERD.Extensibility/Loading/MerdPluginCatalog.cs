@@ -79,6 +79,7 @@ public sealed class MerdPluginCatalog : IMerdPluginCatalog
         if (_disposed) return;
         _disposed = true;
         _writeLock.Dispose();
+        if (_store is IDisposable disposableStore) disposableStore.Dispose();
         GC.SuppressFinalize(this);
     }
 }

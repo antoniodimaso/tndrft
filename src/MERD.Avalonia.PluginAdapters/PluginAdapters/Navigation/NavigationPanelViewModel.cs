@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using MERD.Avalonia.PluginAdapters.PluginAdapters;
 using MERD.Application.Abstractions;
 using MERD.Application.Services;
 using MERD.Domain.Documents;
@@ -19,6 +20,7 @@ internal sealed partial class NavigationPanelViewModel : ObservableObject, IDisp
     private readonly IDocumentStateCoordinator _stateCoordinator;
     private readonly IMerdWorkspaceNavigator _navigator;
     private readonly IErrorHandler _errors;
+    private readonly PluginPanelStateWriter _stateWriter;
     private readonly Dictionary<Guid, bool> _expansion = [];
     private readonly Dictionary<Guid, HashSet<Guid>> _collapsedByDocument = [];
     private Guid _activeDocumentId;
@@ -38,6 +40,8 @@ internal sealed partial class NavigationPanelViewModel : ObservableObject, IDisp
         _stateCoordinator = stateCoordinator;
         _navigator = navigator;
         _errors = errors;
+        _stateWriter = new PluginPanelStateWriter(
+            context.Settings, context.Logger, ExpansionSettingsKey, context.ShutdownToken);
         AddChapterCommand = new AsyncRelayCommand(() => RunAsync(AddChapterAsync, "create a chapter"));
         AddPageCommand = new AsyncRelayCommand(() => RunAsync(AddPageAsync, "create a page"));
         RenameNodeCommand = new AsyncRelayCommand(
@@ -130,30 +134,26 @@ internal sealed partial class NavigationPanelViewModel : ObservableObject, IDisp
             var stored = JsonSerializer.Deserialize<Dictionary<Guid, Guid[]>>(json) ?? [];
             foreach (var item in stored.Where(item => item.Key != Guid.Empty).Take(100))
                 _collapsedByDocument[item.Key] = item.Value.Where(id => id != Guid.Empty).Take(10_000).ToHashSet();
-            RebuildTree(SelectedNode?.Id ?? _session.CurrentPageNodeId);
+            RebuildTree(SelectedNode?.Id ?? _session.CurrentPageNodeId, captureExpansion: false);
         }
         catch (Exception exception) { _context.Logger.LogError(exception, "load navigation state"); }
     }
 
-    private async Task PersistExpansionAsync()
+    private void SchedulePersistedExpansion()
     {
-        try
-        {
-            var stored = _collapsedByDocument
-                .Where(item => item.Key != Guid.Empty && item.Value.Count > 0)
-                .OrderBy(item => item.Key).Take(100)
-                .ToDictionary(item => item.Key, item => item.Value.Order().Take(10_000).ToArray());
-            await _context.Settings.SetAsync(ExpansionSettingsKey, JsonSerializer.Serialize(stored));
-        }
-        catch (Exception exception) { _context.Logger.LogError(exception, "save navigation state"); }
+        var stored = _collapsedByDocument
+            .Where(item => item.Key != Guid.Empty && item.Value.Count > 0)
+            .OrderBy(item => item.Key).Take(100)
+            .ToDictionary(item => item.Key, item => item.Value.Order().Take(10_000).ToArray());
+        _stateWriter.Schedule(JsonSerializer.Serialize(stored));
     }
 
     private void OnProjectChanged(object? sender, EventArgs e) => RebuildTree(_session.CurrentPageNodeId);
     private void OnNavigationChanged(object? sender, MerdWorkspaceNavigationChangedEventArgs e) => SelectedNode = Find(e.NodeId);
 
-    private void RebuildTree(Guid? selectedId)
+    private void RebuildTree(Guid? selectedId, bool captureExpansion = true)
     {
-        CaptureExpansion();
+        if (captureExpansion) CaptureExpansion();
         var snapshot = _session.Snapshot;
         _activeDocumentId = snapshot.DocumentId;
         _expansion.Clear();
@@ -200,7 +200,7 @@ internal sealed partial class NavigationPanelViewModel : ObservableObject, IDisp
         var collapsed = _collapsedByDocument.TryGetValue(_activeDocumentId, out var existing)
             ? existing : _collapsedByDocument[_activeDocumentId] = [];
         if (isExpanded) collapsed.Remove(node.Id); else collapsed.Add(node.Id);
-        _ = PersistExpansionAsync();
+        SchedulePersistedExpansion();
     }
 
     private NavigationNodeViewModel? Find(Guid? id) => id is null ? null
@@ -212,6 +212,13 @@ internal sealed partial class NavigationPanelViewModel : ObservableObject, IDisp
         DeleteNodeCommand.NotifyCanExecuteChanged();
     }
 
+    public async Task FlushStateAsync(CancellationToken cancellationToken = default)
+    {
+        CaptureExpansion();
+        SchedulePersistedExpansion();
+        await _stateWriter.FlushAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     public void Dispose()
     {
         if (_disposed) return;
@@ -220,7 +227,7 @@ internal sealed partial class NavigationPanelViewModel : ObservableObject, IDisp
         _navigator.NavigationChanged -= OnNavigationChanged;
         UnsubscribeExpansion();
         CaptureExpansion();
-        _ = PersistExpansionAsync();
+        SchedulePersistedExpansion();
     }
 }
 
