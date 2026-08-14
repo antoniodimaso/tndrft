@@ -15,20 +15,37 @@ public static class DictionaryContentIndex
         var order = 0;
         foreach (var node in Traverse(document.Nodes).Where(node => node.Kind == PluginDocumentNodeKind.Page))
         {
-            foreach (var content in node.PluginContents.Where(IsDefinition))
-            {
-                using var json = JsonDocument.Parse(content.Payload.ToArray());
-                var root = json.RootElement;
-                var term = root.TryGetProperty("term", out var termValue)
-                    ? NormalizeDisplayTerm(termValue.GetString())
-                    : string.Empty;
-                if (term.Length == 0) continue;
-                result.Add(new DictionaryEntryReference(
-                    content.ContentId, term, ExtractPlainText(root), node.NodeId, node.PageContentId,
-                    node.Title, order++));
-            }
+            AddPageEntries(node, result, ref order);
         }
         return result;
+    }
+
+    public static IReadOnlyList<DictionaryEntryReference> BuildPage(
+        PluginDocumentNodeSnapshot page,
+        int documentOrder = 0)
+    {
+        var result = new List<DictionaryEntryReference>();
+        AddPageEntries(page, result, ref documentOrder);
+        return result;
+    }
+
+    private static void AddPageEntries(
+        PluginDocumentNodeSnapshot page,
+        List<DictionaryEntryReference> result,
+        ref int order)
+    {
+        foreach (var content in page.PluginContents.Where(IsDefinition))
+        {
+            using var json = content.Payload.OpenDocument();
+            var root = json.RootElement;
+            var term = root.TryGetProperty("term", out var termValue)
+                ? NormalizeDisplayTerm(termValue.GetString())
+                : string.Empty;
+            if (term.Length == 0) continue;
+            result.Add(new DictionaryEntryReference(
+                content.ContentId, term, ExtractPlainText(root), page.NodeId, page.PageContentId,
+                page.Title, order++));
+        }
     }
 
     private static IEnumerable<PluginDocumentNodeSnapshot> Traverse(
