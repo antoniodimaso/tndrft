@@ -22,7 +22,6 @@
       var MAX_PAGE_DECORATIONS = 10000
       var editorView = null
       var pendingFocusBlockId = null
-      var rebuildTimer
       var syncTimer
 
       function normalizeKey(value) {
@@ -202,17 +201,27 @@
       function collectTextblocks(doc, ranges) {
         var result = []
         var seen = new Set()
-        doc.descendants(function (node, position) {
-          if (!node.isTextblock) return true
+        var add = function (node, position) {
+          if (!node.isTextblock || seen.has(position)) return
           var from = position + 1
           var to = from + node.content.size
-          if (ranges && !ranges.some(function (range) { return range.from <= to && range.to >= from })) return false
-          if (!seen.has(position)) {
-            seen.add(position)
-            result.push({ node: node, position: position, from: from, to: to })
-          }
-          return false
-        })
+          if (ranges && !ranges.some(function (range) { return range.from <= to && range.to >= from })) return
+          seen.add(position)
+          result.push({ node: node, position: position, from: from, to: to })
+        }
+        if (!ranges) {
+          doc.descendants(function (node, position) {
+            add(node, position)
+            return !node.isTextblock
+          })
+        } else {
+          ranges.forEach(function (range) {
+            doc.nodesBetween(range.from, range.to, function (node, position) {
+              add(node, position)
+              return !node.isTextblock
+            })
+          })
+        }
         return result
       }
 
@@ -336,6 +345,29 @@
         }
       }
 
+      function hasDefinitionInRange(doc, range) {
+        var found = false
+        doc.nodesBetween(range.from, range.to, function (node) {
+          if (node.type.name === 'definitionBlock') {
+            found = true
+            return false
+          }
+          return !found
+        })
+        return found
+      }
+
+      function definitionsChanged(transaction) {
+        if (!transaction.docChanged) return false
+        var ranges = changedRanges(transaction)
+        return ranges.some(function (range) {
+          return containingDefinitionId(transaction.before, range.from)
+            || containingDefinitionId(transaction.doc, range.from)
+            || hasDefinitionInRange(transaction.before, range)
+            || hasDefinitionInRange(transaction.doc, range)
+        })
+      }
+
       function focusDefinition(blockId) {
         if (!editorView || !blockId) return
         var position = null
@@ -448,15 +480,29 @@
           return [new Plugin({
             key: dictionaryPluginKey,
             state: {
-              init: function (_, state) { return buildDecorations(state.doc) },
+              init: function (_, state) {
+                return { decorations: buildDecorations(state.doc), definitionsDirty: true }
+              },
               apply: function (transaction, current) {
                 var meta = transaction.getMeta(dictionaryPluginKey)
-                if (meta && meta.rebuild) return buildDecorations(transaction.doc)
-                return transaction.docChanged ? updateChangedDecorations(transaction, current) : current
+                if (meta && meta.rebuild) {
+                  return { decorations: buildDecorations(transaction.doc), definitionsDirty: true }
+                }
+                if (meta && meta.definitionsPublished) {
+                  return { decorations: current.decorations, definitionsDirty: false }
+                }
+                if (!transaction.docChanged) return current
+                return {
+                  decorations: updateChangedDecorations(transaction, current.decorations),
+                  definitionsDirty: current.definitionsDirty || definitionsChanged(transaction),
+                }
               }
             },
             props: {
-              decorations: function (state) { return dictionaryPluginKey.getState(state) }
+              decorations: function (state) {
+                var pluginState = dictionaryPluginKey.getState(state)
+                return pluginState ? pluginState.decorations : DecorationSet.empty
+              }
             },
             view: function (view) {
               editorView = view
@@ -466,18 +512,14 @@
                 update: function (nextView, previousState) {
                   editorView = nextView
                   if (nextView.state.doc.eq(previousState.doc)) return
-                  if (rebuildTimer !== undefined) window.clearTimeout(rebuildTimer)
-                  rebuildTimer = window.setTimeout(function () {
-                    rebuildTimer = undefined
-                    if (!editorView) return
-                    editorView.dispatch(editorView.state.tr.setMeta(dictionaryPluginKey, { rebuild: true }))
-                  }, 90)
+                  var pluginState = dictionaryPluginKey.getState(nextView.state)
+                  if (!pluginState || !pluginState.definitionsDirty) return
                   scheduleDefinitions()
+                  nextView.dispatch(nextView.state.tr.setMeta(dictionaryPluginKey, { definitionsPublished: true }))
                 },
                 destroy: function () {
                   view.dom.removeEventListener('click', activateReferenceFromDom, true)
                   editorView = null
-                  if (rebuildTimer !== undefined) window.clearTimeout(rebuildTimer)
                   if (syncTimer !== undefined) window.clearTimeout(syncTimer)
                 }
               }

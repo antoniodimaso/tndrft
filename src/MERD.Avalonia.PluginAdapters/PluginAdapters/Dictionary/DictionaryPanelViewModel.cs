@@ -22,6 +22,7 @@ internal sealed partial class DictionaryPanelViewModel : ObservableObject, IDisp
     private DictionaryEntryViewModel[] _entries = [];
     private string? _lastEditorSignature;
     private Guid _activeDocumentId;
+    private Guid _groupsDocumentId;
     private long _refreshGeneration;
     private bool _stateLoaded;
     private bool _disposed;
@@ -50,7 +51,19 @@ internal sealed partial class DictionaryPanelViewModel : ObservableObject, IDisp
     public string EmptyMessage => HasEntries ? "No matches." : "Add entries from Insert.";
 
     private void OnDocumentChanged(object? sender, PluginDocumentChangedEventArgs e)
-        => _ = RefreshAsync(reset: e.Changes.AffectsEntireDocument || e.Changes.StructureChanged);
+    {
+        if (e.Changes.AffectsEntireDocument || e.Changes.StructureChanged)
+        {
+            _ = RefreshAsync(reset: e.Changes.AffectsEntireDocument);
+            return;
+        }
+
+        var affectedPages = _entriesByPage
+            .Where(item => item.Value.Any(entry => e.Changes.ContentIds.Contains(entry.BlockId)))
+            .Select(item => item.Key)
+            .ToArray();
+        if (affectedPages.Length != 0) _ = RefreshPagesAsync(affectedPages);
+    }
 
     private void OnEditorMessage(object? sender, PluginEditorMessageReceivedEventArgs e)
         => _ = HandleEditorMessageAsync(e);
@@ -147,17 +160,18 @@ internal sealed partial class DictionaryPanelViewModel : ObservableObject, IDisp
             {
                 if (node.PageContentId is { } pageId) _pagesByContentId[pageId] = node;
             }
-            var persisted = DictionaryContentIndex.Build(snapshot);
             _entriesByPage.Clear();
-            foreach (var entry in persisted.GroupBy(entry => entry.PageContentId ?? Guid.Empty))
-                if (entry.Key != Guid.Empty) _entriesByPage[entry.Key] = entry.ToArray();
+            var order = 0;
+            foreach (var page in _pagesByContentId.Values)
+            {
+                if (page.PageContentId is not { } pageId) continue;
+                var entries = DictionaryContentIndex.BuildPage(page, order);
+                order += entries.Count;
+                _entriesByPage[pageId] = entries;
+            }
             ReplaceLiveDefinitions();
-            _entries = _entriesByPage.Values.SelectMany(entries => entries)
-                .Select(item => new DictionaryEntryViewModel(item))
-                .OrderBy(item => item.Term, StringComparer.CurrentCultureIgnoreCase)
-                .ThenBy(item => item.DocumentOrder).ToArray();
+            RebuildEntries(selected);
             if (generation != Volatile.Read(ref _refreshGeneration) || _disposed) return;
-            SelectedEntry = selected is null ? null : _entries.FirstOrDefault(item => item.BlockId == selected);
             RebuildGroups();
             await PublishEditorEntriesAsync(refreshCancellation.Token);
             NotifySummary();
@@ -166,29 +180,86 @@ internal sealed partial class DictionaryPanelViewModel : ObservableObject, IDisp
         catch (Exception exception) { _context.Logger.LogError(exception, "refresh dictionary panel"); }
     }
 
-    private void ReplaceLiveDefinitions()
+    private async Task RefreshPagesAsync(Guid[] pageIds)
     {
+        if (_disposed || pageIds.Length == 0) return;
+        CancellationTokenSource refreshCancellation;
+        var generation = Interlocked.Increment(ref _refreshGeneration);
+        lock (_refreshGate)
+        {
+            _refreshCancellation?.Cancel();
+            _refreshCancellation?.Dispose();
+            refreshCancellation = CancellationTokenSource.CreateLinkedTokenSource(_context.ShutdownToken);
+            _refreshCancellation = refreshCancellation;
+        }
+        using (refreshCancellation)
+        try
+        {
+            var snapshot = await _context.Documents.GetSnapshotAsync(refreshCancellation.Token);
+            if (snapshot.DocumentId != _activeDocumentId || generation != Volatile.Read(ref _refreshGeneration) || _disposed)
+                return;
+            foreach (var page in Traverse(snapshot.Nodes).Where(node =>
+                         node.Kind == PluginDocumentNodeKind.Page
+                         && node.PageContentId is { } pageId
+                         && pageIds.Contains(pageId)))
+            {
+                if (page.PageContentId is not { } pageId) continue;
+                _pagesByContentId[pageId] = page;
+                var order = _entriesByPage.TryGetValue(pageId, out var existing)
+                    ? existing.Select(entry => entry.DocumentOrder).DefaultIfEmpty(0).Min()
+                    : _entriesByPage.Values.SelectMany(value => value)
+                        .Select(entry => entry.DocumentOrder).DefaultIfEmpty(0).Max() + 1;
+                _entriesByPage[pageId] = DictionaryContentIndex.BuildPage(page, order);
+            }
+            ReplaceLiveDefinitions(pageIds);
+            var selected = SelectedEntry?.BlockId;
+            RebuildEntries(selected);
+            RebuildGroups();
+            await PublishEditorEntriesAsync(refreshCancellation.Token);
+            NotifySummary();
+        }
+        catch (OperationCanceledException) when (refreshCancellation.IsCancellationRequested) { }
+        catch (Exception exception) { _context.Logger.LogError(exception, "refresh changed dictionary pages"); }
+    }
+
+    private void ReplaceLiveDefinitions(IEnumerable<Guid>? pageFilter = null)
+    {
+        var filter = pageFilter is null ? null : pageFilter.ToHashSet();
         foreach (var item in _liveDefinitions)
         {
+            if (filter is not null && !filter.Contains(item.Key)) continue;
             if (!_pagesByContentId.TryGetValue(item.Key, out var page)) continue;
             var existing = _entriesByPage.TryGetValue(item.Key, out var current)
-                ? current.ToList() : [];
-            var order = existing.Count == 0 ? _entriesByPage.Values.SelectMany(value => value).Count() : existing.Max(entry => entry.DocumentOrder) + 1;
-            foreach (var live in item.Value)
+                ? current.ToDictionary(entry => entry.BlockId) : [];
+            var order = existing.Count == 0
+                ? _entriesByPage.Values.SelectMany(value => value).Select(entry => entry.DocumentOrder).DefaultIfEmpty(-1).Max() + 1
+                : existing.Values.Max(entry => entry.DocumentOrder) + 1;
+            _entriesByPage[item.Key] = item.Value.Select(live =>
             {
-                var index = existing.FindIndex(entry => entry.BlockId == live.BlockId);
                 var replacement = new DictionaryEntryReference(
                     live.BlockId, live.Term, live.Content, page.NodeId, item.Key, page.Title,
-                    index >= 0 ? existing[index].DocumentOrder : order++);
-                if (index >= 0) existing[index] = replacement; else existing.Add(replacement);
-            }
-            _entriesByPage[item.Key] = existing;
+                    existing.TryGetValue(live.BlockId, out var persisted) ? persisted.DocumentOrder : order++);
+                return replacement;
+            }).ToArray();
         }
+    }
+
+    private void RebuildEntries(Guid? selectedBlockId)
+    {
+        _entries = _entriesByPage.Values.SelectMany(entries => entries)
+            .Select(item => new DictionaryEntryViewModel(item))
+            .OrderBy(item => item.Term, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(item => item.DocumentOrder).ToArray();
+        SelectedEntry = selectedBlockId is null
+            ? null
+            : _entries.FirstOrDefault(item => item.BlockId == selectedBlockId);
     }
 
     private void RebuildGroups()
     {
-        var expanded = Groups.ToDictionary(group => group.Letter, group => group.IsExpanded, StringComparer.Ordinal);
+        var expanded = _groupsDocumentId == _activeDocumentId
+            ? Groups.ToDictionary(group => group.Letter, group => group.IsExpanded, StringComparer.Ordinal)
+            : new Dictionary<string, bool>(StringComparer.Ordinal);
         var collapsed = _collapsedGroupsByDocument.TryGetValue(_activeDocumentId, out var stored)
             ? stored : [];
         var search = SearchText.Trim();
@@ -205,6 +276,7 @@ internal sealed partial class DictionaryPanelViewModel : ObservableObject, IDisp
                     ? !collapsed.Contains(group.Key)
                     : expanded.TryGetValue(group.Key, out var isExpanded) ? isExpanded : true));
             Groups[^1].ExpansionChanged += OnGroupExpansionChanged;
+        _groupsDocumentId = _activeDocumentId;
         OnPropertyChanged(nameof(HasMatches));
         OnPropertyChanged(nameof(EmptyMessage));
     }
