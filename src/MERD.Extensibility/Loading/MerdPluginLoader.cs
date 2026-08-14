@@ -1,6 +1,5 @@
 using System.Reflection;
 using System.Runtime.Loader;
-using System.Text.Json;
 using System.Diagnostics;
 using MERD.Application.Abstractions;
 using MERD.Extensibility.Contracts;
@@ -15,30 +14,24 @@ public sealed record MerdPluginSource(string Directory, MerdPluginOrigin Origin,
 public sealed class MerdPluginLoader : IAsyncDisposable
 {
     private const int MaxPackagesPerSource = 1_000;
-    private static readonly JsonSerializerOptions ManifestJson = new(JsonSerializerDefaults.Web)
-    {
-        PropertyNameCaseInsensitive = true,
-        ReadCommentHandling = JsonCommentHandling.Skip,
-        AllowTrailingCommas = true,
-        MaxDepth = 32
-    };
-
     private readonly List<PluginLoadContext> _contexts = [];
     private readonly List<LoadedSdkLifecycle> _sdkLifecycles = [];
     private readonly List<LoadedSdkContext> _sdkContexts = [];
-    private readonly string _verifiedCacheDirectory;
-    private readonly IClock _clock;
+    private readonly MerdVerifiedPluginCache _verifiedCache;
     private Action<Exception, string>? _reportError;
     private bool _disposed;
 
     public MerdPluginLoader(string? verifiedCacheDirectory = null, IClock? clock = null)
     {
-        _verifiedCacheDirectory = Path.GetFullPath(verifiedCacheDirectory ?? Path.Combine(
+        var cacheDirectory = Path.GetFullPath(verifiedCacheDirectory ?? Path.Combine(
             Path.GetTempPath(),
             "MERD",
             "VerifiedPlugins",
             Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-        _clock = clock ?? new UtcClock();
+        _verifiedCache = new MerdVerifiedPluginCache(
+            cacheDirectory,
+            clock ?? new UtcClock(),
+            (exception, operation) => _reportError?.Invoke(exception, operation));
     }
 
     public async Task<MerdPluginCatalog> LoadAsync(
@@ -108,7 +101,7 @@ public sealed class MerdPluginLoader : IAsyncDisposable
                 MerdPluginManifest? manifest = null;
                 try
                 {
-                    manifest = ReadManifest(packagePath, source.Origin);
+                    manifest = MerdPluginManifestReader.Read(packagePath, source.Origin);
                     if (!discoveredIds.Add(manifest.Id))
                     {
                         throw new InvalidDataException($"Duplicate plug-in identifier '{manifest.Id}'.");
@@ -149,12 +142,12 @@ public sealed class MerdPluginLoader : IAsyncDisposable
                     if (source.Origin == MerdPluginOrigin.External)
                     {
                         var trustedHash = settings.TrustedPackageHashes[manifest.Id];
-                        loadPath = PrepareVerifiedPackage(
+                        loadPath = _verifiedCache.Prepare(
                             packagePath,
                             manifest.Id,
                             trustedHash,
                             cancellationToken);
-                        var verifiedManifest = ReadManifest(loadPath, source.Origin);
+                        var verifiedManifest = MerdPluginManifestReader.Read(loadPath, source.Origin);
                         if (!string.Equals(verifiedManifest.Id, manifest.Id, StringComparison.Ordinal))
                         {
                             throw new InvalidDataException("The verified plug-in identity does not match the discovered package.");
@@ -212,117 +205,6 @@ public sealed class MerdPluginLoader : IAsyncDisposable
         return new MerdPluginCatalog(entries, settings, settingsStore);
     }
 
-    private string PrepareVerifiedPackage(
-        string packagePath,
-        string pluginId,
-        string trustedHash,
-        CancellationToken cancellationToken)
-    {
-        if (trustedHash.Length != 64 || trustedHash.Any(character => !Uri.IsHexDigit(character)))
-        {
-            throw new InvalidDataException("The trusted plug-in fingerprint is invalid.");
-        }
-
-        if (!MerdIdentifiers.IsValid(pluginId))
-            throw new InvalidDataException($"Invalid plug-in identifier '{pluginId}'.");
-        var pluginCache = Path.Combine(_verifiedCacheDirectory, pluginId);
-        var destination = Path.Combine(pluginCache, trustedHash.ToUpperInvariant());
-        Directory.CreateDirectory(pluginCache);
-        if (Directory.Exists(destination))
-        {
-            if (string.Equals(
-                    ExternalPluginTrust.ComputeHash(destination),
-                    trustedHash,
-                    StringComparison.OrdinalIgnoreCase))
-            {
-                Directory.SetLastWriteTimeUtc(destination, _clock.UtcNow.UtcDateTime);
-                CleanupVerifiedVersions(pluginCache, destination);
-                return destination;
-            }
-            Directory.Delete(destination, recursive: true);
-        }
-
-        var temporary = Path.Combine(pluginCache, $".{trustedHash}.{Guid.NewGuid():N}.tmp");
-        try
-        {
-            ExternalPluginTrust.CopyVerifiedPackage(
-                packagePath,
-                temporary,
-                trustedHash,
-                cancellationToken);
-            try
-            {
-                Directory.Move(temporary, destination);
-            }
-            catch (IOException) when (Directory.Exists(destination)
-                && string.Equals(
-                    ExternalPluginTrust.ComputeHash(destination),
-                    trustedHash,
-                    StringComparison.OrdinalIgnoreCase))
-            {
-                Directory.Delete(temporary, recursive: true);
-            }
-            CleanupVerifiedVersions(pluginCache, destination);
-            return destination;
-        }
-        finally
-        {
-            if (Directory.Exists(temporary)) Directory.Delete(temporary, recursive: true);
-        }
-    }
-
-    private void CleanupVerifiedVersions(string pluginCache, string activePath)
-    {
-        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        string[] stale;
-        try
-        {
-            stale = Directory.EnumerateDirectories(pluginCache)
-                .Where(path => !string.Equals(Path.GetFullPath(path), Path.GetFullPath(activePath), comparison))
-                .Where(path => !path.EndsWith(".tmp", comparison))
-                .OrderByDescending(Directory.GetLastWriteTimeUtc)
-                .Skip(1)
-                .ToArray();
-        }
-        catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
-        {
-            _reportError?.Invoke(exception, "scan the verified plug-in cache");
-            return;
-        }
-        foreach (var path in stale)
-        {
-            TryDeleteCacheDirectory(path);
-        }
-
-        var cutoff = _clock.UtcNow.UtcDateTime.AddDays(-1);
-        try
-        {
-            foreach (var path in Directory.EnumerateDirectories(pluginCache, "*.tmp", SearchOption.TopDirectoryOnly))
-            {
-                if (Directory.GetLastWriteTimeUtc(path) < cutoff)
-                {
-                    TryDeleteCacheDirectory(path);
-                }
-            }
-        }
-        catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
-        {
-            _reportError?.Invoke(exception, "scan temporary verified plug-in cache entries");
-        }
-    }
-
-    private void TryDeleteCacheDirectory(string path)
-    {
-        try
-        {
-            Directory.Delete(path, recursive: true);
-        }
-        catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
-        {
-            _reportError?.Invoke(exception, "clean the verified plug-in cache");
-        }
-    }
-
     private static bool IsConfiguredEnabled(
         MerdPluginSettings settings,
         string pluginId,
@@ -336,24 +218,6 @@ public sealed class MerdPluginLoader : IAsyncDisposable
         return settings.Enabled.TryGetValue(pluginId, out var externalEnabled)
             && externalEnabled
             && ExternalPluginTrust.Matches(settings, pluginId, packagePath);
-    }
-
-    private static MerdPluginManifest ReadManifest(string packagePath, MerdPluginOrigin origin)
-    {
-        var manifestPath = Path.Combine(packagePath, "plugin.json");
-        if (!File.Exists(manifestPath))
-        {
-            throw new FileNotFoundException("Plug-in manifest is missing.", manifestPath);
-        }
-        var info = new FileInfo(manifestPath);
-        if (info.Length > 1024L * 1024L)
-        {
-            throw new InvalidDataException("Plug-in manifest is too large.");
-        }
-        var manifest = JsonSerializer.Deserialize<MerdPluginManifest>(File.ReadAllText(manifestPath), ManifestJson)
-            ?? throw new InvalidDataException("Plug-in manifest is invalid.");
-        manifest.Validate(packagePath, origin);
-        return manifest;
     }
 
     private async Task LoadPackageAsync(
