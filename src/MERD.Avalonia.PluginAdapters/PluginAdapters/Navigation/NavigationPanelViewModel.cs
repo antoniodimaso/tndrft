@@ -49,6 +49,7 @@ internal sealed partial class NavigationPanelViewModel : ObservableObject, IDisp
         DeleteNodeCommand = new AsyncRelayCommand(
             () => RunAsync(DeleteSelectedAsync, "delete an item"), () => SelectedNode is not null);
         _session.ProjectChanged += OnProjectChanged;
+        _session.StructureChanged += OnStructureChanged;
         _navigator.NavigationChanged += OnNavigationChanged;
         RebuildTree(_navigator.SelectedNodeId ?? _session.CurrentPageNodeId);
         _ = LoadExpansionAsync();
@@ -115,6 +116,7 @@ internal sealed partial class NavigationPanelViewModel : ObservableObject, IDisp
     {
         var node = SelectedNode;
         if (node is null || !await _context.Interactions.ConfirmAsync($"Delete '{node.Title}' and its contents?")) return;
+        await _stateCoordinator.FlushAsync(_context.ShutdownToken);
         if (!_structure.Delete(node.Model))
         {
             await _context.Interactions.ShowInfoAsync("The last page cannot be deleted.");
@@ -149,6 +151,13 @@ internal sealed partial class NavigationPanelViewModel : ObservableObject, IDisp
     }
 
     private void OnProjectChanged(object? sender, EventArgs e) => RebuildTree(_session.CurrentPageNodeId);
+    private void OnStructureChanged(object? sender, EventArgs e)
+    {
+        var selectedId = _navigator.SelectedNodeId ?? _session.CurrentPageNodeId;
+        if (selectedId is not { } id || !_session.Index.TryGetNode(id, out _))
+            selectedId = _session.Snapshot.FindFirstPage()?.Id;
+        RebuildTree(selectedId);
+    }
     private void OnNavigationChanged(object? sender, MerdWorkspaceNavigationChangedEventArgs e) => SelectedNode = Find(e.NodeId);
 
     private void RebuildTree(Guid? selectedId, bool captureExpansion = true)
@@ -224,6 +233,7 @@ internal sealed partial class NavigationPanelViewModel : ObservableObject, IDisp
         if (_disposed) return;
         _disposed = true;
         _session.ProjectChanged -= OnProjectChanged;
+        _session.StructureChanged -= OnStructureChanged;
         _navigator.NavigationChanged -= OnNavigationChanged;
         UnsubscribeExpansion();
         CaptureExpansion();

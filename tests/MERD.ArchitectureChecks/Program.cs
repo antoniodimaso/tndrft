@@ -1052,6 +1052,28 @@ public sealed partial class MerdArchitectureTests : IDisposable
             "A newer navigation request was dropped while an earlier page was flushing.");
     }
 
+    static void CheckStructuralDeletionInvalidatesEditorPage()
+    {
+        var project = MerdProject.CreateNew("Delete");
+        var first = project.Document.FindFirstPage()!;
+        var second = DocumentNode.PageNode("Second");
+        project = project with { Document = project.Document with { Nodes = project.Document.Nodes.Add(second) } };
+        var session = new DocumentSession();
+        session.LoadDocument(project, path: null, isDirty: false);
+        var editor = new RecordingEditorGateway();
+        using var navigator = new WorkspaceNavigator(session, editor, new ImmediateStateCoordinator());
+
+        navigator.NavigateAsync(first.Id).GetAwaiter().GetResult();
+        Assert(editor.LastPageId == first.Page!.Id, "The initial page was not shown in the editor.");
+        Assert(new DocumentStructureService(session).Delete(first), "The selected page could not be deleted.");
+        Assert(navigator.SelectedNodeId is null && editor.LastPageId is null,
+            "Deleting the selected page left a stale page selected in the editor.");
+
+        navigator.NavigateAsync(second.Id).GetAwaiter().GetResult();
+        Assert(editor.LastPageId == second.Page!.Id,
+            "The editor could not navigate after the selected page was deleted.");
+    }
+
     static void CheckCancellationPropagation()
     {
         using var cancellation = new CancellationTokenSource();
@@ -2096,6 +2118,12 @@ public sealed partial class MerdArchitectureTests : IDisposable
         }
 
         public void ReleaseFirstFlush() => _release.TrySetResult(true);
+    }
+
+    sealed class ImmediateStateCoordinator : IDocumentStateCoordinator
+    {
+        public void Register(Func<CancellationToken, Task> flushParticipant) { }
+        public Task FlushAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
     sealed class RecordingEditorGateway : IPageEditorGateway

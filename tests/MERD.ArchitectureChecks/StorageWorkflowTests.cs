@@ -18,6 +18,7 @@ public sealed partial class MerdArchitectureTests
     [Fact] public void FailedSavePreservesLiveSession() => CheckFailedSavePreservesSession();
     [Fact] public void ConcurrentEditsRemainDirtyAfterSave() => CheckConcurrentEditDuringSave();
     [Fact] public void LatestNavigationRequestWins() => CheckLatestNavigationWins();
+    [Fact] public void StructuralDeletionInvalidatesEditorPage() => CheckStructuralDeletionInvalidatesEditorPage();
     [Fact] public void OperationCancellationIsPreserved() => CheckCancellationPropagation();
     [Fact] public void ExportUsesAnIsolatedSnapshot() => CheckExportSnapshotIsolation();
     [Fact] public void SnapshotsShareImmutableAssets() => CheckSnapshotAssetSharing();

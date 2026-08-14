@@ -23,6 +23,7 @@ public sealed class WorkspaceNavigator : IMerdWorkspaceNavigator, IDisposable
         _editor = editor;
         _stateCoordinator = stateCoordinator;
         _session.ProjectChanged += OnProjectChanged;
+        _session.StructureChanged += OnStructureChanged;
     }
 
     public Guid? SelectedNodeId { get; private set; }
@@ -82,11 +83,30 @@ public sealed class WorkspaceNavigator : IMerdWorkspaceNavigator, IDisposable
         NavigationChanged?.Invoke(this, new MerdWorkspaceNavigationChangedEventArgs(null, null, false));
     }
 
+    private void OnStructureChanged(object? sender, EventArgs e)
+    {
+        if (SelectedNodeId is not { } selectedNodeId
+            || _session.Index.TryGetNode(selectedNodeId, out _))
+        {
+            return;
+        }
+
+        // A structural command removed the page currently held by the editor.
+        // Invalidate pending navigation and clear the stale page before any
+        // later flush can attempt to commit it again.
+        Interlocked.Increment(ref _latestRequest);
+        SelectedNodeId = null;
+        IsPageSelected = false;
+        _editor.Clear();
+        NavigationChanged?.Invoke(this, new MerdWorkspaceNavigationChangedEventArgs(null, null, false));
+    }
+
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
         _session.ProjectChanged -= OnProjectChanged;
+        _session.StructureChanged -= OnStructureChanged;
         _navigationGate.Dispose();
         GC.SuppressFinalize(this);
     }
