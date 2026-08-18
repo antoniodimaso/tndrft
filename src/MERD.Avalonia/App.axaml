@@ -175,6 +175,7 @@
     </Style>
 
     <Style Selector="Button.toolbar">
+      <Setter Property="Focusable" Value="False" />
       <Setter Property="MinWidth" Value="32" />
       <Setter Property="MinHeight" Value="30" />
       <Setter Property="Padding" Value="6,3" />
@@ -184,6 +185,7 @@
       <Setter Property="BorderBrush" Value="{DynamicResource MerdBorderBrush}" />
     </Style>
     <Style Selector="ToggleButton.toolbar">
+      <Setter Property="Focusable" Value="False" />
       <Setter Property="MinWidth" Value="32" />
       <Setter Property="MinHeight" Value="30" />
       <Setter Property="Padding" Value="6,3" />
