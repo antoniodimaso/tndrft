@@ -72,7 +72,11 @@ public sealed class DocumentSession
         if (!result.Succeeded || change is null) return result;
 
         _lifecycle.Changed();
-        if (command.ChangesStructure) StructureChanged?.Invoke(this, EventArgs.Empty);
+        if (command.ChangesStructure)
+        {
+            _selection.Reconcile(_store.Index);
+            StructureChanged?.Invoke(this, EventArgs.Empty);
+        }
         DocumentChanged?.Invoke(this, change);
         StateChanged?.Invoke(this, EventArgs.Empty);
         return result;

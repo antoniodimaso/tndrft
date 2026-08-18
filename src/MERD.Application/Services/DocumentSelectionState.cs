@@ -23,6 +23,18 @@ internal sealed class DocumentSelectionState
         return OperationResult.Success();
     }
 
+    public void Reconcile(DocumentIndex index)
+    {
+        if (CurrentPageNodeId is { } currentPageId
+            && index.TryGetNode(currentPageId, out var currentPage)
+            && currentPage?.IsPage == true)
+        {
+            return;
+        }
+
+        CurrentPageNodeId = index.FirstPageId;
+    }
+
     private static Guid? ResolveSavedPage(MerdProject project, DocumentIndex index)
     {
         if (project.Document.LastActivePageNodeId is { } savedId

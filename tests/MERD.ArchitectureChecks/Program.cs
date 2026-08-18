@@ -1066,6 +1066,8 @@ public sealed partial class MerdArchitectureTests : IDisposable
         navigator.NavigateAsync(first.Id).GetAwaiter().GetResult();
         Assert(editor.LastPageId == first.Page!.Id, "The initial page was not shown in the editor.");
         Assert(new DocumentStructureService(session).Delete(first), "The selected page could not be deleted.");
+        Assert(session.CurrentPageNodeId == second.Id,
+            "Deleting the selected page left the document session pointing to a removed page.");
         Assert(navigator.SelectedNodeId is null && editor.LastPageId is null,
             "Deleting the selected page left a stale page selected in the editor.");
 
@@ -1744,6 +1746,11 @@ public sealed partial class MerdArchitectureTests : IDisposable
                && desktopProject.Contains("MERD.Avalonia.PluginAdapters", StringComparison.Ordinal)
                && !Directory.Exists(Path.Combine(root, "src", "MERD.Avalonia", "PluginAdapters")),
             "Native plug-in UI is not owned exclusively by the host adapter module.");
+        foreach (var pluginId in new[] { "MERD.Plugin.Dictionary", "MERD.Plugin.Navigation", "MERD.Plugin.Lectern" })
+        {
+            Assert(!desktopProject.Contains(pluginId, StringComparison.Ordinal),
+                $"The desktop host directly references {pluginId} instead of using the adapter module.");
+        }
         Assert(!File.Exists(Path.Combine(root, "src", "MERD.Extensibility", "Services", "MerdHostContext.cs")),
             "The host service locator still exists after typed adapter migration.");
         var mainWindow = File.ReadAllText(Path.Combine(root, "src", "MERD.Avalonia", "Views", "MainWindow.axaml.cs"));
