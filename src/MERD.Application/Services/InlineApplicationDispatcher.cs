@@ -2,7 +2,7 @@ using MERD.Application.Abstractions;
 
 namespace MERD.Application.Services;
 
-/// <summary>Default dispatcher for hosts and tests without a dedicated UI thread.</summary>
+
 public sealed class InlineApplicationDispatcher : IApplicationDispatcher
 {
     public static InlineApplicationDispatcher Instance { get; } = new();

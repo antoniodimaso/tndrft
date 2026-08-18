@@ -449,7 +449,7 @@ public sealed class MerdPluginLoader : IAsyncDisposable
                     string.Equals(assembly.GetName().Name, name, StringComparison.Ordinal));
                 if (shared is not null) return shared;
                 try { return AssemblyLoadContext.Default.LoadFromAssemblyName(assemblyName); }
-                catch (FileNotFoundException) { /* Resolve from the package below. */ }
+                catch (FileNotFoundException) { }
             }
             var path = _resolver.ResolveAssemblyToPath(assemblyName);
             return path is null ? null : LoadFromAssemblyPath(path);

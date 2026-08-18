@@ -17,10 +17,10 @@ using MERD.Presentation.Abstractions;
 
 namespace MERD.Avalonia.Editor;
 
-/// <summary>
-/// Adapter between the platform-neutral editor gateway and Avalonia NativeWebView.
-/// Tiptap only exchanges versioned JSON messages with this class.
-/// </summary>
+
+
+
+
 public sealed class NativeWebEditorGateway : IPageEditorGateway, IEditorTransport, IEditorTransferManager, IDisposable
 {
     private const int MaxTransferCharacters = EditorProtocol.MaxDocumentTransferCharacters;
@@ -226,11 +226,11 @@ public sealed class NativeWebEditorGateway : IPageEditorGateway, IEditorTranspor
     public void SetZoom(double zoomFactor)
         => _commands.SetZoom(zoomFactor);
 
-    /// <summary>
-    /// Sends a top-level block replacement/removal without replacing the
-    /// complete page snapshot. Snapshot loading remains the compatibility
-    /// fallback for initial load and recovery.
-    /// </summary>
+
+
+
+
+
     public bool TryApplyIncrementalUpdate(DocumentBlock block, long revision)
     {
         ArgumentNullException.ThrowIfNull(block);

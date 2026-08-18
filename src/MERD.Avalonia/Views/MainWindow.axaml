@@ -67,7 +67,7 @@
 
     </Menu>
 
-    <!-- Compact command bar. Related controls are grouped by spacing, without repeated divider lines. -->
+
     <Border Grid.Row="1"
             Background="{DynamicResource MerdChromeBrush}"
             BorderBrush="{DynamicResource MerdBorderBrush}"

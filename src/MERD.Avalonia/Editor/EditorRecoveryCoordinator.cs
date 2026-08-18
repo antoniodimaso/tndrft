@@ -3,7 +3,7 @@ using MERD.Editor.Contracts;
 
 namespace MERD.Avalonia.Editor;
 
-/// <summary>Re-establishes a valid page generation after a WebView timeout.</summary>
+
 internal sealed class EditorRecoveryCoordinator(
     IErrorHandler errors,
     EditorPendingMessageQueue pending,

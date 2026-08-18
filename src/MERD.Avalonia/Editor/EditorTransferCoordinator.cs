@@ -9,7 +9,7 @@ using MERD.Extensibility.Contracts;
 
 namespace MERD.Avalonia.Editor;
 
-/// <summary>Owns page, snapshot and asset transfers while preserving generation cancellation.</summary>
+
 internal sealed class EditorTransferCoordinator(
     EditorPageSession pageSession,
     EditorWebViewLifecycle lifecycle,

@@ -3,7 +3,7 @@ using MERD.Domain.Documents;
 
 namespace MERD.Avalonia.Editor;
 
-/// <summary>Owns all state whose validity is scoped to one WebView page generation.</summary>
+
 internal sealed class EditorPageSession : IDisposable
 {
     public int Generation { get; set; }

@@ -12,10 +12,10 @@ using static MERD.Avalonia.Editor.TiptapStyleMapper;
 
 namespace MERD.Avalonia.Editor;
 
-/// <summary>
-/// Converts the platform-neutral MERD document model to and from Tiptap JSON.
-/// No Avalonia or WebView types cross this boundary.
-/// </summary>
+
+
+
+
 public sealed class TiptapDocumentMapper : IMerdEditorMappingContext
 {
     private readonly TiptapPluginContentMapper _pluginContent;

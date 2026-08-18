@@ -84,7 +84,7 @@ public static class DocumentExporterSafety
             TryDeleteDirectory(stagingDirectory, reportCleanupError);
         }
 
-        // Cleanup is intentionally best-effort after the new file and its sidecars are committed.
+
         foreach (var (_, backup) in backups) TryDeleteDirectory(backup, reportCleanupError);
         if (exporter is IDocumentExportArtifactCleaner cleaner)
         {

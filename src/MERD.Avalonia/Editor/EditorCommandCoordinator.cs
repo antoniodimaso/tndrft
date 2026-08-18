@@ -8,7 +8,7 @@ using MERD.Presentation.Abstractions;
 
 namespace MERD.Avalonia.Editor;
 
-/// <summary>Coordinates user-facing editor commands without owning WebView transport.</summary>
+
 internal sealed class EditorCommandCoordinator(
     IErrorHandler errors,
     EditorWebViewLifecycle lifecycle,

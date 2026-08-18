@@ -4,7 +4,7 @@ using MERD.Domain.Documents;
 
 namespace MERD.Application.Results;
 
-/// <summary>An O(1), immutable view of a document revision.</summary>
+
 public sealed class DocumentSnapshot
 {
     private readonly MerdProject _project;

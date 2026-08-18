@@ -2,11 +2,11 @@ using System.Collections.Immutable;
 
 namespace MERD.Application.Results;
 
-/// <summary>
-/// Describes the smallest known portion of a document changed by a command.
-/// Empty identifier sets with <see cref="AffectsEntireDocument"/> set mean that
-/// consumers must conservatively refresh their complete view.
-/// </summary>
+
+
+
+
+
 public sealed record DocumentChangeSet(
     ImmutableHashSet<Guid> NodeIds,
     ImmutableHashSet<Guid> PageIds,

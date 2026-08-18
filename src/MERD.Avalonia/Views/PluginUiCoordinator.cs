@@ -128,7 +128,7 @@ internal sealed class PluginUiCoordinator(
                     panel,
                     ToToolPanelPlacement(registered.Contribution.DefaultPlacement),
                     registered.Contribution.DefaultSize);
-                panel = null; // ToolPanelManager owns the lifetime after registration.
+                panel = null;
                 _registeredPanelIds.Add(registered.Contribution.Id);
             }
             catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))

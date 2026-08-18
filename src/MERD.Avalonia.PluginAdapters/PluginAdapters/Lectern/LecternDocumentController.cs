@@ -10,7 +10,7 @@ internal sealed record PreparedLecternPdf(
     ProjectAsset Asset,
     Guid? PreviousAssetId);
 
-/// <summary>Owns Lectern document state and PDF asset transactions, independently of the view.</summary>
+
 internal sealed class LecternDocumentController : IDisposable
 {
     private readonly DocumentSession _session;

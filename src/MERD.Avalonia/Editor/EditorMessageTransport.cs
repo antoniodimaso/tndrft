@@ -4,7 +4,7 @@ using MERD.Editor.Contracts;
 
 namespace MERD.Avalonia.Editor;
 
-/// <summary>Serializes, queues, sends and observes messages crossing the WebView boundary.</summary>
+
 internal sealed class EditorMessageTransport(
     IErrorHandler errors,
     EditorPendingMessageQueue pending,

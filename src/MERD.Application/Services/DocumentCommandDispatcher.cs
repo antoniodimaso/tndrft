@@ -29,10 +29,10 @@ internal sealed class DocumentCommandDispatcher(DocumentStore store, IClock cloc
         var commandResult = command.Execute(store.Project);
         if (!commandResult.Operation.Succeeded) return commandResult.Operation;
 
-        // Immutable commands represent a successful no-op by returning the
-        // current project instance. Do not manufacture a new revision for it:
-        // doing so would mark the document dirty even though its content did
-        // not change.
+
+
+
+
         if (ReferenceEquals(commandResult.Project, store.Project))
         {
             return commandResult.Operation;

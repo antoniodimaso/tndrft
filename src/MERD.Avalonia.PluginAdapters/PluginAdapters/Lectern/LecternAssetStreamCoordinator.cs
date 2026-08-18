@@ -3,7 +3,7 @@ using MERD.Domain.Assets;
 
 namespace MERD.Avalonia.PluginAdapters.Lectern;
 
-/// <summary>Streams a prepared PDF asset to the Lectern JavaScript viewer.</summary>
+
 internal sealed class LecternAssetStreamCoordinator(Func<string, CancellationToken, Task> invokeScript)
 {
     private const int TransferChunkBytes = 64 * 1024;

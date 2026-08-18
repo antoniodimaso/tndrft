@@ -45,7 +45,7 @@ internal static class Program
         }
         catch
         {
-            // Last-resort logging must never replace the original failure.
+
         }
     }
 }

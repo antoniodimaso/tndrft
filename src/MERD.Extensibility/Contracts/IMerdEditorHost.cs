@@ -2,9 +2,9 @@ using System.Text.Json.Nodes;
 
 namespace MERD.Extensibility.Contracts;
 
-/// <summary>
-/// Stable host operations available to editor plug-ins without exposing the main window view model.
-/// </summary>
+
+
+
 public interface IMerdEditorHost
 {
     bool IsPageSelected { get; }

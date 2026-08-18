@@ -6,7 +6,7 @@ using MERD.Presentation.ViewModels;
 
 namespace MERD.Avalonia.Views;
 
-/// <summary>Coordinates toolbar controls with the main window view model.</summary>
+
 internal sealed class MainWindowBindingCoordinator : IDisposable
 {
     private readonly MainWindowViewModel _viewModel;

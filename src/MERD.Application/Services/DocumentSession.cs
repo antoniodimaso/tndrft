@@ -4,10 +4,10 @@ using MERD.Domain;
 
 namespace MERD.Application.Services;
 
-/// <summary>
-/// Public composition facade for document state. Storage, commands, queries,
-/// selection and lifecycle are owned by dedicated internal components.
-/// </summary>
+
+
+
+
 public sealed class DocumentSession
 {
     private readonly IClock _clock;

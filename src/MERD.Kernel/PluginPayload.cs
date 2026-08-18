@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 
 namespace MERD.Kernel;
 
-/// <summary>Immutable JSON object exchanged across extension boundaries.</summary>
+
 [JsonConverter(typeof(PluginPayloadJsonConverter))]
 public sealed class PluginPayload : IEquatable<PluginPayload>
 {
@@ -50,7 +50,7 @@ public sealed class PluginPayload : IEquatable<PluginPayload>
     public byte[] ToArray() => _utf8Json.ToArray();
     public string ToJson() => Encoding.UTF8.GetString(_utf8Json.AsSpan());
 
-    /// <summary>Creates a detached mutable object for JSON boundary adapters.</summary>
+
     public JsonObject ToJsonObject()
         => JsonNode.Parse(_utf8Json.AsSpan(), documentOptions: DocumentOptions)?.AsObject()
            ?? throw new JsonException("The plug-in payload is not a JSON object.");

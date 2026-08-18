@@ -3,7 +3,7 @@ using MERD.Application.Abstractions;
 
 namespace MERD.Avalonia.Editor;
 
-/// <summary>Owns the native WebView attachment and its navigation trust boundary.</summary>
+
 internal sealed class EditorWebViewLifecycle(IErrorHandler errors) : IDisposable
 {
     private NativeWebView? _webView;

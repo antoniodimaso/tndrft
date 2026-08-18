@@ -10,10 +10,10 @@ using MERD.Extensibility.Contracts;
 
 namespace MERD.Avalonia.PluginAdapters.Lectern;
 
-/// <summary>
-/// Coordinates Lectern's document workflow, WebView messages, and PDF loads.
-/// The view forwards lifecycle events here and retains only Avalonia wiring.
-/// </summary>
+
+
+
+
 internal sealed class LecternWorkflowCoordinator : IDisposable
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -103,7 +103,7 @@ internal sealed class LecternWorkflowCoordinator : IDisposable
         }
         catch (TimeoutException)
         {
-            // The continuously debounced state is already a safe fallback.
+
         }
         finally
         {
@@ -223,7 +223,7 @@ internal sealed class LecternWorkflowCoordinator : IDisposable
                     catch (Exception exception) when (exception is not OutOfMemoryException
                         and not StackOverflowException and not AccessViolationException)
                     {
-                        // Navigation or bridge injection may still be completing. Retry below.
+
                     }
                 }
                 await Task.Delay(ViewerReadyRetryDelay, cancellationToken);

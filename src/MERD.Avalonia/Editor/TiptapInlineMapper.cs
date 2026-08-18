@@ -5,7 +5,7 @@ using static MERD.Avalonia.Editor.TiptapStyleMapper;
 
 namespace MERD.Avalonia.Editor;
 
-/// <summary>Maps text, hard breaks, marks, and plug-in inline content.</summary>
+
 internal sealed class TiptapInlineMapper(TiptapPluginContentMapper plugins)
 {
     public JsonArray ToContent(IEnumerable<InlineRun> runs)

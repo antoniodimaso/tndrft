@@ -15,7 +15,7 @@ public interface IDocumentExporter
     Task ExportAsync(MerdProject project, string path, CancellationToken cancellationToken = default);
 }
 
-/// <summary>Marks a synchronous, CPU-heavy converter that should run on a worker thread.</summary>
+
 public interface IBackgroundDocumentConverter;
 
 public sealed record DocumentExportWarning(string Code, string Message);

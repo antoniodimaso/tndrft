@@ -51,9 +51,9 @@ finally
 
 static Metric Measure(string name, int iterations, Action action)
 {
-    // Warm up JIT and one-time runtime initialization before timing. Without
-    // this, the small structural benchmark can fail its gate because of setup
-    // noise rather than a product regression.
+
+
+
     action();
     GC.Collect();
     GC.WaitForPendingFinalizers();

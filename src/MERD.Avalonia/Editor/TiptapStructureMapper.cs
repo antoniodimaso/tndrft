@@ -8,7 +8,7 @@ using static MERD.Avalonia.Editor.TiptapStyleMapper;
 
 namespace MERD.Avalonia.Editor;
 
-/// <summary>Maps document structure while delegating inline and plug-in content to specialized collaborators.</summary>
+
 internal sealed class TiptapStructureMapper(
     TiptapInlineMapper inline,
     Func<PluginBlock, JsonObject> toPluginBlock,
@@ -47,9 +47,9 @@ internal sealed class TiptapStructureMapper(
             throw new InvalidDataException("The editor document has no content array.");
         }
 
-        // A flush after loading or saving can return the exact document that
-        // was sent to the editor. Keep the existing immutable instance in
-        // that case so the session does not manufacture a dirty revision.
+
+
+
         if (JsonNode.DeepEquals(ToDocument(target), document))
         {
             return target;

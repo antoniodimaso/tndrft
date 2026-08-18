@@ -3,7 +3,7 @@ using MERD.Plugin.SDK;
 
 namespace MERD.Extensibility.Contracts;
 
-/// <summary>Registers declarative contributions exposed by a plug-in package.</summary>
+
 public interface IMerdContributionProvider
 {
     void RegisterContributions(IMerdPluginRegistry registry);

@@ -2,7 +2,7 @@ using MERD.Application.Abstractions;
 
 namespace MERD.Avalonia.PluginAdapters;
 
-/// <summary>Owns asynchronous UI work until completion and reports every recoverable failure.</summary>
+
 internal sealed class UiTaskRunner(IErrorHandler errors) : IDisposable
 {
     private readonly HashSet<Task> _tasks = [];
@@ -33,7 +33,7 @@ internal sealed class UiTaskRunner(IErrorHandler errors) : IDisposable
         }
         catch (OperationCanceledException)
         {
-            // A newer view/document operation superseded this work.
+
         }
         catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
         {

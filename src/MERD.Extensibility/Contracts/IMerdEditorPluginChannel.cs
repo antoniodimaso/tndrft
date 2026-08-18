@@ -2,10 +2,10 @@ using System.Text.Json.Nodes;
 
 namespace MERD.Extensibility.Contracts;
 
-/// <summary>
-/// Narrow, plug-in-safe channel for messages exchanged with editor extensions.
-/// It deliberately does not expose page loading, document persistence, or editor UI controls.
-/// </summary>
+
+
+
+
 public interface IMerdEditorPluginChannel
 {
     bool IsAttached { get; }

@@ -2,7 +2,7 @@ using MERD.Plugin.SDK;
 
 namespace MERD.Avalonia.PluginAdapters.PluginAdapters;
 
-/// <summary>Coalesces small panel-state writes and exposes an explicit drain point.</summary>
+
 internal sealed class PluginPanelStateWriter
 {
     private static readonly TimeSpan Debounce = TimeSpan.FromMilliseconds(150);
@@ -87,7 +87,7 @@ internal sealed class PluginPanelStateWriter
                 }
                 catch (OperationCanceledException)
                 {
-                    // Shutdown cancellation is handled by the settings write below.
+
                 }
             }
 
@@ -110,8 +110,8 @@ internal sealed class PluginPanelStateWriter
             }
             catch (ObjectDisposedException)
             {
-                // The host may dispose the settings store immediately after the
-                // final state flush during shutdown. There is no work left to retry.
+
+
                 return;
             }
             catch (Exception exception)

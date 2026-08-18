@@ -91,10 +91,10 @@ internal sealed class OwnedZipEntryStream(Stream inner, ZipArchive owner) : Stre
     }
 }
 
-/// <summary>
-/// Appends independent ZIP segments followed by a fixed trailer. A segment becomes
-/// committed only when its trailer has been flushed, so incomplete tails are ignored.
-/// </summary>
+
+
+
+
 internal sealed class MerdZipRevisionStore : IZipRevisionStore
 {
     private static readonly byte[] Magic = "MERDREV2"u8.ToArray();

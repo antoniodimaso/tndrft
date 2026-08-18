@@ -3,7 +3,7 @@ using MERD.Presentation.Abstractions;
 
 namespace MERD.Avalonia.Editor;
 
-/// <summary>Owns the lifecycle of request/response operations crossing the WebView boundary.</summary>
+
 internal sealed class EditorOperationRegistry
 {
     private readonly ConcurrentDictionary<string, TaskCompletionSource<bool>> _snapshots = new();

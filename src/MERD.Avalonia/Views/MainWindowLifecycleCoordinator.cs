@@ -6,7 +6,7 @@ using MERD.Presentation.ViewModels;
 
 namespace MERD.Avalonia.Views;
 
-/// <summary>Coordinates fatal recovery and the asynchronous application shutdown boundary.</summary>
+
 internal sealed class MainWindowLifecycleCoordinator(
     DocumentSession session,
     IDocumentRecoveryService recovery,

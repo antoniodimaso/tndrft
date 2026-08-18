@@ -77,7 +77,7 @@ public interface IClock
     DateTimeOffset UtcNow { get; }
 }
 
-/// <summary>Marshals state mutations onto the application-owned synchronization context.</summary>
+
 public interface IApplicationDispatcher
 {
     Task InvokeAsync(Action action, CancellationToken cancellationToken = default);
@@ -117,13 +117,13 @@ public interface IAssetFileReader
     Task<AssetFileContent> ReadAsync(string path, CancellationToken cancellationToken = default);
 }
 
-/// <summary>Declares sidecar directories produced together with an exported document.</summary>
+
 public interface IDocumentExportArtifactProvider
 {
     IReadOnlyList<string> GetAuxiliaryDirectoryPaths(string documentPath);
 }
 
-/// <summary>Removes auxiliary export versions that are no longer referenced by the committed document.</summary>
+
 public interface IDocumentExportArtifactCleaner
 {
     void CleanupObsoleteArtifacts(string documentPath, IReadOnlyList<string> committedDirectoryPaths);

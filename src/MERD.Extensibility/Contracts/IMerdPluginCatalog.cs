@@ -33,7 +33,7 @@ public interface IMerdPluginSettingsStore
     Task SaveAsync(MerdPluginSettings settings, CancellationToken cancellationToken = default);
 }
 
-/// <summary>Persistent, namespaced key/value settings exposed through the versioned plug-in SDK.</summary>
+
 public interface IMerdPluginValueSettingsStore
 {
     Task<string?> GetValueAsync(string pluginId, string key, CancellationToken cancellationToken = default);

@@ -71,9 +71,7 @@ for (const directory of (await readdir(sourceRoot, { withFileTypes: true })).fil
       const symbols = join(buildRoot, dependency.name.replace(/\.dll$/i, '.pdb'))
       try {
         if ((await stat(symbols)).isFile()) await copyFile(symbols, join(destination, dependency.name.replace(/\.dll$/i, '.pdb')))
-      } catch {
-        // Third-party dependencies usually do not ship symbols.
-      }
+      } catch {}
     }
   }
 
@@ -82,26 +80,20 @@ for (const directory of (await readdir(sourceRoot, { withFileTypes: true })).fil
     const optionalPath = join(buildRoot, assemblyName.replace(/\.dll$/i, extension))
     try {
       if ((await stat(optionalPath)).isFile()) await copyFile(optionalPath, join(destination, optionalPath.split(/[\\/]/).pop()))
-    } catch {
-      // Optional diagnostics/dependency metadata may not be emitted in every configuration.
-    }
+    } catch {}
   }
 
   const bundlePath = join(packageRoot, 'bundle')
   try {
     if ((await stat(bundlePath)).isDirectory()) await cp(bundlePath, destination, { recursive: true })
-  } catch {
-    // Most native plug-ins embed their resources in the assembly.
-  }
+  } catch {}
 
   const iconDirectory = join(packageRoot, 'Assets')
   try {
     if ((await stat(iconDirectory)).isDirectory()) {
       await cp(iconDirectory, join(destination, 'Assets'), { recursive: true })
     }
-  } catch {
-    // Plug-ins without package-owned icons do not need an Assets directory.
-  }
+  } catch {}
 
   for (const resourceDirectory of ['LatoFont']) {
     const resourcePath = join(buildRoot, resourceDirectory)
@@ -109,8 +101,6 @@ for (const directory of (await readdir(sourceRoot, { withFileTypes: true })).fil
       if ((await stat(resourcePath)).isDirectory()) {
         await cp(resourcePath, join(destination, resourceDirectory), { recursive: true })
       }
-    } catch {
-      // Optional runtime resources are package-specific.
-    }
+    } catch {}
   }
 }

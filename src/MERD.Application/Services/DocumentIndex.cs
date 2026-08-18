@@ -5,10 +5,10 @@ using MERD.Domain.Documents;
 
 namespace MERD.Application.Services;
 
-/// <summary>
-/// Immutable lookup tables for one document revision. Local immutable changes
-/// refresh only the structurally changed paths and share every unaffected table entry.
-/// </summary>
+
+
+
+
 public sealed class DocumentIndex
 {
     private readonly ImmutableDictionary<Guid, DocumentNode> _nodes;

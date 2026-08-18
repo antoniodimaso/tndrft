@@ -18,9 +18,9 @@ import {
 import 'pdfjs-dist/legacy/web/pdf_viewer.css'
 import './lectern.css'
 
-// PDFViewer.setDocument accepts null at runtime to detach the current document,
-// but pdfjs-dist 6.2.108 declares only the non-null overload. Keep the API
-// correction local so document teardown remains complete and type-safe elsewhere.
+
+
+
 declare module 'pdfjs-dist/legacy/web/pdf_viewer.mjs' {
   interface PDFViewer {
     setDocument(pdfDocument: PDFDocumentProxy | null): void
@@ -37,10 +37,10 @@ type LecternOpenOptions = {
 
 type LecternTheme = Record<string, string>
 
-// Some embedded WebViews reject module workers and dynamic imports from the
-// local file:// origin. Expose the bundled handler so PDF.js can fall back to
-// its in-process worker implementation without importing pdf.worker.mjs at
-// runtime from that origin.
+
+
+
+
 ;(globalThis as typeof globalThis & {
   pdfjsWorker?: { WorkerMessageHandler: typeof WorkerMessageHandler }
 }).pdfjsWorker = { WorkerMessageHandler }
@@ -86,9 +86,9 @@ function assetUrl(relativePath: string): string {
   return new URL(relativePath, document.baseURI).toString()
 }
 
-// Use the bundled worker as a real module URL. Blob URLs are not reliably
-// importable by the embedded WebView and can make PDF.js fall back to a fake
-// worker that fails with a `blob:null/...` dynamic-import error.
+
+
+
 GlobalWorkerOptions.workerSrc = assetUrl('pdf.worker.mjs')
 
 const eventBus = new EventBus()
@@ -245,7 +245,7 @@ async function destroyDocument(): Promise<void> {
     try {
       await task.destroy()
     } catch {
-      // A failed or superseded load may already have stopped its worker.
+
     }
   }
 }
@@ -453,8 +453,8 @@ window.lecternHost = {
   },
 }
 
-// The native bridge can be installed shortly after this inline module executes.
-// Keep announcing until Avalonia confirms receipt by starting normal traffic.
+
+
 if (!announceReady()) {
   const readyTimer = window.setInterval(() => {
     if (announceReady()) window.clearInterval(readyTimer)

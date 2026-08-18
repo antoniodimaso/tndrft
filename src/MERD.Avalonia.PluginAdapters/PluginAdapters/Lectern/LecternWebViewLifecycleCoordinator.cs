@@ -6,7 +6,7 @@ using MERD.UI.Contracts;
 
 namespace MERD.Avalonia.PluginAdapters.Lectern;
 
-/// <summary>Owns Lectern WebView navigation trust, startup, and serialized script execution.</summary>
+
 internal sealed class LecternWebViewLifecycleCoordinator : IDisposable
 {
     private readonly NativeWebView _webView;

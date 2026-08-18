@@ -655,7 +655,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
                 }
                 catch (InvalidDataException)
                 {
-                    // Expected: malformed packages must fail without changing application state.
+
                 }
             }
         }
@@ -722,8 +722,8 @@ public sealed partial class MerdArchitectureTests : IDisposable
                 }
                 catch (Exception exception) when (exception is InvalidDataException or JsonException)
                 {
-                    // Expected validation boundary. Resource exhaustion and unexpected
-                    // runtime exceptions are deliberately not swallowed by this test.
+
+
                 }
             }
         }

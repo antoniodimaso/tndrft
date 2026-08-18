@@ -2,7 +2,7 @@ using System.Collections.Immutable;
 
 namespace MERD.Plugin.SDK;
 
-/// <summary>Stable, host-neutral capabilities granted to one trusted in-process plug-in.</summary>
+
 public sealed record PluginContext(
     string PluginId,
     IPluginDocumentCapability Documents,

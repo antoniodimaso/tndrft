@@ -10,10 +10,10 @@ using MERD.UI.Contracts;
 
 namespace MERD.Avalonia.Composition;
 
-/// <summary>
-/// Adapts host-owned capabilities to the stable SDK without exposing the
-/// mutable service provider or Domain/Application types to a V2 plug-in.
-/// </summary>
+
+
+
+
 internal sealed class MerdPluginContextFactory(
     DocumentSession session,
     IMerdWorkspaceNavigator navigator,

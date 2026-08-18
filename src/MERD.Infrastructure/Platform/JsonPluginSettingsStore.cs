@@ -139,8 +139,8 @@ public sealed class JsonPluginSettingsStore(IAppPaths paths) :
         try
         {
             var current = await LoadCoreAsync(cancellationToken).ConfigureAwait(false);
-            // The catalog owns only enablement and trust. Namespaced plug-in values
-            // are written through SetValueAsync and must survive a stale catalog save.
+
+
             current.Version = settings.Version;
             current.Enabled = new Dictionary<string, bool>(settings.Enabled, StringComparer.Ordinal);
             current.TrustedPackageHashes = new Dictionary<string, string>(

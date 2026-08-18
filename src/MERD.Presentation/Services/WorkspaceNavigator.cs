@@ -91,9 +91,9 @@ public sealed class WorkspaceNavigator : IMerdWorkspaceNavigator, IDisposable
             return;
         }
 
-        // A structural command removed the page currently held by the editor.
-        // Invalidate pending navigation and clear the stale page before any
-        // later flush can attempt to commit it again.
+
+
+
         Interlocked.Increment(ref _latestRequest);
         SelectedNodeId = null;
         IsPageSelected = false;

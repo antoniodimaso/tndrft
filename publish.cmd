@@ -109,7 +109,6 @@ if errorlevel 1 (
   exit /b 1
 )
 
-rem Native runtime symbols are useful only for diagnostics and are not required to run MERD.
 for %%F in ("%OUTPUT%\*.pdb") do if exist "%%~fF" del /q "%%~fF"
 
 echo Packaging native plug-ins...

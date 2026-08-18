@@ -6,7 +6,7 @@
     <ApplicationTitle>MERD</ApplicationTitle>
     <ApplicationManifest Condition="$([MSBuild]::IsOSPlatform('Windows'))">app.manifest</ApplicationManifest>
     <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
-    <!-- These views are instantiated through DI, so Avalonia's URI loader warning is intentional. -->
+
     <NoWarn>$(NoWarn);AVLN3001</NoWarn>
   </PropertyGroup>
 

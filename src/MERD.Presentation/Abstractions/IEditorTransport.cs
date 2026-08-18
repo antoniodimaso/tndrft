@@ -8,7 +8,7 @@ public sealed record EditorAcknowledgement(
     bool Accepted,
     string? Error = null);
 
-/// <summary>Transport boundary for typed editor messages and acknowledgements.</summary>
+
 public interface IEditorTransport
 {
     ValueTask<EditorAcknowledgement> SendAsync(
@@ -16,7 +16,7 @@ public interface IEditorTransport
         CancellationToken cancellationToken = default);
 }
 
-/// <summary>Streaming transfer boundary for large editor assets.</summary>
+
 public interface IEditorTransferManager
 {
     Task TransferAssetAsync(

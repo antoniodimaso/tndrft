@@ -5,7 +5,7 @@ using MERD.Extensibility.Contracts;
 
 namespace MERD.Avalonia.PluginAdapters.Lectern;
 
-/// <summary>Owns Lectern chrome state, zoom selection, and presentation-only updates.</summary>
+
 internal sealed class LecternPresentationCoordinator(
     TextBlock pdfNameText,
     TextBlock pageStatusText,

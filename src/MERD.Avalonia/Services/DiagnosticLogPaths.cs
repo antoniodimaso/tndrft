@@ -2,10 +2,10 @@ using System.Reflection;
 
 namespace MERD.Avalonia.Services;
 
-/// <summary>
-/// Keeps diagnostic files isolated by application version so logs from different
-/// UI implementations and releases cannot be mistaken for current failures.
-/// </summary>
+
+
+
+
 internal static class DiagnosticLogPaths
 {
     private const string UnknownVersion = "unknown";

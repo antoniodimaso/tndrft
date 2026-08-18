@@ -1,6 +1,6 @@
 namespace MERD.Infrastructure.Storage;
 
-/// <summary>Reopens one bounded content-addressed blob on demand.</summary>
+
 internal sealed class ZipAssetContent(
     string packagePath,
     ZipRevisionIndex revisionIndex,

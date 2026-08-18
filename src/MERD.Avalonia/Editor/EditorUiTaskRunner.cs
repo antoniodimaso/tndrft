@@ -2,7 +2,7 @@ using MERD.Application.Abstractions;
 
 namespace MERD.Avalonia.Editor;
 
-/// <summary>Keeps background UI operations owned and observes every terminal failure.</summary>
+
 internal sealed class EditorUiTaskRunner(Action<Exception, string, bool> report) : IDisposable
 {
     private readonly HashSet<Task> _tasks = [];
@@ -32,7 +32,7 @@ internal sealed class EditorUiTaskRunner(Action<Exception, string, bool> report)
         }
         catch (OperationCanceledException)
         {
-            // Superseded page work is expected during navigation and shutdown.
+
         }
         catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
         {

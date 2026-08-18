@@ -40,8 +40,8 @@ public sealed partial class UiCustomizationWindow : Window
             ColorList.SelectedIndex = 0;
         }
 
-        // Entering the editor previews the saved Customized palette once. Further
-        // changes remain debounced and update only the selected semantic brush.
+
+
         _themeService.PreviewCustomized(ToDictionary());
     }
 

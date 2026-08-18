@@ -8,14 +8,14 @@ using MERD.Plugin.SDK;
 
 namespace MERD.Avalonia.PluginAdapters.Dictionary;
 
-/// <summary>
-/// Maps the Dictionary plug-in payload to and from its editor node.
-///
-/// The nested definition content deliberately uses an explicit, small JSON
-/// representation. Serializing <see cref="DocumentBlock"/> directly would
-/// require polymorphic CLR metadata and would fail now that the Domain model
-/// is immutable and persistence-independent.
-/// </summary>
+
+
+
+
+
+
+
+
 public static class DefinitionContentAdapter
 {
     public static JsonObject ToEditor(PluginBlock block, IMerdEditorMappingContext context)

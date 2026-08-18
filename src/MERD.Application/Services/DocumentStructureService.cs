@@ -7,7 +7,7 @@ namespace MERD.Application.Services;
 
 public enum DocumentNodeMovePlacement { Before, Inside, After, Root }
 
-/// <summary>Structural operations expressed as atomic immutable document commands.</summary>
+
 public sealed class DocumentStructureService(DocumentSession session)
 {
     public DocumentNode AddChapter(DocumentNode? parent, string title)

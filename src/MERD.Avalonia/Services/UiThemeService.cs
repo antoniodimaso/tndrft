@@ -157,8 +157,8 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
             return;
         }
 
-        // Fluent aliases share the same brush instances, so a debounced preview only
-        // mutates one brush and still updates every control that uses that semantic color.
+
+
         if (string.Equals(key, "MerdSelectionBrush", StringComparison.Ordinal))
         {
             SetSystemAccentColors(resources, parsed);
@@ -478,7 +478,7 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
             return MerdUiTheme.Customized;
         }
 
-        // Any removed or unknown legacy theme falls back to the regular Modern appearance.
+
         return MerdUiTheme.Modern;
     }
 
@@ -527,7 +527,7 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
         public string? CustomizedFontFamily { get; init; }
         public double? CustomizedCornerRadius { get; init; }
 
-        // Legacy 0.2.8 fields, read only for migration.
+
         public Dictionary<string, string>? Colors { get; init; }
         public string? FontFamily { get; init; }
         public double? CornerRadius { get; init; }

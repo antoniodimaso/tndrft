@@ -15,7 +15,7 @@ public static class DocumentCommandResult
         => new(project, OperationResult.Failure<T>(error));
 }
 
-/// <summary>A pure transformation of one immutable project revision into another.</summary>
+
 public interface IDocumentCommand<T>
 {
     DocumentCommandResult<T> Execute(MerdProject project);

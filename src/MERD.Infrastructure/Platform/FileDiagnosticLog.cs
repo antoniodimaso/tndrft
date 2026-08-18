@@ -64,7 +64,7 @@ public sealed partial class FileDiagnosticLog : IDiagnosticLog
         }
         catch
         {
-            // Logging must never replace the original failure.
+
         }
     }
 

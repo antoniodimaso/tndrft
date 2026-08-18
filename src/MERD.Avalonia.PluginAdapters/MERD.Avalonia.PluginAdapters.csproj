@@ -4,7 +4,7 @@
     <RootNamespace>MERD.Avalonia.PluginAdapters</RootNamespace>
     <AssemblyName>MERD.Avalonia.PluginAdapters</AssemblyName>
     <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
-    <!-- LecternView is instantiated through the plug-in adapter factory, not the URI loader. -->
+
     <NoWarn>$(NoWarn);AVLN3001</NoWarn>
   </PropertyGroup>
   <ItemGroup>

@@ -6,7 +6,7 @@ using MERD.Avalonia.Services;
 
 namespace MERD.Avalonia.Views;
 
-/// <summary>Owns theme selection, editor palette propagation, and customization dialogs.</summary>
+
 internal sealed class MainWindowThemeCoordinator : IDisposable
 {
     private readonly Window _owner;

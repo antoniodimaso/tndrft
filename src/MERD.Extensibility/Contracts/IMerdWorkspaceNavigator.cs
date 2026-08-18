@@ -1,9 +1,9 @@
 namespace MERD.Extensibility.Contracts;
 
-/// <summary>
-/// Host-owned navigation boundary. Plug-ins navigate by stable document-node identity
-/// without depending on presentation view models or concrete windows.
-/// </summary>
+
+
+
+
 public interface IMerdWorkspaceNavigator
 {
     Guid? SelectedNodeId { get; }

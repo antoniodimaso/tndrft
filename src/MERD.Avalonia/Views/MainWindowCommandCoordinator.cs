@@ -9,7 +9,7 @@ using MERD.UI.Contracts;
 
 namespace MERD.Avalonia.Views;
 
-/// <summary>Owns window-level commands and tool-panel request wiring.</summary>
+
 internal sealed class MainWindowCommandCoordinator : IDisposable
 {
     private readonly Window _owner;

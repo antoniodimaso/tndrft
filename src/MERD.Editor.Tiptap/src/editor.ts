@@ -473,10 +473,6 @@ const PluginEnvelopeAttributes = Extension.create({
   },
 })
 
-// MERD list items are represented as one styled paragraph with inline runs.
-// StarterKit's default `paragraph block*` schema also permits block plug-ins
-// inside a list item, which cannot round-trip through the platform-neutral
-// ListItemContent model.
 const MerdListItem = ListItem.extend({
   content: 'paragraph',
 })
@@ -563,8 +559,6 @@ function handleEditorTab(view: any, event: KeyboardEvent): boolean {
     return true
   }
 
-  // Remove at most one indentation level from the line containing the cursor.
-  // This deliberately works inside code blocks as well as ordinary text blocks.
   const { $from } = selection
   const offset = $from.parentOffset
   const lineStartOffset = Math.max(0, $from.parent.textContent.lastIndexOf('\n', offset - 1) + 1)
@@ -672,10 +666,6 @@ function setTheme(payload: JsonRecord): void {
 
 function refreshEditorAfterDocumentLoad(): void {
   window.requestAnimationFrame(() => {
-    // Native WebView can defer painting nested editable node views after a
-    // document swap. Force a browser layout pass, then focus the existing
-    // ProseMirror view on the next frame so definition bodies are painted
-    // immediately instead of waiting for a user click.
     const editorDom = editor.view.dom as HTMLElement
     void editorDom.offsetHeight
     editor.view.focus()

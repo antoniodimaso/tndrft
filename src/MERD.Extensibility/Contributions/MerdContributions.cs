@@ -83,10 +83,10 @@ public sealed record MerdExporterContribution(
     Func<IDocumentExporter> CreateExporter,
     int Order = 0) : MerdContribution(Id, Order);
 
-/// <param name="Migrate">
-/// Converts data directly from the supplied stored schema version to <paramref name="CurrentSchemaVersion"/>.
-/// The host invokes it once and preserves the original opaque data if conversion fails.
-/// </param>
+
+
+
+
 public sealed record MerdDocumentBlockContribution(
     string Id,
     string TypeId,
@@ -100,10 +100,10 @@ public sealed record MerdDocumentBlockContribution(
     Func<PluginBlock, IMerdEditorMappingContext, JsonObject>? ToEditorNodeWithContext = null,
     Func<JsonObject, IMerdEditorMappingContext, PluginBlock>? FromEditorNodeWithContext = null) : MerdContribution(Id, Order);
 
-/// <param name="Migrate">
-/// Converts data directly from the supplied stored schema version to <paramref name="CurrentSchemaVersion"/>.
-/// The host invokes it once and preserves the original opaque data if conversion fails.
-/// </param>
+
+
+
+
 public sealed record MerdInlineContentContribution(
     string Id,
     string TypeId,

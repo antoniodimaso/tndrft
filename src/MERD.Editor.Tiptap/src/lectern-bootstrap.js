@@ -33,7 +33,7 @@
         window.invokeCSharpAction(JSON.stringify({ type, message }))
       }
     } catch {
-      // The native bridge may not be installed yet. The visible error remains.
+
     }
   }
 

@@ -64,10 +64,10 @@ await build({
   format: 'iife',
 })
 
-// NativeWebView can run on a browser engine older than the desktop browser
-// installed on the machine. Build Lectern conservatively and leave it
-// unminified: this avoids fragile private-field rewriting and produces useful
-// line numbers if the embedded engine reports a JavaScript error.
+
+
+
+
 await build({
   ...common,
   target: ['chrome70'],
@@ -77,8 +77,8 @@ await build({
   format: 'iife',
 })
 
-// Transpile the PDF.js worker separately. Lectern loads this local module
-// directly because embedded WebViews do not reliably import Blob URLs.
+
+
 const workerOutput = resolve(dist, 'pdf.worker.mjs')
 await build({
   bundle: true,

@@ -14,10 +14,10 @@ using MERD.Presentation.Abstractions;
 
 namespace MERD.Avalonia.Editor;
 
-/// <summary>
-/// Owns validation and routing of messages coming from the embedded editor.
-/// It deliberately exposes only events and callbacks to the gateway facade.
-/// </summary>
+
+
+
+
 internal sealed class EditorMessageRouter
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
@@ -142,8 +142,8 @@ internal sealed class EditorMessageRouter
                     break;
 
                 case EditorMessageTypes.IncrementalUpdateApplied:
-                    // The JavaScript side acknowledges an incremental update;
-                    // the authoritative state remains in the desktop session.
+
+
                     break;
 
                 case EditorMessageTypes.Acknowledged:
@@ -202,8 +202,8 @@ internal sealed class EditorMessageRouter
         var pageIdText = objectPayload["pageId"]?.GetValue<string>();
         if (!Guid.TryParse(pageIdText, out var pageId) || pageId != _pageSession.Page.Id)
         {
-            // A delayed message from a previously displayed page must never overwrite
-            // the page that is currently selected in the desktop shell.
+
+
             return false;
         }
 
@@ -224,9 +224,9 @@ internal sealed class EditorMessageRouter
         }
         catch (Exception exception) when (exception is JsonException or InvalidDataException or InvalidOperationException or FormatException)
         {
-            // A malformed snapshot must fail its waiter immediately. Leaving
-            // it pending makes FlushAsync time out and unnecessarily reload
-            // the entire WebView, which strands the rest of the desktop UI.
+
+
+
             FailSnapshot(payload, exception);
             throw;
         }
