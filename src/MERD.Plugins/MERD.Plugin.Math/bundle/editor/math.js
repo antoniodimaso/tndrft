@@ -88,7 +88,16 @@
             'contenteditable': 'false'
           })]
         },
-        addNodeView: function () { return createInlineMathView }
+        addNodeView: function () { return createInlineMathView },
+        addInputRules: function () {
+          return [nodeInputRule({
+            find: /(?<![$\\])\$[^$\n]+\$$/,
+            type: this.type,
+            getAttributes: function (match) {
+              return { latex: match[0].slice(1, -1).trim() }
+            }
+          })]
+        }
       })
 
       function createMathView(props) {
