@@ -2,82 +2,48 @@ using System.Text.Json.Nodes;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MERD.Application.Abstractions;
-using MERD.Application.Results;
 using MERD.Application.Services;
 using MERD.Extensibility.Contracts;
 using MERD.Presentation.Abstractions;
+using MERD.Presentation.Services;
 
 namespace MERD.Presentation.ViewModels;
 
-public sealed partial class MainWindowViewModel : ObservableObject, IMerdEditorHost
+public sealed partial class MainWindowViewModel : ObservableObject, IMerdEditorHost, IDisposable
 {
     private readonly DocumentSession _session;
-    private readonly DocumentService _documents;
-    private readonly ImportExportCoordinator _conversion;
-    private readonly IFileDialogService _files;
-    private readonly IMessageService _messages;
+    private readonly MainWindowDocumentWorkflow _workflow;
+    private readonly MainWindowEditorBinding _editorBinding;
     private readonly IErrorHandler _errors;
-    private readonly IPageEditorGateway _editor;
-    private readonly IDocumentStateCoordinator _stateCoordinator;
-    private readonly IDocumentRecoveryService _recovery;
-    private readonly IMerdWorkspaceNavigator _navigator;
-    private readonly IMerdFileDropRouter _fileDrops;
+    private bool _disposed;
 
     public MainWindowViewModel(
         DocumentSession session,
-        DocumentService documents,
-        ImportExportCoordinator conversion,
-        IFileDialogService files,
-        IMessageService messages,
-        IErrorHandler errors,
-        IPageEditorGateway editor,
-        IDocumentStateCoordinator stateCoordinator,
-        IDocumentRecoveryService recovery,
-        IMerdWorkspaceNavigator navigator,
-        IMerdFileDropRouter fileDrops)
+        MainWindowDocumentWorkflow workflow,
+        MainWindowEditorBinding editorBinding,
+        IErrorHandler errors)
     {
         _session = session;
-        _documents = documents;
-        _conversion = conversion;
-        _files = files;
-        _messages = messages;
+        _workflow = workflow;
+        _editorBinding = editorBinding;
         _errors = errors;
-        _editor = editor;
-        _stateCoordinator = stateCoordinator;
-        _recovery = recovery;
-        _navigator = navigator;
-        _fileDrops = fileDrops;
+        _session.StateChanged += OnSessionStateChanged;
+        _workflow.VisualStateChanged += OnWorkflowVisualStateChanged;
+        _editorBinding.StatusChanged += OnEditorStatusChanged;
+        _editorBinding.NavigationChanged += OnNavigationChanged;
 
-        _session.StateChanged += (_, _) => UpdateWindowState();
-        _editor.ContentChanged += (_, _) =>
-        {
-            _session.NotifyPendingEditorChanges();
-            UpdateWindowState();
-        };
-        _editor.SnapshotCommitted += (_, snapshot) =>
-        {
-            var result = _session.Execute(
-                new ReplacePageContentCommand(snapshot.PageContentId, snapshot.Content));
-            if (!result.Succeeded)
-            {
-                _errors.Report(
-                    new InvalidDataException(result.Error ?? "The editor snapshot could not be committed."),
-                    "commit editor snapshot");
-            }
-        };
-        _editor.StatusChanged += OnEditorStatusChanged;
-        _navigator.NavigationChanged += OnNavigationChanged;
-
-        NewCommand = Wrap(NewAsync, "create a new document");
-        OpenCommand = Wrap(OpenAsync, "open a document");
-        SaveCommand = Wrap(async () => { await SaveAsync(); }, "save the document");
-        SaveAsCommand = Wrap(SaveAsAsync, "save the document under a new name");
-        ImportCommand = Wrap(ImportAsync, "import a document");
+        NewCommand = Wrap(_workflow.NewAsync, "create a new document");
+        OpenCommand = Wrap(_workflow.OpenAsync, "open a document");
+        SaveCommand = Wrap(async () => { await _workflow.SaveAsync().ConfigureAwait(true); }, "save the document");
+        SaveAsCommand = Wrap(_workflow.SaveAsAsync, "save the document under a new name");
+        ImportCommand = Wrap(_workflow.ImportAsync, "import a document");
         EditorCommand = new RelayCommand<string>(command =>
         {
-            if (!string.IsNullOrWhiteSpace(command)) _editor.ExecuteCommand(command);
+            if (!string.IsNullOrWhiteSpace(command)) _editorBinding.ExecuteCommand(command);
         });
 
+        IsBusy = _workflow.IsBusy;
+        StatusText = _workflow.StatusText;
         UpdateWindowState();
     }
 
@@ -114,195 +80,66 @@ public sealed partial class MainWindowViewModel : ObservableObject, IMerdEditorH
     [ObservableProperty] private string? _selectedTextColor = "#202020";
     [ObservableProperty] private string? _selectedHighlightColor;
 
-    public bool IsPageSelected => _navigator.IsPageSelected;
+    public bool IsPageSelected => _editorBinding.IsPageSelected;
 
-    public async Task InitializeAsync()
-    {
-        var pageId = _session.CurrentPageNodeId ?? _session.Snapshot.FindFirstPage()?.Id;
-        await _navigator.NavigateAsync(pageId);
-    }
-
-    public async Task<bool> ConfirmPendingChangesAsync()
-    {
-        await _stateCoordinator.FlushAsync();
-        if (!_session.IsDirty) return true;
-        var choice = await _messages.AskSaveChangesAsync();
-        if (choice == UnsavedChangesChoice.Save) return await SaveAsync();
-        if (choice == UnsavedChangesChoice.Discard)
-        {
-            await _recovery.DeleteAsync(_session.Snapshot.DocumentId);
-            return true;
-        }
-        return false;
-    }
-
-    public async Task HandleDroppedFileAsync(string path)
-    {
-        var extension = Path.GetExtension(path).ToLowerInvariant();
-        if (extension == ".merd")
-        {
-            if (await ConfirmPendingChangesAsync()) await OpenPathAsync(path);
-        }
-        else if (_conversion.ImportExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
-        {
-            if (await ConfirmPendingChangesAsync()) await ImportPathAsync(path);
-        }
-        else if (!await _fileDrops.HandleAsync(path))
-        {
-            await _messages.ShowInfoAsync($"Unsupported format: {extension}.");
-        }
-    }
+    public Task InitializeAsync() => _workflow.InitializeAsync();
+    public Task<bool> ConfirmPendingChangesAsync() => _workflow.ConfirmPendingChangesAsync();
+    public Task HandleDroppedFileAsync(string path) => _workflow.HandleDroppedFileAsync(path);
 
     public void SetZoom(double percent)
     {
         ZoomPercent = ZoomLevels.OrderBy(level => Math.Abs(level - percent)).First();
-        _editor.SetZoom(ZoomPercent / 100d);
+        _editorBinding.SetZoom(ZoomPercent / 100d);
     }
 
     public void SetFontFamily(string value)
     {
         SelectedFontFamily = value;
-        _editor.ExecuteCommand("setFontFamily", value);
+        _editorBinding.ExecuteCommand("setFontFamily", value);
     }
 
     public void SetFontSize(double value)
     {
         SelectedFontSize = value;
-        _editor.ExecuteCommand("setFontSize", value);
+        _editorBinding.ExecuteCommand("setFontSize", value);
     }
 
     public void SetParagraphRole(string value)
     {
         SelectedParagraphRole = value;
-        _editor.ExecuteCommand("setParagraphRole", value);
+        _editorBinding.ExecuteCommand("setParagraphRole", value);
     }
 
     public void SetTextColor(string value)
     {
         SelectedTextColor = value;
-        _editor.ExecuteCommand("setColor", value);
+        _editorBinding.ExecuteCommand("setColor", value);
     }
 
     public void SetHighlight(string? value)
     {
         SelectedHighlightColor = value;
-        _editor.ExecuteCommand(value is null ? "unsetHighlight" : "setHighlight", value);
+        _editorBinding.ExecuteCommand(value is null ? "unsetHighlight" : "setHighlight", value);
     }
 
     void IMerdEditorHost.InsertContent(
         JsonObject node,
         JsonObject? assets,
         MerdEditorInsertionPlacement placement)
-        => _editor.InsertContent(node, assets, placement);
+        => _editorBinding.InsertContent(node, assets, placement);
 
     void IMerdEditorHost.ExecuteEditorCommand(string command, object? argument)
-        => _editor.ExecuteCommand(command, argument);
+        => _editorBinding.ExecuteCommand(command, argument);
 
     private AsyncRelayCommand Wrap(Func<Task> action, string operation)
         => new(() => _errors.RunAsync(operation, action));
 
-    private async Task NewAsync()
-    {
-        if (!await ConfirmPendingChangesAsync()) return;
-        _documents.New();
-        await _navigator.NavigateAsync(_session.CurrentPageNodeId ?? _session.Snapshot.FindFirstPage()?.Id);
-        StatusText = "New document";
-    }
+    private void OnSessionStateChanged(object? sender, EventArgs e) => UpdateWindowState();
 
-    private async Task OpenAsync()
+    private void OnWorkflowVisualStateChanged(object? sender, EventArgs e)
     {
-        var path = await _files.OpenProjectAsync();
-        if (path is null || !await ConfirmPendingChangesAsync()) return;
-        await OpenPathAsync(path);
-    }
-
-    private async Task OpenPathAsync(string path)
-    {
-        IsBusy = true;
-        try
-        {
-            var result = await _documents.OpenAsync(path);
-            if (!result.Succeeded)
-            {
-                await _messages.ShowErrorAsync(result.Error ?? "Could not open the document.");
-                return;
-            }
-            await _navigator.NavigateAsync(_session.CurrentPageNodeId ?? _session.Snapshot.FindFirstPage()?.Id);
-            StatusText = "Document opened";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
-
-    private async Task<bool> SaveAsync()
-    {
-        await _stateCoordinator.FlushAsync();
-        var path = _session.CurrentPath
-                   ?? await _files.SaveProjectAsync(SafeFileName(_session.Snapshot.Title) + ".merd");
-        if (path is null) return false;
-        IsBusy = true;
-        try
-        {
-            var result = await _documents.SaveAsync(path);
-            if (!result.Succeeded)
-            {
-                await _messages.ShowErrorAsync(result.Error ?? "Could not save the document.");
-                return false;
-            }
-            StatusText = "Document saved";
-            return true;
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
-
-    private async Task SaveAsAsync()
-    {
-        var path = await _files.SaveProjectAsync(SafeFileName(_session.Snapshot.Title) + ".merd");
-        if (path is null) return;
-        await _stateCoordinator.FlushAsync();
-        var result = await _documents.SaveAsync(path);
-        if (!result.Succeeded) await _messages.ShowErrorAsync(result.Error ?? "Could not save the document.");
-        else StatusText = "Document saved";
-    }
-
-    private async Task ImportAsync()
-    {
-        var extensions = _conversion.ImportExtensions;
-        if (extensions.Count == 0)
-        {
-            await _messages.ShowInfoAsync("No importer is available.");
-            return;
-        }
-        var path = await _files.OpenFileAsync(
-            "Import document",
-            [new FileDialogFilter("Supported documents", extensions)]);
-        if (path is null || !await ConfirmPendingChangesAsync()) return;
-        await ImportPathAsync(path);
-    }
-
-    private async Task ImportPathAsync(string path)
-    {
-        IsBusy = true;
-        try
-        {
-            var result = await _conversion.ImportAsync(path);
-            if (!result.Succeeded)
-            {
-                await _messages.ShowErrorAsync(result.Error ?? "Could not import the document.");
-                return;
-            }
-            await _navigator.NavigateAsync(_session.CurrentPageNodeId ?? _session.Snapshot.FindFirstPage()?.Id);
-            StatusText = "Imported — save as .merd";
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        IsBusy = _workflow.IsBusy;
+        StatusText = _workflow.StatusText;
     }
 
     private void OnEditorStatusChanged(object? sender, EditorStatusChangedEventArgs e)
@@ -362,10 +199,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IMerdEditorH
         _ => "Normal"
     };
 
-    private static string SafeFileName(string value)
+    public void Dispose()
     {
-        var invalid = Path.GetInvalidFileNameChars();
-        var safe = new string(value.Select(character => invalid.Contains(character) ? '_' : character).ToArray()).Trim();
-        return string.IsNullOrWhiteSpace(safe) ? "document" : safe;
+        if (_disposed) return;
+        _disposed = true;
+        _session.StateChanged -= OnSessionStateChanged;
+        _workflow.VisualStateChanged -= OnWorkflowVisualStateChanged;
+        _editorBinding.StatusChanged -= OnEditorStatusChanged;
+        _editorBinding.NavigationChanged -= OnNavigationChanged;
+        _editorBinding.Dispose();
+        GC.SuppressFinalize(this);
     }
 }

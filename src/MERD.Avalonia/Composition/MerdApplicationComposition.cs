@@ -87,18 +87,22 @@ public static class MerdApplicationComposition
             dialogs,
             errors);
         var fileDrops = new MerdFileDropRouter(plugins, errors);
-        var viewModel = new MainWindowViewModel(
+        var documentWorkflow = new MainWindowDocumentWorkflow(
             session,
             documents,
             conversion,
             dialogs,
             dialogs,
-            errors,
-            editor,
             stateCoordinator,
             recovery,
             navigator,
             fileDrops);
+        var editorBinding = new MainWindowEditorBinding(session, editor, errors, navigator);
+        var viewModel = new MainWindowViewModel(
+            session,
+            documentWorkflow,
+            editorBinding,
+            errors);
         editorHost = viewModel;
 
         WritePluginDiagnostics(plugins, errors);

@@ -194,6 +194,7 @@ public sealed partial class MainWindow : Window, IDisposable
         _documentRecovery.Dispose();
         _themeCoordinator.Dispose();
         _commandCoordinator.Dispose();
+        _viewModel.Dispose();
         Opened -= OnOpened;
         Closed -= OnClosed;
         Dispatcher.UIThread.UnhandledException -= OnUnhandledUiException;

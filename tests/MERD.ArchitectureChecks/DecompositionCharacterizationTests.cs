@@ -10,6 +10,16 @@ namespace MERD.ArchitectureChecks;
 public sealed partial class MerdArchitectureTests
 {
     [Fact]
+    public void MainWindowViewModelHasBoundedDisposableLifetime()
+    {
+        var type = typeof(MERD.Presentation.ViewModels.MainWindowViewModel);
+        Assert(typeof(IDisposable).IsAssignableFrom(type),
+            "MainWindowViewModel does not release its event subscriptions.");
+        Assert(type.GetConstructors().Single().GetParameters().Length <= 4,
+            "MainWindowViewModel still coordinates too many collaborators directly.");
+    }
+
+    [Fact]
     public void EditorGatewayPublicContractIsCharacterized()
     {
         var gateway = typeof(NativeWebEditorGateway);
