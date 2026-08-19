@@ -2,10 +2,6 @@ using System.Text.Json.Nodes;
 
 namespace MERD.Extensibility.Contracts;
 
-
-
-
-
 public interface IMerdEditorPluginChannel
 {
     bool IsAttached { get; }

@@ -13,23 +13,28 @@ public sealed class SemanticDependencyTests
             ["MERD.Kernel"] = [],
             ["MERD.Editor.Contracts"] = [],
             ["MERD.UI.Contracts"] = [],
+            ["MERD.Extensibility.Contracts"] = [],
             ["MERD.Domain"] = ["MERD.Kernel"],
             ["MERD.Plugin.SDK"] = ["MERD.Kernel"],
-            ["MERD.Application"] = ["MERD.Domain", "MERD.Plugin.SDK"],
-            ["MERD.Extensibility"] = ["MERD.Application", "MERD.Domain", "MERD.Plugin.SDK"],
-            ["MERD.Infrastructure"] = ["MERD.Application", "MERD.Domain", "MERD.Extensibility", "MERD.Plugin.SDK"],
-            ["MERD.ImportExport"] = ["MERD.Application", "MERD.Domain", "MERD.Plugin.SDK"],
-            ["MERD.Presentation"] = ["MERD.Application", "MERD.Domain", "MERD.Editor.Contracts", "MERD.Extensibility"],
+            ["MERD.Application"] = ["MERD.Domain", "MERD.Kernel"],
+            ["MERD.Extensibility"] =
+            ["MERD.Application", "MERD.Domain", "MERD.Extensibility.Contracts", "MERD.Plugin.SDK"],
+            ["MERD.Infrastructure"] =
+            ["MERD.Application", "MERD.Domain", "MERD.Extensibility.Contracts", "MERD.Kernel"],
+            ["MERD.ImportExport"] = ["MERD.Application", "MERD.Domain"],
+            ["MERD.Presentation"] =
+            ["MERD.Application", "MERD.Domain", "MERD.Editor.Contracts", "MERD.Extensibility.Contracts"],
             ["MERD.Avalonia.PluginAdapters"] =
             [
-                "MERD.Application", "MERD.Domain", "MERD.Extensibility", "MERD.Kernel", "MERD.Plugin.SDK",
-                "MERD.Plugin.Dictionary", "MERD.Plugin.Lectern", "MERD.Plugin.Navigation", "MERD.UI.Contracts"
+                "MERD.Application", "MERD.Domain", "MERD.Extensibility", "MERD.Extensibility.Contracts",
+                "MERD.Kernel", "MERD.Plugin.SDK", "MERD.Plugin.Dictionary", "MERD.Plugin.Lectern",
+                "MERD.Plugin.Navigation", "MERD.UI.Contracts"
             ],
             ["MERD.Avalonia"] =
             [
                 "MERD.Application", "MERD.Avalonia.PluginAdapters", "MERD.Domain", "MERD.Editor.Contracts",
-                "MERD.Extensibility", "MERD.ImportExport", "MERD.Infrastructure", "MERD.Plugin.SDK",
-                "MERD.Presentation", "MERD.UI.Contracts"
+                "MERD.Extensibility", "MERD.Extensibility.Contracts", "MERD.ImportExport", "MERD.Infrastructure",
+                "MERD.Plugin.SDK", "MERD.Presentation", "MERD.UI.Contracts"
             ],
             ["MERD.Plugin.Code"] = ["MERD.Plugin.SDK"],
             ["MERD.Plugin.Dictionary"] = ["MERD.Plugin.SDK"],

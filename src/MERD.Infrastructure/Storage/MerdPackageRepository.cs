@@ -7,7 +7,6 @@ using MERD.Domain;
 using MERD.Domain.Assets;
 using MERD.Domain.Documents;
 using MERD.Domain.Validation;
-using MERD.Extensibility.Documents;
 using MERD.Infrastructure.Platform;
 
 namespace MERD.Infrastructure.Storage;

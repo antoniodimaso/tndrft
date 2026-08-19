@@ -1,9 +1,5 @@
 namespace MERD.Extensibility.Contracts;
 
-
-
-
-
 public interface IMerdWorkspaceNavigator
 {
     Guid? SelectedNodeId { get; }

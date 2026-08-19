@@ -8,7 +8,7 @@
     <ProjectReference Include="..\MERD.Domain\MERD.Domain.csproj" />
     <ProjectReference Include="..\MERD.Application\MERD.Application.csproj" />
     <ProjectReference Include="..\MERD.Editor.Contracts\MERD.Editor.Contracts.csproj" />
-    <ProjectReference Include="..\MERD.Extensibility\MERD.Extensibility.csproj" />
+    <ProjectReference Include="..\MERD.Extensibility.Contracts\MERD.Extensibility.Contracts.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" />

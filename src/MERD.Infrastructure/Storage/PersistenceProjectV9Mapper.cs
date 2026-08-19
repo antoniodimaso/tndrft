@@ -3,7 +3,6 @@ using System.Collections.Immutable;
 using MERD.Domain.Blocks;
 using MERD.Domain.Documents;
 using MERD.Domain.Styling;
-using MERD.Plugin.SDK;
 
 namespace MERD.Infrastructure.Storage;
 

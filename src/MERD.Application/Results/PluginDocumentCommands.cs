@@ -3,7 +3,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using MERD.Domain;
 using MERD.Domain.Documents;
-using MERD.Plugin.SDK;
 
 namespace MERD.Application.Results;
 

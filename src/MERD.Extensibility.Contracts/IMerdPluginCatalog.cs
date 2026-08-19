@@ -33,7 +33,6 @@ public interface IMerdPluginSettingsStore
     Task SaveAsync(MerdPluginSettings settings, CancellationToken cancellationToken = default);
 }
 
-
 public interface IMerdPluginValueSettingsStore
 {
     Task<string?> GetValueAsync(string pluginId, string key, CancellationToken cancellationToken = default);

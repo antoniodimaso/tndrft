@@ -1,7 +1,6 @@
 using MERD.Domain.Blocks;
-using MERD.Domain.Documents;
 
-namespace MERD.Extensibility.Documents;
+namespace MERD.Domain.Documents;
 
 public enum PluginDataScope
 {
@@ -10,7 +9,7 @@ public enum PluginDataScope
     DocumentState
 }
 
-public sealed record PluginContentRequirement(
+public readonly record struct PluginContentRequirement(
     string PluginId,
     string TypeId,
     int SchemaVersion,
@@ -23,13 +22,9 @@ public static class DocumentPluginReferences
         ArgumentNullException.ThrowIfNull(document);
         var result = new Dictionary<string, PluginContentRequirement>(StringComparer.Ordinal);
         foreach (var state in document.PluginStates)
-        {
             Add(result, state.PluginId, state.TypeId, state.SchemaVersion, PluginDataScope.DocumentState);
-        }
         foreach (var page in document.Traverse().Where(node => node.Page is not null).Select(node => node.Page!))
-        {
             CollectBlocks(page.Blocks, result);
-        }
         return result.Values
             .OrderBy(item => item.PluginId, StringComparer.Ordinal)
             .ThenBy(item => item.TypeId, StringComparer.Ordinal)
@@ -37,7 +32,9 @@ public static class DocumentPluginReferences
             .ToArray();
     }
 
-    private static void CollectBlocks(IEnumerable<DocumentBlock> blocks, Dictionary<string, PluginContentRequirement> result)
+    private static void CollectBlocks(
+        IEnumerable<DocumentBlock> blocks,
+        Dictionary<string, PluginContentRequirement> result)
     {
         var pending = new Stack<DocumentBlock>(blocks.Reverse());
         while (pending.TryPop(out var block))
@@ -57,14 +54,14 @@ public static class DocumentPluginReferences
         }
     }
 
-    private static void CollectRuns(IEnumerable<InlineRun> runs, Dictionary<string, PluginContentRequirement> result)
+    private static void CollectRuns(
+        IEnumerable<InlineRun> runs,
+        Dictionary<string, PluginContentRequirement> result)
     {
         foreach (var run in runs)
         {
             if (run.PluginContent is { } plugin)
-            {
                 Add(result, plugin.PluginId, plugin.TypeId, plugin.SchemaVersion, PluginDataScope.Inline);
-            }
         }
     }
 
@@ -77,8 +74,6 @@ public static class DocumentPluginReferences
     {
         var key = $"{pluginId}:{typeId}:{scope}";
         if (!result.TryGetValue(key, out var existing) || schemaVersion > existing.SchemaVersion)
-        {
             result[key] = new PluginContentRequirement(pluginId, typeId, schemaVersion, scope);
-        }
     }
 }

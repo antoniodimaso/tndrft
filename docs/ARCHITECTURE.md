@@ -1,17 +1,24 @@
 # Architecture
 
-MERD separates document rules from desktop and web technologies. Dependencies point toward Domain and Application; platform projects implement their abstractions.
+MERD separates document rules from desktop and web technologies. The compiled project graph is acyclic and verified against an explicit allowlist.
 
+- `MERD.Kernel` contains dependency-free shared value types.
 - `MERD.Domain` defines the document model, content types, assets, and validation rules.
 - `MERD.Application` coordinates sessions, document operations, recovery, and conversion contracts.
 - `MERD.Presentation` contains workspace state and commands without Avalonia controls.
 - `MERD.Infrastructure` implements `.merd` storage, recovery files, clocks, paths, and diagnostics.
 - `MERD.Plugin.SDK` defines the host-independent plug-in API.
+- `MERD.Extensibility.Contracts` exposes stable host contracts without depending on the plug-in loader.
 - `MERD.Extensibility` verifies, loads, and projects plug-in content through host-owned capabilities.
 - `MERD.Avalonia` composes the desktop host and owns platform interaction.
 - `MERD.Editor.Contracts` defines the versioned editor protocol.
 - `MERD.Editor.Tiptap` implements page editing and the packaged Lectern viewer.
 - `MERD.Plugins` contains the native plug-ins.
+
+Application and Import/Export do not depend on the plug-in SDK. Infrastructure and Presentation
+depend only on the host-contract assembly, never on the Extensibility implementation. Collection
+of the plug-in requirements embedded in a document belongs to Domain. Avalonia is the composition
+root allowed to connect the implementations.
 
 ## Persistence
 

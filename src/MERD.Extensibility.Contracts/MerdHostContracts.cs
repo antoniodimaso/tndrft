@@ -1,13 +1,4 @@
-using MERD.Extensibility.Registry;
-using MERD.Plugin.SDK;
-
 namespace MERD.Extensibility.Contracts;
-
-
-public interface IMerdContributionProvider
-{
-    void RegisterContributions(IMerdPluginRegistry registry);
-}
 
 public enum MerdPluginOrigin
 {

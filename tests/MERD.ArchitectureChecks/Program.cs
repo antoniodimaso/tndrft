@@ -19,7 +19,6 @@ using MERD.Domain.Validation;
 using MERD.Editor.Contracts;
 using MERD.Extensibility.Contracts;
 using MERD.Extensibility.Contributions;
-using MERD.Extensibility.Documents;
 using MERD.Extensibility.Loading;
 using MERD.Extensibility.Registry;
 using MERD.Extensibility.Services;
