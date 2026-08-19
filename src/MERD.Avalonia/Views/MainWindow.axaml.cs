@@ -77,9 +77,12 @@ public sealed partial class MainWindow : Window, IDisposable
             WorkspaceGrid.RowDefinitions[4],
             _errors);
         _lifecycle = new MainWindowLifecycleCoordinator(
-            dependencies.Session,
-            dependencies.Recovery,
             _errors,
+            new EmergencyRecoveryWriter(
+                dependencies.Session,
+                dependencies.Recovery,
+                _editorGateway,
+                _errors),
             _viewModel,
             _toolPanels.PrepareOwnerClose,
             dependencies.PluginRuntime);

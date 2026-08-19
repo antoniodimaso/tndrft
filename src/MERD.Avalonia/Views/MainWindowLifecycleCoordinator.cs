@@ -1,6 +1,5 @@
 using MERD.Application.Abstractions;
-using MERD.Application.Services;
-using MERD.Domain.Documents;
+using MERD.Avalonia.Services;
 using MERD.Extensibility.Loading;
 using MERD.Presentation.ViewModels;
 
@@ -8,9 +7,8 @@ namespace MERD.Avalonia.Views;
 
 
 internal sealed class MainWindowLifecycleCoordinator(
-    DocumentSession session,
-    IDocumentRecoveryService recovery,
     IErrorHandler errors,
+    EmergencyRecoveryWriter emergencyRecovery,
     MainWindowViewModel viewModel,
     Action preparePanelsForClose,
     MerdPluginLoader pluginRuntime)
@@ -53,9 +51,7 @@ internal sealed class MainWindowLifecycleCoordinator(
     {
         try
         {
-            var snapshot = session.CreatePersistenceProjection();
-            snapshot = DocumentAssetReferences.RemoveUnreferenced(snapshot);
-            var recoveryTask = Task.Run(() => recovery.SaveAsync(snapshot));
+            var recoveryTask = Task.Run(() => emergencyRecovery.WriteAsync());
             if (!recoveryTask.Wait(TimeSpan.FromSeconds(5)))
                 errors.Report(
                     new TimeoutException("Emergency recovery did not finish within five seconds."),
