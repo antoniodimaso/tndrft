@@ -1,5 +1,6 @@
 using MERD.Application.Results;
 using MERD.Domain;
+using MERD.Domain.Assets;
 
 namespace MERD.Application.Services;
 
@@ -49,6 +50,23 @@ internal sealed class DocumentStore
     {
         if (Revision != savedRevision) return;
         _project = _project.WithDocument(_project.Document.WithModifiedUtc(modifiedUtc));
+        _snapshot = null;
+    }
+
+    public void RebindPersistedAssets(MerdProject persisted)
+    {
+        ArgumentNullException.ThrowIfNull(persisted);
+        var assets = _project.Assets.ToBuilder();
+        foreach (var current in _project.Assets)
+        {
+            if (persisted.Assets.TryGetValue(current.Key, out var saved)
+                && current.Value.Hash == saved.Hash)
+            {
+                assets[current.Key] = ProjectAsset.FromContent(
+                    current.Value.Id, current.Value.FileName, current.Value.MediaType, saved.Content);
+            }
+        }
+        _project = _project.WithAssets(assets.ToImmutable());
         _snapshot = null;
     }
 }

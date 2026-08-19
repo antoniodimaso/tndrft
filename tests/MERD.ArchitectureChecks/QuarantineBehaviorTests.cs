@@ -253,10 +253,10 @@ public sealed class QuarantineBehaviorTests
         public Task<MerdProject> LoadAsync(string path, CancellationToken cancellationToken = default)
             => Task.FromResult(project);
 
-        public Task SaveAsync(
+        public Task<ProjectSaveResult> SaveAsync(
             string path,
             MerdProject value,
             CancellationToken cancellationToken = default)
-            => Task.CompletedTask;
+            => Task.FromResult(new ProjectSaveResult(value));
     }
 }

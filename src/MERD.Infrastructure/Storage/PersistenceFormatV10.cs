@@ -1,7 +1,7 @@
 namespace MERD.Infrastructure.Storage;
 
-internal static class PersistenceFormatV9
+internal static class PersistenceFormatV10
 {
     public const string Identifier = "merd-document";
-    public const int Version = 9;
+    public const int Version = 10;
 }

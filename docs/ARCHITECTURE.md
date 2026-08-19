@@ -28,7 +28,7 @@ production assembly is a friend of Domain.
 
 ## Persistence
 
-Format version 9 stores persistence DTOs, a manifest, and content-addressed immutable assets in a self-contained ZIP package. Saves use an isolated document snapshot and share unchanged immutable asset buffers in memory. Package replacement, backups, and export sidecars use temporary paths followed by atomic rename where the platform supports it.
+Format version 10 stores persistence DTOs, a hash-and-length manifest, and content-addressed immutable assets in a self-contained ZIP package. Saves stream assets through a temporary package, validate it completely, flush it to disk, and then atomically replace the destination; the returned project rebinds lazy assets to that destination. Backups are produced by the same replacement operation.
 
 Every load is bounded by package, entry, document, asset, and expanded-size limits. Paths, checksums, manifest inventory, migrations, plug-in requirements, and domain rules are validated before a project reaches the session. Plug-in migrations are ordered and followed by another validation pass.
 
@@ -65,4 +65,4 @@ xUnit tests cover dependency boundaries, persistence, recovery, malformed and fu
 
 Repository cleanup is enforced as part of the architecture suite: production builds treat warnings as errors, project references must resolve, removed compatibility infrastructure must stay absent, and plug-in-owned icons must remain inside their plug-in packages. Native plug-in packaging is verified from the same scripts used by local development and CI.
 
-Only the revisioned v9 archive layout is accepted. Older document layouts are rejected explicitly; conversion is an external maintenance concern and is no longer part of the application or repository.
+Only the canonical v10 archive layout is accepted. A document is one atomically replaced ZIP containing `manifest.json`, `document.json`, and content-addressed assets under `assets/sha256/`; there is no append-only revision store or legacy fallback. Older document layouts are rejected explicitly, and conversion remains an external maintenance concern.

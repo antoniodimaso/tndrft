@@ -29,7 +29,7 @@ public sealed class PluginAwareProjectRepository(
         return project;
     }
 
-    public Task SaveAsync(string path, MerdProject project, CancellationToken cancellationToken = default)
+    public Task<ProjectSaveResult> SaveAsync(string path, MerdProject project, CancellationToken cancellationToken = default)
     {
         ThrowIfInvalid(project);
         return inner.SaveAsync(path, project, cancellationToken);

@@ -7,107 +7,106 @@ using MERD.Domain.Styling;
 
 namespace MERD.Infrastructure.Storage;
 
-internal sealed class PersistenceProjectV9
+internal sealed class PersistenceProjectV10
 {
     public Guid Id { get; set; }
-    public int FormatVersion { get; set; } = PersistenceFormatV9.Version;
     public string Title { get; set; } = string.Empty;
     public DateTimeOffset CreatedUtc { get; set; }
     public DateTimeOffset ModifiedUtc { get; set; }
-    public PersistenceDocumentSettingsV9 Settings { get; set; } = new();
-    public List<PersistencePluginStateV9> PluginStates { get; set; } = [];
-    public List<PersistenceQuarantineV9> PluginQuarantine { get; set; } = [];
+    public PersistenceDocumentSettingsV10 Settings { get; set; } = new();
+    public List<PersistencePluginStateV10> PluginStates { get; set; } = [];
+    public List<PersistenceQuarantineV10> PluginQuarantine { get; set; } = [];
     public Guid? LastActivePageNodeId { get; set; }
-    public List<PersistenceNodeV9> Nodes { get; set; } = [];
+    public List<PersistenceNodeV10> Nodes { get; set; } = [];
     [JsonExtensionData] public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 }
 
-internal sealed class PersistenceNodeV9
+internal sealed class PersistenceNodeV10
 {
     public Guid Id { get; set; }
     public DocumentNodeKind Kind { get; set; }
     public string Title { get; set; } = string.Empty;
-    public List<PersistenceNodeV9> Children { get; set; } = [];
-    public PersistencePageV9? Page { get; set; }
+    public List<PersistenceNodeV10> Children { get; set; } = [];
+    public PersistencePageV10? Page { get; set; }
     [JsonExtensionData] public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 }
 
-internal sealed class PersistencePageV9
+internal sealed class PersistencePageV10
 {
     public Guid Id { get; set; }
-    public PersistencePageSettingsV9 Settings { get; set; } = new();
-    public List<PersistenceBlockV9> Blocks { get; set; } = [];
+    public PersistencePageSettingsV10 Settings { get; set; } = new();
+    public List<PersistenceBlockV10> Blocks { get; set; } = [];
     [JsonExtensionData] public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 }
 
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "$type")]
-[JsonDerivedType(typeof(PersistenceParagraphV9), "paragraph")]
-[JsonDerivedType(typeof(PersistenceListV9), "list")]
-[JsonDerivedType(typeof(PersistenceRuleV9), "horizontal-rule")]
-[JsonDerivedType(typeof(PersistencePluginBlockV9), "plugin")]
-internal abstract class PersistenceBlockV9
+[JsonDerivedType(typeof(PersistenceParagraphV10), "paragraph")]
+[JsonDerivedType(typeof(PersistenceListV10), "list")]
+[JsonDerivedType(typeof(PersistenceRuleV10), "horizontal-rule")]
+[JsonDerivedType(typeof(PersistencePluginBlockV10), "plugin")]
+internal abstract class PersistenceBlockV10
 {
     public Guid Id { get; set; }
 }
 
-internal sealed class PersistenceParagraphV9 : PersistenceBlockV9
+internal sealed class PersistenceParagraphV10 : PersistenceBlockV10
 {
     public ParagraphRole Role { get; set; }
-    public PersistenceParagraphStyleV9 Style { get; set; } = new();
-    public List<PersistenceRunV9> Runs { get; set; } = [];
+    public PersistenceParagraphStyleV10 Style { get; set; } = new();
+    public List<PersistenceRunV10> Runs { get; set; } = [];
 }
 
-internal sealed class PersistenceListV9 : PersistenceBlockV9
+internal sealed class PersistenceListV10 : PersistenceBlockV10
 {
     public bool Ordered { get; set; }
     public int StartIndex { get; set; } = 1;
-    public List<PersistenceListItemV9> Items { get; set; } = [];
+    public List<PersistenceListItemV10> Items { get; set; } = [];
 }
 
-internal sealed class PersistenceListItemV9
+internal sealed class PersistenceListItemV10
 {
     public Guid Id { get; set; }
-    public List<PersistenceRunV9> Runs { get; set; } = [];
-    public PersistenceParagraphStyleV9 Style { get; set; } = new();
+    public List<PersistenceRunV10> Runs { get; set; } = [];
+    public PersistenceParagraphStyleV10 Style { get; set; } = new();
 }
 
-internal sealed class PersistenceRuleV9 : PersistenceBlockV9
+internal sealed class PersistenceRuleV10 : PersistenceBlockV10
 {
     public double ThicknessPt { get; set; } = 1;
     public string ColorHex { get; set; } = "#FF808080";
 }
 
-internal sealed class PersistencePluginBlockV9 : PersistenceBlockV9
+internal sealed class PersistencePluginBlockV10 : PersistenceBlockV10
 {
     public string PluginId { get; set; } = string.Empty;
     public string TypeId { get; set; } = string.Empty;
     public int SchemaVersion { get; set; } = 1;
     public JsonObject Data { get; set; } = [];
     public List<Guid> AssetIds { get; set; } = [];
-    public PersistenceFallbackV9? Fallback { get; set; }
+    public PersistenceFallbackV10? Fallback { get; set; }
     [JsonExtensionData] public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 }
 
-internal sealed class PersistenceRunV9
+internal sealed class PersistenceRunV10
 {
     public Guid Id { get; set; }
     public string Text { get; set; } = string.Empty;
-    public PersistencePluginInlineV9? PluginContent { get; set; }
-    public PersistenceTextStyleV9 Style { get; set; } = new();
+    public PersistencePluginInlineV10? PluginContent { get; set; }
+    public PersistenceTextStyleV10 Style { get; set; } = new();
 }
 
-internal sealed class PersistencePluginInlineV9
+internal sealed class PersistencePluginInlineV10
 {
     public string PluginId { get; set; } = string.Empty;
     public string TypeId { get; set; } = string.Empty;
     public int SchemaVersion { get; set; } = 1;
     public JsonObject Data { get; set; } = [];
     public List<Guid> AssetIds { get; set; } = [];
-    public PersistenceFallbackV9? Fallback { get; set; }
+    public PersistenceFallbackV10? Fallback { get; set; }
     [JsonExtensionData] public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 }
 
-internal sealed class PersistenceFallbackV9
+internal sealed class PersistenceFallbackV10
 {
     public string Label { get; set; } = "Plug-in content";
     public string? PlainText { get; set; }
@@ -115,7 +114,7 @@ internal sealed class PersistenceFallbackV9
     [JsonExtensionData] public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 }
 
-internal sealed class PersistencePluginStateV9
+internal sealed class PersistencePluginStateV10
 {
     public string PluginId { get; set; } = string.Empty;
     public string TypeId { get; set; } = string.Empty;
@@ -125,7 +124,7 @@ internal sealed class PersistencePluginStateV9
     [JsonExtensionData] public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 }
 
-internal sealed class PersistenceQuarantineV9
+internal sealed class PersistenceQuarantineV10
 {
     public Guid Id { get; set; }
     public PluginQuarantineScope Scope { get; set; }
@@ -136,11 +135,11 @@ internal sealed class PersistenceQuarantineV9
     public string Reason { get; set; } = string.Empty;
     public JsonObject Data { get; set; } = [];
     public List<Guid> AssetIds { get; set; } = [];
-    public PersistenceFallbackV9? Fallback { get; set; }
+    public PersistenceFallbackV10? Fallback { get; set; }
     [JsonExtensionData] public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 }
 
-internal sealed class PersistenceDocumentSettingsV9
+internal sealed class PersistenceDocumentSettingsV10
 {
     public string DefaultFontFamily { get; set; } = TextStyle.DefaultFontFamily;
     public double DefaultFontSizePt { get; set; } = TextStyle.DefaultFontSizePt;
@@ -149,7 +148,7 @@ internal sealed class PersistenceDocumentSettingsV9
     [JsonExtensionData] public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 }
 
-internal sealed class PersistencePageSettingsV9
+internal sealed class PersistencePageSettingsV10
 {
     public double WidthMm { get; set; } = 210;
     public double HeightMm { get; set; } = 297;
@@ -161,7 +160,7 @@ internal sealed class PersistencePageSettingsV9
     [JsonExtensionData] public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 }
 
-internal sealed class PersistenceTextStyleV9
+internal sealed class PersistenceTextStyleV10
 {
     public string FontFamily { get; set; } = TextStyle.DefaultFontFamily;
     public double FontSizePt { get; set; } = TextStyle.DefaultFontSizePt;
@@ -176,7 +175,7 @@ internal sealed class PersistenceTextStyleV9
     public bool Subscript { get; set; }
 }
 
-internal sealed class PersistenceParagraphStyleV9
+internal sealed class PersistenceParagraphStyleV10
 {
     public ParagraphAlignment Alignment { get; set; }
     public double SpaceBeforePt { get; set; }

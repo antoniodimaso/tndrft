@@ -10,8 +10,9 @@ internal static class JsonConfiguration
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         WriteIndented = indented,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-        ReadCommentHandling = JsonCommentHandling.Skip,
-        AllowTrailingCommas = true,
+        ReadCommentHandling = JsonCommentHandling.Disallow,
+        AllowTrailingCommas = false,
+        AllowDuplicateProperties = false,
         AllowOutOfOrderMetadataProperties = true,
         MaxDepth = 128,
         NumberHandling = JsonNumberHandling.Strict

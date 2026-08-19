@@ -86,9 +86,10 @@ public sealed class DocumentService(
                     return OperationResult.Failure(string.Join(Environment.NewLine, validationErrors));
                 }
 
-                await repository.SaveAsync(targetPath, saveState.Snapshot, token).ConfigureAwait(false);
+                var saveResult = await repository.SaveAsync(targetPath, saveState.Snapshot, token).ConfigureAwait(false);
                 await _dispatcher.InvokeAsync(
-                    () => session.MarkSaved(targetPath, modifiedUtc, saveState.SavedChangeVersion),
+                    () => session.MarkSaved(
+                        targetPath, modifiedUtc, saveState.SavedChangeVersion, saveResult.Project),
                     token).ConfigureAwait(false);
                 if (recovery is not null)
                 {

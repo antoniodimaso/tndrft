@@ -6,8 +6,8 @@ public sealed partial class MerdArchitectureTests
 {
     [Fact] public void PackageRoundTripWithoutPlugin() => CheckPackageRoundTrip();
     [Fact] public void CanonicalDocumentSmokeTest() => CheckCanonicalDocumentSmokeTest();
-    [Fact] public void RevisionCompactionIsAtomicAndSemantic() => CheckRevisionCompaction();
-    [Fact] public void RevisionPersistenceAndAssetStorageAreInternal() => CheckStorageBoundaries();
+    [Fact] public void PackageReplacementIsAtomicAndSemantic() => CheckAtomicPackageReplacement();
+    [Fact] public void V10PersistenceAndAssetStorageAreInternal() => CheckStorageBoundaries();
     [Fact] public void PackageWriterLimits() => CheckPackageWriterLimits();
     [Fact] public Task CorruptPackagesAreRejectedDeterministically() => CheckCorruptPackages();
     [Fact] public Task FuzzedPackagesAreRejectedWithoutEscapingSafetyLimits() => CheckFuzzedPackages();

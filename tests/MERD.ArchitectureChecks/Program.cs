@@ -629,17 +629,18 @@ public sealed partial class MerdArchitectureTests : IDisposable
             };
             var repository = new MerdPackageRepository();
             repository.SaveAsync(path, project).GetAwaiter().GetResult();
-            var revisionStore = new MerdZipRevisionStore();
-            var firstIndex = revisionStore.TryOpenLatestAsync(path).GetAwaiter().GetResult()
-                ?? throw new InvalidOperationException("The package was not written using revisioned storage.");
-            var firstEntries = revisionStore.ListEntriesAsync(path, firstIndex).GetAwaiter().GetResult();
-            var manifestName = $"revisions/{firstIndex.Latest.RevisionId:N}/manifest.json";
-            var manifest = JsonNode.Parse(revisionStore.ReadEntryAsync(
-                path, firstIndex, manifestName, 1024 * 1024).GetAwaiter().GetResult())!.AsObject();
+            using var firstArchive = ZipFile.OpenRead(path);
+            var firstEntries = firstArchive.Entries.Select(entry => entry.FullName).ToArray();
+            var manifestEntry = firstArchive.GetEntry("manifest.json")
+                ?? throw new InvalidDataException("Missing v10 manifest.");
+            using var manifestStream = manifestEntry.Open();
+            var manifest = JsonNode.Parse(manifestStream)!.AsObject();
             Assert(!manifest.ContainsKey("originalPath"),
                 "The package manifest disclosed the local save path.");
-            Assert(firstEntries.Count(entry => entry.StartsWith("blobs/sha256/", StringComparison.Ordinal)) == 1,
+            Assert(firstEntries.Count(entry => entry.StartsWith("assets/sha256/", StringComparison.Ordinal)) == 1,
                 "Content-identical logical assets were written as duplicate blobs.");
+            manifestStream.Dispose();
+            firstArchive.Dispose();
             var loaded = repository.LoadAsync(path).GetAwaiter().GetResult();
             Assert(JsonNode.DeepEquals(opaque, loaded.Document.FindFirstPage()!.Page!.Blocks.OfType<PluginBlock>().Single().Data.ToJsonObject())
                 && JsonNode.DeepEquals(opaque, loaded.Document.PluginStates.Single().Data.ToJsonObject()),
@@ -651,20 +652,12 @@ public sealed partial class MerdArchitectureTests : IDisposable
             Assert(loaded.Assets.Values.All(asset => asset.Content.TryGetMemory() is null),
                 "Loading a package eagerly materialized its ZIP assets.");
             repository.SaveAsync(path, loaded).GetAwaiter().GetResult();
-            var secondIndex = revisionStore.TryOpenLatestAsync(path).GetAwaiter().GetResult()!;
-            var secondEntries = revisionStore.ListEntriesAsync(path, secondIndex).GetAwaiter().GetResult();
-            Assert(secondIndex.Segments.Count == 2
-                   && secondEntries.Count(entry => entry.StartsWith("blobs/sha256/", StringComparison.Ordinal)) == 1,
-                "Saving an unchanged asset rewrote its content-addressed blob.");
+            using var secondArchive = ZipFile.OpenRead(path);
+            Assert(secondArchive.Entries.Count(entry => entry.FullName.StartsWith("assets/sha256/", StringComparison.Ordinal)) == 1,
+                "Saving an unchanged asset duplicated its content-addressed blob.");
             var reopened = repository.LoadAsync(path).GetAwaiter().GetResult();
             Assert(JsonNode.DeepEquals(opaque, reopened.Document.PluginStates.Single().Data.ToJsonObject()),
                 "Unknown plug-in state changed after package re-save.");
-
-            using (var tail = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read))
-                tail.Write(new byte[] { 0x50, 0x4B, 0x03, 0x04, 0xDE, 0xAD, 0xBE, 0xEF });
-            var recovered = repository.LoadAsync(path).GetAwaiter().GetResult();
-            Assert(recovered.Document.Id == project.Document.Id,
-                "An incomplete append prevented recovery of the latest committed revision.");
         }
         finally { Directory.Delete(root, true); }
     }
@@ -720,9 +713,9 @@ public sealed partial class MerdArchitectureTests : IDisposable
         finally { Directory.Delete(root, true); }
     }
 
-    static void CheckRevisionCompaction()
+    static void CheckAtomicPackageReplacement()
     {
-        var root = CreateTemporaryDirectory("merd-compaction");
+        var root = CreateTemporaryDirectory("merd-atomic-replacement");
         var path = Path.Combine(root, "compacted.merd");
         try
         {
@@ -734,22 +727,18 @@ public sealed partial class MerdArchitectureTests : IDisposable
                     Settings = project.Document.Settings with { CreateBackupOnSave = false }
                 }
             };
-            var repository = new MerdPackageRepository(
-                storageOptions: new ZipRevisionStorageOptions(
-                    MaximumObsoleteRevisions: 1,
-                    MaximumUnusedRatio: 1,
-                    MinimumUnusedBytes: long.MaxValue));
+            var repository = new MerdPackageRepository();
             repository.SaveAsync(path, project).GetAwaiter().GetResult();
             repository.SaveAsync(path, project).GetAwaiter().GetResult();
             repository.SaveAsync(path, project).GetAwaiter().GetResult();
 
-            var index = new MerdZipRevisionStore().TryOpenLatestAsync(path).GetAwaiter().GetResult();
-            Assert(index is { Segments.Count: 1 },
-                "ZIP compaction did not remove obsolete physical revisions.");
+            using var archive = ZipFile.OpenRead(path);
+            Assert(archive.Entries.Count == 2,
+                "Atomic replacement retained obsolete physical revisions.");
             var reopened = repository.LoadAsync(path).GetAwaiter().GetResult();
             Assert(reopened.Document.Id == project.Document.Id
                    && reopened.Document.Title == project.Document.Title,
-                "ZIP compaction changed the logical document.");
+                "Atomic package replacement changed the logical document.");
         }
         finally { Directory.Delete(root, true); }
     }
@@ -1678,10 +1667,11 @@ public sealed partial class MerdArchitectureTests : IDisposable
     static void CheckStorageBoundaries()
     {
         var infrastructure = typeof(MerdPackageRepository).Assembly;
-        Assert(infrastructure.GetExportedTypes().All(type =>
-                   type.Name is not "IZipRevisionStore" and not "MerdZipRevisionStore" and not "ZipRevisionIndex")
-               && infrastructure.GetType("MERD.Infrastructure.Storage.MerdAssetSource") is not null,
-            "ZIP revision mechanics or asset sourcing leak through the repository API.");
+        Assert(infrastructure.GetTypes().All(type =>
+                   !type.Name.Contains("RevisionStore", StringComparison.Ordinal)
+                   && !type.Name.Contains("PersistenceProjectV9", StringComparison.Ordinal)
+                   && type.Name != "MerdAssetSource"),
+            "Legacy v9 revision mechanics remain in Infrastructure.");
     }
 
     static void CheckEditorGatewayResponsibilities()
@@ -1995,7 +1985,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
         public Task<MerdProject> LoadAsync(string path, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
-        public Task SaveAsync(string path, MerdProject project, CancellationToken cancellationToken = default)
+        public Task<ProjectSaveResult> SaveAsync(string path, MerdProject project, CancellationToken cancellationToken = default)
         {
             project = project with
             {
@@ -2011,10 +2001,10 @@ public sealed partial class MerdArchitectureTests : IDisposable
         public Task<MerdProject> LoadAsync(string path, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
-        public Task SaveAsync(string path, MerdProject project, CancellationToken cancellationToken = default)
+        public Task<ProjectSaveResult> SaveAsync(string path, MerdProject project, CancellationToken cancellationToken = default)
         {
             onSave();
-            return Task.CompletedTask;
+            return Task.FromResult(new ProjectSaveResult(project));
         }
     }
 

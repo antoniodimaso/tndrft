@@ -82,8 +82,13 @@ public sealed class DocumentSession
         return result;
     }
 
-    public void MarkSaved(string path, DateTimeOffset modifiedUtc, long savedChangeVersion)
+    internal void MarkSaved(
+        string path,
+        DateTimeOffset modifiedUtc,
+        long savedChangeVersion,
+        MerdProject persistedProject)
     {
+        _store.RebindPersistedAssets(persistedProject);
         var savedCurrentRevision = _store.Revision == savedChangeVersion;
         _store.MarkSaved(modifiedUtc, savedChangeVersion);
         _lifecycle.Saved(path, savedCurrentRevision);

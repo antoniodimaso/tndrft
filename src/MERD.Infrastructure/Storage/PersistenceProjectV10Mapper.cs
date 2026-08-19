@@ -6,9 +6,9 @@ using MERD.Domain.Styling;
 
 namespace MERD.Infrastructure.Storage;
 
-internal static class PersistenceProjectV9Mapper
+internal static class PersistenceProjectV10Mapper
 {
-    public static MerdDocument ToDomain(PersistenceProjectV9 source)
+    public static MerdDocument ToDomain(PersistenceProjectV10 source)
         => MerdDocument.Rehydrate(
             source.Id,
             source.Title,
@@ -26,14 +26,13 @@ internal static class PersistenceProjectV9Mapper
             source.Nodes.Select(ToDomain),
             ToPayload(source.ExtensionData));
 
-    public static PersistenceProjectV9 FromDomain(MerdDocument source) => new()
+    public static PersistenceProjectV10 FromDomain(MerdDocument source) => new()
     {
         Id = source.Id,
-        FormatVersion = PersistenceFormatV9.Version,
         Title = source.Title,
         CreatedUtc = source.CreatedUtc,
         ModifiedUtc = source.ModifiedUtc,
-        Settings = new PersistenceDocumentSettingsV9
+        Settings = new PersistenceDocumentSettingsV10
         {
             DefaultFontFamily = source.Settings.DefaultFontFamily,
             DefaultFontSizePt = source.Settings.DefaultFontSizePt,
@@ -48,7 +47,7 @@ internal static class PersistenceProjectV9Mapper
         ExtensionData = ToExtensionData(source.ExtensionData)
     };
 
-    private static DocumentNode ToDomain(PersistenceNodeV9 source)
+    private static DocumentNode ToDomain(PersistenceNodeV10 source)
         => DocumentNode.Rehydrate(
             source.Id,
             source.Kind,
@@ -57,7 +56,7 @@ internal static class PersistenceProjectV9Mapper
             source.Page is null ? null : ToDomain(source.Page),
             ToPayload(source.ExtensionData));
 
-    private static PersistenceNodeV9 FromDomain(DocumentNode source) => new()
+    private static PersistenceNodeV10 FromDomain(DocumentNode source) => new()
     {
         Id = source.Id,
         Kind = source.Kind,
@@ -67,7 +66,7 @@ internal static class PersistenceProjectV9Mapper
         ExtensionData = ToExtensionData(source.ExtensionData)
     };
 
-    private static PageContent ToDomain(PersistencePageV9 source)
+    private static PageContent ToDomain(PersistencePageV10 source)
         => PageContent.Rehydrate(
             source.Id,
             PageSettings.Create(
@@ -82,10 +81,10 @@ internal static class PersistenceProjectV9Mapper
             source.Blocks.Select(ToDomain),
             ToPayload(source.ExtensionData));
 
-    private static PersistencePageV9 FromDomain(PageContent source) => new()
+    private static PersistencePageV10 FromDomain(PageContent source) => new()
     {
         Id = source.Id,
-        Settings = new PersistencePageSettingsV9
+        Settings = new PersistencePageSettingsV10
         {
             WidthMm = source.Settings.WidthMm, HeightMm = source.Settings.HeightMm,
             MarginTopMm = source.Settings.MarginTopMm, MarginRightMm = source.Settings.MarginRightMm,
@@ -96,18 +95,18 @@ internal static class PersistenceProjectV9Mapper
         ExtensionData = ToExtensionData(source.ExtensionData)
     };
 
-    private static DocumentBlock ToDomain(PersistenceBlockV9 source) => source switch
+    private static DocumentBlock ToDomain(PersistenceBlockV10 source) => source switch
     {
-        PersistenceParagraphV9 value => ParagraphBlock.Create(
+        PersistenceParagraphV10 value => ParagraphBlock.Create(
             value.Id, value.Role, ToDomain(value.Style), value.Runs.Select(ToDomain)),
-        PersistenceListV9 value => ListBlock.Create(
+        PersistenceListV10 value => ListBlock.Create(
             value.Id,
             value.Ordered,
             value.StartIndex,
             value.Items.Select(item => ListItemContent.Create(
                 item.Id, ToDomain(item.Style), item.Runs.Select(ToDomain)))),
-        PersistenceRuleV9 value => HorizontalRuleBlock.Create(value.Id, value.ThicknessPt, value.ColorHex),
-        PersistencePluginBlockV9 value => PluginBlock.Create(
+        PersistenceRuleV10 value => HorizontalRuleBlock.Create(value.Id, value.ThicknessPt, value.ColorHex),
+        PersistencePluginBlockV10 value => PluginBlock.Create(
             value.Id,
             value.PluginId,
             value.TypeId,
@@ -119,16 +118,16 @@ internal static class PersistenceProjectV9Mapper
         _ => throw new InvalidDataException($"Unsupported persistence block '{source.GetType().Name}'.")
     };
 
-    private static PersistenceBlockV9 FromDomain(DocumentBlock source) => source switch
+    private static PersistenceBlockV10 FromDomain(DocumentBlock source) => source switch
     {
-        ParagraphBlock value => new PersistenceParagraphV9 { Id = value.Id, Role = value.Role, Style = FromDomain(value.Style), Runs = value.Runs.Select(FromDomain).ToList() },
-        ListBlock value => new PersistenceListV9
+        ParagraphBlock value => new PersistenceParagraphV10 { Id = value.Id, Role = value.Role, Style = FromDomain(value.Style), Runs = value.Runs.Select(FromDomain).ToList() },
+        ListBlock value => new PersistenceListV10
         {
             Id = value.Id, Ordered = value.Ordered, StartIndex = value.StartIndex,
-            Items = value.Items.Select(item => new PersistenceListItemV9 { Id = item.Id, Style = FromDomain(item.Style), Runs = item.Runs.Select(FromDomain).ToList() }).ToList()
+            Items = value.Items.Select(item => new PersistenceListItemV10 { Id = item.Id, Style = FromDomain(item.Style), Runs = item.Runs.Select(FromDomain).ToList() }).ToList()
         },
-        HorizontalRuleBlock value => new PersistenceRuleV9 { Id = value.Id, ThicknessPt = value.ThicknessPt, ColorHex = value.ColorHex },
-        PluginBlock value => new PersistencePluginBlockV9
+        HorizontalRuleBlock value => new PersistenceRuleV10 { Id = value.Id, ThicknessPt = value.ThicknessPt, ColorHex = value.ColorHex },
+        PluginBlock value => new PersistencePluginBlockV10
         {
             Id = value.Id, PluginId = value.PluginId, TypeId = value.TypeId, SchemaVersion = value.SchemaVersion,
             Data = value.Data.ToJsonObject(), AssetIds = value.AssetIds.ToList(),
@@ -137,7 +136,7 @@ internal static class PersistenceProjectV9Mapper
         _ => throw new InvalidDataException($"Unsupported Domain block '{source.GetType().Name}'.")
     };
 
-    private static InlineRun ToDomain(PersistenceRunV9 source)
+    private static InlineRun ToDomain(PersistenceRunV10 source)
         => InlineRun.Create(
             source.Id,
             source.Text,
@@ -153,10 +152,10 @@ internal static class PersistenceProjectV9Mapper
                     ToDomain(source.PluginContent.Fallback),
                     ToPayload(source.PluginContent.ExtensionData)));
 
-    private static PersistenceRunV9 FromDomain(InlineRun source) => new()
+    private static PersistenceRunV10 FromDomain(InlineRun source) => new()
     {
         Id = source.Id, Text = source.Text, Style = FromDomain(source.Style),
-        PluginContent = source.PluginContent is null ? null : new PersistencePluginInlineV9
+        PluginContent = source.PluginContent is null ? null : new PersistencePluginInlineV10
         {
             PluginId = source.PluginContent.PluginId, TypeId = source.PluginContent.TypeId,
             SchemaVersion = source.PluginContent.SchemaVersion, Data = source.PluginContent.Data.ToJsonObject(),
@@ -165,51 +164,51 @@ internal static class PersistenceProjectV9Mapper
         }
     };
 
-    private static TextStyle ToDomain(PersistenceTextStyleV9 value)
+    private static TextStyle ToDomain(PersistenceTextStyleV10 value)
         => TextStyle.Create(
             value.FontFamily, value.FontSizePt, value.ForegroundHex, value.HighlightHex,
             value.Bold, value.Italic, value.Underline, value.Strikethrough, value.Code,
             value.Superscript, value.Subscript);
 
-    private static PersistenceTextStyleV9 FromDomain(TextStyle value) => new()
+    private static PersistenceTextStyleV10 FromDomain(TextStyle value) => new()
     {
         FontFamily = value.FontFamily, FontSizePt = value.FontSizePt, ForegroundHex = value.ForegroundHex,
         HighlightHex = value.HighlightHex, Bold = value.Bold, Italic = value.Italic, Underline = value.Underline,
         Strikethrough = value.Strikethrough, Code = value.Code, Superscript = value.Superscript, Subscript = value.Subscript
     };
 
-    private static ParagraphStyle ToDomain(PersistenceParagraphStyleV9 value)
+    private static ParagraphStyle ToDomain(PersistenceParagraphStyleV10 value)
         => ParagraphStyle.Create(
             value.Alignment, value.SpaceBeforePt, value.SpaceAfterPt, value.LineSpacing,
             value.FirstLineIndentMm, value.LeftIndentMm, value.RightIndentMm);
 
-    private static PersistenceParagraphStyleV9 FromDomain(ParagraphStyle value) => new()
+    private static PersistenceParagraphStyleV10 FromDomain(ParagraphStyle value) => new()
     {
         Alignment = value.Alignment, SpaceBeforePt = value.SpaceBeforePt, SpaceAfterPt = value.SpaceAfterPt,
         LineSpacing = value.LineSpacing, FirstLineIndentMm = value.FirstLineIndentMm,
         LeftIndentMm = value.LeftIndentMm, RightIndentMm = value.RightIndentMm
     };
 
-    private static PluginContentFallback? ToDomain(PersistenceFallbackV9? value)
+    private static PluginContentFallback? ToDomain(PersistenceFallbackV10? value)
         => value is null
             ? null
             : PluginContentFallback.Create(
                 value.Label, value.PlainText, value.PreviewAssetId, ToPayload(value.ExtensionData));
-    private static PersistenceFallbackV9? FromDomain(PluginContentFallback? value) => value is null ? null : new()
+    private static PersistenceFallbackV10? FromDomain(PluginContentFallback? value) => value is null ? null : new()
     { Label = value.Label, PlainText = value.PlainText, PreviewAssetId = value.PreviewAssetId, ExtensionData = ToExtensionData(value.ExtensionData) };
 
-    private static PluginDocumentState ToDomain(PersistencePluginStateV9 value)
+    private static PluginDocumentState ToDomain(PersistencePluginStateV10 value)
         => PluginDocumentState.Create(
             value.PluginId, value.TypeId, value.SchemaVersion,
             PluginPayload.FromJsonObject(value.Data), value.AssetIds, ToPayload(value.ExtensionData));
-    private static PersistencePluginStateV9 FromDomain(PluginDocumentState value) => new()
+    private static PersistencePluginStateV10 FromDomain(PluginDocumentState value) => new()
     { PluginId = value.PluginId, TypeId = value.TypeId, SchemaVersion = value.SchemaVersion, Data = value.Data.ToJsonObject(), AssetIds = value.AssetIds.ToList(), ExtensionData = ToExtensionData(value.ExtensionData) };
-    private static PluginQuarantineEntry ToDomain(PersistenceQuarantineV9 value)
+    private static PluginQuarantineEntry ToDomain(PersistenceQuarantineV10 value)
         => PluginQuarantineEntry.Create(
             value.Id, value.Scope, value.ContentId, value.PluginId, value.TypeId,
             value.SchemaVersion, value.Reason, PluginPayload.FromJsonObject(value.Data),
             value.AssetIds, ToDomain(value.Fallback), ToPayload(value.ExtensionData));
-    private static PersistenceQuarantineV9 FromDomain(PluginQuarantineEntry value) => new()
+    private static PersistenceQuarantineV10 FromDomain(PluginQuarantineEntry value) => new()
     {
         Id = value.Id, Scope = value.Scope, ContentId = value.ContentId,
         PluginId = value.PluginId, TypeId = value.TypeId, SchemaVersion = value.SchemaVersion,
