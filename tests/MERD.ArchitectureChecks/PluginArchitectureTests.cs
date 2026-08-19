@@ -18,6 +18,7 @@ public sealed partial class MerdArchitectureTests
     [Fact] public Task InvalidPluginPackagesAreIsolated() => CheckInvalidPluginPackages();
     [Fact] public Task PluginCompatibilityAndDisableSettings() => CheckPluginCompatibilityAndSettings();
     [Fact] public Task PluginInitializationRollback() => CheckPluginInitializationRollback();
+    [Fact] public Task PluginInitializationIsBounded() => CheckPluginInitializationTimeout();
     [Fact] public Task PluginContextCapabilitiesAreDisposedOnce() => CheckPluginContextDisposal();
     [Fact] public Task MissingPluginAndDirectoryRecovery() => CheckPluginDirectoryRecovery();
     [Fact] public void LecternSdkStatePreservesExtensionsAndAssetBindings() => CheckLecternSdkStateBoundary();

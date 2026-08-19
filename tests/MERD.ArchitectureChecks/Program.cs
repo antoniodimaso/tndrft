@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -416,6 +417,62 @@ public sealed partial class MerdArchitectureTests : IDisposable
             registry.Seal();
         }
         finally { DeletePluginTestDirectory(root); }
+    }
+
+    static async Task CheckPluginInitializationTimeout()
+    {
+        var root = CreateTemporaryDirectory("merd-plugin-init-timeout");
+        try
+        {
+            WriteTestPluginPackage(
+                root,
+                "a-hanging",
+                "test.lifecycle-timeout-a",
+                typeof(HangingLifecyclePlugin),
+                origin: "native");
+            WriteTestPluginPackage(
+                root,
+                "b-hanging",
+                "test.lifecycle-timeout-b",
+                typeof(HangingLifecyclePlugin),
+                origin: "native");
+            var tracker = new TrackingPluginCapabilities();
+            var errors = new List<Exception>();
+            var registry = new MerdPluginRegistry();
+            var stopwatch = Stopwatch.StartNew();
+            await using var loader = new MerdPluginLoader(
+                lifecycleOptions: new MerdPluginLifecycleOptions(
+                    TimeSpan.FromMilliseconds(80),
+                    TimeSpan.FromMilliseconds(120)));
+            using var catalog = await loader.LoadAsync(
+                [new MerdPluginSource(root, MerdPluginOrigin.Native)],
+                new Version(0, 4, 0),
+                registry,
+                TestHostAdapters(),
+                new MemoryPluginSettingsStore(),
+                (exception, _) => errors.Add(exception),
+                id => new PluginContext(
+                    id, tracker, tracker, tracker, tracker, tracker, tracker, tracker, CancellationToken.None));
+
+            Assert(stopwatch.Elapsed < TimeSpan.FromSeconds(2), "A hanging plug-in blocked discovery beyond its budget.");
+            Assert(catalog.Entries.Count == 2
+                   && catalog.Entries.All(entry => entry.State == MerdPluginState.Failed)
+                   && registry.Commands.Count == 0,
+                "A timed-out plug-in remained active or retained contributions.");
+            Assert(errors.Count == 2 && errors.All(HasInnerException<TimeoutException>),
+                "A plug-in initialization timeout was not reported distinctly.");
+            Assert(tracker.DisposeCount == 2, "Timed-out plug-in contexts were not disposed exactly once.");
+        }
+        finally { DeletePluginTestDirectory(root); }
+    }
+
+    static bool HasInnerException<T>(Exception exception) where T : Exception
+    {
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is T) return true;
+        }
+        return false;
     }
 
     static async Task CheckPluginContextDisposal()

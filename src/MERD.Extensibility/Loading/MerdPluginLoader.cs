@@ -11,6 +11,15 @@ namespace MERD.Extensibility.Loading;
 
 public sealed record MerdPluginSource(string Directory, MerdPluginOrigin Origin, bool CreateIfMissing = false);
 
+public sealed record MerdPluginLifecycleOptions(
+    TimeSpan InitializationTimeout,
+    TimeSpan GlobalInitializationTimeout)
+{
+    public static MerdPluginLifecycleOptions Default { get; } = new(
+        TimeSpan.FromSeconds(5),
+        TimeSpan.FromSeconds(15));
+}
+
 public sealed class MerdPluginLoader : IAsyncDisposable
 {
     private const int MaxPackagesPerSource = 1_000;
@@ -18,10 +27,15 @@ public sealed class MerdPluginLoader : IAsyncDisposable
     private readonly List<LoadedSdkLifecycle> _sdkLifecycles = [];
     private readonly List<LoadedSdkContext> _sdkContexts = [];
     private readonly MerdVerifiedPluginCache _verifiedCache;
+    private readonly MerdPluginLifecycleOptions _lifecycleOptions;
+    private readonly CancellationTokenSource _shutdown = new();
     private Action<Exception, string>? _reportError;
     private bool _disposed;
 
-    public MerdPluginLoader(string? verifiedCacheDirectory = null, IClock? clock = null)
+    public MerdPluginLoader(
+        string? verifiedCacheDirectory = null,
+        IClock? clock = null,
+        MerdPluginLifecycleOptions? lifecycleOptions = null)
     {
         var cacheDirectory = Path.GetFullPath(verifiedCacheDirectory ?? Path.Combine(
             Path.GetTempPath(),
@@ -32,6 +46,14 @@ public sealed class MerdPluginLoader : IAsyncDisposable
             cacheDirectory,
             clock ?? new UtcClock(),
             (exception, operation) => _reportError?.Invoke(exception, operation));
+        _lifecycleOptions = lifecycleOptions ?? MerdPluginLifecycleOptions.Default;
+        if (_lifecycleOptions.InitializationTimeout <= TimeSpan.Zero
+            || _lifecycleOptions.GlobalInitializationTimeout <= TimeSpan.Zero
+            || _lifecycleOptions.InitializationTimeout == Timeout.InfiniteTimeSpan
+            || _lifecycleOptions.GlobalInitializationTimeout == Timeout.InfiniteTimeSpan)
+        {
+            throw new ArgumentOutOfRangeException(nameof(lifecycleOptions), "Plug-in lifecycle timeouts must be finite and positive.");
+        }
     }
 
     public async Task<MerdPluginCatalog> LoadAsync(
@@ -65,6 +87,7 @@ public sealed class MerdPluginLoader : IAsyncDisposable
 
         var entries = new List<MerdPluginCatalogEntry>();
         var discoveredIds = new HashSet<string>(StringComparer.Ordinal);
+        var initializationBudget = new PluginInitializationBudget(_lifecycleOptions.GlobalInitializationTimeout);
         foreach (var source in sources)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -163,6 +186,7 @@ public sealed class MerdPluginLoader : IAsyncDisposable
                         registry,
                         hostAdapters,
                         pluginContextFactory,
+                        initializationBudget,
                         cancellationToken).ConfigureAwait(false);
                     entries.Add(ToCatalogEntry(registry.Plugins.Single(item => item.Metadata.Id == manifest.Id), configuredEnabled));
                 }
@@ -228,6 +252,7 @@ public sealed class MerdPluginLoader : IAsyncDisposable
         MerdPluginRegistry registry,
         PluginHostAdapters hostAdapters,
         Func<string, PluginContext>? pluginContextFactory,
+        PluginInitializationBudget initializationBudget,
         CancellationToken cancellationToken)
     {
         var assemblyPath = MerdPluginManifest.ResolveContainedPath(packagePath, manifest.EntryPoint.Assembly);
@@ -238,6 +263,7 @@ public sealed class MerdPluginLoader : IAsyncDisposable
 
         var context = new PluginLoadContext(assemblyPath);
         PluginContext? sdkContext = null;
+        IPluginLifecycle? initializedLifecycle = null;
         try
         {
             var assembly = context.LoadFromAssemblyPath(assemblyPath);
@@ -264,49 +290,96 @@ public sealed class MerdPluginLoader : IAsyncDisposable
                     $"Plug-in '{manifest.Id}' requires the versioned PluginContext SDK.");
             }
 
-            if (instance is IPluginContributionProvider sdkContributions)
-            {
-                registry.Register(
-                    manifest.Metadata,
-                    origin,
-                    catalogPackagePath,
-                    manifest.Capabilities,
-                    new PackagedContributionProvider(
-                        new SdkContributionProviderAdapter(manifest.Id, sdkContext!, hostAdapters, sdkContributions),
-                        manifest,
-                        packagePath));
-            }
-            else
-            {
-                registry.Register(
-                    manifest.Metadata,
-                    origin,
-                    catalogPackagePath,
-                    manifest.Capabilities,
-                    new PackagedContributionProvider(null, manifest, packagePath));
-            }
-
             if (instance is IPluginLifecycle sdkLifecycle)
             {
-                try
-                {
-                    await sdkLifecycle.InitializeAsync(sdkContext!, cancellationToken).ConfigureAwait(false);
-                    _sdkLifecycles.Add(new LoadedSdkLifecycle(manifest.Id, sdkLifecycle));
-                }
-                catch
-                {
-                    registry.Fail(manifest.Id, "Plug-in initialization failed.");
-                    throw;
-                }
+                await InitializeLifecycleAsync(
+                    manifest.Id,
+                    sdkLifecycle,
+                    sdkContext!,
+                    initializationBudget,
+                    cancellationToken).ConfigureAwait(false);
+                initializedLifecycle = sdkLifecycle;
             }
+
+            var contributionProvider = instance is IPluginContributionProvider sdkContributions
+                ? new SdkContributionProviderAdapter(manifest.Id, sdkContext!, hostAdapters, sdkContributions)
+                : null;
+            registry.Register(
+                manifest.Metadata,
+                origin,
+                catalogPackagePath,
+                manifest.Capabilities,
+                new PackagedContributionProvider(contributionProvider, manifest, packagePath));
+
+            if (initializedLifecycle is not null)
+                _sdkLifecycles.Add(new LoadedSdkLifecycle(manifest.Id, initializedLifecycle));
             if (sdkContext is not null) _sdkContexts.Add(new LoadedSdkContext(manifest.Id, sdkContext));
             _contexts.Add(context);
         }
         catch
         {
+            if (initializedLifecycle is not null)
+                await ShutdownFailedLifecycleAsync(manifest.Id, initializedLifecycle).ConfigureAwait(false);
             if (sdkContext is not null) await DisposeSdkContextAsync(sdkContext).ConfigureAwait(false);
             context.Unload();
             throw;
+        }
+    }
+
+    private async Task ShutdownFailedLifecycleAsync(string pluginId, IPluginLifecycle lifecycle)
+    {
+        try
+        {
+            using var cancellation = new CancellationTokenSource(_lifecycleOptions.InitializationTimeout);
+            await lifecycle.ShutdownAsync(cancellation.Token)
+                .AsTask()
+                .WaitAsync(_lifecycleOptions.InitializationTimeout)
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
+        {
+            _reportError?.Invoke(exception, $"roll back plug-in '{pluginId}' initialization");
+        }
+    }
+
+    private async Task InitializeLifecycleAsync(
+        string pluginId,
+        IPluginLifecycle lifecycle,
+        PluginContext context,
+        PluginInitializationBudget budget,
+        CancellationToken cancellationToken)
+    {
+        var timeout = budget.NextTimeout(_lifecycleOptions.InitializationTimeout, pluginId);
+        using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(
+            cancellationToken,
+            _shutdown.Token,
+            context.ShutdownToken);
+        linkedCancellation.CancelAfter(timeout);
+        var stopwatch = Stopwatch.StartNew();
+        try
+        {
+            await lifecycle.InitializeAsync(context, linkedCancellation.Token)
+                .AsTask()
+                .WaitAsync(timeout, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (TimeoutException exception)
+        {
+            await linkedCancellation.CancelAsync().ConfigureAwait(false);
+            throw new TimeoutException(
+                $"Plug-in '{pluginId}' initialization exceeded {timeout.TotalSeconds:0.###} seconds.",
+                exception);
+        }
+        catch (OperationCanceledException exception)
+            when (!cancellationToken.IsCancellationRequested && !_shutdown.IsCancellationRequested)
+        {
+            throw new TimeoutException(
+                $"Plug-in '{pluginId}' initialization exceeded {timeout.TotalSeconds:0.###} seconds.",
+                exception);
+        }
+        finally
+        {
+            budget.Consume(stopwatch.Elapsed);
         }
     }
 
@@ -335,6 +408,7 @@ public sealed class MerdPluginLoader : IAsyncDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        await _shutdown.CancelAsync().ConfigureAwait(false);
         var stopwatch = Stopwatch.StartNew();
         var shutdownTimeout = TimeSpan.FromSeconds(10);
         foreach (var loaded in _sdkLifecycles.AsEnumerable().Reverse())
@@ -393,6 +467,7 @@ public sealed class MerdPluginLoader : IAsyncDisposable
         _sdkContexts.Clear();
         foreach (var context in _contexts) context.Unload();
         _contexts.Clear();
+        _shutdown.Dispose();
         GC.SuppressFinalize(this);
     }
 
@@ -465,6 +540,24 @@ public sealed class MerdPluginLoader : IAsyncDisposable
     private sealed record LoadedSdkLifecycle(string PluginId, IPluginLifecycle Lifecycle);
 
     private sealed record LoadedSdkContext(string PluginId, PluginContext Context);
+
+    private sealed class PluginInitializationBudget(TimeSpan maximum)
+    {
+        private TimeSpan _elapsed;
+
+        public TimeSpan NextTimeout(TimeSpan perPlugin, string pluginId)
+        {
+            var remaining = maximum - _elapsed;
+            if (remaining <= TimeSpan.Zero)
+            {
+                throw new TimeoutException($"The global plug-in initialization budget expired before '{pluginId}'.");
+            }
+            return remaining < perPlugin ? remaining : perPlugin;
+        }
+
+        public void Consume(TimeSpan elapsed)
+            => _elapsed += elapsed;
+    }
 
     private sealed class UtcClock : IClock
     {
