@@ -15,6 +15,7 @@ import { EditorTransferRuntime, requiredTransferString } from './editor-transfer
 import { executeEditorCommand } from './editor-commands'
 import { loadEditorPluginExtensions } from './editor-plugin-runtime'
 import { createMerdSchemaExtensions } from './editor-schema'
+import { EditorMetricsController } from './editor-metrics'
 
 declare const __MERD_VERSION__: string
 declare const __MERD_PROTOCOL_VERSION__: number
@@ -87,6 +88,7 @@ const editorElement = document.querySelector<HTMLElement>('#editor')
 if (!editorElement) throw new Error('MERD editor host element was not found.')
 
 let textMetrics: EditorTextMetrics = { wordCount: 0, characterCount: 0 }
+let metricsController: EditorMetricsController | null = null
 const editorIndent = '  '
 
 function handleEditorTab(view: any, event: KeyboardEvent): boolean {
@@ -142,7 +144,7 @@ const editor = new Editor({
     handleKeyDown: (_view, event) => handleEditorTab(_view, event),
   },
   onUpdate: () => {
-    refreshTextMetrics()
+    metricsController?.invalidate()
     if (!suppressUpdates) {
       send('dirty', { pageId: currentPageId, status: status() })
     }
@@ -152,13 +154,21 @@ const editor = new Editor({
   onBlur: () => send('statusChanged', status()),
 })
 
+metricsController = new EditorMetricsController(
+  () => collectTextMetrics(editor),
+  metrics => {
+    textMetrics = metrics
+    send('statusChanged', status())
+  },
+)
+metricsController.refreshNow(false)
 
 function status(): JsonRecord {
   return collectEditorStatus(editor, currentPageId, zoomFactor, textMetrics)
 }
 
 function refreshTextMetrics(): void {
-  textMetrics = collectTextMetrics(editor)
+  metricsController?.refreshNow()
 }
 
 function setPage(payload: JsonRecord): void {
@@ -299,7 +309,14 @@ function receive(message: EditorEnvelope): void {
         send('statusChanged', status())
         break
       case 'executeCommand':
-        executeEditorCommand(editor, String(payload.command ?? ''), payload.argument, send, status)
+        executeEditorCommand(
+          editor,
+          String(payload.command ?? ''),
+          payload.argument,
+          send,
+          status,
+          refreshTextMetrics,
+        )
         break
       case 'setTheme': setTheme(payload); break
       case 'setZoom':

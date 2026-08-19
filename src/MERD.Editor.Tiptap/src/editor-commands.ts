@@ -7,6 +7,7 @@ export function executeEditorCommand(
   argument: unknown,
   send: (type: string, payload?: JsonRecord | null) => void,
   status: () => JsonRecord,
+  refreshMetrics: () => void,
 ): void {
   const chain = editor.chain().focus()
   switch (command) {
@@ -35,7 +36,10 @@ export function executeEditorCommand(
     case 'copy': document.execCommand('copy'); break
     case 'paste':
       void navigator.clipboard.readText()
-        .then(text => editor.chain().focus().insertContent(text).run())
+        .then(text => {
+          editor.chain().focus().insertContent(text).run()
+          refreshMetrics()
+        })
         .catch(error => send('error', {
           message: `Paste failed: ${error instanceof Error ? error.message : String(error)}`,
         }))
