@@ -18,10 +18,10 @@ public sealed class MathPlugin : IPluginContributionProvider
             static context => context.Editor.IsPageSelected, 500));
         registry.AddMenuItem(new PluginMenuItemContribution(
             "antoniodim.merd.math.menu.formula", PluginMenuSlot.Insert,
-            "_Math Formulaâ€¦", FormulaCommandId, 400));
+            "_Math Formula…", FormulaCommandId, 400));
         registry.AddMenuItem(new PluginMenuItemContribution(
             "antoniodim.merd.math.menu.inline", PluginMenuSlot.Insert,
-            "Math _Inlineâ€¦", InlineCommandId, 500));
+            "Math _Inline…", InlineCommandId, 500));
         registry.AddToolbarItem(new PluginToolbarItemContribution(
             "antoniodim.merd.math.toolbar.formula", "insert", FormulaCommandId,
             "Insert math formula", 400, Icon: "Assets/math-formula.png"));

@@ -20,7 +20,7 @@ public sealed class CanvasPlugin : IPluginContributionProvider
             CanvasCommandId, "Canvas", InsertCanvasAsync,
             static context => context.Editor.IsPageSelected, 300));
         registry.AddMenuItem(new PluginMenuItemContribution(
-            "antoniodim.merd.media.menu.image", PluginMenuSlot.Insert, "_Imageâ€¦", ImageCommandId, 200));
+            "antoniodim.merd.media.menu.image", PluginMenuSlot.Insert, "_Image…", ImageCommandId, 200));
         registry.AddMenuItem(new PluginMenuItemContribution(
             "antoniodim.merd.media.menu.canvas", PluginMenuSlot.Insert, "_Canvas", CanvasCommandId, 300));
         registry.AddToolbarItem(new PluginToolbarItemContribution(

@@ -71,10 +71,10 @@ internal sealed class MainWindowThemeCoordinator : IDisposable
     public void UpdateThemeMenuHeaders()
     {
         _modernThemeMenuItem.Header = _themeService.CurrentTheme == MerdUiTheme.Modern
-            ? "âœ“ Modern"
+            ? "✓ Modern"
             : "Modern";
         _customizedThemeMenuItem.Header = _themeService.CurrentTheme == MerdUiTheme.Customized
-            ? "âœ“ Customized"
+            ? "✓ Customized"
             : "Customized";
     }
 
