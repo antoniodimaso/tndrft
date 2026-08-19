@@ -128,12 +128,16 @@ internal sealed class PersistencePluginStateV9
 internal sealed class PersistenceQuarantineV9
 {
     public Guid Id { get; set; }
-    public string Kind { get; set; } = string.Empty;
+    public PluginQuarantineScope Scope { get; set; }
+    public Guid? ContentId { get; set; }
     public string PluginId { get; set; } = string.Empty;
     public string TypeId { get; set; } = string.Empty;
     public int SchemaVersion { get; set; }
     public string Reason { get; set; } = string.Empty;
     public JsonObject Data { get; set; } = [];
+    public List<Guid> AssetIds { get; set; } = [];
+    public PersistenceFallbackV9? Fallback { get; set; }
+    [JsonExtensionData] public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 }
 
 internal sealed class PersistenceDocumentSettingsV9

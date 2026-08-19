@@ -97,7 +97,7 @@ public sealed class DomainRulesInvariantTests
         var invalid = new PluginQuarantineEntry
         {
             Id = duplicateId,
-            Kind = string.Empty,
+            Scope = (PluginQuarantineScope)999,
             PluginId = "bad plugin id",
             TypeId = string.Empty,
             SchemaVersion = 0,

@@ -34,6 +34,12 @@ External packages are disabled until their fingerprint is trusted; packages are 
 and loaded from a fingerprint-addressed cache. Plug-ins run in process and are fully trusted code.
 This is a documented security boundary, not a sandbox.
 
+When a registered plug-in rejects persisted state or content, the host removes it from the active
+document projection. Blocks and inline content become fallback text, while the complete typed
+payload, asset bindings, fallback, extension data, scope, and content identity are retained once in
+the document quarantine. Content owned by an unavailable plug-in remains opaque and active because
+unavailability is not a validation failure.
+
 ## Operations and diagnostics
 
 Application I/O does not depend on the caller synchronization context. Session mutations are dispatched explicitly by the desktop host. Recoverable operations return structured results; unexpected programming errors trigger diagnostic logging and emergency recovery instead of being silently consumed.

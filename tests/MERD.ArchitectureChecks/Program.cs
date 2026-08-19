@@ -934,7 +934,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
         {
             PluginQuarantine = [new PluginQuarantineEntry
             {
-            Kind = "document-state",
+            Scope = PluginQuarantineScope.DocumentState,
             PluginId = "com.example.plugin",
             TypeId = "state",
             SchemaVersion = 2,

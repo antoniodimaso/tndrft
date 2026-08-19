@@ -199,9 +199,21 @@ internal static class PersistenceProjectV9Mapper
     private static PersistencePluginStateV9 FromDomain(PluginDocumentState value) => new()
     { PluginId = value.PluginId, TypeId = value.TypeId, SchemaVersion = value.SchemaVersion, Data = value.Data.ToJsonObject(), AssetIds = value.AssetIds.ToList(), ExtensionData = ToExtensionData(value.ExtensionData) };
     private static PluginQuarantineEntry ToDomain(PersistenceQuarantineV9 value) => new()
-    { Id = value.Id, Kind = value.Kind, PluginId = value.PluginId, TypeId = value.TypeId, SchemaVersion = value.SchemaVersion, Reason = value.Reason, Data = PluginPayload.FromJsonObject(value.Data) };
+    {
+        Id = value.Id, Scope = value.Scope, ContentId = value.ContentId,
+        PluginId = value.PluginId, TypeId = value.TypeId, SchemaVersion = value.SchemaVersion,
+        Reason = value.Reason, Data = PluginPayload.FromJsonObject(value.Data),
+        AssetIds = value.AssetIds.ToImmutableArray(), Fallback = ToDomain(value.Fallback),
+        ExtensionData = ToPayload(value.ExtensionData)
+    };
     private static PersistenceQuarantineV9 FromDomain(PluginQuarantineEntry value) => new()
-    { Id = value.Id, Kind = value.Kind, PluginId = value.PluginId, TypeId = value.TypeId, SchemaVersion = value.SchemaVersion, Reason = value.Reason, Data = value.Data.ToJsonObject() };
+    {
+        Id = value.Id, Scope = value.Scope, ContentId = value.ContentId,
+        PluginId = value.PluginId, TypeId = value.TypeId, SchemaVersion = value.SchemaVersion,
+        Reason = value.Reason, Data = value.Data.ToJsonObject(),
+        AssetIds = value.AssetIds.ToList(), Fallback = FromDomain(value.Fallback),
+        ExtensionData = ToExtensionData(value.ExtensionData)
+    };
 
     private static PluginPayload? ToPayload(Dictionary<string, JsonElement>? source)
         => source is null ? null : PluginPayload.FromUtf8(JsonSerializer.SerializeToUtf8Bytes(source));

@@ -7,6 +7,7 @@ using MERD.Domain.Documents;
 using MERD.Domain.Validation;
 using MERD.Extensibility.Contributions;
 using MERD.Extensibility.Registry;
+using MERD.Plugin.SDK;
 
 namespace MERD.Extensibility.Services;
 
@@ -15,12 +16,14 @@ public sealed class PluginAwareProjectRepository(
     IReadOnlyMerdPluginRegistry plugins,
     IErrorHandler? errors = null) : IProjectRepository
 {
+    private const int MaxQuarantineReasonLength = 4_096;
+
     public async Task<MerdProject> LoadAsync(string path, CancellationToken cancellationToken = default)
     {
         var project = await inner.LoadAsync(path, cancellationToken).ConfigureAwait(false);
         project = PluginContentMigration.Apply(project, plugins,
             (exception, operation) => errors?.Report(exception, operation, notifyUser: false));
-        project = ValidateRegisteredDocumentStates(project, plugins, errors);
+        project = QuarantineInvalidRegisteredContent(project, plugins, errors);
         ThrowIfInvalid(project);
         return project;
     }
@@ -37,46 +40,234 @@ public sealed class PluginAwareProjectRepository(
         if (validationErrors.Count != 0) throw new InvalidDataException(string.Join(Environment.NewLine, validationErrors));
     }
 
-    private static MerdProject ValidateRegisteredDocumentStates(
+    private static MerdProject QuarantineInvalidRegisteredContent(
         MerdProject project, IReadOnlyMerdPluginRegistry plugins, IErrorHandler? errors)
     {
         var quarantine = project.Document.PluginQuarantine.ToBuilder();
+        var states = ImmutableArray.CreateBuilder<PluginDocumentState>();
         foreach (var state in project.Document.PluginStates)
         {
-            if (!plugins.TryGetDocumentState(state.PluginId, state.TypeId, out var registration) || registration is null) continue;
-            IReadOnlyList<string> issues;
-            if (state.SchemaVersion != registration.Contribution.CurrentSchemaVersion)
-                issues = [$"Unsupported document-state schema {state.SchemaVersion}."];
-            else
+            if (!plugins.TryGetDocumentState(state.PluginId, state.TypeId, out var registration)
+                || registration is null)
             {
-                try
-                {
-                    issues = registration.Contribution.ValidateState is null
-                        ? []
-                        : registration.Contribution.ValidateState(state).Issues;
-                }
-                catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
-                { issues = [$"Plug-in validation failed: {exception.Message}"]; }
+                states.Add(state);
+                continue;
             }
-            foreach (var issue in issues)
+            var reason = Validate(
+                state.SchemaVersion,
+                registration.Contribution.CurrentSchemaVersion,
+                registration.Contribution.ValidateState is null
+                    ? null
+                    : () => registration.Contribution.ValidateState(state),
+                "document state");
+            if (reason is null)
             {
-                AddQuarantine(quarantine, "document-state", state.PluginId, state.TypeId, state.SchemaVersion, state.Data.ToJsonObject(), issue);
-                errors?.Report(new InvalidDataException(issue), $"validate plug-in state '{state.PluginId}:{state.TypeId}'", notifyUser: false);
+                states.Add(state);
+                continue;
             }
+            AddQuarantine(
+                quarantine, PluginQuarantineScope.DocumentState, null,
+                state.PluginId, state.TypeId, state.SchemaVersion, state.Data,
+                state.AssetIds, null, state.ExtensionData, reason);
+            Report(errors, reason, $"validate plug-in state '{state.PluginId}:{state.TypeId}'");
         }
-        return project with { Document = project.Document with { PluginQuarantine = quarantine.ToImmutable() } };
+
+        var nodes = project.Document.Nodes
+            .Select(node => QuarantineNode(node, plugins, quarantine, errors))
+            .ToImmutableArray();
+        return project with
+        {
+            Document = project.Document with
+            {
+                PluginStates = states.ToImmutable(),
+                Nodes = nodes,
+                PluginQuarantine = quarantine.ToImmutable()
+            }
+        };
     }
 
-    internal static void AddQuarantine(
-        ImmutableArray<PluginQuarantineEntry>.Builder entries, string kind, string pluginId,
-        string typeId, int schemaVersion, JsonObject data, string reason)
+    private static DocumentNode QuarantineNode(
+        DocumentNode node,
+        IReadOnlyMerdPluginRegistry plugins,
+        ImmutableArray<PluginQuarantineEntry>.Builder quarantine,
+        IErrorHandler? errors)
+        => node with
+        {
+            Children = node.Children
+                .Select(child => QuarantineNode(child, plugins, quarantine, errors))
+                .ToImmutableArray(),
+            Page = node.Page is null
+                ? null
+                : node.Page with
+                {
+                    Blocks = node.Page.Blocks
+                        .Select(block => QuarantineBlock(block, plugins, quarantine, errors))
+                        .ToImmutableArray()
+                }
+        };
+
+    private static DocumentBlock QuarantineBlock(
+        DocumentBlock block,
+        IReadOnlyMerdPluginRegistry plugins,
+        ImmutableArray<PluginQuarantineEntry>.Builder quarantine,
+        IErrorHandler? errors)
+        => block switch
+        {
+            PluginBlock plugin => QuarantinePluginBlock(plugin, plugins, quarantine, errors),
+            ParagraphBlock paragraph => paragraph with
+            {
+                Runs = QuarantineRuns(paragraph.Runs, plugins, quarantine, errors)
+            },
+            ListBlock list => list with
+            {
+                Items = list.Items.Select(item => item with
+                {
+                    Runs = QuarantineRuns(item.Runs, plugins, quarantine, errors)
+                }).ToImmutableArray()
+            },
+            _ => block
+        };
+
+    private static DocumentBlock QuarantinePluginBlock(
+        PluginBlock block,
+        IReadOnlyMerdPluginRegistry plugins,
+        ImmutableArray<PluginQuarantineEntry>.Builder quarantine,
+        IErrorHandler? errors)
     {
-        if (entries.Any(item => item.Kind == kind && item.PluginId == pluginId && item.TypeId == typeId
-            && item.SchemaVersion == schemaVersion && item.Reason == reason)) return;
+        if (!plugins.TryGetDocumentBlock(block.PluginId, block.TypeId, out var registration)
+            || registration is null)
+            return block;
+        var reason = Validate(
+            block.SchemaVersion,
+            registration.Contribution.CurrentSchemaVersion,
+            registration.Contribution.ValidateContent is null
+                ? null
+                : () => registration.Contribution.ValidateContent(block),
+            "block");
+        if (reason is null) return block;
+
+        AddQuarantine(
+            quarantine, PluginQuarantineScope.Block, block.Id,
+            block.PluginId, block.TypeId, block.SchemaVersion, block.Data,
+            block.AssetIds, block.Fallback, block.ExtensionData, reason);
+        Report(errors, reason, $"validate plug-in block '{block.PluginId}:{block.TypeId}'");
+        return new ParagraphBlock
+        {
+            Id = block.Id,
+            Runs = [new InlineRun { Text = FallbackText(block.PluginId, block.TypeId, block.Fallback) }]
+        };
+    }
+
+    private static ImmutableArray<InlineRun> QuarantineRuns(
+        ImmutableArray<InlineRun> runs,
+        IReadOnlyMerdPluginRegistry plugins,
+        ImmutableArray<PluginQuarantineEntry>.Builder quarantine,
+        IErrorHandler? errors)
+        => runs.Select(run => QuarantineRun(run, plugins, quarantine, errors)).ToImmutableArray();
+
+    private static InlineRun QuarantineRun(
+        InlineRun run,
+        IReadOnlyMerdPluginRegistry plugins,
+        ImmutableArray<PluginQuarantineEntry>.Builder quarantine,
+        IErrorHandler? errors)
+    {
+        var content = run.PluginContent;
+        if (content is null
+            || !plugins.TryGetInlineContent(content.PluginId, content.TypeId, out var registration)
+            || registration is null)
+            return run;
+        var reason = Validate(
+            content.SchemaVersion,
+            registration.Contribution.CurrentSchemaVersion,
+            registration.Contribution.ValidateContent is null
+                ? null
+                : () => registration.Contribution.ValidateContent(content),
+            "inline content");
+        if (reason is null) return run;
+
+        AddQuarantine(
+            quarantine, PluginQuarantineScope.Inline, run.Id,
+            content.PluginId, content.TypeId, content.SchemaVersion, content.Data,
+            content.AssetIds, content.Fallback, content.ExtensionData, reason);
+        Report(errors, reason, $"validate plug-in inline content '{content.PluginId}:{content.TypeId}'");
+        return run with
+        {
+            Text = FallbackText(content.PluginId, content.TypeId, content.Fallback),
+            PluginContent = null
+        };
+    }
+
+    private static string? Validate(
+        int schemaVersion,
+        int currentSchemaVersion,
+        Func<PluginValidationResult>? validator,
+        string kind)
+    {
+        if (schemaVersion != currentSchemaVersion)
+            return NormalizeReason($"Unsupported {kind} schema {schemaVersion}; expected {currentSchemaVersion}.");
+        if (validator is null) return null;
+        try
+        {
+            var result = validator();
+            return result.IsValid
+                ? null
+                : NormalizeReason(string.Join(Environment.NewLine, result.Issues));
+        }
+        catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
+        {
+            return NormalizeReason($"Plug-in validation failed: {exception.Message}");
+        }
+    }
+
+    private static string NormalizeReason(string reason)
+        => reason.Length <= MaxQuarantineReasonLength
+            ? reason
+            : reason[..MaxQuarantineReasonLength];
+
+    private static string FallbackText(
+        string pluginId,
+        string typeId,
+        PluginContentFallback? fallback)
+        => !string.IsNullOrWhiteSpace(fallback?.PlainText)
+            ? fallback.PlainText
+            : !string.IsNullOrWhiteSpace(fallback?.Label)
+                ? fallback.Label
+                : $"[{pluginId}:{typeId}]";
+
+    private static void Report(IErrorHandler? errors, string reason, string operation)
+        => errors?.Report(new InvalidDataException(reason), operation, notifyUser: false);
+
+    internal static void AddQuarantine(
+        ImmutableArray<PluginQuarantineEntry>.Builder entries,
+        PluginQuarantineScope scope,
+        Guid? contentId,
+        string pluginId,
+        string typeId,
+        int schemaVersion,
+        PluginPayload data,
+        ImmutableArray<Guid> assetIds,
+        PluginContentFallback? fallback,
+        PluginPayload? extensionData,
+        string reason)
+    {
+        if (entries.Any(item =>
+                item.Scope == scope
+                && item.ContentId == contentId
+                && item.PluginId == pluginId
+                && item.TypeId == typeId))
+            return;
         entries.Add(new PluginQuarantineEntry
         {
-            Kind = kind, PluginId = pluginId, TypeId = typeId,
-            SchemaVersion = schemaVersion, Reason = reason, Data = PluginPayload.FromJsonObject(data)
+            Scope = scope,
+            ContentId = contentId,
+            PluginId = pluginId,
+            TypeId = typeId,
+            SchemaVersion = schemaVersion,
+            Reason = reason,
+            Data = data,
+            AssetIds = assetIds,
+            Fallback = fallback,
+            ExtensionData = extensionData
         });
     }
 }
@@ -130,8 +321,10 @@ public static class PluginContentMigration
         }
         catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
         {
-            PluginAwareProjectRepository.AddQuarantine(quarantine, "document-state-migration", state.PluginId,
-                state.TypeId, state.SchemaVersion, original, exception.Message);
+            PluginAwareProjectRepository.AddQuarantine(
+                quarantine, PluginQuarantineScope.DocumentState, null,
+                state.PluginId, state.TypeId, state.SchemaVersion, state.Data,
+                state.AssetIds, null, state.ExtensionData, exception.Message);
             reportError?.Invoke(exception, $"migrate plug-in state '{state.PluginId}:{state.TypeId}' from schema {state.SchemaVersion}");
             return state;
         }
@@ -168,7 +361,7 @@ public static class PluginContentMigration
         ImmutableArray<InlineRun> runs, IReadOnlyMerdPluginRegistry plugins,
         ImmutableArray<PluginQuarantineEntry>.Builder quarantine, Action<Exception, string>? reportError)
         => runs.Select(run => run.PluginContent is null ? run : run with
-        { PluginContent = MigrateInline(run.PluginContent, plugins, quarantine, reportError) }).ToImmutableArray();
+        { PluginContent = MigrateInline(run.Id, run.PluginContent, plugins, quarantine, reportError) }).ToImmutableArray();
 
     private static PluginBlock MigratePluginBlock(
         PluginBlock block, IReadOnlyMerdPluginRegistry plugins,
@@ -187,14 +380,17 @@ public static class PluginContentMigration
         }
         catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
         {
-            PluginAwareProjectRepository.AddQuarantine(quarantine, "block-migration", block.PluginId,
-                block.TypeId, block.SchemaVersion, original, exception.Message);
+            PluginAwareProjectRepository.AddQuarantine(
+                quarantine, PluginQuarantineScope.Block, block.Id,
+                block.PluginId, block.TypeId, block.SchemaVersion, block.Data,
+                block.AssetIds, block.Fallback, block.ExtensionData, exception.Message);
             reportError?.Invoke(exception, $"migrate plug-in block '{block.PluginId}:{block.TypeId}' from schema {block.SchemaVersion}");
             return block;
         }
     }
 
     private static PluginInlineContent MigrateInline(
+        Guid contentId,
         PluginInlineContent content, IReadOnlyMerdPluginRegistry plugins,
         ImmutableArray<PluginQuarantineEntry>.Builder quarantine, Action<Exception, string>? reportError)
     {
@@ -211,8 +407,10 @@ public static class PluginContentMigration
         }
         catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
         {
-            PluginAwareProjectRepository.AddQuarantine(quarantine, "inline-migration", content.PluginId,
-                content.TypeId, content.SchemaVersion, original, exception.Message);
+            PluginAwareProjectRepository.AddQuarantine(
+                quarantine, PluginQuarantineScope.Inline, contentId,
+                content.PluginId, content.TypeId, content.SchemaVersion, content.Data,
+                content.AssetIds, content.Fallback, content.ExtensionData, exception.Message);
             reportError?.Invoke(exception, $"migrate plug-in inline content '{content.PluginId}:{content.TypeId}' from schema {content.SchemaVersion}");
             return content;
         }

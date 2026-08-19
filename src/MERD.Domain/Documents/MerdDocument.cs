@@ -55,12 +55,23 @@ public sealed record PluginQuarantineEntry
     internal PluginQuarantineEntry() { }
 
     public Guid Id { get; internal init; } = Guid.NewGuid();
-    public string Kind { get; internal init; } = string.Empty;
+    public PluginQuarantineScope Scope { get; internal init; }
+    public Guid? ContentId { get; internal init; }
     public string PluginId { get; internal init; } = string.Empty;
     public string TypeId { get; internal init; } = string.Empty;
     public int SchemaVersion { get; internal init; }
     public string Reason { get; internal init; } = string.Empty;
     public PluginPayload Data { get; internal init; } = PluginPayload.EmptyObject;
+    public ImmutableArray<Guid> AssetIds { get; internal init; } = [];
+    public MERD.Domain.Blocks.PluginContentFallback? Fallback { get; internal init; }
+    public PluginPayload? ExtensionData { get; internal init; }
+}
+
+public enum PluginQuarantineScope
+{
+    DocumentState,
+    Block,
+    Inline
 }
 
 public sealed record DocumentSettings

@@ -12,6 +12,10 @@ public static class DocumentAssetReferences
         {
             AddAssetIds(state.AssetIds, result);
         }
+        foreach (var entry in document.PluginQuarantine)
+        {
+            AddPluginAssets(entry.AssetIds, entry.Fallback, result);
+        }
         foreach (var page in document.Traverse().Where(node => node.Page is not null).Select(node => node.Page!))
         {
             CollectBlocks(page.Blocks, result);

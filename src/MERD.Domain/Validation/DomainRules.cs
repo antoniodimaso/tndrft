@@ -157,7 +157,7 @@ public static partial class DomainRules
         }
 
         ValidatePluginStates(document.PluginStates, project, errors);
-        ValidateQuarantine(document.PluginQuarantine, errors, ids);
+        ValidateQuarantine(document.PluginQuarantine, project, errors, ids);
 
         if (project.Assets is null)
         {
@@ -507,6 +507,7 @@ public static partial class DomainRules
 
     private static void ValidateQuarantine(
         ImmutableArray<PluginQuarantineEntry> entries,
+        MerdProject project,
         List<string> errors,
         HashSet<Guid> ids)
     {
@@ -524,8 +525,10 @@ public static partial class DomainRules
                 continue;
             }
             ValidateIdentifier(entry.Id, "quarantine", ids, errors);
-            if (string.IsNullOrWhiteSpace(entry.Kind)
-                || entry.Kind.Length > MaxTitleLength
+            if (!Enum.IsDefined(entry.Scope)
+                || entry.Scope == PluginQuarantineScope.DocumentState && entry.ContentId is not null
+                || (entry.Scope is PluginQuarantineScope.Block or PluginQuarantineScope.Inline
+                    && (entry.ContentId is null || entry.ContentId == Guid.Empty))
                 || !PluginIdentifierRegex().IsMatch(entry.PluginId ?? string.Empty)
                 || !PluginIdentifierRegex().IsMatch(entry.TypeId ?? string.Empty)
                 || entry.SchemaVersion < 1
@@ -538,6 +541,37 @@ public static partial class DomainRules
             else if (entry.Data.Length > MaxPluginDataBytes)
             {
                 errors.Add($"Plug-in quarantine entry '{entry.PluginId}:{entry.TypeId}' exceeds the data limit.");
+            }
+            if (entry.AssetIds.IsDefault
+                || entry.AssetIds.Any(id => id == Guid.Empty)
+                || entry.AssetIds.Distinct().Count() != entry.AssetIds.Length)
+            {
+                errors.Add($"Plug-in quarantine entry '{entry.PluginId}:{entry.TypeId}' has invalid asset references.");
+            }
+            else
+            {
+                foreach (var assetId in entry.AssetIds)
+                {
+                    if (project.Assets is null || !project.Assets.ContainsKey(assetId))
+                        errors.Add($"Plug-in quarantine entry references a missing asset: {assetId}.");
+                }
+            }
+            ValidatePayload(entry.ExtensionData, "plug-in quarantine extension data", errors);
+            if (entry.Fallback is not null)
+            {
+                if (string.IsNullOrWhiteSpace(entry.Fallback.Label)
+                    || entry.Fallback.Label.Length > MaxTitleLength
+                    || entry.Fallback.PlainText is { Length: > MaxTextLength }
+                    || entry.Fallback.PreviewAssetId == Guid.Empty)
+                {
+                    errors.Add("A plug-in quarantine entry has an invalid fallback representation.");
+                }
+                ValidatePayload(entry.Fallback.ExtensionData, "plug-in quarantine fallback extension data", errors);
+                if (entry.Fallback.PreviewAssetId is { } previewId
+                    && (project.Assets is null || !project.Assets.ContainsKey(previewId)))
+                {
+                    errors.Add($"Plug-in quarantine fallback references a missing asset: {previewId}.");
+                }
             }
         }
     }
