@@ -27,5 +27,6 @@ public sealed partial class MerdArchitectureTests
     [Fact] public void DiagnosticLogsAreStructuredAndRedacted() => CheckDiagnosticLogging();
     [Fact] public void CommonMarkImportAndExportLimitations() => CheckMarkdownInterchange();
     [Fact] public void AtomicExportWithSidecarArtifacts() => CheckAtomicSidecarExport();
+    [Fact] public void MalformedSidecarArtifactsDoNotReplaceDocument() => CheckMalformedSidecarExport();
     [Fact] public void PdfExportUsesBundledFonts() => CheckPortablePdfExport();
 }

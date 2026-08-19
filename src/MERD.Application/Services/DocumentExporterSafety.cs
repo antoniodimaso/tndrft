@@ -6,6 +6,9 @@ namespace MERD.Application.Services;
 
 public static class DocumentExporterSafety
 {
+    private const int MaximumArtifactFiles = 10_000;
+    private const long MaximumArtifactBytes = 512L * 1024L * 1024L;
+    private const int ValidationBufferBytes = 64 * 1024;
     public static Task ExportAtomicallyAsync(
         IDocumentExporter exporter,
         MerdProject project,
@@ -69,6 +72,8 @@ public static class DocumentExporterSafety
                     .ToArray();
             }
             ValidateArtifactPaths(stagedDirectories, targetDirectories, stagingDirectory, directory);
+            await ValidateStagedArtifactsAsync(
+                temporaryPath, stagedDirectories, cancellationToken).ConfigureAwait(false);
             InstallAuxiliaryDirectories(stagedDirectories, targetDirectories, backups, installedDirectories);
             File.Move(temporaryPath, fullPath, overwrite: true);
         }
@@ -162,6 +167,76 @@ public static class DocumentExporterSafety
         {
             reportCleanupError?.Invoke(exception, "clean temporary export file");
         }
+    }
+
+    private static async Task ValidateStagedArtifactsAsync(
+        string documentPath,
+        string[] stagedDirectories,
+        CancellationToken cancellationToken)
+    {
+        var buffer = new byte[ValidationBufferBytes];
+        await ValidateRegularFileAsync(documentPath, buffer, cancellationToken).ConfigureAwait(false);
+        var files = 0;
+        long totalBytes = 0;
+        foreach (var directory in stagedDirectories)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (File.Exists(directory))
+                throw new InvalidDataException("An auxiliary export directory is a regular file.");
+            if (!Directory.Exists(directory)) continue;
+            if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidDataException("Auxiliary export directories cannot be symbolic links.");
+
+            var pending = new Stack<(string Path, int Depth)>();
+            pending.Push((directory, 0));
+            while (pending.TryPop(out var current))
+            {
+                if (current.Depth > 128)
+                    throw new InvalidDataException("The auxiliary export directory nesting is too deep.");
+                foreach (var artifact in Directory.EnumerateFileSystemEntries(current.Path))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var attributes = File.GetAttributes(artifact);
+                    if ((attributes & FileAttributes.ReparsePoint) != 0)
+                        throw new InvalidDataException("Auxiliary export artifacts cannot contain symbolic links.");
+                    if ((attributes & FileAttributes.Directory) != 0)
+                    {
+                        pending.Push((artifact, current.Depth + 1));
+                        continue;
+                    }
+                    if (++files > MaximumArtifactFiles)
+                        throw new InvalidDataException("The export contains too many auxiliary files.");
+                    var length = new FileInfo(artifact).Length;
+                    try { totalBytes = checked(totalBytes + length); }
+                    catch (OverflowException exception)
+                    {
+                        throw new InvalidDataException("The auxiliary export size overflows.", exception);
+                    }
+                    if (totalBytes > MaximumArtifactBytes)
+                        throw new InvalidDataException("The auxiliary export exceeds the 512 MiB safety limit.");
+                    await ValidateRegularFileAsync(artifact, buffer, cancellationToken).ConfigureAwait(false);
+                }
+            }
+        }
+    }
+
+    private static async Task ValidateRegularFileAsync(
+        string path,
+        byte[] buffer,
+        CancellationToken cancellationToken)
+    {
+        var attributes = File.GetAttributes(path);
+        if ((attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
+            throw new InvalidDataException("An export artifact is not a regular file.");
+        await using var stream = new FileStream(
+            path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read,
+            ValidationBufferBytes,
+            FileOptions.Asynchronous | FileOptions.SequentialScan | FileOptions.WriteThrough);
+        while (await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false) != 0)
+        {
+        }
+        await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+        stream.Flush(flushToDisk: true);
     }
 
     private static void TryDeleteDirectory(string path, Action<Exception, string>? reportCleanupError = null)

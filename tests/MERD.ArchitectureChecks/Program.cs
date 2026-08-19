@@ -1618,6 +1618,23 @@ public sealed partial class MerdArchitectureTests : IDisposable
             "Dictionary activation is not carried by the versioned, page-scoped editor envelope.");
     }
 
+    static void CheckMalformedSidecarExport()
+    {
+        var root = CreateTemporaryDirectory("merd-invalid-export-artifact");
+        try
+        {
+            var target = Path.Combine(root, "export.txt");
+            File.WriteAllText(target, "previous generation");
+            AssertThrows<InvalidDataException>(
+                () => DocumentExporterSafety.ExportAtomicallyAsync(
+                    new MalformedArtifactExporter(), MerdProject.CreateNew(), target).GetAwaiter().GetResult(),
+                "A file declared as an auxiliary directory was accepted.");
+            Assert(File.ReadAllText(target) == "previous generation",
+                "An invalid sidecar generation replaced the committed document.");
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     static void CheckCanonicalDocumentSmokeTest()
     {
         var source = Environment.GetEnvironmentVariable("MERD_SMOKE_DOCUMENT");
@@ -2038,6 +2055,19 @@ public sealed partial class MerdArchitectureTests : IDisposable
         }
 
         public void ReleaseFirstFlush() => _release.TrySetResult(true);
+    }
+
+    sealed class MalformedArtifactExporter : IDocumentExporter, IDocumentExportArtifactProvider
+    {
+        public IReadOnlyCollection<string> SupportedExtensions { get; } = [".txt"];
+        public Task ExportAsync(MerdProject project, string path, CancellationToken cancellationToken = default)
+        {
+            File.WriteAllText(path, "new generation");
+            File.WriteAllText(GetAuxiliaryDirectoryPaths(path).Single(), "not a directory");
+            return Task.CompletedTask;
+        }
+        public IReadOnlyList<string> GetAuxiliaryDirectoryPaths(string documentPath)
+            => [Path.Combine(Path.GetDirectoryName(documentPath)!, "export_assets.invalid")];
     }
 
     sealed class ImmediateStateCoordinator : IDocumentStateCoordinator
