@@ -1263,8 +1263,9 @@ public sealed partial class MerdArchitectureTests : IDisposable
 
         var root = FindRepositoryRoot();
         var editor = File.ReadAllText(Path.Combine(root, "src", "MERD.Editor.Tiptap", "src", "editor.ts"));
+        var schema = File.ReadAllText(Path.Combine(root, "src", "MERD.Editor.Tiptap", "src", "editor-schema.ts"));
         Assert(editor.Contains("listItem: false", StringComparison.Ordinal)
-            && editor.Contains("content: 'paragraph'", StringComparison.Ordinal),
+            && schema.Contains("content: 'paragraph'", StringComparison.Ordinal),
             "The editor still allows block content inside MERD list items.");
 
         var router = File.ReadAllText(Path.Combine(
@@ -1607,11 +1608,11 @@ public sealed partial class MerdArchitectureTests : IDisposable
             "Dictionary focus messages do not preserve block and page-content identities.");
 
         var root = FindRepositoryRoot();
-        var editor = File.ReadAllText(Path.Combine(root, "src", "MERD.Editor.Tiptap", "src", "editor.ts"));
+        var bridge = File.ReadAllText(Path.Combine(root, "src", "MERD.Editor.Tiptap", "src", "editor-bridge.ts"));
         var envelope = File.ReadAllText(Path.Combine(root, "src", "MERD.Editor.Tiptap", "src", "plugin-envelope.ts"));
         var dictionary = File.ReadAllText(Path.Combine(
             root, "src", "MERD.Plugins", "MERD.Plugin.Dictionary", "bundle", "editor", "dictionary.js"));
-        Assert(editor.Contains("createPluginEnvelope(", StringComparison.Ordinal)
+        Assert(bridge.Contains("createPluginEnvelope(", StringComparison.Ordinal)
                && envelope.Contains("contractVersion: 1", StringComparison.Ordinal)
                && envelope.Contains("generation: context.generation", StringComparison.Ordinal)
                && dictionary.Contains("sdk.send('entryActivated'", StringComparison.Ordinal),
