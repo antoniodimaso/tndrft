@@ -917,27 +917,6 @@ public sealed partial class MerdArchitectureTests : IDisposable
         Assert(snapshot.Assets.Count == 0, "A document snapshot exposed mutable asset state.");
     }
 
-    static void CheckDrawingLimits()
-    {
-        var project = MerdProject.CreateNew("Drawing limits");
-        var strokes = new JsonArray(Enumerable.Range(0, DomainRules.MaxDrawingStrokes + 1)
-            .Select(_ => (JsonNode)new JsonObject
-            {
-                ["colorHex"] = "#FF111111",
-                ["thicknessMm"] = 0.7,
-                ["points"] = new JsonArray(new JsonObject { ["x"] = 0, ["y"] = 0 })
-            }).ToArray());
-        var drawing = new PluginBlock
-        {
-            PluginId = "antoniodim.merd.media",
-            TypeId = "canvas",
-            Data = Payload(new JsonObject { ["strokes"] = strokes })
-        };
-        project = WithFirstPageBlocks(project, drawing);
-        Assert(drawing.Data["strokes"]!.AsArray().Count > DomainRules.MaxDrawingStrokes,
-            "The drawing limit fixture is not oversized.");
-    }
-
     static void CheckPluginIdentifierPolicy()
     {
         Assert(MerdIdentifiers.IsValid("com.example.plugin"),

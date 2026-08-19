@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text.RegularExpressions;
 using MERD.Domain.Blocks;
 using MERD.Domain.Documents;
@@ -16,9 +17,6 @@ public static partial class DomainRules
     public const int MaxRuns = 1_000_000;
     public const int MaxTextLength = 1_000_000;
     public const int MaxPluginDataBytes = 16 * 1024 * 1024;
-    public const int MaxDrawingStrokes = 4_096;
-    public const int MaxDrawingPointsPerStroke = 16_384;
-    public const int MaxDrawingPoints = 65_536;
 
     public static IReadOnlyList<string> Validate(MerdProject project)
     {
@@ -26,86 +24,146 @@ public static partial class DomainRules
 
         var errors = new List<string>();
         var ids = new HashSet<Guid>();
-        var nodeCount = 0;
-        var blockCount = 0;
-        var runCount = 0;
+        long nodeCount = 0;
+        long blockCount = 0;
+        long runCount = 0;
 
-        if (string.IsNullOrWhiteSpace(project.Document.Title)
-            || project.Document.Title.Length > MaxTitleLength)
+        if (project.Document is null)
+        {
+            errors.Add("The project has no document.");
+            return errors;
+        }
+
+        var document = project.Document;
+        ValidateIdentifier(document.Id, "document", ids, errors);
+        ValidatePayload(document.ExtensionData, "document extension data", errors);
+
+        if (string.IsNullOrWhiteSpace(document.Title)
+            || document.Title.Length > MaxTitleLength)
         {
             errors.Add($"The document title must contain between 1 and {MaxTitleLength} characters.");
         }
 
-        if (!IsFiniteBetween(project.Document.Settings.DefaultFontSizePt, 1, 512)
-            || string.IsNullOrWhiteSpace(project.Document.Settings.DefaultFontFamily)
-            || project.Document.Settings.DefaultFontFamily.Length > MaxTitleLength)
+        if (document.Settings is null)
+        {
+            errors.Add("The document has no settings.");
+        }
+        else if (!IsFiniteBetween(document.Settings.DefaultFontSizePt, 1, 512)
+            || string.IsNullOrWhiteSpace(document.Settings.DefaultFontFamily)
+            || document.Settings.DefaultFontFamily.Length > MaxTitleLength)
         {
             errors.Add("The default font settings are invalid.");
         }
-
-
-        var hierarchy = new Stack<(DocumentNode Node, int Depth)>(
-            project.Document.Nodes.AsEnumerable().Reverse().Select(node => (node, 1)));
-        while (hierarchy.TryPop(out var item))
+        if (document.Settings is not null)
         {
-            if (item.Depth > MaxNodeDepth)
+            ValidatePayload(document.Settings.ExtensionData, "document settings extension data", errors);
+        }
+
+        var pageNodeIds = new HashSet<Guid>();
+        if (document.Nodes.IsDefault)
+        {
+            errors.Add("The document node collection is not initialized.");
+        }
+        else
+        {
+            var hierarchy = new Stack<(DocumentNode Node, int Depth)>();
+            for (var index = document.Nodes.Length - 1; index >= 0; index--)
             {
-                errors.Add($"The document hierarchy exceeds the maximum depth of {MaxNodeDepth}.");
-                break;
+                var node = document.Nodes[index];
+                if (node is null)
+                {
+                    errors.Add("The document node collection contains a null entry.");
+                    continue;
+                }
+                hierarchy.Push((node, 1));
             }
-            for (var index = item.Node.Children.Length - 1; index >= 0; index--)
+
+            var depthReported = false;
+            while (hierarchy.TryPop(out var item))
             {
-                hierarchy.Push((item.Node.Children[index], item.Depth + 1));
+                var node = item.Node;
+                if (item.Depth > MaxNodeDepth)
+                {
+                    if (!depthReported)
+                    {
+                        errors.Add($"The document hierarchy exceeds the maximum depth of {MaxNodeDepth}.");
+                        depthReported = true;
+                    }
+                    continue;
+                }
+                if (++nodeCount > MaxNodes)
+                {
+                    errors.Add($"The document exceeds the limit of {MaxNodes} nodes.");
+                    break;
+                }
+
+                ValidateIdentifier(node.Id, "node", ids, errors);
+                ValidatePayload(node.ExtensionData, "node extension data", errors);
+                if (!Enum.IsDefined(node.Kind)) errors.Add("A document node has an undefined node kind.");
+
+                if (string.IsNullOrWhiteSpace(node.Title) || node.Title.Length > MaxTitleLength)
+                {
+                    errors.Add("Every node must have a valid title.");
+                }
+
+                if (node.IsPage)
+                {
+                    pageNodeIds.Add(node.Id);
+                    if (node.Page is null)
+                    {
+                        errors.Add($"Page '{node.Title}' does not contain page data.");
+                    }
+                    if (!node.Children.IsDefaultOrEmpty)
+                    {
+                        errors.Add($"Page '{node.Title}' cannot contain child nodes.");
+                    }
+                }
+                else if (node.Page is not null)
+                {
+                    errors.Add($"Container '{node.Title}' cannot contain page data.");
+                }
+
+                if (node.Page is not null)
+                {
+                    ValidatePage(node.Page, project, errors, ids, ref blockCount, ref runCount);
+                }
+
+                if (node.Children.IsDefault)
+                {
+                    errors.Add($"Node '{node.Title}' has an uninitialized child collection.");
+                    continue;
+                }
+                for (var index = node.Children.Length - 1; index >= 0; index--)
+                {
+                    var child = node.Children[index];
+                    if (child is null)
+                    {
+                        errors.Add($"Node '{node.Title}' contains a null child.");
+                        continue;
+                    }
+                    hierarchy.Push((child, item.Depth + 1));
+                }
             }
         }
 
-        foreach (var node in project.Document.Traverse())
-        {
-            if (++nodeCount > MaxNodes)
-            {
-                errors.Add($"The document exceeds the limit of {MaxNodes} nodes.");
-                break;
-            }
-            if (!ids.Add(node.Id))
-            {
-                errors.Add($"Duplicate identifier in node '{node.Title}'.");
-            }
-
-            if (string.IsNullOrWhiteSpace(node.Title) || node.Title.Length > MaxTitleLength)
-            {
-                errors.Add("Every node must have a valid title.");
-            }
-
-            if (node.IsPage)
-            {
-                if (node.Page is null)
-                {
-                    errors.Add($"Page '{node.Title}' does not contain page data.");
-                }
-
-                if (node.Children.Length != 0)
-                {
-                    errors.Add($"Page '{node.Title}' cannot contain child nodes.");
-                }
-            }
-            else if (node.Page is not null)
-            {
-                errors.Add($"Container '{node.Title}' cannot contain page data.");
-            }
-
-            if (node.Page is not null)
-            {
-                ValidatePage(node.Page, project, errors, ids, ref blockCount, ref runCount);
-            }
-        }
-
-        if (project.Document.FindFirstPage() is null)
+        if (pageNodeIds.Count == 0)
         {
             errors.Add("The document must contain at least one page.");
         }
+        if (document.LastActivePageNodeId is Guid activePageId
+            && (activePageId == Guid.Empty || !pageNodeIds.Contains(activePageId)))
+        {
+            errors.Add("The last active page identifier does not reference a page in the document.");
+        }
 
-        ValidatePluginStates(project.Document.PluginStates, project, errors);
+        ValidatePluginStates(document.PluginStates, project, errors);
+        ValidateQuarantine(document.PluginQuarantine, errors, ids);
 
+        if (project.Assets is null)
+        {
+            errors.Add("The project asset collection is not initialized.");
+            return errors;
+        }
         if (project.Assets.Count > MaxAssets)
         {
             errors.Add($"The project exceeds the limit of {MaxAssets} assets.");
@@ -113,7 +171,21 @@ public static partial class DomainRules
         long totalAssetBytes = 0;
         foreach (var (assetKey, asset) in project.Assets)
         {
-            totalAssetBytes = checked(totalAssetBytes + asset.Length);
+            if (asset is null)
+            {
+                errors.Add("The project asset collection contains a null asset.");
+                continue;
+            }
+            if (asset.Length > long.MaxValue - totalAssetBytes)
+            {
+                errors.Add("The cumulative project asset length overflowed the supported range.");
+                totalAssetBytes = long.MaxValue;
+            }
+            else
+            {
+                totalAssetBytes += asset.Length;
+            }
+            ValidateIdentifier(asset.Id, "asset", ids, errors);
             if (asset.Id == Guid.Empty || asset.Id != assetKey || string.IsNullOrWhiteSpace(asset.FileName)
                 || asset.FileName.Length > 260 || Path.GetFileName(asset.FileName) != asset.FileName
                 || string.IsNullOrWhiteSpace(asset.MediaType) || asset.MediaType.Length > 255)
@@ -138,38 +210,49 @@ public static partial class DomainRules
         MerdProject project,
         List<string> errors,
         HashSet<Guid> ids,
-        ref int blockCount,
-        ref int runCount)
+        ref long blockCount,
+        ref long runCount)
     {
-        if (!ids.Add(page.Id))
+        ValidateIdentifier(page.Id, "page", ids, errors);
+        ValidatePayload(page.ExtensionData, "page extension data", errors);
+        if (page.Settings is null)
         {
-            errors.Add("Duplicate page identifier.");
+            errors.Add("A page has no settings.");
+        }
+        else
+        {
+            ValidatePayload(page.Settings.ExtensionData, "page settings extension data", errors);
+
+            if (!IsFiniteBetween(page.Settings.WidthMm, 1, 10_000)
+                || !IsFiniteBetween(page.Settings.HeightMm, 1, 10_000))
+            {
+                errors.Add("Page dimensions must be finite and between 1 and 10000 mm.");
+            }
+
+            var margins = new[]
+            {
+                page.Settings.MarginTopMm,
+                page.Settings.MarginRightMm,
+                page.Settings.MarginBottomMm,
+                page.Settings.MarginLeftMm
+            };
+            if (margins.Any(value => !IsFiniteBetween(value, 0, 10_000))
+                || page.Settings.MarginLeftMm + page.Settings.MarginRightMm >= page.Settings.WidthMm
+                || page.Settings.MarginTopMm + page.Settings.MarginBottomMm >= page.Settings.HeightMm)
+            {
+                errors.Add("Page margins are invalid or leave no usable page area.");
+            }
+            if (!IsColor(page.Settings.BackgroundHex))
+            {
+                errors.Add("The page background color is invalid.");
+            }
         }
 
-        if (!IsFiniteBetween(page.Settings.WidthMm, 1, 10_000)
-            || !IsFiniteBetween(page.Settings.HeightMm, 1, 10_000))
+        if (page.Blocks.IsDefault)
         {
-            errors.Add("Page dimensions must be finite and between 1 and 10000 mm.");
+            errors.Add("A page has an uninitialized block collection.");
+            return;
         }
-
-        var margins = new[]
-        {
-            page.Settings.MarginTopMm,
-            page.Settings.MarginRightMm,
-            page.Settings.MarginBottomMm,
-            page.Settings.MarginLeftMm
-        };
-        if (margins.Any(value => !IsFiniteBetween(value, 0, 10_000))
-            || page.Settings.MarginLeftMm + page.Settings.MarginRightMm >= page.Settings.WidthMm
-            || page.Settings.MarginTopMm + page.Settings.MarginBottomMm >= page.Settings.HeightMm)
-        {
-            errors.Add("Page margins are invalid or leave no usable page area.");
-        }
-        if (!IsColor(page.Settings.BackgroundHex))
-        {
-            errors.Add("The page background color is invalid.");
-        }
-
         ValidateBlocks(page.Blocks, project, errors, ids, ref blockCount, ref runCount);
     }
 
@@ -178,30 +261,43 @@ public static partial class DomainRules
         MerdProject project,
         List<string> errors,
         HashSet<Guid> ids,
-        ref int blockCount,
-        ref int runCount)
+        ref long blockCount,
+        ref long runCount)
     {
         foreach (var block in blocks)
         {
+            if (block is null)
+            {
+                errors.Add("A block collection contains a null block.");
+                continue;
+            }
             if (++blockCount > MaxBlocks)
             {
                 errors.Add($"The document exceeds the limit of {MaxBlocks} blocks.");
                 return;
             }
-            if (!ids.Add(block.Id))
-            {
-                errors.Add("Duplicate block identifier.");
-            }
+            ValidateIdentifier(block.Id, "block", ids, errors);
+            if (!Enum.IsDefined(block.Kind)) errors.Add("A block has an undefined block kind.");
 
             switch (block)
             {
                 case PluginBlock plugin:
-                    ValidatePluginContent(plugin.PluginId, plugin.TypeId, plugin.SchemaVersion, plugin.Data, plugin.AssetIds, plugin.Fallback, project, errors);
+                    ValidatePluginContent(
+                        plugin.PluginId, plugin.TypeId, plugin.SchemaVersion, plugin.Data,
+                        plugin.AssetIds, plugin.Fallback, plugin.ExtensionData, project, errors);
                     break;
 
                 case ParagraphBlock paragraph:
+                    if (!Enum.IsDefined(paragraph.Role)) errors.Add("A paragraph has an undefined paragraph role.");
                     ValidateParagraphStyle(paragraph.Style, errors);
-                    ValidateRuns(paragraph.Runs, project, errors, ref runCount);
+                    if (paragraph.Runs.IsDefault)
+                    {
+                        errors.Add("A paragraph has an uninitialized inline run collection.");
+                    }
+                    else
+                    {
+                        ValidateRuns(paragraph.Runs, project, errors, ids, ref runCount);
+                    }
                     break;
 
                 case ListBlock list:
@@ -209,14 +305,28 @@ public static partial class DomainRules
                     {
                         errors.Add("An ordered list has an invalid start index.");
                     }
+                    if (list.Items.IsDefault)
+                    {
+                        errors.Add("A list has an uninitialized item collection.");
+                        break;
+                    }
                     foreach (var item in list.Items)
                     {
-                        if (!ids.Add(item.Id))
+                        if (item is null)
                         {
-                            errors.Add("Duplicate list item identifier.");
+                            errors.Add("A list contains a null item.");
+                            continue;
                         }
+                        ValidateIdentifier(item.Id, "list item", ids, errors);
                         ValidateParagraphStyle(item.Style, errors);
-                        ValidateRuns(item.Runs, project, errors, ref runCount);
+                        if (item.Runs.IsDefault)
+                        {
+                            errors.Add("A list item has an uninitialized inline run collection.");
+                        }
+                        else
+                        {
+                            ValidateRuns(item.Runs, project, errors, ids, ref runCount);
+                        }
                     }
                     break;
 
@@ -227,28 +337,48 @@ public static partial class DomainRules
                     }
                     break;
 
+                default:
+                    errors.Add($"Unsupported block type '{block.GetType().FullName}'.");
+                    break;
             }
         }
     }
 
-    private static void ValidateRuns(IEnumerable<InlineRun> runs, MerdProject project, List<string> errors, ref int runCount)
+    private static void ValidateRuns(
+        IEnumerable<InlineRun> runs,
+        MerdProject project,
+        List<string> errors,
+        HashSet<Guid> ids,
+        ref long runCount)
     {
         foreach (var run in runs)
         {
+            if (run is null)
+            {
+                errors.Add("An inline run collection contains a null entry.");
+                continue;
+            }
             if (++runCount > MaxRuns)
             {
                 errors.Add($"The document exceeds the limit of {MaxRuns} inline runs.");
                 return;
             }
-            if (run.Text.Length > MaxTextLength)
+            ValidateIdentifier(run.Id, "inline run", ids, errors);
+            if (run.Text is null || run.Text.Length > MaxTextLength)
             {
                 errors.Add("An inline text or math run exceeds the text limit.");
             }
             if (run.PluginContent is { } plugin)
             {
-                ValidatePluginContent(plugin.PluginId, plugin.TypeId, plugin.SchemaVersion, plugin.Data, plugin.AssetIds, plugin.Fallback, project, errors);
+                ValidatePluginContent(
+                    plugin.PluginId, plugin.TypeId, plugin.SchemaVersion, plugin.Data,
+                    plugin.AssetIds, plugin.Fallback, plugin.ExtensionData, project, errors);
             }
-            if (!IsColor(run.Style.ForegroundHex) ||
+            if (run.Style is null)
+            {
+                errors.Add("An inline run has no text style.");
+            }
+            else if (!IsColor(run.Style.ForegroundHex) ||
                 (run.Style.HighlightHex is not null && !IsColor(run.Style.HighlightHex))
                 || !IsFiniteBetween(run.Style.FontSizePt, 1, 512)
                 || string.IsNullOrWhiteSpace(run.Style.FontFamily)
@@ -263,9 +393,10 @@ public static partial class DomainRules
         string pluginId,
         string typeId,
         int schemaVersion,
-        PluginPayload data,
-        IEnumerable<Guid> assetIds,
+        PluginPayload? data,
+        ImmutableArray<Guid> assetIds,
         PluginContentFallback? fallback,
+        PluginPayload? extensionData,
         MerdProject project,
         List<string> errors)
     {
@@ -278,19 +409,39 @@ public static partial class DomainRules
         {
             errors.Add("Plug-in content has an invalid schema version.");
         }
-        if (data.Length > MaxPluginDataBytes)
+        if (data is null)
+        {
+            errors.Add("Plug-in content has no data payload.");
+        }
+        else if (data.Length > MaxPluginDataBytes)
         {
             errors.Add($"Plug-in content exceeds the {MaxPluginDataBytes}-byte data limit.");
         }
+        ValidatePayload(extensionData, "plug-in content extension data", errors);
         if (fallback is not null
             && (string.IsNullOrWhiteSpace(fallback.Label) || fallback.Label.Length > MaxTitleLength
-                || fallback.PlainText is { Length: > 1_000_000 }))
+                || fallback.PlainText is { Length: > MaxTextLength }))
         {
             errors.Add("Plug-in content has an invalid fallback representation.");
         }
-        foreach (var assetId in assetIds.Append(fallback?.PreviewAssetId ?? Guid.Empty).Where(id => id != Guid.Empty))
+        if (fallback is not null)
         {
-            if (!project.Assets.ContainsKey(assetId))
+            ValidatePayload(fallback.ExtensionData, "plug-in fallback extension data", errors);
+            if (fallback.PreviewAssetId == Guid.Empty)
+            {
+                errors.Add("Plug-in content has an invalid fallback preview asset reference.");
+            }
+        }
+        if (assetIds.IsDefault
+            || assetIds.Any(id => id == Guid.Empty)
+            || assetIds.Distinct().Count() != assetIds.Length)
+        {
+            errors.Add($"Plug-in content '{pluginId}:{typeId}' has invalid asset references.");
+        }
+        IEnumerable<Guid> references = assetIds.IsDefault ? Array.Empty<Guid>() : assetIds;
+        foreach (var assetId in references.Append(fallback?.PreviewAssetId ?? Guid.Empty).Where(id => id != Guid.Empty))
+        {
+            if (project.Assets is null || !project.Assets.ContainsKey(assetId))
             {
                 errors.Add($"Plug-in content references a missing asset: {assetId}.");
             }
@@ -298,36 +449,45 @@ public static partial class DomainRules
     }
 
     private static void ValidatePluginStates(
-        IEnumerable<PluginDocumentState>? states,
+        ImmutableArray<PluginDocumentState> states,
         MerdProject project,
         List<string> errors)
     {
-        if (states is null)
+        if (states.IsDefault)
         {
-            errors.Add("The document has no plug-in state collection.");
+            errors.Add("The document plug-in state collection is not initialized.");
             return;
         }
 
         var identifiers = new HashSet<string>(StringComparer.Ordinal);
         foreach (var state in states)
         {
+            if (state is null)
+            {
+                errors.Add("The plug-in state collection contains a null entry.");
+                continue;
+            }
             if (!PluginIdentifierRegex().IsMatch(state.PluginId ?? string.Empty)
                 || !PluginIdentifierRegex().IsMatch(state.TypeId ?? string.Empty)
                 || state.SchemaVersion < 1
                 || state.Data is null)
             {
                 errors.Add("Plug-in document state has invalid metadata or data.");
-                continue;
             }
             if (!identifiers.Add($"{state.PluginId}:{state.TypeId}"))
             {
                 errors.Add($"Duplicate plug-in document state: {state.PluginId}:{state.TypeId}.");
             }
-            if (state.Data.Length > MaxPluginDataBytes)
+            if (state.Data is { Length: > MaxPluginDataBytes })
             {
                 errors.Add($"Plug-in document state '{state.PluginId}:{state.TypeId}' exceeds the data limit.");
             }
-            if (!state.AssetIds.IsDefault)
+            ValidatePayload(state.ExtensionData, "plug-in document state extension data", errors);
+            if (state.AssetIds.IsDefault)
+            {
+                errors.Add($"Plug-in document state '{state.PluginId}:{state.TypeId}' has an uninitialized asset reference collection.");
+            }
+            else
             {
                 if (state.AssetIds.Any(id => id == Guid.Empty)
                     || state.AssetIds.Distinct().Count() != state.AssetIds.Length)
@@ -336,7 +496,7 @@ public static partial class DomainRules
                 }
                 foreach (var assetId in state.AssetIds.Where(id => id != Guid.Empty))
                 {
-                    if (!project.Assets.ContainsKey(assetId))
+                    if (project.Assets is null || !project.Assets.ContainsKey(assetId))
                     {
                         errors.Add($"Plug-in document state references a missing asset: {assetId}.");
                     }
@@ -345,8 +505,54 @@ public static partial class DomainRules
         }
     }
 
-    private static void ValidateParagraphStyle(MERD.Domain.Styling.ParagraphStyle style, List<string> errors)
+    private static void ValidateQuarantine(
+        ImmutableArray<PluginQuarantineEntry> entries,
+        List<string> errors,
+        HashSet<Guid> ids)
     {
+        if (entries.IsDefault)
+        {
+            errors.Add("The document plug-in quarantine collection is not initialized.");
+            return;
+        }
+
+        foreach (var entry in entries)
+        {
+            if (entry is null)
+            {
+                errors.Add("The plug-in quarantine collection contains a null entry.");
+                continue;
+            }
+            ValidateIdentifier(entry.Id, "quarantine", ids, errors);
+            if (string.IsNullOrWhiteSpace(entry.Kind)
+                || entry.Kind.Length > MaxTitleLength
+                || !PluginIdentifierRegex().IsMatch(entry.PluginId ?? string.Empty)
+                || !PluginIdentifierRegex().IsMatch(entry.TypeId ?? string.Empty)
+                || entry.SchemaVersion < 1
+                || string.IsNullOrWhiteSpace(entry.Reason)
+                || entry.Reason.Length > 4_096
+                || entry.Data is null)
+            {
+                errors.Add("A plug-in quarantine entry has invalid quarantine metadata.");
+            }
+            else if (entry.Data.Length > MaxPluginDataBytes)
+            {
+                errors.Add($"Plug-in quarantine entry '{entry.PluginId}:{entry.TypeId}' exceeds the data limit.");
+            }
+        }
+    }
+
+    private static void ValidateParagraphStyle(MERD.Domain.Styling.ParagraphStyle? style, List<string> errors)
+    {
+        if (style is null)
+        {
+            errors.Add("A paragraph has no style.");
+            return;
+        }
+        if (!Enum.IsDefined(style.Alignment))
+        {
+            errors.Add("A paragraph has an undefined alignment.");
+        }
         if (!IsFiniteBetween(style.LineSpacing, 0.1, 100)
             || !IsFiniteBetween(style.SpaceBeforePt, 0, 10_000)
             || !IsFiniteBetween(style.SpaceAfterPt, 0, 10_000)
@@ -358,10 +564,34 @@ public static partial class DomainRules
         }
     }
 
+    private static void ValidateIdentifier(
+        Guid id,
+        string kind,
+        HashSet<Guid> identifiers,
+        List<string> errors)
+    {
+        if (id == Guid.Empty)
+        {
+            errors.Add($"A {kind} identifier cannot be empty.");
+        }
+        else if (!identifiers.Add(id))
+        {
+            errors.Add($"Duplicate {kind} identifier.");
+        }
+    }
+
+    private static void ValidatePayload(PluginPayload? payload, string name, List<string> errors)
+    {
+        if (payload is { Length: > MaxPluginDataBytes })
+        {
+            errors.Add($"{name} exceeds the {MaxPluginDataBytes}-byte data limit.");
+        }
+    }
+
     private static bool IsFiniteBetween(double value, double minimum, double maximum)
         => double.IsFinite(value) && value >= minimum && value <= maximum;
 
-    private static bool IsColor(string value) => ColorRegex().IsMatch(value);
+    private static bool IsColor(string? value) => value is not null && ColorRegex().IsMatch(value);
 
     [GeneratedRegex("^#[0-9A-Fa-f]{8}$", RegexOptions.CultureInvariant)]
     private static partial Regex ColorRegex();
