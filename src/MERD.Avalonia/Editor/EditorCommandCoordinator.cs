@@ -44,6 +44,7 @@ internal sealed class EditorCommandCoordinator(
             Dispatcher.UIThread.Post(Focus);
             return;
         }
+        FocusNativeEditor();
         send(new EditorEnvelope(EditorMessageTypes.Focus));
     }
 
@@ -80,6 +81,7 @@ internal sealed class EditorCommandCoordinator(
             return;
         }
 
+        FocusNativeEditor();
         track(sendInsertion(insertion), EditorMessageTypes.InsertContent);
     }
 
@@ -90,6 +92,7 @@ internal sealed class EditorCommandCoordinator(
             Dispatcher.UIThread.Post(() => ExecuteCommand(command, argument));
             return;
         }
+        FocusNativeEditor();
         if (TryExecuteNativeClipboardCommand(command)) return;
 
         var payload = new EditorCommandPayload(
@@ -136,4 +139,7 @@ internal sealed class EditorCommandCoordinator(
             default: return false;
         }
     }
+
+    private void FocusNativeEditor()
+        => lifecycle.WebView?.Focus();
 }

@@ -32,6 +32,7 @@ internal sealed class PluginUiCoordinator(
     DesktopExportCoordinator exports,
     ToolPanelManager panels,
     IDocumentStateCoordinator stateCoordinator,
+    Action focusEditor,
     Action<string> setStatus) : IDisposable
 {
     private readonly List<IMerdThemeParticipant> _themeParticipants = [];
@@ -274,10 +275,17 @@ internal sealed class PluginUiCoordinator(
     {
         if (!plugins.TryGetCommand(commandId, out var registered) || registered is null) return;
 
-        await errors.RunAsync(
-            $"execute command '{commandId}' from plug-in '{registered.Owner.Id}'",
-            () => registered.Contribution.ExecuteAsync(CancellationToken.None).AsTask());
-        RefreshCommandStates();
+        try
+        {
+            await errors.RunAsync(
+                $"execute command '{commandId}' from plug-in '{registered.Owner.Id}'",
+                () => registered.Contribution.ExecuteAsync(CancellationToken.None).AsTask());
+            RefreshCommandStates();
+        }
+        finally
+        {
+            focusEditor();
+        }
     }
 
     private void TrackCommandControl(string commandId, Control control)

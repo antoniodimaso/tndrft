@@ -99,6 +99,7 @@ public sealed partial class MainWindow : Window, IDisposable
             dependencies.ExportCoordinator,
             _toolPanels,
             _stateCoordinator,
+            _editorGateway.Focus,
             status => _viewModel.StatusText = status);
         _pluginUi.Build();
         _pluginUi.UpdatePanelMenuHeaders();
