@@ -257,8 +257,9 @@ internal sealed class EditorMessageRouter
         var generation = value["generation"]?.GetValue<int?>();
         var pageIdText = value["pageId"]?.GetValue<string>();
         if (string.IsNullOrWhiteSpace(pluginId) || string.IsNullOrWhiteSpace(messageType)
-            || string.IsNullOrWhiteSpace(messageId) || contractVersion is null or <= 0
-            || generation is null or < 0 || _pageSession.Page is null
+            || !IsValidMessageIdentity(messageId) || contractVersion is null or <= 0
+            || generation is null or < 0 || generation.Value != _pageSession.Generation
+            || !_webViewLifecycle.IsReady || !_pageSession.IsDocumentReady || _pageSession.Page is null
             || !Guid.TryParse(pageIdText, out var pageId) || pageId != _pageSession.Page.Id)
         {
             throw new InvalidDataException("The editor sent an invalid or stale plug-in message.");
@@ -274,10 +275,15 @@ internal sealed class EditorMessageRouter
             messageType,
             data,
             contractVersion.Value,
-            messageId,
+            messageId!,
             pageId,
             generation.Value));
     }
+
+    private static bool IsValidMessageIdentity(string? value)
+        => value is { Length: > 0 and <= 128 }
+           && value.All(character => char.IsAsciiLetterOrDigit(character)
+               || character is '.' or '_' or ':' or '-');
 
     private void ApplyStatus(JsonNode? payload)
     {
