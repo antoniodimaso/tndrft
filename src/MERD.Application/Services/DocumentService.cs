@@ -73,7 +73,6 @@ public sealed class DocumentService(
                 var saveState = await _dispatcher.InvokeAsync(() =>
                 {
                     var savedChangeVersion = session.ChangeVersion;
-                    var documentSnapshot = session.Snapshot;
                     var snapshot = session.CreatePersistenceProjection();
                     snapshot = DocumentAssetReferences.RemoveUnreferenced(snapshot);
                     snapshot = snapshot.WithDocument(snapshot.Document.WithModifiedUtc(modifiedUtc));

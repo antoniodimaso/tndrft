@@ -80,7 +80,6 @@ public sealed partial class MainWindow : Window, IDisposable
             dependencies.Session,
             dependencies.Recovery,
             _errors,
-            _stateCoordinator,
             _viewModel,
             _toolPanels.PrepareOwnerClose,
             dependencies.PluginRuntime);

@@ -11,7 +11,6 @@ internal sealed class MainWindowLifecycleCoordinator(
     DocumentSession session,
     IDocumentRecoveryService recovery,
     IErrorHandler errors,
-    IDocumentStateCoordinator stateCoordinator,
     MainWindowViewModel viewModel,
     Action preparePanelsForClose,
     MerdPluginLoader pluginRuntime)
@@ -36,7 +35,6 @@ internal sealed class MainWindowLifecycleCoordinator(
         _closeInProgress = true;
         try
         {
-            await stateCoordinator.FlushAsync();
             if (!await viewModel.ConfirmPendingChangesAsync()) return false;
             preparePanelsForClose();
             await pluginRuntime.DisposeAsync();

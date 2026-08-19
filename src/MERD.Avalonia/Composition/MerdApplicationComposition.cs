@@ -87,6 +87,8 @@ public static class MerdApplicationComposition
             dialogs,
             errors);
         var fileDrops = new MerdFileDropRouter(plugins, errors);
+        var closePipeline = new DocumentClosePipeline(
+            session, stateCoordinator, dialogs, recovery);
         var documentWorkflow = new MainWindowDocumentWorkflow(
             session,
             documents,
@@ -94,7 +96,7 @@ public static class MerdApplicationComposition
             dialogs,
             dialogs,
             stateCoordinator,
-            recovery,
+            closePipeline,
             navigator,
             fileDrops);
         var editorBinding = new MainWindowEditorBinding(session, editor, errors, navigator);

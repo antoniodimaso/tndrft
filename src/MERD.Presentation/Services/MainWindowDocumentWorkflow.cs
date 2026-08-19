@@ -12,7 +12,7 @@ public sealed class MainWindowDocumentWorkflow(
     IFileDialogService files,
     IMessageService messages,
     IDocumentStateCoordinator stateCoordinator,
-    IDocumentRecoveryService recovery,
+    DocumentClosePipeline closePipeline,
     IMerdWorkspaceNavigator navigator,
     IMerdFileDropRouter fileDrops)
 {
@@ -23,19 +23,8 @@ public sealed class MainWindowDocumentWorkflow(
     public Task InitializeAsync()
         => navigator.NavigateAsync(session.CurrentPageNodeId ?? session.Snapshot.FindFirstPage()?.Id);
 
-    public async Task<bool> ConfirmPendingChangesAsync()
-    {
-        await stateCoordinator.FlushAsync().ConfigureAwait(true);
-        if (!session.IsDirty) return true;
-        var choice = await messages.AskSaveChangesAsync().ConfigureAwait(true);
-        if (choice == UnsavedChangesChoice.Save) return await SaveAsync().ConfigureAwait(true);
-        if (choice == UnsavedChangesChoice.Discard)
-        {
-            await recovery.DeleteAsync(session.Snapshot.DocumentId).ConfigureAwait(true);
-            return true;
-        }
-        return false;
-    }
+    public Task<bool> ConfirmPendingChangesAsync()
+        => closePipeline.PrepareAsync(_ => SaveCoreAsync(flushEditor: false));
 
     public async Task HandleDroppedFileAsync(string path)
     {
@@ -72,9 +61,11 @@ public sealed class MainWindowDocumentWorkflow(
         await OpenPathAsync(path).ConfigureAwait(true);
     }
 
-    public async Task<bool> SaveAsync()
+    public Task<bool> SaveAsync() => SaveCoreAsync(flushEditor: true);
+
+    private async Task<bool> SaveCoreAsync(bool flushEditor)
     {
-        await stateCoordinator.FlushAsync().ConfigureAwait(true);
+        if (flushEditor) await stateCoordinator.FlushAsync().ConfigureAwait(true);
         var path = session.CurrentPath
                    ?? await files.SaveProjectAsync(SafeFileName(session.Snapshot.Title) + ".merd")
                        .ConfigureAwait(true);
