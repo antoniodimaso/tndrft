@@ -27,7 +27,12 @@ Transport coordination, message routing, transfer/replay, structural mapping, pl
 
 ## Plug-ins
 
-Plug-ins register declared capabilities through the SDK. External packages are disabled until their fingerprint is trusted; packages are copied, verified, and loaded from a fingerprint-addressed cache. Plug-ins run in process and are fully trusted code. This is a documented security boundary, not a sandbox.
+Plug-ins register declared capabilities through the SDK. SDK 2.0 uses the same immutable
+`PluginValidationResult` contract for document state, block, inline, and host-adapted content;
+validators receive typed SDK values and must be pure, deterministic, bounded, and UI-independent.
+External packages are disabled until their fingerprint is trusted; packages are copied, verified,
+and loaded from a fingerprint-addressed cache. Plug-ins run in process and are fully trusted code.
+This is a documented security boundary, not a sandbox.
 
 ## Operations and diagnostics
 

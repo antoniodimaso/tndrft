@@ -47,19 +47,22 @@ public static class LecternStateCodec
         return PluginPayload.FromUtf8(JsonSerializer.SerializeToUtf8Bytes(migrated));
     }
 
-    public static ImmutableArray<string> Validate(PluginStateValue source)
+    public static PluginValidationResult Validate(PluginStateValue source)
     {
         try
         {
             var state = DecodeUnchecked(source.Payload);
             var errors = ValidateState(state);
-            if (!errors.IsDefaultOrEmpty) return errors;
+            if (!errors.IsDefaultOrEmpty) return PluginValidationResult.Invalid(errors);
             var expected = state.PdfAssetId is { } id ? ImmutableArray.Create(id) : [];
             return source.AssetIds.SequenceEqual(expected)
-                ? [] : ["Lectern state and asset references do not match."];
+                ? PluginValidationResult.Valid
+                : PluginValidationResult.Invalid("Lectern state and asset references do not match.");
         }
         catch (Exception exception) when (exception is JsonException or InvalidDataException or InvalidOperationException or FormatException)
-        { return [$"Lectern state is invalid: {exception.Message}"]; }
+        {
+            return PluginValidationResult.Invalid($"Lectern state is invalid: {exception.Message}");
+        }
     }
 
     private static LecternState DecodeUnchecked(PluginPayload payload)

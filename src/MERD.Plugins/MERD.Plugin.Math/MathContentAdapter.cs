@@ -6,6 +6,46 @@ namespace MERD.Plugin.Math;
 
 internal static class MathContentAdapter
 {
+    private const int MaxLatexLength = 1_000_000;
+    private const int MaxCaptionLength = 10_000;
+
+    public static PluginValidationResult ValidateBlock(PluginContentValue content)
+        => Validate(content, inline: false);
+
+    public static PluginValidationResult ValidateInline(PluginContentValue content)
+        => Validate(content, inline: true);
+
+    private static PluginValidationResult Validate(PluginContentValue content, bool inline)
+    {
+        try
+        {
+            using var document = content.Data.OpenDocument();
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+                return PluginValidationResult.Invalid("Math content must be a JSON object.");
+            var latex = String(root, "latex");
+            var issues = new List<string>();
+            if (string.IsNullOrWhiteSpace(latex) || latex.Length > MaxLatexLength)
+                issues.Add($"LaTeX must contain between 1 and {MaxLatexLength} characters.");
+            if (!inline)
+            {
+                var alignment = String(root, "alignment") ?? "center";
+                if (alignment is not ("left" or "center" or "right"))
+                    issues.Add("Math alignment must be left, center, or right.");
+                var displayMode = Property(root, "displayMode");
+                if (displayMode.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.True or JsonValueKind.False))
+                    issues.Add("Math displayMode must be a boolean.");
+                if (String(root, "caption") is { Length: > MaxCaptionLength })
+                    issues.Add($"Math captions cannot exceed {MaxCaptionLength} characters.");
+            }
+            return issues.Count == 0 ? PluginValidationResult.Valid : PluginValidationResult.Invalid(issues);
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException or FormatException)
+        {
+            return PluginValidationResult.Invalid($"Math content is invalid: {exception.Message}");
+        }
+    }
+
     public static PluginPayload ToEditorBlock(PluginContentValue block)
     {
         using var data = JsonDocument.Parse(block.Data.ToArray());

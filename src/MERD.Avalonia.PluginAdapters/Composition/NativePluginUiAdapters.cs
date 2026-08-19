@@ -55,6 +55,16 @@ public sealed class NativePluginUiAdapters(
             contribution.EditorNodeType, Order: contribution.Order,
             MinimumReadableSchemaVersion: contribution.MinimumReadableSchemaVersion,
             ToEditorNodeWithContext: DefinitionContentAdapter.ToEditor,
-            FromEditorNodeWithContext: DefinitionContentAdapter.FromEditor);
+            FromEditorNodeWithContext: DefinitionContentAdapter.FromEditor,
+            ValidateContent: contribution.Validate is null
+                ? null
+                : block => contribution.Validate(new PluginContentValue(
+                    block.Id,
+                    block.Data,
+                    block.AssetIds,
+                    block.Fallback is null
+                        ? null
+                        : new PluginFallback(block.Fallback.Label, block.Fallback.PlainText),
+                    block.ExtensionData)));
     }
 }

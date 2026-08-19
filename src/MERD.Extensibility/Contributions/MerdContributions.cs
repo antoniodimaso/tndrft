@@ -3,6 +3,7 @@ using MERD.Application.Abstractions;
 using MERD.Domain.Blocks;
 using MERD.Domain.Documents;
 using MERD.Extensibility.Contracts;
+using MERD.Plugin.SDK;
 
 namespace MERD.Extensibility.Contributions;
 
@@ -98,7 +99,8 @@ public sealed record MerdDocumentBlockContribution(
     int MinimumReadableSchemaVersion = 1,
     Func<int, JsonObject, JsonObject>? Migrate = null,
     Func<PluginBlock, IMerdEditorMappingContext, JsonObject>? ToEditorNodeWithContext = null,
-    Func<JsonObject, IMerdEditorMappingContext, PluginBlock>? FromEditorNodeWithContext = null) : MerdContribution(Id, Order);
+    Func<JsonObject, IMerdEditorMappingContext, PluginBlock>? FromEditorNodeWithContext = null,
+    Func<PluginBlock, PluginValidationResult>? ValidateContent = null) : MerdContribution(Id, Order);
 
 
 
@@ -115,7 +117,8 @@ public sealed record MerdInlineContentContribution(
     int MinimumReadableSchemaVersion = 1,
     Func<int, JsonObject, JsonObject>? Migrate = null,
     Func<PluginInlineContent, IMerdEditorMappingContext, JsonObject>? ToEditorNodeWithContext = null,
-    Func<JsonObject, IMerdEditorMappingContext, PluginInlineContent>? FromEditorNodeWithContext = null) : MerdContribution(Id, Order);
+    Func<JsonObject, IMerdEditorMappingContext, PluginInlineContent>? FromEditorNodeWithContext = null,
+    Func<PluginInlineContent, PluginValidationResult>? ValidateContent = null) : MerdContribution(Id, Order);
 
 public sealed record MerdJsonMigrationStep(
     int FromVersion,
@@ -127,7 +130,7 @@ public sealed record MerdDocumentStateContribution(
     int CurrentSchemaVersion,
     int MinimumReadableSchemaVersion = 1,
     IReadOnlyList<MerdJsonMigrationStep>? Migrations = null,
-    Func<PluginDocumentState, IReadOnlyList<string>>? ValidateState = null,
+    Func<PluginDocumentState, PluginValidationResult>? ValidateState = null,
     int Order = 0) : MerdContribution(Id, Order);
 
 public interface IMerdEditorMappingContext

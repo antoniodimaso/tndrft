@@ -537,9 +537,9 @@ public sealed partial class MerdArchitectureTests : IDisposable
         var encoded = LecternStateCodec.Encode(state);
         Assert(encoded["future"]?["keep"]?.GetValue<bool>() == true,
             "The SDK Lectern codec discarded an unknown state field.");
-        Assert(LecternStateCodec.Validate(new PluginStateValue(encoded, [assetId])).IsDefaultOrEmpty,
+        Assert(LecternStateCodec.Validate(new PluginStateValue(encoded, [assetId])).IsValid,
             "A valid Lectern asset binding was rejected.");
-        Assert(!LecternStateCodec.Validate(new PluginStateValue(encoded, [])).IsDefaultOrEmpty,
+        Assert(!LecternStateCodec.Validate(new PluginStateValue(encoded, [])).IsValid,
             "A mismatched Lectern asset binding was accepted.");
     }
 

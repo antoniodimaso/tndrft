@@ -30,10 +30,12 @@ public sealed class MathPlugin : IPluginContributionProvider
             "Insert inline math", 500, Icon: "Assets/math-function.png"));
         registry.AddBlock(new PluginContentContribution(
             "antoniodim.merd.math.formula", "formula", 1, "mathBlock",
-            MathContentAdapter.ToEditorBlock, MathContentAdapter.FromEditorBlock));
+            MathContentAdapter.ToEditorBlock, MathContentAdapter.FromEditorBlock,
+            Validate: MathContentAdapter.ValidateBlock));
         registry.AddInline(new PluginContentContribution(
             "antoniodim.merd.math.inline", "formula", 1, "inlineMath",
-            MathContentAdapter.ToEditorInline, MathContentAdapter.FromEditorInline));
+            MathContentAdapter.ToEditorInline, MathContentAdapter.FromEditorInline,
+            Validate: MathContentAdapter.ValidateInline));
     }
 
     private static async ValueTask InsertFormulaAsync(PluginContext context, CancellationToken cancellationToken)

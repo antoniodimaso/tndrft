@@ -6,6 +6,51 @@ namespace MERD.Plugin.Code;
 
 internal static class CodeContentAdapter
 {
+    private const int MaxTextLength = 1_000_000;
+
+    public static PluginValidationResult Validate(PluginContentValue content)
+    {
+        try
+        {
+            using var document = content.Data.OpenDocument();
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+                return PluginValidationResult.Invalid("Code content must be a JSON object.");
+
+            var issues = new List<string>();
+            var text = String(root, "text");
+            if (text is null)
+                issues.Add("Code content must contain text.");
+            else if (text.Length > MaxTextLength)
+                issues.Add($"Code content cannot exceed {MaxTextLength} characters.");
+
+            if (root.TryGetProperty("style", out var style))
+            {
+                if (style.ValueKind != JsonValueKind.Object)
+                {
+                    issues.Add("Code style must be a JSON object.");
+                }
+                else
+                {
+                    var alignment = String(style, "alignment") ?? "left";
+                    if (alignment is not ("left" or "center" or "right" or "justify"))
+                        issues.Add("Code alignment is invalid.");
+                    ValidateNumber(style, "spaceBeforePt", 0, 10_000, issues);
+                    ValidateNumber(style, "spaceAfterPt", 0, 10_000, issues);
+                    ValidateNumber(style, "lineSpacing", 0.1, 100, issues);
+                    ValidateNumber(style, "firstLineIndentMm", -10_000, 10_000, issues);
+                    ValidateNumber(style, "leftIndentMm", 0, 10_000, issues);
+                    ValidateNumber(style, "rightIndentMm", 0, 10_000, issues);
+                }
+            }
+            return issues.Count == 0 ? PluginValidationResult.Valid : PluginValidationResult.Invalid(issues);
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException or FormatException)
+        {
+            return PluginValidationResult.Invalid($"Code content is invalid: {exception.Message}");
+        }
+    }
+
     public static PluginPayload ToEditor(PluginContentValue block)
     {
         using var data = JsonDocument.Parse(block.Data.ToArray());
@@ -71,4 +116,21 @@ internal static class CodeContentAdapter
            && element.TryGetProperty(property, out var value)
            && value.TryGetDouble(out var number)
            && double.IsFinite(number) ? number : fallback;
+
+    private static void ValidateNumber(
+        JsonElement element,
+        string property,
+        double minimum,
+        double maximum,
+        List<string> issues)
+    {
+        if (!element.TryGetProperty(property, out var value)) return;
+        if (!value.TryGetDouble(out var number)
+            || !double.IsFinite(number)
+            || number < minimum
+            || number > maximum)
+        {
+            issues.Add($"Code style property '{property}' is outside its supported range.");
+        }
+    }
 }

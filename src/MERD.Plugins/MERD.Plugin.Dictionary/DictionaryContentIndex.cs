@@ -8,6 +8,43 @@ namespace MERD.Plugin.Dictionary;
 public static class DictionaryContentIndex
 {
     public const int MaxTermLength = 160;
+    private const int MaxNestedBlocks = 10_000;
+
+    public static PluginValidationResult Validate(PluginContentValue content)
+    {
+        try
+        {
+            using var document = content.Data.OpenDocument();
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+                return PluginValidationResult.Invalid("Dictionary content must be a JSON object.");
+
+            var issues = new List<string>();
+            var term = root.TryGetProperty("term", out var termValue)
+                       && termValue.ValueKind == JsonValueKind.String
+                ? termValue.GetString()
+                : null;
+            var normalized = NormalizeDisplayTerm(term);
+            if (normalized.Length == 0 || normalized.Length > MaxTermLength)
+                issues.Add($"Dictionary terms must contain between 1 and {MaxTermLength} characters.");
+            else if (!string.Equals(term, normalized, StringComparison.Ordinal))
+                issues.Add("Dictionary terms must use normalized whitespace.");
+
+            if (!root.TryGetProperty("blocks", out var blocks)
+                || blocks.ValueKind != JsonValueKind.Array
+                || blocks.GetArrayLength() is < 1 or > MaxNestedBlocks)
+            {
+                issues.Add($"Dictionary content must contain between 1 and {MaxNestedBlocks} nested blocks.");
+            }
+            if (!content.AssetIds.IsDefaultOrEmpty)
+                issues.Add("Dictionary definitions cannot own top-level asset references.");
+            return issues.Count == 0 ? PluginValidationResult.Valid : PluginValidationResult.Invalid(issues);
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException or FormatException)
+        {
+            return PluginValidationResult.Invalid($"Dictionary content is invalid: {exception.Message}");
+        }
+    }
 
     public static IReadOnlyList<DictionaryEntryReference> Build(PluginDocumentSnapshot document)
     {

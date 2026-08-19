@@ -6,9 +6,6 @@ namespace MERD.Plugin.Media;
 
 internal static class CanvasContentAdapter
 {
-    private const int MaxStrokes = 4_096;
-    private const int MaxPointsPerStroke = 16_384;
-    private const int MaxPoints = 65_536;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { MaxDepth = 128 };
 
     public static PluginPayload ToEditor(PluginContentValue block)
@@ -46,22 +43,22 @@ internal static class CanvasContentAdapter
         var attrs = node["attrs"] as JsonObject;
         var strokes = new List<DrawingStroke>();
         var strokeNodes = attrs?["strokes"] as JsonArray ?? [];
-        if (strokeNodes.Count > MaxStrokes)
+        if (strokeNodes.Count > MediaContentValidator.MaxStrokes)
         {
-            throw new InvalidDataException($"A drawing cannot contain more than {MaxStrokes} strokes.");
+            throw new InvalidDataException($"A drawing cannot contain more than {MediaContentValidator.MaxStrokes} strokes.");
         }
         var totalPoints = 0;
         foreach (var item in strokeNodes.OfType<JsonObject>())
         {
             var pointNodes = item["points"] as JsonArray ?? [];
-            if (pointNodes.Count > MaxPointsPerStroke)
+            if (pointNodes.Count > MediaContentValidator.MaxPointsPerStroke)
             {
-                throw new InvalidDataException($"A drawing stroke cannot contain more than {MaxPointsPerStroke} points.");
+                throw new InvalidDataException($"A drawing stroke cannot contain more than {MediaContentValidator.MaxPointsPerStroke} points.");
             }
             totalPoints += pointNodes.Count;
-            if (totalPoints > MaxPoints)
+            if (totalPoints > MediaContentValidator.MaxPoints)
             {
-                throw new InvalidDataException($"A drawing cannot contain more than {MaxPoints} points.");
+                throw new InvalidDataException($"A drawing cannot contain more than {MediaContentValidator.MaxPoints} points.");
             }
             strokes.Add(new DrawingStroke
             {
@@ -93,23 +90,23 @@ internal static class CanvasContentAdapter
     private static List<DrawingStroke> ReadStrokes(JsonNode? node)
     {
         var strokes = node?.Deserialize<List<DrawingStroke>>(Json) ?? [];
-        if (strokes.Count > MaxStrokes)
+        if (strokes.Count > MediaContentValidator.MaxStrokes)
         {
-            throw new InvalidDataException($"A drawing cannot contain more than {MaxStrokes} strokes.");
+            throw new InvalidDataException($"A drawing cannot contain more than {MediaContentValidator.MaxStrokes} strokes.");
         }
 
         var totalPoints = 0;
         foreach (var stroke in strokes)
         {
-            if (stroke.Points.Count > MaxPointsPerStroke)
+            if (stroke.Points.Count > MediaContentValidator.MaxPointsPerStroke)
             {
-                throw new InvalidDataException($"A drawing stroke cannot contain more than {MaxPointsPerStroke} points.");
+                throw new InvalidDataException($"A drawing stroke cannot contain more than {MediaContentValidator.MaxPointsPerStroke} points.");
             }
             totalPoints += stroke.Points.Count;
         }
-        if (totalPoints > MaxPoints)
+        if (totalPoints > MediaContentValidator.MaxPoints)
         {
-            throw new InvalidDataException($"A drawing cannot contain more than {MaxPoints} points.");
+            throw new InvalidDataException($"A drawing cannot contain more than {MediaContentValidator.MaxPoints} points.");
         }
         return strokes;
     }

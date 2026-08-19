@@ -49,7 +49,12 @@ public sealed class PluginAwareProjectRepository(
                 issues = [$"Unsupported document-state schema {state.SchemaVersion}."];
             else
             {
-                try { issues = registration.Contribution.ValidateState?.Invoke(state) ?? []; }
+                try
+                {
+                    issues = registration.Contribution.ValidateState is null
+                        ? []
+                        : registration.Contribution.ValidateState(state).Issues;
+                }
                 catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
                 { issues = [$"Plug-in validation failed: {exception.Message}"]; }
             }

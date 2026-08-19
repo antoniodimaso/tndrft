@@ -24,7 +24,8 @@ public sealed class DictionaryPlugin : IPluginContributionProvider
             "dictionary", "Dictionary", PluginPanelPlacement.Right, 320, 200));
         registry.AddHostBlock(new PluginHostContentContribution(
             PluginId + ".definition", "definition", 1,
-            "definitionBlock", "dictionary-definition"));
+            "definitionBlock", "dictionary-definition",
+            Validate: DictionaryContentIndex.Validate));
     }
 
     private static async ValueTask InsertDefinitionAsync(

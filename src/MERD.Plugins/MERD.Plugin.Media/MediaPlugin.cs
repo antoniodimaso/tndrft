@@ -31,10 +31,12 @@ public sealed class CanvasPlugin : IPluginContributionProvider
             "Insert canvas", 300, Icon: "Assets/canvas.png"));
         registry.AddBlock(new PluginContentContribution(
             "antoniodim.merd.media.image", "image", 1, "merdImage",
-            ImageContentAdapter.ToEditor, ImageContentAdapter.FromEditor));
+            ImageContentAdapter.ToEditor, ImageContentAdapter.FromEditor,
+            Validate: MediaContentValidator.ValidateImage));
         registry.AddBlock(new PluginContentContribution(
             "antoniodim.merd.media.canvas", "canvas", 1, "drawingBlock",
-            CanvasContentAdapter.ToEditor, CanvasContentAdapter.FromEditor));
+            CanvasContentAdapter.ToEditor, CanvasContentAdapter.FromEditor,
+            Validate: MediaContentValidator.ValidateCanvas));
         registry.AddFileDropHandler(new PluginFileDropContribution(
             "antoniodim.merd.media.image.drop", ImageExtensions, InsertDroppedImageAsync, 100));
     }

@@ -82,6 +82,35 @@ public sealed record PluginContentValue(
     PluginFallback? Fallback = null,
     PluginPayload? ExtensionData = null);
 
+public readonly record struct PluginValidationResult
+{
+    private PluginValidationResult(ImmutableArray<string> issues) => Issues = issues;
+
+    public static PluginValidationResult Valid { get; } = new([]);
+    public ImmutableArray<string> Issues { get; }
+    public bool IsValid => Issues.IsDefaultOrEmpty;
+
+    public static PluginValidationResult Invalid(params string[] issues)
+        => Invalid((IEnumerable<string>)issues);
+
+    public static PluginValidationResult Invalid(IEnumerable<string> issues)
+    {
+        ArgumentNullException.ThrowIfNull(issues);
+        var materialized = issues
+            .Select(issue => issue?.Trim())
+            .Where(issue => !string.IsNullOrWhiteSpace(issue))
+            .Select(issue => issue!)
+            .Distinct(StringComparer.Ordinal)
+            .ToImmutableArray();
+        if (materialized.IsDefaultOrEmpty)
+            throw new ArgumentException("An invalid result must contain at least one issue.", nameof(issues));
+        return new PluginValidationResult(materialized);
+    }
+}
+
+public delegate PluginValidationResult PluginContentValidator(PluginContentValue content);
+public delegate PluginValidationResult PluginStateValidator(PluginStateValue state);
+
 public sealed record PluginContentContribution(
     string Id,
     string TypeId,
@@ -91,7 +120,8 @@ public sealed record PluginContentContribution(
     Func<PluginPayload, PluginContentValue> FromEditorNode,
     int Order = 0,
     int MinimumReadableSchemaVersion = 1,
-    ImmutableArray<PluginMigrationStep> Migrations = default) : PluginContribution(Id, Order);
+    ImmutableArray<PluginMigrationStep> Migrations = default,
+    PluginContentValidator? Validate = null) : PluginContribution(Id, Order);
 
 public sealed record PluginHostContentContribution(
     string Id,
@@ -101,7 +131,8 @@ public sealed record PluginHostContentContribution(
     string AdapterId,
     int Order = 0,
     int MinimumReadableSchemaVersion = 1,
-    ImmutableArray<PluginMigrationStep> Migrations = default) : PluginContribution(Id, Order);
+    ImmutableArray<PluginMigrationStep> Migrations = default,
+    PluginContentValidator? Validate = null) : PluginContribution(Id, Order);
 
 public sealed record PluginMigrationStep(int FromVersion, Func<PluginPayload, PluginPayload> Apply);
 
@@ -111,7 +142,7 @@ public sealed record PluginStateContribution(
     int CurrentSchemaVersion,
     int MinimumReadableSchemaVersion = 1,
     ImmutableArray<PluginMigrationStep> Migrations = default,
-    Func<PluginStateValue, ImmutableArray<string>>? Validate = null,
+    PluginStateValidator? Validate = null,
     int Order = 0) : PluginContribution(Id, Order);
 
 public sealed record PluginStateValue(PluginPayload Payload, ImmutableArray<Guid> AssetIds);

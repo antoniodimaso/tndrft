@@ -88,7 +88,10 @@ internal sealed class SdkContributionProviderAdapter(
                 node => ToDomainBlock(contribution.FromEditorNode(PluginPayload.FromJsonObject(node))),
                 contribution.Order,
                 contribution.MinimumReadableSchemaVersion,
-                Migrate: CreateMigration(contribution)));
+                Migrate: CreateMigration(contribution),
+                ValidateContent: contribution.Validate is null
+                    ? null
+                    : block => contribution.Validate(ToSdk(block))));
 
         public void AddHostBlock(PluginHostContentContribution contribution)
             => registry.AddDocumentBlock(hostAdapters.Content
@@ -104,7 +107,10 @@ internal sealed class SdkContributionProviderAdapter(
                 node => ToDomainInline(contribution.FromEditorNode(PluginPayload.FromJsonObject(node))),
                 contribution.Order,
                 contribution.MinimumReadableSchemaVersion,
-                Migrate: CreateMigration(contribution)));
+                Migrate: CreateMigration(contribution),
+                ValidateContent: contribution.Validate is null
+                    ? null
+                    : content => contribution.Validate(ToSdk(content))));
 
         public void AddDocumentState(PluginStateContribution contribution)
             => registry.AddDocumentState(new MerdDocumentStateContribution(

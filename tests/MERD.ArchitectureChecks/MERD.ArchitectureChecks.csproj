@@ -17,6 +17,9 @@
     <ProjectReference Include="..\..\src\MERD.Plugin.SDK\MERD.Plugin.SDK.csproj" />
     <ProjectReference Include="..\..\src\MERD.Plugins\MERD.Plugin.Dictionary\MERD.Plugin.Dictionary.csproj" />
     <ProjectReference Include="..\..\src\MERD.Plugins\MERD.Plugin.Lectern\MERD.Plugin.Lectern.csproj" />
+    <ProjectReference Include="..\..\src\MERD.Plugins\MERD.Plugin.Math\MERD.Plugin.Math.csproj" />
+    <ProjectReference Include="..\..\src\MERD.Plugins\MERD.Plugin.Media\MERD.Plugin.Media.csproj" />
+    <ProjectReference Include="..\..\src\MERD.Plugins\MERD.Plugin.Code\MERD.Plugin.Code.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />

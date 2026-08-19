@@ -31,6 +31,7 @@ public sealed class CodePlugin : IPluginContributionProvider
             "Insert code block", 600, Text: "</>"));
         registry.AddBlock(new PluginContentContribution(
             "antoniodim.merd.code.block", "code", 1, "codeBlock",
-            CodeContentAdapter.ToEditor, CodeContentAdapter.FromEditor));
+            CodeContentAdapter.ToEditor, CodeContentAdapter.FromEditor,
+            Validate: CodeContentAdapter.Validate));
     }
 }
