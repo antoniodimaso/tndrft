@@ -14,39 +14,35 @@ internal static class BuiltInPluginContent
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { MaxDepth = 128 };
 
-    public static PluginBlock MathBlock(string latex) => new()
-    {
-        PluginId = MathPluginId,
-        TypeId = "formula",
-        SchemaVersion = 1,
-        Data = PluginPayload.FromJsonObject(new JsonObject
+    public static PluginBlock MathBlock(string latex) => PluginBlock.Create(
+        MathPluginId,
+        "formula",
+        1,
+        PluginPayload.FromJsonObject(new JsonObject
         {
             ["latex"] = latex,
             ["displayMode"] = true,
             ["alignment"] = "Center"
         }),
-        Fallback = new PluginContentFallback { Label = "Math Formula", PlainText = latex }
-    };
+        fallback: PluginContentFallback.Create("Math Formula", latex));
 
-    public static InlineRun InlineMath(string latex, TextStyle? style = null) => new()
-    {
-        PluginContent = new PluginInlineContent
-        {
-            PluginId = MathPluginId,
-            TypeId = "formula",
-            SchemaVersion = 1,
-            Data = PluginPayload.FromJsonObject(new JsonObject { ["latex"] = latex }),
-            Fallback = new PluginContentFallback { Label = "Inline Math", PlainText = $"${latex}$" }
-        },
-        Style = style ?? new TextStyle()
-    };
+    public static InlineRun InlineMath(string latex, TextStyle? style = null)
+        => InlineRun.Create(
+            Guid.NewGuid(),
+            string.Empty,
+            style ?? TextStyle.Default,
+            PluginInlineContent.Create(
+                MathPluginId,
+                "formula",
+                1,
+                PluginPayload.FromJsonObject(new JsonObject { ["latex"] = latex }),
+                fallback: PluginContentFallback.Create("Inline Math", $"${latex}$")));
 
-    public static PluginBlock Image(Guid assetId, string alt, string? caption = null) => new()
-    {
-        PluginId = MediaPluginId,
-        TypeId = "image",
-        SchemaVersion = 1,
-        Data = PluginPayload.FromJsonObject(new JsonObject
+    public static PluginBlock Image(Guid assetId, string alt, string? caption = null) => PluginBlock.Create(
+        MediaPluginId,
+        "image",
+        1,
+        PluginPayload.FromJsonObject(new JsonObject
         {
             ["assetId"] = assetId.ToString("D"),
             ["widthMm"] = 120,
@@ -56,22 +52,19 @@ internal static class BuiltInPluginContent
             ["caption"] = caption,
             ["preserveAspectRatio"] = true
         }),
-        AssetIds = assetId == Guid.Empty ? [] : [assetId],
-        Fallback = new PluginContentFallback { Label = "Image", PlainText = caption ?? alt }
-    };
+        assetId == Guid.Empty ? [] : [assetId],
+        PluginContentFallback.Create("Image", caption ?? alt));
 
-    public static PluginBlock Code(string text, ParagraphStyle? style = null) => new()
-    {
-        PluginId = CodePluginId,
-        TypeId = "code",
-        SchemaVersion = 1,
-        Data = PluginPayload.FromJsonObject(new JsonObject
+    public static PluginBlock Code(string text, ParagraphStyle? style = null) => PluginBlock.Create(
+        CodePluginId,
+        "code",
+        1,
+        PluginPayload.FromJsonObject(new JsonObject
         {
             ["text"] = text,
-            ["style"] = JsonSerializer.SerializeToNode(style ?? new ParagraphStyle(), Json)
+            ["style"] = JsonSerializer.SerializeToNode(style ?? ParagraphStyle.Default, Json)
         }),
-        Fallback = new PluginContentFallback { Label = "Code Block", PlainText = text }
-    };
+        fallback: PluginContentFallback.Create("Code Block", text));
 
     public static bool Is(PluginBlock block, string pluginId, string typeId)
         => string.Equals(block.PluginId, pluginId, StringComparison.Ordinal)

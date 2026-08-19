@@ -68,11 +68,10 @@ public sealed class MarkdownImporter : IDocumentImporter
                 return;
 
             case MdParagraphBlock paragraph:
-                context.Blocks.Add(new MerdParagraphBlock
-                {
-                    Role = quote ? ParagraphRole.Quote : ParagraphRole.Normal,
-                    Runs = ConvertInlines(paragraph.Inline).ToImmutableArray()
-                });
+                context.Blocks.Add(MerdParagraphBlock.Create(
+                    quote ? ParagraphRole.Quote : ParagraphRole.Normal,
+                    ParagraphStyle.Default,
+                    ConvertInlines(paragraph.Inline)));
                 return;
 
             case MdListBlock list:
@@ -82,17 +81,17 @@ public sealed class MarkdownImporter : IDocumentImporter
                     var runs = new List<InlineRun>();
                     foreach (var paragraph in DescendantParagraphs(item))
                     {
-                        if (runs.Count != 0) runs.Add(new InlineRun { Text = Environment.NewLine });
+                        if (runs.Count != 0) runs.Add(InlineRun.FromText(Environment.NewLine));
                         runs.AddRange(ConvertInlines(paragraph.Inline));
                     }
-                    items.Add(new ListItemContent { Runs = runs.Count == 0 ? [new InlineRun()] : runs.ToImmutableArray() });
+                    items.Add(ListItemContent.Create(
+                        ParagraphStyle.Default,
+                        runs.Count == 0 ? [InlineRun.FromText(string.Empty)] : runs));
                 }
-                context.Blocks.Add(new MERD.Domain.Blocks.ListBlock
-                {
-                    Ordered = list.IsOrdered,
-                    StartIndex = int.TryParse(list.OrderedStart, out var start) ? Math.Max(1, start) : 1,
-                    Items = items.ToImmutableArray()
-                });
+                context.Blocks.Add(MERD.Domain.Blocks.ListBlock.Create(
+                    list.IsOrdered,
+                    int.TryParse(list.OrderedStart, out var start) ? Math.Max(1, start) : 1,
+                    items));
                 return;
 
             case QuoteBlock quoteBlock:
@@ -103,13 +102,13 @@ public sealed class MarkdownImporter : IDocumentImporter
                 return;
 
             case ThematicBreakBlock:
-                context.Blocks.Add(new HorizontalRuleBlock());
+                context.Blocks.Add(HorizontalRuleBlock.Create());
                 return;
 
             case MdCodeBlock code:
                 context.Blocks.Add(BuiltInPluginContent.Code(
                     code.Lines.ToString().TrimEnd(),
-                    new ParagraphStyle()));
+                    ParagraphStyle.Default));
                 return;
 
             case ContainerBlock container:
@@ -120,11 +119,10 @@ public sealed class MarkdownImporter : IDocumentImporter
                 return;
 
             case LeafBlock leaf when leaf.Lines.Count != 0:
-                context.Blocks.Add(new MerdParagraphBlock
-                {
-                    Role = quote ? ParagraphRole.Quote : ParagraphRole.Normal,
-                    Runs = [new InlineRun { Text = leaf.Lines.ToString() }]
-                });
+                context.Blocks.Add(MerdParagraphBlock.Create(
+                    quote ? ParagraphRole.Quote : ParagraphRole.Normal,
+                    ParagraphStyle.Default,
+                    [InlineRun.FromText(leaf.Lines.ToString())]));
                 return;
         }
     }
@@ -159,8 +157,8 @@ public sealed class MarkdownImporter : IDocumentImporter
     private static List<InlineRun> ConvertInlines(ContainerInline? container)
     {
         var result = new List<InlineRun>();
-        AppendInlines(container?.FirstChild, new TextStyle(), result);
-        return result.Count == 0 ? [new InlineRun()] : result;
+        AppendInlines(container?.FirstChild, TextStyle.Default, result);
+        return result.Count == 0 ? [InlineRun.FromText(string.Empty)] : result;
     }
 
     private static void AppendInlines(Inline? current, TextStyle style, List<InlineRun> result)
@@ -217,18 +215,16 @@ public sealed class MarkdownImporter : IDocumentImporter
     private static void AddText(List<InlineRun> result, string? text, TextStyle style)
     {
         if (string.IsNullOrEmpty(text)) return;
-        result.Add(new InlineRun { Text = text, Style = style.Clone() });
+        result.Add(InlineRun.FromText(text, style.Clone()));
     }
 
     private static TextStyle CodeStyle()
-        => new()
-        {
-            FontFamily = "Cascadia Mono",
-            FontSizePt = TextStyle.DefaultFontSizePt,
-            ForegroundHex = "#FF202020",
-            HighlightHex = "#FFF0F0F0",
-            Code = true
-        };
+        => TextStyle.Create(
+            "Cascadia Mono",
+            TextStyle.DefaultFontSizePt,
+            "#FF202020",
+            "#FFF0F0F0",
+            code: true);
 
     private static bool TryGetStandaloneImage(MdParagraphBlock paragraph, out LinkInline image)
     {
@@ -318,11 +314,13 @@ public sealed class MarkdownImporter : IDocumentImporter
         public List<DocumentBlock> Blocks => CurrentPage.Blocks;
         public void AddAsset(ProjectAsset asset) => _assets.Add(asset.Id, asset);
 
-        public MerdProject Build() => new()
+        public MerdProject Build()
         {
-            Document = new MerdDocument { Title = Title, Nodes = _roots.Select(node => node.Freeze()).ToImmutableArray() },
-            Assets = _assets.ToImmutableDictionary()
-        };
+            var created = MerdProject.CreateNew(Title);
+            return created
+                .WithDocument(created.Document.WithNodes(_roots.Select(node => node.Freeze())))
+                .WithAssets(_assets.ToImmutableDictionary());
+        }
 
         public void ApplyHeading(int level, string title)
         {
@@ -343,16 +341,15 @@ public sealed class MarkdownImporter : IDocumentImporter
             }
             else
             {
-                Blocks.Add(new MerdParagraphBlock
-                {
-                    Role = level switch
+                Blocks.Add(MerdParagraphBlock.Create(
+                    level switch
                     {
                         3 => ParagraphRole.Heading1,
                         4 => ParagraphRole.Heading2,
                         _ => ParagraphRole.Heading3
                     },
-                    Runs = [new InlineRun { Text = title }]
-                });
+                    ParagraphStyle.Default,
+                    [InlineRun.FromText(title)]));
             }
         }
 
@@ -389,13 +386,11 @@ public sealed class MarkdownImporter : IDocumentImporter
         public List<DocumentBlock> Blocks { get; } = [];
         public static MutableNode Chapter(string title) => new(DocumentNode.Chapter(title));
         public static MutableNode Page(string title) => new(DocumentNode.PageNode(title));
-        public DocumentNode Freeze() => Source with
-        {
-            Children = Children.Select(child => child.Freeze()).ToImmutableArray(),
-            Page = IsPage ? Source.Page! with
-            {
-                Blocks = (Blocks.Count == 0 ? [MerdParagraphBlock.FromText(string.Empty)] : Blocks).ToImmutableArray()
-            } : null
-        };
+        public DocumentNode Freeze() => Source.WithTree(
+            Children.Select(child => child.Freeze()),
+            IsPage
+                ? Source.Page!.WithBlocks(
+                    Blocks.Count == 0 ? [MerdParagraphBlock.FromText(string.Empty)] : Blocks)
+                : null);
     }
 }

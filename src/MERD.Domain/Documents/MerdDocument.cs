@@ -24,6 +24,59 @@ public sealed record MerdDocument
         return new MerdDocument { Title = title, Nodes = [chapter] };
     }
 
+    public static MerdDocument Rehydrate(
+        Guid id,
+        string title,
+        DateTimeOffset createdUtc,
+        DateTimeOffset modifiedUtc,
+        DocumentSettings settings,
+        IEnumerable<PluginDocumentState>? pluginStates,
+        IEnumerable<PluginQuarantineEntry>? pluginQuarantine,
+        Guid? lastActivePageNodeId,
+        IEnumerable<DocumentNode>? nodes,
+        PluginPayload? extensionData = null)
+    {
+        if (id == Guid.Empty) throw new InvalidDataException("The document identifier cannot be empty.");
+        ArgumentException.ThrowIfNullOrWhiteSpace(title);
+        ArgumentNullException.ThrowIfNull(settings);
+        return new MerdDocument
+        {
+            Id = id,
+            Title = title,
+            CreatedUtc = createdUtc,
+            ModifiedUtc = modifiedUtc,
+            Settings = settings,
+            PluginStates = (pluginStates ?? []).ToImmutableArray(),
+            PluginQuarantine = (pluginQuarantine ?? []).ToImmutableArray(),
+            LastActivePageNodeId = lastActivePageNodeId,
+            Nodes = (nodes ?? []).ToImmutableArray(),
+            ExtensionData = extensionData
+        };
+    }
+
+    public MerdDocument WithNodes(IEnumerable<DocumentNode> nodes)
+        => this with { Nodes = nodes.ToImmutableArray() };
+    public MerdDocument WithPluginStates(IEnumerable<PluginDocumentState> states)
+        => this with { PluginStates = states.ToImmutableArray() };
+    public MerdDocument WithPluginQuarantine(IEnumerable<PluginQuarantineEntry> entries)
+        => this with { PluginQuarantine = entries.ToImmutableArray() };
+    public MerdDocument WithPluginContent(
+        IEnumerable<PluginDocumentState> states,
+        IEnumerable<DocumentNode> nodes,
+        IEnumerable<PluginQuarantineEntry> quarantine)
+        => this with
+        {
+            PluginStates = states.ToImmutableArray(),
+            Nodes = nodes.ToImmutableArray(),
+            PluginQuarantine = quarantine.ToImmutableArray()
+        };
+    public MerdDocument WithLastActivePage(Guid? pageNodeId)
+        => this with { LastActivePageNodeId = pageNodeId };
+    public MerdDocument WithTimestamps(DateTimeOffset createdUtc, DateTimeOffset modifiedUtc)
+        => this with { CreatedUtc = createdUtc, ModifiedUtc = modifiedUtc };
+    public MerdDocument WithModifiedUtc(DateTimeOffset modifiedUtc)
+        => this with { ModifiedUtc = modifiedUtc };
+
     public IEnumerable<DocumentNode> Traverse()
     {
         var stack = new Stack<DocumentNode>(Nodes.Reverse());
@@ -48,6 +101,32 @@ public sealed record PluginDocumentState
     public PluginPayload Data { get; internal init; } = PluginPayload.EmptyObject;
     public ImmutableArray<Guid> AssetIds { get; internal init; } = [];
     public PluginPayload? ExtensionData { get; internal init; }
+
+    public static PluginDocumentState Create(
+        string pluginId,
+        string typeId,
+        int schemaVersion,
+        PluginPayload data,
+        IEnumerable<Guid>? assetIds = null,
+        PluginPayload? extensionData = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(pluginId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(typeId);
+        ArgumentOutOfRangeException.ThrowIfLessThan(schemaVersion, 1);
+        ArgumentNullException.ThrowIfNull(data);
+        return new PluginDocumentState
+        {
+            PluginId = pluginId,
+            TypeId = typeId,
+            SchemaVersion = schemaVersion,
+            Data = data,
+            AssetIds = (assetIds ?? []).ToImmutableArray(),
+            ExtensionData = extensionData
+        };
+    }
+
+    public PluginDocumentState WithPayload(PluginPayload data, int schemaVersion)
+        => Create(PluginId, TypeId, schemaVersion, data, AssetIds, ExtensionData);
 }
 
 public sealed record PluginQuarantineEntry
@@ -65,6 +144,42 @@ public sealed record PluginQuarantineEntry
     public ImmutableArray<Guid> AssetIds { get; internal init; } = [];
     public MERD.Domain.Blocks.PluginContentFallback? Fallback { get; internal init; }
     public PluginPayload? ExtensionData { get; internal init; }
+
+    public static PluginQuarantineEntry Create(
+        Guid id,
+        PluginQuarantineScope scope,
+        Guid? contentId,
+        string pluginId,
+        string typeId,
+        int schemaVersion,
+        string reason,
+        PluginPayload data,
+        IEnumerable<Guid>? assetIds = null,
+        MERD.Domain.Blocks.PluginContentFallback? fallback = null,
+        PluginPayload? extensionData = null)
+    {
+        if (id == Guid.Empty) throw new ArgumentException("The quarantine identifier cannot be empty.", nameof(id));
+        if (!Enum.IsDefined(scope)) throw new ArgumentOutOfRangeException(nameof(scope));
+        ArgumentException.ThrowIfNullOrWhiteSpace(pluginId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(typeId);
+        ArgumentOutOfRangeException.ThrowIfLessThan(schemaVersion, 1);
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        ArgumentNullException.ThrowIfNull(data);
+        return new PluginQuarantineEntry
+        {
+            Id = id,
+            Scope = scope,
+            ContentId = contentId,
+            PluginId = pluginId,
+            TypeId = typeId,
+            SchemaVersion = schemaVersion,
+            Reason = reason,
+            Data = data,
+            AssetIds = (assetIds ?? []).ToImmutableArray(),
+            Fallback = fallback,
+            ExtensionData = extensionData
+        };
+    }
 }
 
 public enum PluginQuarantineScope
@@ -83,4 +198,24 @@ public sealed record DocumentSettings
     public bool SpellCheckEnabled { get; internal init; } = true;
     public bool CreateBackupOnSave { get; internal init; } = true;
     public PluginPayload? ExtensionData { get; internal init; }
+
+    public static DocumentSettings Create(
+        string defaultFontFamily = "Segoe UI",
+        double defaultFontSizePt = 11d,
+        bool spellCheckEnabled = true,
+        bool createBackupOnSave = true,
+        PluginPayload? extensionData = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(defaultFontFamily);
+        if (!double.IsFinite(defaultFontSizePt) || defaultFontSizePt <= 0)
+            throw new ArgumentOutOfRangeException(nameof(defaultFontSizePt));
+        return new DocumentSettings
+        {
+            DefaultFontFamily = defaultFontFamily,
+            DefaultFontSizePt = defaultFontSizePt,
+            SpellCheckEnabled = spellCheckEnabled,
+            CreateBackupOnSave = createBackupOnSave,
+            ExtensionData = extensionData
+        };
+    }
 }

@@ -4,6 +4,7 @@ using MERD.Application.Abstractions;
 using MERD.Domain;
 using MERD.Domain.Blocks;
 using MERD.Domain.Documents;
+using MERD.Domain.Styling;
 using MERD.Domain.Validation;
 using MERD.Extensibility.Contributions;
 using MERD.Extensibility.Registry;
@@ -75,15 +76,8 @@ public sealed class PluginAwareProjectRepository(
         var nodes = project.Document.Nodes
             .Select(node => QuarantineNode(node, plugins, quarantine, errors))
             .ToImmutableArray();
-        return project with
-        {
-            Document = project.Document with
-            {
-                PluginStates = states.ToImmutable(),
-                Nodes = nodes,
-                PluginQuarantine = quarantine.ToImmutable()
-            }
-        };
+        return project.WithDocument(project.Document.WithPluginContent(
+            states.ToImmutable(), nodes, quarantine.ToImmutable()));
     }
 
     private static DocumentNode QuarantineNode(
@@ -91,20 +85,10 @@ public sealed class PluginAwareProjectRepository(
         IReadOnlyMerdPluginRegistry plugins,
         ImmutableArray<PluginQuarantineEntry>.Builder quarantine,
         IErrorHandler? errors)
-        => node with
-        {
-            Children = node.Children
-                .Select(child => QuarantineNode(child, plugins, quarantine, errors))
-                .ToImmutableArray(),
-            Page = node.Page is null
-                ? null
-                : node.Page with
-                {
-                    Blocks = node.Page.Blocks
-                        .Select(block => QuarantineBlock(block, plugins, quarantine, errors))
-                        .ToImmutableArray()
-                }
-        };
+        => node.WithTree(
+            node.Children.Select(child => QuarantineNode(child, plugins, quarantine, errors)),
+            node.Page?.WithBlocks(node.Page.Blocks.Select(
+                block => QuarantineBlock(block, plugins, quarantine, errors))));
 
     private static DocumentBlock QuarantineBlock(
         DocumentBlock block,
@@ -114,17 +98,10 @@ public sealed class PluginAwareProjectRepository(
         => block switch
         {
             PluginBlock plugin => QuarantinePluginBlock(plugin, plugins, quarantine, errors),
-            ParagraphBlock paragraph => paragraph with
-            {
-                Runs = QuarantineRuns(paragraph.Runs, plugins, quarantine, errors)
-            },
-            ListBlock list => list with
-            {
-                Items = list.Items.Select(item => item with
-                {
-                    Runs = QuarantineRuns(item.Runs, plugins, quarantine, errors)
-                }).ToImmutableArray()
-            },
+            ParagraphBlock paragraph => paragraph.WithRuns(
+                QuarantineRuns(paragraph.Runs, plugins, quarantine, errors)),
+            ListBlock list => list.WithItems(list.Items.Select(item => item.WithRuns(
+                QuarantineRuns(item.Runs, plugins, quarantine, errors)))),
             _ => block
         };
 
@@ -151,11 +128,11 @@ public sealed class PluginAwareProjectRepository(
             block.PluginId, block.TypeId, block.SchemaVersion, block.Data,
             block.AssetIds, block.Fallback, block.ExtensionData, reason);
         Report(errors, reason, $"validate plug-in block '{block.PluginId}:{block.TypeId}'");
-        return new ParagraphBlock
-        {
-            Id = block.Id,
-            Runs = [new InlineRun { Text = FallbackText(block.PluginId, block.TypeId, block.Fallback) }]
-        };
+        return ParagraphBlock.Create(
+            block.Id,
+            ParagraphRole.Normal,
+            ParagraphStyle.Default,
+            [InlineRun.FromText(FallbackText(block.PluginId, block.TypeId, block.Fallback))]);
     }
 
     private static ImmutableArray<InlineRun> QuarantineRuns(
@@ -190,11 +167,7 @@ public sealed class PluginAwareProjectRepository(
             content.PluginId, content.TypeId, content.SchemaVersion, content.Data,
             content.AssetIds, content.Fallback, content.ExtensionData, reason);
         Report(errors, reason, $"validate plug-in inline content '{content.PluginId}:{content.TypeId}'");
-        return run with
-        {
-            Text = FallbackText(content.PluginId, content.TypeId, content.Fallback),
-            PluginContent = null
-        };
+        return run.AsText(FallbackText(content.PluginId, content.TypeId, content.Fallback));
     }
 
     private static string? Validate(
@@ -256,19 +229,9 @@ public sealed class PluginAwareProjectRepository(
                 && item.PluginId == pluginId
                 && item.TypeId == typeId))
             return;
-        entries.Add(new PluginQuarantineEntry
-        {
-            Scope = scope,
-            ContentId = contentId,
-            PluginId = pluginId,
-            TypeId = typeId,
-            SchemaVersion = schemaVersion,
-            Reason = reason,
-            Data = data,
-            AssetIds = assetIds,
-            Fallback = fallback,
-            ExtensionData = extensionData
-        });
+        entries.Add(PluginQuarantineEntry.Create(
+            Guid.NewGuid(), scope, contentId, pluginId, typeId, schemaVersion,
+            reason, data, assetIds, fallback, extensionData));
     }
 }
 
@@ -287,15 +250,8 @@ public static class PluginContentMigration
         var nodes = project.Document.Nodes
             .Select(node => MigrateNode(node, plugins, quarantine, reportError))
             .ToImmutableArray();
-        return project with
-        {
-            Document = project.Document with
-            {
-                PluginStates = states,
-                Nodes = nodes,
-                PluginQuarantine = quarantine.ToImmutable()
-            }
-        };
+        return project.WithDocument(project.Document.WithPluginContent(
+            states, nodes, quarantine.ToImmutable()));
     }
 
     private static PluginDocumentState MigrateState(
@@ -317,7 +273,7 @@ public static class PluginContentMigration
                 current = step.Apply(current) ?? throw new InvalidDataException("Plug-in state migration returned no data.");
                 version++;
             }
-            return state with { Data = PluginPayload.FromJsonObject(current), SchemaVersion = version };
+            return state.WithPayload(PluginPayload.FromJsonObject(current), version);
         }
         catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
         {
@@ -333,14 +289,10 @@ public static class PluginContentMigration
     private static DocumentNode MigrateNode(
         DocumentNode node, IReadOnlyMerdPluginRegistry plugins,
         ImmutableArray<PluginQuarantineEntry>.Builder quarantine, Action<Exception, string>? reportError)
-        => node with
-        {
-            Children = node.Children.Select(child => MigrateNode(child, plugins, quarantine, reportError)).ToImmutableArray(),
-            Page = node.Page is null ? null : node.Page with
-            {
-                Blocks = node.Page.Blocks.Select(block => MigrateBlock(block, plugins, quarantine, reportError)).ToImmutableArray()
-            }
-        };
+        => node.WithTree(
+            node.Children.Select(child => MigrateNode(child, plugins, quarantine, reportError)),
+            node.Page?.WithBlocks(node.Page.Blocks.Select(
+                block => MigrateBlock(block, plugins, quarantine, reportError))));
 
     private static DocumentBlock MigrateBlock(
         DocumentBlock block, IReadOnlyMerdPluginRegistry plugins,
@@ -348,20 +300,19 @@ public static class PluginContentMigration
         => block switch
         {
             PluginBlock plugin => MigratePluginBlock(plugin, plugins, quarantine, reportError),
-            ParagraphBlock paragraph => paragraph with { Runs = MigrateRuns(paragraph.Runs, plugins, quarantine, reportError) },
-            ListBlock list => list with
-            {
-                Items = list.Items.Select(item => item with
-                { Runs = MigrateRuns(item.Runs, plugins, quarantine, reportError) }).ToImmutableArray()
-            },
+            ParagraphBlock paragraph => paragraph.WithRuns(MigrateRuns(paragraph.Runs, plugins, quarantine, reportError)),
+            ListBlock list => list.WithItems(list.Items.Select(item => item.WithRuns(
+                MigrateRuns(item.Runs, plugins, quarantine, reportError)))),
             _ => block
         };
 
     private static ImmutableArray<InlineRun> MigrateRuns(
         ImmutableArray<InlineRun> runs, IReadOnlyMerdPluginRegistry plugins,
         ImmutableArray<PluginQuarantineEntry>.Builder quarantine, Action<Exception, string>? reportError)
-        => runs.Select(run => run.PluginContent is null ? run : run with
-        { PluginContent = MigrateInline(run.Id, run.PluginContent, plugins, quarantine, reportError) }).ToImmutableArray();
+        => runs.Select(run => run.PluginContent is null
+            ? run
+            : run.WithPluginContent(MigrateInline(run.Id, run.PluginContent, plugins, quarantine, reportError)))
+            .ToImmutableArray();
 
     private static PluginBlock MigratePluginBlock(
         PluginBlock block, IReadOnlyMerdPluginRegistry plugins,
@@ -376,7 +327,8 @@ public static class PluginContentMigration
         {
             var migrated = registration.Contribution.Migrate(block.SchemaVersion, original.DeepClone().AsObject())
                 ?? throw new InvalidDataException("Plug-in migration returned no data.");
-            return block with { Data = PluginPayload.FromJsonObject(migrated), SchemaVersion = registration.Contribution.CurrentSchemaVersion };
+            return block.WithPayload(
+                PluginPayload.FromJsonObject(migrated), registration.Contribution.CurrentSchemaVersion);
         }
         catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
         {
@@ -403,7 +355,8 @@ public static class PluginContentMigration
         {
             var migrated = registration.Contribution.Migrate(content.SchemaVersion, original.DeepClone().AsObject())
                 ?? throw new InvalidDataException("Plug-in migration returned no data.");
-            return content with { Data = PluginPayload.FromJsonObject(migrated), SchemaVersion = registration.Contribution.CurrentSchemaVersion };
+            return content.WithPayload(
+                PluginPayload.FromJsonObject(migrated), registration.Contribution.CurrentSchemaVersion);
         }
         catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
         {

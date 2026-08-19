@@ -49,12 +49,14 @@ internal sealed class TiptapInlineMapper(TiptapPluginContentMapper plugins)
                 var type = child["type"]?.GetValue<string>();
                 if (type == "hardBreak")
                 {
-                    runs.Add(new InlineRun { Text = Environment.NewLine });
+                    runs.Add(InlineRun.FromText(Environment.NewLine));
                     continue;
                 }
                 if (type == "pluginInline")
                 {
-                    runs.Add(new InlineRun { PluginContent = TiptapPluginContentMapper.FromPluginInlineNode(child) });
+                    runs.Add(InlineRun.Create(
+                        Guid.NewGuid(), string.Empty, MERD.Domain.Styling.TextStyle.Default,
+                        TiptapPluginContentMapper.FromPluginInlineNode(child)));
                     continue;
                 }
                 if (plugins.TryFromRegisteredPluginInline(type, child, out var registeredInline))
@@ -64,14 +66,12 @@ internal sealed class TiptapInlineMapper(TiptapPluginContentMapper plugins)
                 }
                 if (type != "text")
                     throw new InvalidDataException($"Unsupported editor inline type '{type ?? "<missing>"}' at position {index + 1}.");
-                runs.Add(new InlineRun
-                {
-                    Text = child["text"]?.GetValue<string>() ?? string.Empty,
-                    Style = ParseTextStyle(child["marks"] as JsonArray)
-                });
+                runs.Add(InlineRun.FromText(
+                    child["text"]?.GetValue<string>() ?? string.Empty,
+                    ParseTextStyle(child["marks"] as JsonArray)));
             }
         }
-        if (runs.Count == 0) runs.Add(new InlineRun());
+        if (runs.Count == 0) runs.Add(InlineRun.FromText(string.Empty));
         return runs.ToImmutableArray();
     }
 }

@@ -196,7 +196,7 @@ public sealed class DocumentStructureService(DocumentSession session)
         }
 
         public MerdProject Apply(MerdProject project)
-            => project with { Document = project.Document with { Nodes = _roots.Select(node => node.Freeze()).ToImmutableArray() } };
+            => project.WithDocument(project.Document.WithNodes(_roots.Select(node => node.Freeze())));
 
         private MutableNode ResolveContainer(Guid? requested)
         {
@@ -238,6 +238,6 @@ public sealed class DocumentStructureService(DocumentSession session)
         public static MutableNode From(DocumentNode source) => new(source, source.Children.Select(From).ToList());
         public bool Contains(Guid id) => Children.Any(child => child.Source.Id == id || child.Contains(id));
         public int CountPages() => (Source.IsPage ? 1 : 0) + Children.Sum(child => child.CountPages());
-        public DocumentNode Freeze() => Source with { Title = Title, Children = Children.Select(child => child.Freeze()).ToImmutableArray() };
+        public DocumentNode Freeze() => Source.WithTitleAndChildren(Title, Children.Select(child => child.Freeze()));
     }
 }

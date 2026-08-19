@@ -37,7 +37,7 @@ public sealed class ProjectAsset
         ReadOnlySpan<byte> data)
         => Create(Guid.NewGuid(), fileName, mediaType, data);
 
-    internal static ProjectAsset FromContent(
+    public static ProjectAsset FromContent(
         Guid id,
         string fileName,
         string mediaType,

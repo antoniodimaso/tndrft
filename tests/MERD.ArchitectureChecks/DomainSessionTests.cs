@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+using MERD.Domain;
 using Xunit;
 
 namespace MERD.ArchitectureChecks;
@@ -6,6 +8,20 @@ public sealed partial class MerdArchitectureTests
 {
     [Fact] public void DomainNumericValidation() => CheckDomainNumericValidation();
     [Fact] public void DomainPublicApiCannotConstructOrMutateState() => CheckDomainConstructionBoundary();
+    [Fact]
+    public void DomainInternalsAreVisibleOnlyToTestAssemblies()
+    {
+        var friends = typeof(MerdProject).Assembly
+            .GetCustomAttributes(typeof(InternalsVisibleToAttribute), inherit: false)
+            .Cast<InternalsVisibleToAttribute>()
+            .Select(attribute => attribute.AssemblyName)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Xunit.Assert.Equal(
+            ["MERD.ArchitectureChecks", "MERD.PerformanceChecks"],
+            friends);
+    }
     [Fact] public void DocumentCommandsRefreshSessionIndex() => CheckDocumentCommandBoundary();
 
     [Fact] public void EquivalentEditorSnapshotDoesNotMarkDocumentDirty()

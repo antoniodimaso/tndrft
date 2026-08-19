@@ -48,20 +48,18 @@ public static class DefinitionContentAdapter
         if (blocks.Count == 0) blocks.Add(ParagraphBlock.FromText(string.Empty));
 
         var term = attrs?["term"]?.GetValue<string>()?.Trim() ?? "Definition";
-        return new PluginBlock
-        {
-            Id = TryReadGuid(attrs?["blockId"]) ?? Guid.NewGuid(),
-            Data = PluginPayload.FromJsonObject(new JsonObject
+        return PluginBlock.Create(
+            TryReadGuid(attrs?["blockId"]) ?? Guid.NewGuid(),
+            MERD.Plugin.Dictionary.DictionaryPlugin.PluginId,
+            "definition",
+            1,
+            PluginPayload.FromJsonObject(new JsonObject
             {
                 ["term"] = term,
                 ["blocks"] = SerializeBlocks(blocks)
             }),
-            Fallback = new PluginContentFallback
-            {
-                Label = term,
-                PlainText = string.Join(Environment.NewLine, blocks.Select(BlockText))
-            }
-        };
+            fallback: PluginContentFallback.Create(
+                term, string.Join(Environment.NewLine, blocks.Select(BlockText))));
     }
 
     private static JsonArray SerializeBlocks(IEnumerable<DocumentBlock> blocks)
@@ -206,14 +204,12 @@ public static class DefinitionContentAdapter
                 case "text":
                     var runs = ReadRuns(item["runs"] as JsonArray);
                     if (runs.Length == 0)
-                        runs = [new InlineRun { Text = item["text"]?.GetValue<string>() ?? string.Empty }];
-                    blocks.Add(new ParagraphBlock
-                    {
-                        Id = id,
-                        Role = ReadEnum(item["role"], ParagraphRole.Normal),
-                        Style = ReadParagraphStyle(item["style"] as JsonObject),
-                        Runs = runs
-                    });
+                        runs = [InlineRun.FromText(item["text"]?.GetValue<string>() ?? string.Empty)];
+                    blocks.Add(ParagraphBlock.Create(
+                        id,
+                        ReadEnum(item["role"], ParagraphRole.Normal),
+                        ReadParagraphStyle(item["style"] as JsonObject),
+                        runs));
                     break;
                 case "list":
                     blocks.Add(ReadList(item, id));
@@ -223,16 +219,15 @@ public static class DefinitionContentAdapter
                     break;
                 case "horizontalrule":
                 case "rule":
-                    blocks.Add(new HorizontalRuleBlock
-                    {
-                        Id = id,
-                        ThicknessPt = ReadDouble(item["thicknessPt"], 1),
-                        ColorHex = item["colorHex"]?.GetValue<string>() ?? "#FF000000"
-                    });
+                    blocks.Add(HorizontalRuleBlock.Create(
+                        id,
+                        ReadDouble(item["thicknessPt"], 1),
+                        item["colorHex"]?.GetValue<string>() ?? "#FF000000"));
                     break;
                 default:
                     if (item["text"]?.GetValue<string>() is { } text)
-                        blocks.Add(new ParagraphBlock { Id = id, Runs = [new InlineRun { Text = text }] });
+                        blocks.Add(ParagraphBlock.Create(
+                            id, ParagraphRole.Normal, ParagraphStyle.Default, [InlineRun.FromText(text)]));
                     break;
             }
         }
@@ -240,50 +235,45 @@ public static class DefinitionContentAdapter
     }
 
     private static ImmutableArray<InlineRun> ReadRuns(JsonArray? source)
-        => source?.OfType<JsonObject>().Select(item => new InlineRun
-        {
-            Id = TryReadGuid(item["id"]) ?? Guid.NewGuid(),
-            Text = item["text"]?.GetValue<string>() ?? string.Empty,
-            Style = ReadTextStyle(item["style"] as JsonObject),
-            PluginContent = ReadInlinePlugin(item["pluginContent"] as JsonObject)
-        }).ToImmutableArray() ?? [];
+        => source?.OfType<JsonObject>().Select(item => InlineRun.Create(
+            TryReadGuid(item["id"]) ?? Guid.NewGuid(),
+            item["text"]?.GetValue<string>() ?? string.Empty,
+            ReadTextStyle(item["style"] as JsonObject),
+            ReadInlinePlugin(item["pluginContent"] as JsonObject))).ToImmutableArray() ?? [];
 
-    private static ListBlock ReadList(JsonObject item, Guid id) => new()
-    {
-        Id = id,
-        Ordered = item["ordered"]?.GetValue<bool>() ?? false,
-        StartIndex = item["startIndex"]?.GetValue<int>() ?? 1,
-        Items = ((item["items"] as JsonArray)?.OfType<JsonObject>() ?? []).Select(raw => new ListItemContent
-        {
-            Id = TryReadGuid(raw["id"]) ?? Guid.NewGuid(),
-            Style = ReadParagraphStyle(raw["style"] as JsonObject),
-            Runs = ReadRuns(raw["runs"] as JsonArray)
-        }).ToImmutableArray()
-    };
+    private static ListBlock ReadList(JsonObject item, Guid id)
+        => ListBlock.Create(
+            id,
+            item["ordered"]?.GetValue<bool>() ?? false,
+            item["startIndex"]?.GetValue<int>() ?? 1,
+            ((item["items"] as JsonArray)?.OfType<JsonObject>() ?? []).Select(raw =>
+                ListItemContent.Create(
+                    TryReadGuid(raw["id"]) ?? Guid.NewGuid(),
+                    ReadParagraphStyle(raw["style"] as JsonObject),
+                    ReadRuns(raw["runs"] as JsonArray))));
 
-    private static PluginBlock ReadPlugin(JsonObject item, Guid id) => new()
-    {
-        Id = id,
-        PluginId = item["pluginId"]?.GetValue<string>() ?? string.Empty,
-        TypeId = item["typeId"]?.GetValue<string>() ?? string.Empty,
-        SchemaVersion = item["schemaVersion"]?.GetValue<int>() ?? 1,
-        Data = ReadPayload(item["data"] as JsonObject),
-        AssetIds = ReadGuidArray(item["assetIds"] as JsonArray),
-        Fallback = ReadFallback(item["fallback"] as JsonObject),
-        ExtensionData = ReadPayloadOrNull(item["extensionData"] as JsonObject)
-    };
+    private static PluginBlock ReadPlugin(JsonObject item, Guid id)
+        => PluginBlock.Create(
+            id,
+            item["pluginId"]?.GetValue<string>() ?? throw new InvalidDataException("Missing plug-in identifier."),
+            item["typeId"]?.GetValue<string>() ?? throw new InvalidDataException("Missing plug-in type."),
+            item["schemaVersion"]?.GetValue<int>() ?? 1,
+            ReadPayload(item["data"] as JsonObject),
+            ReadGuidArray(item["assetIds"] as JsonArray),
+            ReadFallback(item["fallback"] as JsonObject),
+            ReadPayloadOrNull(item["extensionData"] as JsonObject));
 
     private static PluginInlineContent? ReadInlinePlugin(JsonObject? item)
-        => item is null ? null : new PluginInlineContent
-        {
-            PluginId = item["pluginId"]?.GetValue<string>() ?? string.Empty,
-            TypeId = item["typeId"]?.GetValue<string>() ?? string.Empty,
-            SchemaVersion = item["schemaVersion"]?.GetValue<int>() ?? 1,
-            Data = ReadPayload(item["data"] as JsonObject),
-            AssetIds = ReadGuidArray(item["assetIds"] as JsonArray),
-            Fallback = ReadFallback(item["fallback"] as JsonObject),
-            ExtensionData = ReadPayloadOrNull(item["extensionData"] as JsonObject)
-        };
+        => item is null
+            ? null
+            : PluginInlineContent.Create(
+                item["pluginId"]?.GetValue<string>() ?? throw new InvalidDataException("Missing plug-in identifier."),
+                item["typeId"]?.GetValue<string>() ?? throw new InvalidDataException("Missing plug-in type."),
+                item["schemaVersion"]?.GetValue<int>() ?? 1,
+                ReadPayload(item["data"] as JsonObject),
+                ReadGuidArray(item["assetIds"] as JsonArray),
+                ReadFallback(item["fallback"] as JsonObject),
+                ReadPayloadOrNull(item["extensionData"] as JsonObject));
 
     private static PluginContentFallback? ReadFallback(JsonObject? item)
     {
@@ -292,13 +282,11 @@ public static class DefinitionContentAdapter
         extensionData.Remove("label");
         extensionData.Remove("plainText");
         extensionData.Remove("previewAssetId");
-        return new PluginContentFallback
-        {
-            Label = item["label"]?.GetValue<string>() ?? "Plug-in content",
-            PlainText = item["plainText"]?.GetValue<string>(),
-            PreviewAssetId = TryReadGuid(item["previewAssetId"]),
-            ExtensionData = ReadPayloadOrNull(extensionData)
-        };
+        return PluginContentFallback.Create(
+            item["label"]?.GetValue<string>() ?? "Plug-in content",
+            item["plainText"]?.GetValue<string>(),
+            TryReadGuid(item["previewAssetId"]),
+            ReadPayloadOrNull(extensionData));
     }
 
     private static PluginPayload ReadPayload(JsonObject? value)
@@ -312,31 +300,29 @@ public static class DefinitionContentAdapter
     private static ImmutableArray<Guid> ReadGuidArray(JsonArray? values)
         => values?.Select(TryReadGuid).Where(id => id is not null).Select(id => id!.Value).Distinct().ToImmutableArray() ?? [];
 
-    private static TextStyle ReadTextStyle(JsonObject? value) => new()
-    {
-        FontFamily = value?["fontFamily"]?.GetValue<string>() ?? TextStyle.DefaultFontFamily,
-        FontSizePt = ReadDouble(value?["fontSizePt"], TextStyle.DefaultFontSizePt),
-        ForegroundHex = value?["foregroundHex"]?.GetValue<string>() ?? "#FF000000",
-        HighlightHex = value?["highlightHex"]?.GetValue<string>(),
-        Bold = value?["bold"]?.GetValue<bool>() ?? false,
-        Italic = value?["italic"]?.GetValue<bool>() ?? false,
-        Underline = value?["underline"]?.GetValue<bool>() ?? false,
-        Strikethrough = value?["strikethrough"]?.GetValue<bool>() ?? false,
-        Code = value?["code"]?.GetValue<bool>() ?? false,
-        Superscript = value?["superscript"]?.GetValue<bool>() ?? false,
-        Subscript = value?["subscript"]?.GetValue<bool>() ?? false
-    };
+    private static TextStyle ReadTextStyle(JsonObject? value)
+        => TextStyle.Create(
+            value?["fontFamily"]?.GetValue<string>() ?? TextStyle.DefaultFontFamily,
+            ReadDouble(value?["fontSizePt"], TextStyle.DefaultFontSizePt),
+            value?["foregroundHex"]?.GetValue<string>() ?? "#FF000000",
+            value?["highlightHex"]?.GetValue<string>(),
+            value?["bold"]?.GetValue<bool>() ?? false,
+            value?["italic"]?.GetValue<bool>() ?? false,
+            value?["underline"]?.GetValue<bool>() ?? false,
+            value?["strikethrough"]?.GetValue<bool>() ?? false,
+            value?["code"]?.GetValue<bool>() ?? false,
+            value?["superscript"]?.GetValue<bool>() ?? false,
+            value?["subscript"]?.GetValue<bool>() ?? false);
 
-    private static ParagraphStyle ReadParagraphStyle(JsonObject? value) => new()
-    {
-        Alignment = ReadEnum(value?["alignment"], ParagraphAlignment.Left),
-        SpaceBeforePt = ReadDouble(value?["spaceBeforePt"], 0),
-        SpaceAfterPt = ReadDouble(value?["spaceAfterPt"], 6),
-        LineSpacing = ReadDouble(value?["lineSpacing"], 1.15),
-        FirstLineIndentMm = ReadDouble(value?["firstLineIndentMm"], 0),
-        LeftIndentMm = ReadDouble(value?["leftIndentMm"], 0),
-        RightIndentMm = ReadDouble(value?["rightIndentMm"], 0)
-    };
+    private static ParagraphStyle ReadParagraphStyle(JsonObject? value)
+        => ParagraphStyle.Create(
+            ReadEnum(value?["alignment"], ParagraphAlignment.Left),
+            ReadDouble(value?["spaceBeforePt"], 0),
+            ReadDouble(value?["spaceAfterPt"], 6),
+            ReadDouble(value?["lineSpacing"], 1.15),
+            ReadDouble(value?["firstLineIndentMm"], 0),
+            ReadDouble(value?["leftIndentMm"], 0),
+            ReadDouble(value?["rightIndentMm"], 0));
 
     private static T ReadEnum<T>(JsonNode? value, T fallback) where T : struct, Enum
         => Enum.TryParse<T>(value?.GetValue<string>(), true, out var parsed) ? parsed : fallback;

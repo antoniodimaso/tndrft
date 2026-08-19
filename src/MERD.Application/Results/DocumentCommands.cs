@@ -40,7 +40,7 @@ public sealed class ReplacePageContentCommand(Guid pageContentId, PageContent co
 
         if (!TryReplace(project.Document.Nodes, pageContentId, content, out var nodes))
             return DocumentCommandResult.Failure<bool>(project, "The edited page no longer exists.");
-        var updated = project with { Document = project.Document with { Nodes = nodes } };
+        var updated = project.WithDocument(project.Document.WithNodes(nodes));
         updated = DocumentAssetReferences.RemoveUnreferenced(updated);
         return DocumentCommandResult.Success(updated, true);
     }
@@ -56,12 +56,12 @@ public sealed class ReplacePageContentCommand(Guid pageContentId, PageContent co
             var node = source[index];
             if (node.Page?.Id == pageId)
             {
-                result = source.SetItem(index, node with { Page = content });
+                result = source.SetItem(index, node.WithPage(content));
                 return true;
             }
             if (TryReplace(node.Children, pageId, content, out var children))
             {
-                result = source.SetItem(index, node with { Children = children });
+                result = source.SetItem(index, node.WithChildren(children));
                 return true;
             }
         }

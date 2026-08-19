@@ -17,6 +17,39 @@ public sealed class TextStyle
     public bool Code { get; internal init; }
     public bool Superscript { get; internal init; }
     public bool Subscript { get; internal init; }
+    public static TextStyle Default => new();
+
+    public static TextStyle Create(
+        string fontFamily = DefaultFontFamily,
+        double fontSizePt = DefaultFontSizePt,
+        string foregroundHex = "#FF000000",
+        string? highlightHex = null,
+        bool bold = false,
+        bool italic = false,
+        bool underline = false,
+        bool strikethrough = false,
+        bool code = false,
+        bool superscript = false,
+        bool subscript = false)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(fontFamily);
+        if (!double.IsFinite(fontSizePt) || fontSizePt <= 0) throw new ArgumentOutOfRangeException(nameof(fontSizePt));
+        ArgumentException.ThrowIfNullOrWhiteSpace(foregroundHex);
+        return new TextStyle
+        {
+            FontFamily = fontFamily,
+            FontSizePt = fontSizePt,
+            ForegroundHex = foregroundHex,
+            HighlightHex = highlightHex,
+            Bold = bold,
+            Italic = italic,
+            Underline = underline,
+            Strikethrough = strikethrough,
+            Code = code,
+            Superscript = superscript,
+            Subscript = subscript
+        };
+    }
     public TextStyle Clone() => new()
     {
         FontFamily = FontFamily,
@@ -64,6 +97,32 @@ public sealed record ParagraphStyle
     public double FirstLineIndentMm { get; internal init; }
     public double LeftIndentMm { get; internal init; }
     public double RightIndentMm { get; internal init; }
+    public static ParagraphStyle Default => new();
+
+    public static ParagraphStyle Create(
+        ParagraphAlignment alignment = ParagraphAlignment.Left,
+        double spaceBeforePt = 0,
+        double spaceAfterPt = 6d,
+        double lineSpacing = 1.15d,
+        double firstLineIndentMm = 0,
+        double leftIndentMm = 0,
+        double rightIndentMm = 0)
+    {
+        if (!Enum.IsDefined(alignment)) throw new ArgumentOutOfRangeException(nameof(alignment));
+        var values = new[] { spaceBeforePt, spaceAfterPt, lineSpacing, firstLineIndentMm, leftIndentMm, rightIndentMm };
+        if (values.Any(value => !double.IsFinite(value))) throw new ArgumentOutOfRangeException(nameof(spaceBeforePt));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(lineSpacing);
+        return new ParagraphStyle
+        {
+            Alignment = alignment,
+            SpaceBeforePt = spaceBeforePt,
+            SpaceAfterPt = spaceAfterPt,
+            LineSpacing = lineSpacing,
+            FirstLineIndentMm = firstLineIndentMm,
+            LeftIndentMm = leftIndentMm,
+            RightIndentMm = rightIndentMm
+        };
+    }
 }
 
 public enum ParagraphAlignment { Left, Center, Right, Justify }

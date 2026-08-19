@@ -20,6 +20,12 @@ depend only on the host-contract assembly, never on the Extensibility implementa
 of the plug-in requirements embedded in a document belongs to Domain. Avalonia is the composition
 root allowed to connect the implementations.
 
+Domain aggregates expose immutable collections and no public setters or parameterless constructors.
+Application commands, importers, persistence mappers, plug-in adapters, and editor mappers all use
+the same validated public factories and explicit copy methods. Rehydration builds a complete project
+and runs `DomainRules` before returning it. Domain internals are visible only to test assemblies; no
+production assembly is a friend of Domain.
+
 ## Persistence
 
 Format version 9 stores persistence DTOs, a manifest, and content-addressed immutable assets in a self-contained ZIP package. Saves use an isolated document snapshot and share unchanged immutable asset buffers in memory. Package replacement, backups, and export sidecars use temporary paths followed by atomic rename where the platform supports it.

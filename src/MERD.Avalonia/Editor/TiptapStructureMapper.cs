@@ -73,7 +73,7 @@ internal sealed class TiptapStructureMapper(
         }
 
         var updated = blocks.Count == 0 ? [ParagraphBlock.FromText(string.Empty)] : blocks;
-        return target with { Blocks = PreserveInlineIdentifiers(target.Blocks, updated) };
+        return target.WithBlocks(PreserveInlineIdentifiers(target.Blocks, updated));
     }
 
     public JsonObject ToNode(DocumentBlock block)
@@ -170,13 +170,11 @@ internal sealed class TiptapStructureMapper(
     private ParagraphBlock FromParagraphNode(JsonObject node)
     {
         var attrs = node["attrs"] as JsonObject;
-        return new ParagraphBlock
-        {
-            Id = ParseGuid(attrs?["blockId"]),
-            Role = ParseRole(attrs?["role"]?.GetValue<string>(), node["type"]?.GetValue<string>(), attrs?["level"]?.GetValue<int?>()),
-            Style = ParseParagraphStyle(attrs),
-            Runs = inline.Parse(node["content"] as JsonArray)
-        };
+        return ParagraphBlock.Create(
+            ParseGuid(attrs?["blockId"]),
+            ParseRole(attrs?["role"]?.GetValue<string>(), node["type"]?.GetValue<string>(), attrs?["level"]?.GetValue<int?>()),
+            ParseParagraphStyle(attrs),
+            inline.Parse(node["content"] as JsonArray));
     }
 
     private ListBlock FromListNode(JsonObject node)
@@ -200,38 +198,32 @@ internal sealed class TiptapStructureMapper(
             {
                 throw new InvalidDataException($"Editor list item {index + 1} has unsupported content.");
             }
-            result.Add(new ListItemContent
-            {
-                Id = ParseGuid((paragraph["attrs"] as JsonObject)?["blockId"]),
-                Runs = inline.Parse(paragraph["content"] as JsonArray),
-                Style = ParseParagraphStyle(paragraph["attrs"] as JsonObject)
-            });
+            result.Add(ListItemContent.Create(
+                ParseGuid((paragraph["attrs"] as JsonObject)?["blockId"]),
+                ParseParagraphStyle(paragraph["attrs"] as JsonObject),
+                inline.Parse(paragraph["content"] as JsonArray)));
         }
-        return new ListBlock
-        {
-            Id = ParseGuid(attrs?["blockId"]),
-            Ordered = node["type"]?.GetValue<string>() == "orderedList",
-            StartIndex = Math.Max(1, attrs?["start"]?.GetValue<int?>() ?? 1),
-            Items = result.ToImmutableArray()
-        };
+        return ListBlock.Create(
+            ParseGuid(attrs?["blockId"]),
+            node["type"]?.GetValue<string>() == "orderedList",
+            Math.Max(1, attrs?["start"]?.GetValue<int?>() ?? 1),
+            result);
     }
 
     private static HorizontalRuleBlock FromRuleNode(JsonObject node)
     {
         var attrs = node["attrs"] as JsonObject;
-        return new HorizontalRuleBlock
-        {
-            Id = ParseGuid(attrs?["blockId"]),
-            ThicknessPt = Positive(attrs?["thicknessPt"]?.GetValue<double?>(), 1),
-            ColorHex = ToArgbColor(attrs?["color"]?.GetValue<string>())
-        };
+        return HorizontalRuleBlock.Create(
+            ParseGuid(attrs?["blockId"]),
+            Positive(attrs?["thicknessPt"]?.GetValue<double?>(), 1),
+            ToArgbColor(attrs?["color"]?.GetValue<string>()));
     }
 
     private ParagraphBlock FromBlockquoteNode(JsonObject node)
     {
         var nested = (node["content"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault();
         var paragraph = nested is null ? ParagraphBlock.FromText(string.Empty) : FromParagraphNode(nested);
-        return paragraph with { Role = ParagraphRole.Quote };
+        return paragraph.WithRole(ParagraphRole.Quote);
     }
 
     private static ImmutableArray<DocumentBlock> PreserveInlineIdentifiers(
@@ -254,12 +246,12 @@ internal sealed class TiptapStructureMapper(
         switch (original, updated)
         {
             case (ParagraphBlock oldParagraph, ParagraphBlock newParagraph):
-                return newParagraph with { Runs = PreserveRunIdentifiers(oldParagraph.Runs, newParagraph.Runs) };
+                return newParagraph.WithRuns(PreserveRunIdentifiers(oldParagraph.Runs, newParagraph.Runs));
             case (ListBlock oldList, ListBlock newList):
                 var items = newList.Items.Select((item, index) => index < oldList.Items.Length
-                    ? item with { Runs = PreserveRunIdentifiers(oldList.Items[index].Runs, item.Runs) }
+                    ? item.WithRuns(PreserveRunIdentifiers(oldList.Items[index].Runs, item.Runs))
                     : item).ToImmutableArray();
-                return newList with { Items = items };
+                return newList.WithItems(items);
         }
         return updated;
     }
@@ -267,7 +259,7 @@ internal sealed class TiptapStructureMapper(
     private static ImmutableArray<InlineRun> PreserveRunIdentifiers(
         IReadOnlyList<InlineRun> previous,
         IReadOnlyList<InlineRun> updated)
-        => updated.Select((run, index) => index < previous.Count ? run with { Id = previous[index].Id } : run)
+        => updated.Select((run, index) => index < previous.Count ? run.WithId(previous[index].Id) : run)
             .ToImmutableArray();
 
     private static Guid ParseGuid(JsonNode? node)

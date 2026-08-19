@@ -17,6 +17,33 @@ public sealed record ParagraphBlock : DocumentBlock
 
     public static ParagraphBlock FromText(string text, ParagraphRole role = ParagraphRole.Normal)
         => new() { Role = role, Runs = [new InlineRun { Text = text }] };
+
+    public static ParagraphBlock Create(
+        Guid id,
+        ParagraphRole role,
+        ParagraphStyle style,
+        IEnumerable<InlineRun> runs)
+    {
+        if (id == Guid.Empty) throw new ArgumentException("The block identifier cannot be empty.", nameof(id));
+        if (!Enum.IsDefined(role)) throw new ArgumentOutOfRangeException(nameof(role));
+        ArgumentNullException.ThrowIfNull(style);
+        ArgumentNullException.ThrowIfNull(runs);
+        return new ParagraphBlock { Id = id, Role = role, Style = style, Runs = runs.ToImmutableArray() };
+    }
+
+    public static ParagraphBlock Create(
+        ParagraphRole role,
+        ParagraphStyle style,
+        IEnumerable<InlineRun> runs)
+        => Create(Guid.NewGuid(), role, style, runs);
+
+    public ParagraphBlock WithRuns(IEnumerable<InlineRun> runs)
+        => this with { Runs = runs.ToImmutableArray() };
+    public ParagraphBlock WithRole(ParagraphRole role)
+    {
+        if (!Enum.IsDefined(role)) throw new ArgumentOutOfRangeException(nameof(role));
+        return this with { Role = role };
+    }
 }
 
 public sealed record InlineRun
@@ -28,4 +55,26 @@ public sealed record InlineRun
     public PluginInlineContent? PluginContent { get; internal init; }
     public TextStyle Style { get; internal init; } = new();
     public bool IsPluginContent => PluginContent is not null;
+
+    public static InlineRun Create(
+        Guid id,
+        string text,
+        TextStyle style,
+        PluginInlineContent? pluginContent = null)
+    {
+        if (id == Guid.Empty) throw new ArgumentException("The run identifier cannot be empty.", nameof(id));
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(style);
+        return new InlineRun { Id = id, Text = text, Style = style, PluginContent = pluginContent };
+    }
+
+    public static InlineRun FromText(string text, TextStyle? style = null)
+        => Create(Guid.NewGuid(), text, style ?? TextStyle.Default);
+
+    public InlineRun WithId(Guid id)
+        => Create(id, Text, Style, PluginContent);
+    public InlineRun WithPluginContent(PluginInlineContent pluginContent)
+        => Create(Id, Text, Style, pluginContent);
+    public InlineRun AsText(string text)
+        => Create(Id, text, Style);
 }

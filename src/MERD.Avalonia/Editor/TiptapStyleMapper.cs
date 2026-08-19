@@ -61,7 +61,7 @@ internal static class TiptapStyleMapper
         var superscript = false; var subscript = false;
         var fontFamily = TextStyle.DefaultFontFamily; var fontSize = TextStyle.DefaultFontSizePt;
         var foreground = "#FF000000"; string? highlight = null;
-        if (marks is null) return new TextStyle();
+        if (marks is null) return TextStyle.Default;
         for (var index = 0; index < marks.Count; index++)
         {
             if (marks[index] is not JsonObject mark)
@@ -89,25 +89,20 @@ internal static class TiptapStyleMapper
                     throw new InvalidDataException($"Unsupported editor text mark '{type ?? "<missing>"}'.");
             }
         }
-        return new TextStyle
-        {
-            Bold = bold, Italic = italic, Underline = underline, Strikethrough = strike,
-            Code = code,
-            Superscript = superscript, Subscript = subscript, FontFamily = fontFamily,
-            FontSizePt = fontSize, ForegroundHex = foreground, HighlightHex = highlight
-        };
+        return TextStyle.Create(
+            fontFamily, fontSize, foreground, highlight, bold, italic, underline,
+            strike, code, superscript, subscript);
     }
 
-    public static ParagraphStyle ParseParagraphStyle(JsonObject? attrs) => new()
-    {
-        Alignment = ParseParagraphAlignment(attrs?["textAlign"]?.GetValue<string>()),
-        SpaceBeforePt = NonNegative(attrs?["spaceBeforePt"]?.GetValue<double?>()),
-        SpaceAfterPt = NonNegative(attrs?["spaceAfterPt"]?.GetValue<double?>(), 6),
-        LineSpacing = Positive(attrs?["lineSpacing"]?.GetValue<double?>(), 1.15),
-        FirstLineIndentMm = attrs?["firstLineIndentMm"]?.GetValue<double?>() ?? 0,
-        LeftIndentMm = NonNegative(attrs?["leftIndentMm"]?.GetValue<double?>()),
-        RightIndentMm = NonNegative(attrs?["rightIndentMm"]?.GetValue<double?>())
-    };
+    public static ParagraphStyle ParseParagraphStyle(JsonObject? attrs)
+        => ParagraphStyle.Create(
+            ParseParagraphAlignment(attrs?["textAlign"]?.GetValue<string>()),
+            NonNegative(attrs?["spaceBeforePt"]?.GetValue<double?>()),
+            NonNegative(attrs?["spaceAfterPt"]?.GetValue<double?>(), 6),
+            Positive(attrs?["lineSpacing"]?.GetValue<double?>(), 1.15),
+            attrs?["firstLineIndentMm"]?.GetValue<double?>() ?? 0,
+            NonNegative(attrs?["leftIndentMm"]?.GetValue<double?>()),
+            NonNegative(attrs?["rightIndentMm"]?.GetValue<double?>()));
 
     public static double Positive(double? value, double fallback)
         => value is > 0 and < 10_000 ? value.Value : fallback;

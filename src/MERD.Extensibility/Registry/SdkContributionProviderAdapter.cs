@@ -85,7 +85,9 @@ internal sealed class SdkContributionProviderAdapter(
                 contribution.CurrentSchemaVersion,
                 contribution.EditorNodeType,
                 block => contribution.ToEditorNode(ToSdk(block)).ToJsonObject(),
-                node => ToDomainBlock(contribution.FromEditorNode(PluginPayload.FromJsonObject(node))),
+                node => ToDomainBlock(
+                    pluginId, contribution.TypeId, contribution.CurrentSchemaVersion,
+                    contribution.FromEditorNode(PluginPayload.FromJsonObject(node))),
                 contribution.Order,
                 contribution.MinimumReadableSchemaVersion,
                 Migrate: CreateMigration(contribution),
@@ -104,7 +106,9 @@ internal sealed class SdkContributionProviderAdapter(
                 contribution.CurrentSchemaVersion,
                 contribution.EditorNodeType,
                 content => contribution.ToEditorNode(ToSdk(content)).ToJsonObject(),
-                node => ToDomainInline(contribution.FromEditorNode(PluginPayload.FromJsonObject(node))),
+                node => ToDomainInline(
+                    pluginId, contribution.TypeId, contribution.CurrentSchemaVersion,
+                    contribution.FromEditorNode(PluginPayload.FromJsonObject(node))),
                 contribution.Order,
                 contribution.MinimumReadableSchemaVersion,
                 Migrate: CreateMigration(contribution),
@@ -172,30 +176,33 @@ internal sealed class SdkContributionProviderAdapter(
                 content.Fallback is null ? null : new PluginFallback(content.Fallback.Label, content.Fallback.PlainText),
                 content.ExtensionData);
 
-        private static PluginBlock ToDomainBlock(PluginContentValue content)
-            => new()
-            {
-                Id = content.Id == Guid.Empty ? Guid.NewGuid() : content.Id,
-                Data = content.Data,
-                AssetIds = content.AssetIds,
-                Fallback = ToDomainFallback(content.Fallback),
-                ExtensionData = content.ExtensionData
-            };
+        private static PluginBlock ToDomainBlock(
+            string pluginId, string typeId, int schemaVersion, PluginContentValue content)
+            => PluginBlock.Create(
+                content.Id == Guid.Empty ? Guid.NewGuid() : content.Id,
+                pluginId,
+                typeId,
+                schemaVersion,
+                content.Data,
+                content.AssetIds,
+                ToDomainFallback(content.Fallback),
+                content.ExtensionData);
 
-        private static PluginInlineContent ToDomainInline(PluginContentValue content)
-            => new()
-            {
-                Data = content.Data,
-                AssetIds = content.AssetIds,
-                Fallback = ToDomainFallback(content.Fallback),
-                ExtensionData = content.ExtensionData
-            };
+        private static PluginInlineContent ToDomainInline(
+            string pluginId, string typeId, int schemaVersion, PluginContentValue content)
+            => PluginInlineContent.Create(
+                pluginId,
+                typeId,
+                schemaVersion,
+                content.Data,
+                content.AssetIds,
+                ToDomainFallback(content.Fallback),
+                content.ExtensionData);
 
         private static MERD.Domain.Blocks.PluginContentFallback? ToDomainFallback(PluginFallback? fallback)
-            => fallback is null ? null : new MERD.Domain.Blocks.PluginContentFallback
-            {
-                Label = fallback.Label ?? "Plug-in content",
-                PlainText = fallback.PlainText
-            };
+            => fallback is null
+                ? null
+                : MERD.Domain.Blocks.PluginContentFallback.Create(
+                    fallback.Label ?? "Plug-in content", fallback.PlainText);
     }
 }

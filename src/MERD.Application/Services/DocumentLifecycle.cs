@@ -33,6 +33,6 @@ internal sealed class DocumentLifecycle(IClock clock)
         ArgumentNullException.ThrowIfNull(target);
         var selected = selectedPageNodeId is { } pageId ? target.Document.FindNode(pageId) : null;
         var resolvedPageId = selected?.IsPage == true ? selected.Id : target.Document.FindFirstPage()?.Id;
-        return target with { Document = target.Document with { LastActivePageNodeId = resolvedPageId } };
+        return target.WithDocument(target.Document.WithLastActivePage(resolvedPageId));
     }
 }

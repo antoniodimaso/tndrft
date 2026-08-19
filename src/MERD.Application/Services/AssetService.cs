@@ -128,7 +128,7 @@ public sealed class AssetService(
                     : DocumentCommandResult.Failure<ProjectAsset>(project, "The asset identifier is already used by different content.");
             }
             return DocumentCommandResult.Success(
-                project with { Assets = project.Assets.Add(asset.Id, asset) }, asset);
+                project.AddAsset(asset), asset);
         }
     }
 }

@@ -10,7 +10,7 @@ internal static class MarkdownInlineParser
         var result = new List<InlineRun>();
         var index = 0;
         var buffer = new System.Text.StringBuilder();
-        var style = new TextStyle();
+        var style = TextStyle.Default;
 
         void Flush()
         {
@@ -19,7 +19,7 @@ internal static class MarkdownInlineParser
                 return;
             }
 
-            result.Add(new InlineRun { Text = buffer.ToString(), Style = style.Clone() });
+            result.Add(InlineRun.FromText(buffer.ToString(), style.Clone()));
             buffer.Clear();
         }
 
@@ -67,18 +67,14 @@ internal static class MarkdownInlineParser
                 var end = text.IndexOf('`', index + 1);
                 if (end >= 0)
                 {
-                    result.Add(new InlineRun
-                    {
-                        Text = text[(index + 1)..end],
-                        Style = new TextStyle
-                        {
-                        FontFamily = "Cascadia Mono",
-                        FontSizePt = TextStyle.DefaultFontSizePt,
-                        ForegroundHex = "#FF202020",
-                        HighlightHex = "#FFF0F0F0",
-                        Code = true
-                        }
-                    });
+                    result.Add(InlineRun.FromText(
+                        text[(index + 1)..end],
+                        TextStyle.Create(
+                            "Cascadia Mono",
+                            TextStyle.DefaultFontSizePt,
+                            "#FF202020",
+                            "#FFF0F0F0",
+                            code: true)));
                     index = end + 1;
                     continue;
                 }
@@ -97,7 +93,7 @@ internal static class MarkdownInlineParser
         }
 
         Flush();
-        return result.Count == 0 ? [new InlineRun()] : result;
+        return result.Count == 0 ? [InlineRun.FromText(string.Empty)] : result;
     }
 
     public static string ToMarkdown(IEnumerable<InlineRun> runs)

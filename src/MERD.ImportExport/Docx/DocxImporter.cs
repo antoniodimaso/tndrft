@@ -74,11 +74,10 @@ public sealed class DocxImporter : IDocumentImporter, IBackgroundDocumentConvert
         }
 
         RemoveEmptyPlaceholderRoots(roots, title);
-        var project = new MerdProject
-        {
-            Document = new MerdDocument { Title = title, Nodes = roots.Select(node => node.Freeze()).ToImmutableArray() },
-            Assets = assets.ToImmutable()
-        };
+        var created = MerdProject.CreateNew(title);
+        var project = created
+            .WithDocument(created.Document.WithNodes(roots.Select(node => node.Freeze())))
+            .WithAssets(assets.ToImmutable());
         return Task.FromResult(project);
     }
 
@@ -136,23 +135,19 @@ public sealed class DocxImporter : IDocumentImporter, IBackgroundDocumentConvert
                 ? halfPoints / 2d
                 : TextStyle.DefaultFontSizePt;
 
-            runs.Add(new InlineRun
-            {
-                Text = text,
-                Style = new TextStyle
-                {
-                    FontFamily = properties?.RunFonts?.Ascii?.Value ?? TextStyle.DefaultFontFamily,
-                    FontSizePt = fontSize,
-                    ForegroundHex = NormalizeColor(color),
-                    Bold = properties?.Bold is not null,
-                    Italic = properties?.Italic is not null,
-                    Underline = IsUnderlined(properties),
-                    Strikethrough = properties?.Strike is not null
-                }
-            });
+            runs.Add(InlineRun.FromText(
+                text,
+                TextStyle.Create(
+                    properties?.RunFonts?.Ascii?.Value ?? TextStyle.DefaultFontFamily,
+                    fontSize,
+                    NormalizeColor(color),
+                    bold: properties?.Bold is not null,
+                    italic: properties?.Italic is not null,
+                    underline: IsUnderlined(properties),
+                    strikethrough: properties?.Strike is not null)));
         }
 
-        if (runs.Count == 0) runs.Add(new InlineRun());
+        if (runs.Count == 0) runs.Add(InlineRun.FromText(string.Empty));
 
         var justification = paragraph.ParagraphProperties?.Justification?.Val?.Value;
         var alignment = justification is null
@@ -165,12 +160,7 @@ public sealed class DocxImporter : IDocumentImporter, IBackgroundDocumentConvert
                         ? ParagraphAlignment.Justify
                         : ParagraphAlignment.Left;
 
-        return new ParagraphBlock
-        {
-            Role = role,
-            Runs = runs.ToImmutableArray(),
-            Style = new ParagraphStyle { Alignment = alignment }
-        };
+        return ParagraphBlock.Create(role, ParagraphStyle.Create(alignment), runs);
     }
 
 
@@ -244,13 +234,11 @@ public sealed class DocxImporter : IDocumentImporter, IBackgroundDocumentConvert
         public List<DocumentBlock> Blocks { get; } = [];
         public static MutableNode Chapter(string title) => new(DocumentNode.Chapter(title));
         public static MutableNode Page(string title) => new(DocumentNode.PageNode(title));
-        public DocumentNode Freeze() => Source with
-        {
-            Children = Children.Select(child => child.Freeze()).ToImmutableArray(),
-            Page = IsPage ? Source.Page! with
-            {
-                Blocks = (Blocks.Count == 0 ? [ParagraphBlock.FromText(string.Empty)] : Blocks).ToImmutableArray()
-            } : null
-        };
+        public DocumentNode Freeze() => Source.WithTree(
+            Children.Select(child => child.Freeze()),
+            IsPage
+                ? Source.Page!.WithBlocks(
+                    Blocks.Count == 0 ? [ParagraphBlock.FromText(string.Empty)] : Blocks)
+                : null);
     }
 }

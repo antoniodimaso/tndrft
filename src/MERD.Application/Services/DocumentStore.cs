@@ -34,7 +34,7 @@ internal sealed class DocumentStore
         DateTimeOffset modifiedUtc)
     {
         var previousRevision = Revision;
-        var updated = project with { Document = project.Document with { ModifiedUtc = modifiedUtc } };
+        var updated = project.WithDocument(project.Document.WithModifiedUtc(modifiedUtc));
         var nextRevision = previousRevision + 1;
         Index = changesStructure
             ? DocumentIndex.Build(updated, nextRevision)
@@ -48,7 +48,7 @@ internal sealed class DocumentStore
     public void MarkSaved(DateTimeOffset modifiedUtc, long savedRevision)
     {
         if (Revision != savedRevision) return;
-        _project = _project with { Document = _project.Document with { ModifiedUtc = modifiedUtc } };
+        _project = _project.WithDocument(_project.Document.WithModifiedUtc(modifiedUtc));
         _snapshot = null;
     }
 }

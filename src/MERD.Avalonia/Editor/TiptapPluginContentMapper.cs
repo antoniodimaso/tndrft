@@ -105,17 +105,15 @@ internal sealed class TiptapPluginContentMapper
     {
         var attrs = node["attrs"] as JsonObject
             ?? throw new InvalidDataException("The plug-in block has no attributes.");
-        return new PluginBlock
-        {
-            Id = ParseGuid(attrs["blockId"]),
-            PluginId = RequiredString(attrs["pluginId"], "plug-in identifier"),
-            TypeId = RequiredString(attrs["typeId"], "plug-in content type"),
-            SchemaVersion = PositiveInteger(attrs["schemaVersion"], "plug-in schema version"),
-            Data = PluginPayload.FromJsonObject(RequiredObject(attrs["data"], "plug-in block data")),
-            AssetIds = ParseGuidArray(attrs["assetIds"] as JsonArray),
-            Fallback = ParseFallback(attrs["fallback"] as JsonObject),
-            ExtensionData = ParseExtensionData(attrs["extensionData"] as JsonObject)
-        };
+        return PluginBlock.Create(
+            ParseGuid(attrs["blockId"]),
+            RequiredString(attrs["pluginId"], "plug-in identifier"),
+            RequiredString(attrs["typeId"], "plug-in content type"),
+            PositiveInteger(attrs["schemaVersion"], "plug-in schema version"),
+            PluginPayload.FromJsonObject(RequiredObject(attrs["data"], "plug-in block data")),
+            ParseGuidArray(attrs["assetIds"] as JsonArray),
+            ParseFallback(attrs["fallback"] as JsonObject),
+            ParseExtensionData(attrs["extensionData"] as JsonObject));
     }
 
     internal PluginBlock? FromRegisteredPluginNode(string? nodeType, JsonObject node)
@@ -140,23 +138,19 @@ internal sealed class TiptapPluginContentMapper
                 ? contextualMapper(node, _context)
                 : registration.Contribution.FromEditorNode!(node)
                 ?? throw new InvalidDataException("The plug-in block mapper returned no content.");
-            block = block with
-            {
-                Id = original?.Id ?? block.Id,
-                PluginId = registration.Owner.Id,
-                TypeId = registration.Contribution.TypeId,
-                SchemaVersion = Math.Max(original?.SchemaVersion ?? 1, block.SchemaVersion)
-            };
+            block = block.WithIdentity(
+                original?.Id ?? block.Id,
+                registration.Owner.Id,
+                registration.Contribution.TypeId,
+                Math.Max(original?.SchemaVersion ?? 1, block.SchemaVersion));
             if (original is not null)
             {
-                block = block with
-                {
-                    Data = PluginPayload.FromJsonObject(
+                block = block.WithContent(
+                    PluginPayload.FromJsonObject(
                         MergeOpaqueData(original.Data.ToJsonObject(), block.Data.ToJsonObject())),
-                    AssetIds = original.AssetIds.Concat(block.AssetIds).Where(id => id != Guid.Empty).Distinct().ToImmutableArray(),
-                    Fallback = block.Fallback ?? original.Fallback,
-                    ExtensionData = MergeExtensionData(original.ExtensionData, block.ExtensionData)
-                };
+                    original.AssetIds.Concat(block.AssetIds).Where(id => id != Guid.Empty).Distinct(),
+                    block.Fallback ?? original.Fallback,
+                    MergeExtensionData(original.ExtensionData, block.ExtensionData));
             }
             return block;
         }
@@ -213,16 +207,14 @@ internal sealed class TiptapPluginContentMapper
     {
         var attrs = node["attrs"] as JsonObject
             ?? throw new InvalidDataException("The plug-in inline content has no attributes.");
-        return new PluginInlineContent
-        {
-            PluginId = RequiredString(attrs["pluginId"], "plug-in identifier"),
-            TypeId = RequiredString(attrs["typeId"], "plug-in content type"),
-            SchemaVersion = PositiveInteger(attrs["schemaVersion"], "plug-in schema version"),
-            Data = PluginPayload.FromJsonObject(RequiredObject(attrs["data"], "plug-in inline data")),
-            AssetIds = ParseGuidArray(attrs["assetIds"] as JsonArray),
-            Fallback = ParseFallback(attrs["fallback"] as JsonObject),
-            ExtensionData = ParseExtensionData(attrs["extensionData"] as JsonObject)
-        };
+        return PluginInlineContent.Create(
+            RequiredString(attrs["pluginId"], "plug-in identifier"),
+            RequiredString(attrs["typeId"], "plug-in content type"),
+            PositiveInteger(attrs["schemaVersion"], "plug-in schema version"),
+            PluginPayload.FromJsonObject(RequiredObject(attrs["data"], "plug-in inline data")),
+            ParseGuidArray(attrs["assetIds"] as JsonArray),
+            ParseFallback(attrs["fallback"] as JsonObject),
+            ParseExtensionData(attrs["extensionData"] as JsonObject));
     }
 
     internal bool TryFromRegisteredPluginInline(string? nodeType, JsonObject node, out InlineRun? run)
@@ -248,24 +240,20 @@ internal sealed class TiptapPluginContentMapper
                 ? contextualMapper(node, _context)
                 : registration.Contribution.FromEditorNode!(node)
                 ?? throw new InvalidDataException("The plug-in inline mapper returned no content.");
-            content = content with
-            {
-                PluginId = registration.Owner.Id,
-                TypeId = registration.Contribution.TypeId,
-                SchemaVersion = Math.Max(original?.SchemaVersion ?? 1, content.SchemaVersion)
-            };
+            content = content.WithIdentity(
+                registration.Owner.Id,
+                registration.Contribution.TypeId,
+                Math.Max(original?.SchemaVersion ?? 1, content.SchemaVersion));
             if (original is not null)
             {
-                content = content with
-                {
-                    Data = PluginPayload.FromJsonObject(
+                content = content.WithContent(
+                    PluginPayload.FromJsonObject(
                         MergeOpaqueData(original.Data.ToJsonObject(), content.Data.ToJsonObject())),
-                    AssetIds = original.AssetIds.Concat(content.AssetIds).Where(id => id != Guid.Empty).Distinct().ToImmutableArray(),
-                    Fallback = content.Fallback ?? original.Fallback,
-                    ExtensionData = MergeExtensionData(original.ExtensionData, content.ExtensionData)
-                };
+                    original.AssetIds.Concat(content.AssetIds).Where(id => id != Guid.Empty).Distinct(),
+                    content.Fallback ?? original.Fallback,
+                    MergeExtensionData(original.ExtensionData, content.ExtensionData));
             }
-            run = new InlineRun { PluginContent = content };
+            run = InlineRun.Create(Guid.NewGuid(), string.Empty, TextStyle.Default, content);
             return true;
         }
         catch (Exception exception)
@@ -461,13 +449,11 @@ internal sealed class TiptapPluginContentMapper
         extensionData.Remove("label");
         extensionData.Remove("plainText");
         extensionData.Remove("previewAssetId");
-        return new PluginContentFallback
-        {
-            Label = fallback["label"]?.GetValue<string>() ?? "Plug-in content",
-            PlainText = fallback["plainText"]?.GetValue<string>(),
-            PreviewAssetId = Guid.TryParse(fallback["previewAssetId"]?.GetValue<string>(), out var id) ? id : null,
-            ExtensionData = ParseExtensionData(extensionData)
-        };
+        return PluginContentFallback.Create(
+            fallback["label"]?.GetValue<string>() ?? "Plug-in content",
+            fallback["plainText"]?.GetValue<string>(),
+            Guid.TryParse(fallback["previewAssetId"]?.GetValue<string>(), out var id) ? id : null,
+            ParseExtensionData(extensionData));
     }
 
 }

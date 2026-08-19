@@ -112,7 +112,7 @@ public sealed class MerdPackageRepository : IProjectRepository
 
         var assets = _assetSource.CreateLazyAssets(path, index, manifest, ValidateAssetEntry);
 
-        var project = new MerdProject { Document = document, Assets = assets };
+        var project = MerdProject.Rehydrate(document, assets.Values);
         ValidatePluginRequirements(manifest, document, requireVersionMatch: false);
         var errors = DomainRules.Validate(project);
         if (errors.Count != 0) throw new InvalidDataException(string.Join(Environment.NewLine, errors));
