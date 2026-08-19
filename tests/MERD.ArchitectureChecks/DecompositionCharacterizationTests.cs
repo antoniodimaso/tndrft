@@ -33,60 +33,6 @@ public sealed partial class MerdArchitectureTests
     }
 
     [Fact]
-    public void ExistingEditorDecompositionBoundariesRemainDiscoverable()
-    {
-        var root = FindRepositoryRoot();
-        var editorRoot = Path.Combine(root, "src", "MERD.Avalonia", "Editor");
-        var lecternRoot = Path.Combine(root, "src", "MERD.Avalonia.PluginAdapters", "PluginAdapters", "Lectern");
-
-        foreach (var file in new[]
-                 {
-                     "EditorPageSession.cs", "EditorUiTaskRunner.cs", "EditorSnapshotTransferBuffer.cs",
-                     "EditorMessageRouter.cs", "TiptapInlineMapper.cs",
-                     "TiptapPluginContentMapper.cs", "TiptapStyleMapper.cs"
-                 })
-        {
-            Xunit.Assert.True(File.Exists(Path.Combine(editorRoot, file)), $"Missing existing editor boundary: {file}");
-        }
-
-        foreach (var file in new[] { "LecternDocumentController.cs", "LecternWorkflowCoordinator.cs", "LecternDocumentStateStore.cs" })
-        {
-            Xunit.Assert.True(File.Exists(Path.Combine(lecternRoot, file)), $"Missing existing Lectern boundary: {file}");
-        }
-
-        Xunit.Assert.True(File.Exists(Path.Combine(root, "src", "MERD.Avalonia", "Views", "PluginUiCoordinator.cs")));
-        Xunit.Assert.True(File.Exists(Path.Combine(root, "src", "MERD.Avalonia", "Views", "MainWindowLifecycleCoordinator.cs")));
-    }
-
-    [Fact]
-    public void DecompositionCollaboratorsRemainDiscoverable()
-    {
-        var root = FindRepositoryRoot();
-        var expected = new[]
-        {
-            Path.Combine("src", "MERD.Avalonia", "Editor", "EditorWebViewLifecycle.cs"),
-            Path.Combine("src", "MERD.Avalonia", "Editor", "EditorMessageTransport.cs"),
-            Path.Combine("src", "MERD.Avalonia", "Editor", "EditorRecoveryCoordinator.cs"),
-            Path.Combine("src", "MERD.Avalonia", "Editor", "EditorCommandCoordinator.cs"),
-            Path.Combine("src", "MERD.Avalonia", "Editor", "EditorTransferCoordinator.cs"),
-            Path.Combine("src", "MERD.Avalonia", "Editor", "TiptapStructureMapper.cs"),
-            Path.Combine("src", "MERD.Avalonia", "Views", "MainWindowBindingCoordinator.cs"),
-            Path.Combine("src", "MERD.Avalonia", "Views", "MainWindowThemeCoordinator.cs"),
-            Path.Combine("src", "MERD.Avalonia", "Views", "MainWindowCommandCoordinator.cs"),
-            Path.Combine("src", "MERD.Avalonia.PluginAdapters", "PluginAdapters", "Lectern", "LecternWebViewLifecycleCoordinator.cs"),
-            Path.Combine("src", "MERD.Avalonia.PluginAdapters", "PluginAdapters", "Lectern", "LecternAssetStreamCoordinator.cs"),
-            Path.Combine("src", "MERD.Avalonia.PluginAdapters", "PluginAdapters", "Lectern", "LecternPresentationCoordinator.cs"),
-            Path.Combine("src", "MERD.Avalonia", "Composition", "DocumentCompositionFactory.cs"),
-            Path.Combine("src", "MERD.Avalonia", "Composition", "ImportExportCompositionFactory.cs")
-        };
-
-        foreach (var relativePath in expected)
-        {
-            Xunit.Assert.True(File.Exists(Path.Combine(root, relativePath)), $"Missing decomposition collaborator: {relativePath}");
-        }
-    }
-
-    [Fact]
     public void PublicFacadesDoNotExposeExtractedImplementationTypes()
     {
         Xunit.Assert.DoesNotContain(

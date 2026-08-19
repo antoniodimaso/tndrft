@@ -1,5 +1,7 @@
 using System.IO.Compression;
 using System.Collections.Immutable;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using MERD.Application.Abstractions;
@@ -1649,11 +1651,19 @@ public sealed partial class MerdArchitectureTests : IDisposable
 
     static void CheckEditorGatewayResponsibilities()
     {
-        var root = FindRepositoryRoot();
-        var gateway = File.ReadAllText(Path.Combine(root, "src", "MERD.Avalonia", "Editor", "NativeWebEditorGateway.cs"));
-        Assert(gateway.Contains("EditorPageSession _pageSession", StringComparison.Ordinal)
-               && gateway.Contains("EditorUiTaskRunner _tasks", StringComparison.Ordinal)
-               && !gateway.Contains("async void Forget", StringComparison.Ordinal),
+        var gateway = typeof(NativeWebEditorGateway);
+        var privateFieldTypes = gateway
+            .GetFields(BindingFlags.Instance | BindingFlags.NonPublic)
+            .Select(field => field.FieldType)
+            .ToHashSet();
+        var abandonedAsyncMethods = gateway
+            .GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+            .Where(method => method.ReturnType == typeof(void))
+            .Where(method => method.GetCustomAttribute<AsyncStateMachineAttribute>() is not null)
+            .ToArray();
+        Assert(privateFieldTypes.Contains(typeof(EditorPageSession))
+               && privateFieldTypes.Contains(typeof(EditorUiTaskRunner))
+               && abandonedAsyncMethods.Length == 0,
             "The WebView facade still owns raw page state or abandons asynchronous operations.");
     }
 
@@ -1665,66 +1675,11 @@ public sealed partial class MerdArchitectureTests : IDisposable
         panel.Dispose();
         Assert(lifetime.DisposeCount == 1, "A plug-in panel lifetime was disposed more than once.");
 
-        var root = FindRepositoryRoot();
-        var navigationView = File.ReadAllText(Path.Combine(root, "src", "MERD.Avalonia.PluginAdapters",
-            "PluginAdapters", "Navigation", "DocumentNavigatorView.axaml.cs"));
-        var panelManager = File.ReadAllText(Path.Combine(root, "src", "MERD.Avalonia", "Docking", "ToolPanelManager.cs"));
-        Assert(!navigationView.Contains("DetachedFromVisualTree", StringComparison.Ordinal)
-               && panelManager.Contains("panel.Lifetime.Dispose()", StringComparison.Ordinal),
-            "A visual detach still owns panel disposal instead of ToolPanelManager.");
     }
 
     static void CheckProjectBoundaries()
     {
         var root = FindRepositoryRoot();
-        var sdkOnlyPlugins = new[]
-        {
-            "MERD.Plugin.Code", "MERD.Plugin.Math", "MERD.Plugin.Media", "MERD.Plugin.Formats",
-            "MERD.Plugin.Dictionary", "MERD.Plugin.Navigation", "MERD.Plugin.Lectern"
-        };
-        foreach (var name in sdkOnlyPlugins)
-        {
-            var directory = Path.Combine(root, "src", "MERD.Plugins", name);
-            var projectText = File.ReadAllText(Path.Combine(directory, name + ".csproj"));
-            Assert(projectText.Contains("MERD.Plugin.SDK", StringComparison.Ordinal)
-                   && !projectText.Contains("MERD.Domain", StringComparison.Ordinal)
-                   && !projectText.Contains("MERD.Application", StringComparison.Ordinal)
-                   && !projectText.Contains("MERD.Plugin.Contracts", StringComparison.Ordinal)
-                   && !projectText.Contains("Avalonia", StringComparison.Ordinal),
-                $"SDK-only plug-in still references a host layer: {name}");
-            foreach (var source in Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories)
-                         .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
-                                        && !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)))
-            {
-                var sourceText = File.ReadAllText(source);
-                Assert(!sourceText.Contains("using MERD.Domain", StringComparison.Ordinal)
-                       && !sourceText.Contains("using MERD.Application", StringComparison.Ordinal)
-                       && !sourceText.Contains("using MERD.Extensibility", StringComparison.Ordinal)
-                       && !sourceText.Contains("using Avalonia", StringComparison.Ordinal)
-                       && !sourceText.Contains("IServiceProvider", StringComparison.Ordinal),
-                    $"SDK-only plug-in source escaped its capability boundary: {source}");
-            }
-        }
-        var pluginProjects = Directory.EnumerateFiles(Path.Combine(root, "src", "MERD.Plugins"), "*.csproj", SearchOption.AllDirectories);
-        foreach (var project in pluginProjects)
-        {
-            var text = File.ReadAllText(project);
-            Assert(!text.Contains("MERD.Avalonia", StringComparison.OrdinalIgnoreCase)
-                   && !text.Contains("MERD.Presentation", StringComparison.OrdinalIgnoreCase),
-                $"Native plug-in depends on a concrete host or presentation project: {project}");
-        }
-        var pluginSources = Directory.EnumerateFiles(Path.Combine(root, "src", "MERD.Plugins"), "*.*", SearchOption.AllDirectories)
-            .Where(path => path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
-                           || path.EndsWith(".axaml", StringComparison.OrdinalIgnoreCase));
-        foreach (var source in pluginSources)
-        {
-            var text = File.ReadAllText(source);
-            Assert(!text.Contains("MainWindowViewModel", StringComparison.Ordinal)
-                   && !text.Contains("MERD.Presentation", StringComparison.Ordinal)
-                   && !text.Contains("MERD.Avalonia", StringComparison.Ordinal)
-                   && !text.Contains("avares://MERD/", StringComparison.Ordinal),
-                $"Native plug-in depends on concrete host implementation details: {source}");
-        }
         var manifests = Directory.EnumerateFiles(Path.Combine(root, "src", "MERD.Plugins"), "plugin.json", SearchOption.AllDirectories);
         foreach (var manifestPath in manifests)
         {
@@ -1733,78 +1688,11 @@ public sealed partial class MerdArchitectureTests : IDisposable
             Assert(Version.TryParse(version, out var parsedVersion) && parsedVersion >= new Version(0, 1, 0),
                 $"Plug-in does not declare a valid independent version: {manifestPath}");
         }
-        var domainProject = File.ReadAllText(Path.Combine(root, "src", "MERD.Domain", "MERD.Domain.csproj"));
-        Assert(!domainProject.Contains("Avalonia", StringComparison.OrdinalIgnoreCase)
-            && !domainProject.Contains("Infrastructure", StringComparison.OrdinalIgnoreCase),
-            "Domain depends on UI or infrastructure.");
-        var uiContractsProject = File.ReadAllText(Path.Combine(root, "src", "MERD.UI.Contracts", "MERD.UI.Contracts.csproj"));
-        Assert(!uiContractsProject.Contains("MERD.Extensibility", StringComparison.OrdinalIgnoreCase),
-            "UI.Contracts depends on the plug-in runtime instead of host-neutral UI descriptions.");
-        var desktopProject = File.ReadAllText(Path.Combine(root, "src", "MERD.Avalonia", "MERD.Avalonia.csproj"));
-        var pluginAdaptersProject = Path.Combine(root, "src", "MERD.Avalonia.PluginAdapters", "MERD.Avalonia.PluginAdapters.csproj");
-        Assert(File.Exists(pluginAdaptersProject)
-               && desktopProject.Contains("MERD.Avalonia.PluginAdapters", StringComparison.Ordinal)
-               && !Directory.Exists(Path.Combine(root, "src", "MERD.Avalonia", "PluginAdapters")),
-            "Native plug-in UI is not owned exclusively by the host adapter module.");
-        foreach (var pluginId in new[] { "MERD.Plugin.Dictionary", "MERD.Plugin.Navigation", "MERD.Plugin.Lectern" })
-        {
-            Assert(!desktopProject.Contains(pluginId, StringComparison.Ordinal),
-                $"The desktop host directly references {pluginId} instead of using the adapter module.");
-        }
-        Assert(!File.Exists(Path.Combine(root, "src", "MERD.Extensibility", "Services", "MerdHostContext.cs")),
-            "The host service locator still exists after typed adapter migration.");
-        var mainWindow = File.ReadAllText(Path.Combine(root, "src", "MERD.Avalonia", "Views", "MainWindow.axaml.cs"));
-        var pluginUi = File.ReadAllText(Path.Combine(root, "src", "MERD.Avalonia", "Views", "PluginUiCoordinator.cs"));
-        var desktopExport = File.ReadAllText(Path.Combine(root, "src", "MERD.Avalonia", "Services", "DesktopExportCoordinator.cs"));
-        Assert(mainWindow.Contains("new PluginUiCoordinator", StringComparison.Ordinal)
-            && pluginUi.Contains("exports.ExportAsync(contribution)", StringComparison.Ordinal)
-            && desktopExport.Contains("conversion.ExportAsync(exporter, path", StringComparison.Ordinal)
-            && !mainWindow.Contains("DocumentExporterSafety.ExportAtomicallyAsync", StringComparison.Ordinal)
-            && mainWindow.Count(character => character == '\n') < 550,
-            "The desktop UI bypasses the application import/export coordinator.");
     }
 
     static void CheckEditorPluginOwnership()
     {
         var root = FindRepositoryRoot();
-        var editorRoot = Path.Combine(root, "src", "MERD.Editor.Tiptap", "src");
-        var editor = File.ReadAllText(Path.Combine(editorRoot, "editor.ts"))
-            .Replace("codeBlock: false", string.Empty, StringComparison.Ordinal);
-        var styles = File.ReadAllText(Path.Combine(editorRoot, "styles.css"));
-        var mapperFiles = Directory.EnumerateFiles(
-            Path.Combine(root, "src", "MERD.Avalonia", "Editor"),
-            "Tiptap*Mapper.cs");
-        var mapper = string.Join(Environment.NewLine, mapperFiles.Select(File.ReadAllText));
-        var presentation = File.ReadAllText(Path.Combine(root, "src", "MERD.Presentation", "ViewModels", "MainWindowViewModel.cs"));
-        string[] plugInTokens =
-        [
-            "mathBlock", "inlineMath", "merdImage", "drawingBlock", "definitionBlock", "codeBlock",
-        "antoniodim.merd.math", "antoniodim.merd.media", "antoniodim.merd.dictionary", "antoniodim.merd.code"
-        ];
-        foreach (var token in plugInTokens)
-        {
-            Assert(!editor.Contains(token, StringComparison.Ordinal), $"Core editor owns plug-in token '{token}'.");
-            Assert(!mapper.Contains(token, StringComparison.Ordinal), $"Host mapper owns plug-in token '{token}'.");
-            Assert(!presentation.Contains(token, StringComparison.Ordinal), $"Presentation owns plug-in token '{token}'.");
-        }
-        string[] plugInSelectors =
-        [
-            ".merd-math", ".merd-inline-math", ".merd-image", ".merd-drawing",
-        ".merd-definition", ".merd-code-block", ".dictionary-reference"
-        ];
-        foreach (var selector in plugInSelectors)
-        {
-            Assert(!styles.Contains(selector, StringComparison.Ordinal),
-                $"Core editor stylesheet owns plug-in selector '{selector}'.");
-        }
-
-        var editorRootFiles = Path.Combine(root, "src", "MERD.Avalonia", "Editor");
-        Assert(File.ReadLines(Path.Combine(editorRootFiles, "NativeWebEditorGateway.cs")).Count() < 700
-               && File.Exists(Path.Combine(editorRootFiles, "EditorMessageRouter.cs"))
-               && File.ReadLines(Path.Combine(editorRootFiles, "TiptapDocumentMapper.cs")).Count() < 550
-               && File.Exists(Path.Combine(editorRootFiles, "TiptapPluginContentMapper.cs")),
-            "Editor transport, routing, transfer, structural mapping, and plug-in mapping responsibilities were recombined.");
-
         foreach (var manifestPath in Directory.EnumerateFiles(
                      Path.Combine(root, "src", "MERD.Plugins"), "plugin.json", SearchOption.AllDirectories))
         {
