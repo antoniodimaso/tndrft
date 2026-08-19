@@ -72,7 +72,7 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
                 }
             }
         }
-        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+        catch (Exception exception) when (ExceptionPolicy.IsOperational(exception) || exception is JsonException)
         {
             errors?.Report(exception, "load UI settings", notifyUser: false);
         }
@@ -503,7 +503,7 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
             File.WriteAllText(temporaryPath, JsonSerializer.Serialize(settings, SettingsJson));
             File.Move(temporaryPath, _settingsPath, overwrite: true);
         }
-        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+        catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
         {
             errors?.Report(exception, "save UI settings", notifyUser: false);
         }
@@ -513,7 +513,7 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
             {
                 File.Delete(temporaryPath);
             }
-            catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+            catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
             {
                 errors?.Report(exception, "clean temporary UI settings", notifyUser: false);
             }

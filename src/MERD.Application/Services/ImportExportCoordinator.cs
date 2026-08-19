@@ -64,7 +64,7 @@ public sealed class ImportExportCoordinator(
         {
             throw;
         }
-        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+        catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
         {
             errors?.Report(exception, $"import document '{Path.GetFileName(path)}'", notifyUser: false);
             return OperationResult.Failure<MerdProject>("Could not import the document.");
@@ -122,7 +122,7 @@ public sealed class ImportExportCoordinator(
         {
             throw;
         }
-        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+        catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
         {
             errors?.Report(exception, $"export document '{Path.GetFileName(path)}'", notifyUser: false);
             return OperationResult.Failure("Could not export the document.");

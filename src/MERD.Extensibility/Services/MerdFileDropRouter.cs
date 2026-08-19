@@ -22,7 +22,7 @@ public sealed class MerdFileDropRouter(
             await handler.Contribution.HandleAsync(path, cancellationToken);
             return true;
         }
-        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+        catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
         {
             errors.Report(exception, $"handle dropped file with '{handler.Contribution.Id}'");
             return true;

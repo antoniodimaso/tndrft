@@ -89,7 +89,7 @@ public static class DocumentExporterSafety
         if (exporter is IDocumentExportArtifactCleaner cleaner)
         {
             try { cleaner.CleanupObsoleteArtifacts(fullPath, targetDirectories); }
-            catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+            catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
             {
                 reportCleanupError?.Invoke(exception, "clean obsolete export artifacts");
             }
@@ -158,7 +158,7 @@ public static class DocumentExporterSafety
     private static void TryDeleteFile(string path, Action<Exception, string>? reportCleanupError = null)
     {
         try { if (File.Exists(path)) File.Delete(path); }
-        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+        catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
         {
             reportCleanupError?.Invoke(exception, "clean temporary export file");
         }
@@ -167,7 +167,7 @@ public static class DocumentExporterSafety
     private static void TryDeleteDirectory(string path, Action<Exception, string>? reportCleanupError = null)
     {
         try { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); }
-        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+        catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
         {
             reportCleanupError?.Invoke(exception, "clean temporary export directory");
         }

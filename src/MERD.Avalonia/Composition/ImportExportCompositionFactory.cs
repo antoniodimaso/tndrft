@@ -1,5 +1,6 @@
 using MERD.Application.Abstractions;
 using MERD.Application.Services;
+using MERD.Avalonia.Services;
 using MERD.Extensibility.Registry;
 
 namespace MERD.Avalonia.Composition;
@@ -38,7 +39,7 @@ internal static class ImportExportCompositionFactory
         foreach (var registered in plugins.Importers)
         {
             try { result.Add(registered.Contribution.CreateImporter()); }
-            catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+            catch (Exception exception) when (PluginBoundaryExceptionPolicy.IsIsolatedFailure(exception))
             {
                 errors.Report(exception, $"initialize importer '{registered.Contribution.Id}'", notifyUser: false);
             }
@@ -54,7 +55,7 @@ internal static class ImportExportCompositionFactory
         foreach (var registered in plugins.Exporters)
         {
             try { result.Add(registered.Contribution.Id, registered.Contribution.CreateExporter()); }
-            catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+            catch (Exception exception) when (PluginBoundaryExceptionPolicy.IsIsolatedFailure(exception))
             {
                 errors.Report(exception, $"initialize exporter '{registered.Contribution.Id}'", notifyUser: false);
             }

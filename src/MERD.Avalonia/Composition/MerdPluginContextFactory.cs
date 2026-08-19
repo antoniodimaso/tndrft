@@ -286,7 +286,7 @@ internal sealed class MerdPluginContextFactory(
                 var asset = await assets.AddFileAsync(request.Path, cancellationToken).ConfigureAwait(false);
                 return PluginOperationResult.Success(asset.Id);
             }
-            catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+            catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
             {
                 return PluginOperationResult.Failure<Guid>(exception.Message);
             }

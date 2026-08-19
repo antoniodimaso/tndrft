@@ -13,20 +13,36 @@ public sealed class ApplicationErrorHandler(IMessageService messages, IDiagnosti
     public void Run(string operation, Action action, bool notifyUser = true)
     {
         try { action(); }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
+        {
+            Report(exception, operation, notifyUser);
+        }
         catch (Exception exception) when (!ExceptionPolicy.IsFatal(exception))
         {
             Report(exception, operation, notifyUser);
-            if (ExceptionPolicy.IsProgrammingError(exception)) throw;
+            throw;
         }
     }
 
     public async Task RunAsync(string operation, Func<Task> action, bool notifyUser = true)
     {
         try { await action(); }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
+        {
+            Report(exception, operation, notifyUser);
+        }
         catch (Exception exception) when (!ExceptionPolicy.IsFatal(exception))
         {
             Report(exception, operation, notifyUser);
-            if (ExceptionPolicy.IsProgrammingError(exception)) throw;
+            throw;
         }
     }
 

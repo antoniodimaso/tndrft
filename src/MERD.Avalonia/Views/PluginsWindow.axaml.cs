@@ -99,7 +99,7 @@ public sealed partial class PluginsWindow : Window
             await _catalog.SetEnabledAsync(pluginId, enabled);
             RebuildRows();
         }
-        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+        catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
         {
             _errors.Report(exception, $"save setting for plug-in '{pluginId}'");
             RebuildRows();

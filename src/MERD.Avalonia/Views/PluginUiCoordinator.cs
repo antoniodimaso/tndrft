@@ -65,7 +65,7 @@ internal sealed class PluginUiCoordinator(
                     enabled = visible && (registered.Contribution.CanExecute?.Invoke() ?? true);
                     _reportedCommandStateFailures.Remove(commandId);
                 }
-                catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+                catch (Exception exception) when (PluginBoundaryExceptionPolicy.IsIsolatedFailure(exception))
                 {
                     if (_reportedCommandStateFailures.Add(commandId))
                     {
@@ -132,7 +132,7 @@ internal sealed class PluginUiCoordinator(
                 panel = null;
                 _registeredPanelIds.Add(registered.Contribution.Id);
             }
-            catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+            catch (Exception exception) when (PluginBoundaryExceptionPolicy.IsIsolatedFailure(exception))
             {
                 panel?.Dispose();
                 errors.Report(exception, $"initialize panel '{registered.Contribution.Id}'", notifyUser: false);
@@ -198,7 +198,7 @@ internal sealed class PluginUiCoordinator(
                     host.Items.Add(item);
                     TrackCommandControl(contribution.CommandId, item);
                 }
-                catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+                catch (Exception exception) when (PluginBoundaryExceptionPolicy.IsIsolatedFailure(exception))
                 {
                     errors.Report(
                         exception,
@@ -236,7 +236,7 @@ internal sealed class PluginUiCoordinator(
                     items.Children.Add(button);
                     TrackCommandControl(contribution.CommandId, button);
                 }
-                catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+                catch (Exception exception) when (PluginBoundaryExceptionPolicy.IsIsolatedFailure(exception))
                 {
                     errors.Report(
                         exception,
@@ -277,9 +277,16 @@ internal sealed class PluginUiCoordinator(
 
         try
         {
-            await errors.RunAsync(
-                $"execute command '{commandId}' from plug-in '{registered.Owner.Id}'",
-                () => registered.Contribution.ExecuteAsync(CancellationToken.None).AsTask());
+            try
+            {
+                await registered.Contribution.ExecuteAsync(CancellationToken.None);
+            }
+            catch (Exception exception) when (PluginBoundaryExceptionPolicy.IsIsolatedFailure(exception))
+            {
+                errors.Report(
+                    exception,
+                    $"execute command '{commandId}' from plug-in '{registered.Owner.Id}'");
+            }
             RefreshCommandStates();
         }
         finally
@@ -331,7 +338,7 @@ internal sealed class PluginUiCoordinator(
                     Source = new Bitmap(stream)
                 };
             }
-            catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+            catch (Exception exception) when (PluginBoundaryExceptionPolicy.IsIsolatedFailure(exception))
             {
                 errors.Report(
                     exception,

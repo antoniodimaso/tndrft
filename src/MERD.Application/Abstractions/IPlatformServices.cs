@@ -52,18 +52,15 @@ public static class ExceptionPolicy
     public static bool IsFatal(Exception exception)
         => exception is OutOfMemoryException or StackOverflowException or AccessViolationException;
 
-    public static bool IsProgrammingError(Exception exception)
-        => exception is NullReferenceException
-            or IndexOutOfRangeException
-            or InvalidCastException
-            or DivideByZeroException
-            or System.Diagnostics.UnreachableException;
-
-    public static bool IsRecoverable(Exception exception)
-        => !IsFatal(exception) && !IsProgrammingError(exception);
+    public static bool IsOperational(Exception exception)
+        => exception is IOException
+            or InvalidDataException
+            or UnauthorizedAccessException
+            or System.Security.SecurityException
+            or TimeoutException;
 
     public static bool CanContinueAfterUnhandled(Exception exception)
-        => IsRecoverable(exception) && exception is not InvalidOperationException;
+        => IsOperational(exception);
 }
 
 public interface IDiagnosticLog

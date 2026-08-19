@@ -59,7 +59,7 @@ public sealed partial class App : global::Avalonia.Application
             bootstrap.Close();
             desktop.ShutdownMode = ShutdownMode.OnLastWindowClose;
         }
-        catch (Exception exception) when (!ExceptionPolicy.IsFatal(exception))
+        catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
         {
             new FileDiagnosticLog(new AppPaths(), DiagnosticLogPaths.ApplicationVersion)
                 .Write(exception, "initialize MERD");
@@ -72,6 +72,12 @@ public sealed partial class App : global::Avalonia.Application
                 VerticalAlignment = VerticalAlignment.Center
             };
             desktop.ShutdownMode = ShutdownMode.OnLastWindowClose;
+        }
+        catch (Exception exception) when (!ExceptionPolicy.IsFatal(exception))
+        {
+            new FileDiagnosticLog(new AppPaths(), DiagnosticLogPaths.ApplicationVersion)
+                .Write(exception, "initialize MERD");
+            throw;
         }
     }
 }

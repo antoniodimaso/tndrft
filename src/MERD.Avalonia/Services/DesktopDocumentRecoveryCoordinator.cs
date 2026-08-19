@@ -84,7 +84,7 @@ public sealed class DesktopDocumentRecoveryCoordinator : IDisposable
                 _lastRecoveryChangeVersion = recoveryChangeVersion;
             }).ConfigureAwait(true);
         }
-        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+        catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
         {
             _errors.Report(exception, "autosave document recovery snapshot", notifyUser: false);
         }

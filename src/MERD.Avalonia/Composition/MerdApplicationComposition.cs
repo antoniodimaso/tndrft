@@ -131,7 +131,7 @@ public static class MerdApplicationComposition
             Directory.CreateDirectory(errors.LogsDirectory);
             File.WriteAllText(Path.Combine(errors.LogsDirectory, "plugins.txt"), plugins.CreateDiagnosticSnapshot());
         }
-        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+        catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
         {
             errors.Report(exception, "write plug-in diagnostics", notifyUser: false);
         }

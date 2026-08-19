@@ -50,7 +50,7 @@ public sealed class DocumentService(
         {
             throw;
         }
-        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+        catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
         {
             errors?.Report(exception, "open a MERD document", notifyUser: false);
             return OperationResult.Failure<MerdProject>("Could not open the document.");
@@ -96,7 +96,7 @@ public sealed class DocumentService(
                     {
                         await recovery.DeleteAsync(saveState.Snapshot.Document.Id, token).ConfigureAwait(false);
                     }
-                    catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+                    catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
                     {
                         errors?.Report(exception, "delete a completed recovery snapshot", notifyUser: false);
                     }
@@ -108,7 +108,7 @@ public sealed class DocumentService(
         {
             throw;
         }
-        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+        catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
         {
             errors?.Report(exception, "save a MERD document", notifyUser: false);
             return OperationResult.Failure("Could not save the document.");

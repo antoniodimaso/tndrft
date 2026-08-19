@@ -43,7 +43,7 @@ internal sealed class MainWindowLifecycleCoordinator(
             _closeAllowed = true;
             return true;
         }
-        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+        catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
         {
             errors.Report(exception, "close MERD");
             return false;

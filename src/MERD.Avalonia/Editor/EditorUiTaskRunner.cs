@@ -34,9 +34,14 @@ internal sealed class EditorUiTaskRunner(Action<Exception, string, bool> report)
         {
 
         }
-        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+        catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
         {
             report(exception, operation, notifyUser);
+        }
+        catch (Exception exception) when (!ExceptionPolicy.IsFatal(exception))
+        {
+            report(exception, operation, notifyUser);
+            throw;
         }
     }
 

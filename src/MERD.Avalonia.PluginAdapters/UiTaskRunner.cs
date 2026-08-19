@@ -35,7 +35,7 @@ internal sealed class UiTaskRunner(IErrorHandler errors) : IDisposable
         {
 
         }
-        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+        catch (Exception exception) when (!ExceptionPolicy.IsFatal(exception))
         {
             errors.Report(exception, operation);
         }

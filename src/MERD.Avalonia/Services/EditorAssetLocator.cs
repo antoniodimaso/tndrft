@@ -169,7 +169,7 @@ public sealed class EditorAssetLocator(IAppPaths paths, IClock clock, IErrorHand
                 temporary.Delete(recursive: true);
             }
         }
-        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+        catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
         {
             errors?.Report(exception, "clean the editor runtime cache", notifyUser: false);
         }

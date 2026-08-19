@@ -40,7 +40,7 @@ public sealed class DocumentRecoveryService(
                 .Take(100)
                 .ToArray();
         }
-        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+        catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
         {
             errors?.Report(exception, "scan document recovery snapshots", notifyUser: false);
             return null;
@@ -57,7 +57,7 @@ public sealed class DocumentRecoveryService(
             {
                 throw;
             }
-            catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+            catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
             {
                 errors?.Report(exception, $"load recovery snapshot '{candidate.Name}'", notifyUser: false);
             }
@@ -107,7 +107,7 @@ public sealed class DocumentRecoveryService(
                 }
             }
         }
-        catch (Exception exception) when (ExceptionPolicy.IsRecoverable(exception))
+        catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
         {
             errors?.Report(exception, "prune document recovery snapshots", notifyUser: false);
         }
