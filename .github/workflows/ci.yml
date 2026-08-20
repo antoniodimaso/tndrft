@@ -37,7 +37,7 @@ jobs:
         working-directory: src/MERD.Editor.Tiptap
         run: |
           npm run typecheck
-          npm test
+          npm run test:coverage
           npm run build
 
       - name: Restore .NET dependencies
@@ -47,7 +47,19 @@ jobs:
         run: dotnet build MERD.sln -c Release --no-restore
 
       - name: Run tests and collect coverage
-        run: dotnet test tests/MERD.ArchitectureChecks/MERD.ArchitectureChecks.csproj -c Release --no-build --collect:"XPlat Code Coverage" --logger "trx;LogFileName=architecture.trx" --results-directory TestResults
+        run: dotnet test tests/MERD.ArchitectureChecks/MERD.ArchitectureChecks.csproj -c Release --no-build --settings tests/coverage.runsettings --collect:"XPlat Code Coverage" --logger "trx;LogFileName=architecture.trx" --results-directory TestResults
+
+      - name: Enforce coverage thresholds
+        shell: pwsh
+        run: ./tests/verify-coverage.ps1 -ResultsDirectory TestResults
+
+      - name: Build Windows WebView smoke test
+        if: runner.os == 'Windows'
+        run: dotnet build tests/MERD.WebViewSmoke/MERD.WebViewSmoke.csproj -c Release
+
+      - name: Run Windows WebView smoke test
+        if: runner.os == 'Windows'
+        run: dotnet run --project tests/MERD.WebViewSmoke/MERD.WebViewSmoke.csproj -c Release --no-build
 
       - name: Verify performance baseline
         if: runner.os == 'Linux'

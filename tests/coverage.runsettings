@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RunSettings>
+  <DataCollectionRunSettings>
+    <DataCollectors>
+      <DataCollector friendlyName="XPlat Code Coverage">
+        <Configuration>
+          <Format>cobertura</Format>
+          <ExcludeByAttribute>GeneratedCodeAttribute</ExcludeByAttribute>
+          <ExcludeByFile>**/obj/**,**/*.axaml,**/*.axaml.cs,**/MERD.Avalonia/Program.cs,**/MERD.Avalonia/Views/**,**/MERD.Avalonia/Docking/**,**/MERD.Avalonia/Composition/**,**/MERD.Avalonia/Services/AvaloniaApplicationDispatcher.cs,**/MERD.Avalonia/Services/AvaloniaDialogService.cs,**/MERD.Avalonia/Services/DesktopDocumentRecoveryCoordinator.cs,**/MERD.Avalonia/Services/DesktopExportCoordinator.cs,**/MERD.Avalonia/Services/DesktopWindowContext.cs,**/MERD.Avalonia/Services/UiThemeService.cs,**/MERD.Avalonia/Editor/NativeWebEditorGateway.cs,**/MERD.Avalonia/Editor/EditorWebViewLifecycle.cs,**/MERD.Avalonia/Editor/EditorCommandCoordinator.cs,**/MERD.Avalonia/Editor/EditorMessageTransport.cs,**/MERD.Avalonia/Editor/EditorRecoveryCoordinator.cs,**/MERD.Avalonia/Editor/EditorTransferCoordinator.cs</ExcludeByFile>
+        </Configuration>
+      </DataCollector>
+    </DataCollectors>
+  </DataCollectionRunSettings>
+</RunSettings>

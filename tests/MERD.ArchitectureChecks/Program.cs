@@ -2186,6 +2186,9 @@ public sealed partial class MerdArchitectureTests : IDisposable
     {
         private static readonly List<string> Pending = [];
 
+        static TestDirectories()
+            => AppDomain.CurrentDomain.ProcessExit += (_, _) => Cleanup();
+
         public static void Schedule(string path) => Pending.Add(path);
 
         public static void Cleanup()
@@ -2195,11 +2198,18 @@ public sealed partial class MerdArchitectureTests : IDisposable
                 GC.Collect();
                 GC.WaitForPendingFinalizers();
             }
-            foreach (var path in Pending)
+            foreach (var path in Pending.ToArray())
             {
-                if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
+                try
+                {
+                    if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
+                    Pending.Remove(path);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    // Coverage instrumentation can retain a plug-in DLL until process exit.
+                }
             }
-            Pending.Clear();
         }
     }
 

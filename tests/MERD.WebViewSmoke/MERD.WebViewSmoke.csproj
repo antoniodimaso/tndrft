@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>MERD.WebViewSmoke</RootNamespace>
+    <ApplicationManifest Condition="$([MSBuild]::IsOSPlatform('Windows'))">..\..\src\MERD.Avalonia\app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Controls.WebView" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="..\..\src\MERD.Editor.Tiptap\dist\**\*"
+             Link="editor\%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="EnsureEditorBundle" BeforeTargets="PrepareForBuild"
+          Condition="!Exists('$(MSBuildProjectDirectory)/../../src/MERD.Editor.Tiptap/dist/index.html')">
+    <Error Text="The editor bundle is missing. Run npm run build in src/MERD.Editor.Tiptap first." />
+  </Target>
+</Project>

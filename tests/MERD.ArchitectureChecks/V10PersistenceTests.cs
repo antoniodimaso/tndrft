@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using MERD.Domain;
 using MERD.Domain.Assets;
+using MERD.Domain.Validation;
 using MERD.Infrastructure.Storage;
 using MERD.Kernel;
 using Xunit;
@@ -54,11 +55,102 @@ public sealed class V10PersistenceTests
             RewriteManifest(oldVersion, manifest => manifest["version"] = 9);
             await Assert.ThrowsAsync<InvalidDataException>(() => repository.LoadAsync(oldVersion));
 
+            foreach (var (name, update) in new (string, Action<JsonObject>)[]
+                     {
+                         ("wrong-format", manifest => manifest["format"] = "other"),
+                         ("wrong-document-entry", manifest => manifest["document"]!.AsObject()["entry"] = "other.json"),
+                         ("invalid-document-hash", manifest => manifest["document"]!.AsObject()["sha256"] = "bad"),
+                         ("invalid-plugin", manifest => manifest["plugins"]!.AsArray().Add(new JsonObject
+                         {
+                             ["pluginId"] = "bad id!", ["typeId"] = "type", ["schemaVersion"] = 1, ["scope"] = "state"
+                         }))
+                     })
+            {
+                var invalid = Path.Combine(root, $"{name}.merd");
+                File.Copy(canonical, invalid);
+                RewriteManifest(invalid, update);
+                await Assert.ThrowsAsync<InvalidDataException>(() => repository.LoadAsync(invalid));
+            }
+
+            foreach (var (name, update) in new (string, Action<JsonObject>)[]
+                     {
+                         ("wrong-document-length", manifest => manifest["document"]!.AsObject()["length"] = 1),
+                         ("missing-document-declaration", manifest => manifest["document"] = null),
+                         ("empty-asset-id", manifest => manifest["assets"]!.AsArray().Add(Asset(Guid.Empty))),
+                         ("invalid-asset-hash", manifest =>
+                         {
+                             var asset = Asset(Guid.NewGuid());
+                             asset["sha256"] = "bad";
+                             manifest["assets"]!.AsArray().Add(asset);
+                         }),
+                         ("wrong-asset-entry", manifest =>
+                         {
+                             var asset = Asset(Guid.NewGuid());
+                             asset["entry"] = "assets/wrong";
+                             manifest["assets"]!.AsArray().Add(asset);
+                         }),
+                         ("invalid-asset-name", manifest =>
+                         {
+                             var asset = Asset(Guid.NewGuid());
+                             asset["fileName"] = "../escape.bin";
+                             manifest["assets"]!.AsArray().Add(asset);
+                         }),
+                         ("invalid-asset-media", manifest =>
+                         {
+                             var asset = Asset(Guid.NewGuid());
+                             asset["mediaType"] = string.Empty;
+                             manifest["assets"]!.AsArray().Add(asset);
+                         })
+                     })
+            {
+                var invalid = Path.Combine(root, $"{name}.merd");
+                File.Copy(canonical, invalid);
+                RewriteManifest(invalid, update);
+                await Assert.ThrowsAsync<InvalidDataException>(() => repository.LoadAsync(invalid));
+            }
+
+            var normalizedCollections = Path.Combine(root, "normalized-collections.merd");
+            File.Copy(canonical, normalizedCollections);
+            RewriteManifest(normalizedCollections, manifest =>
+            {
+                manifest["assets"] = null;
+                manifest["plugins"] = null;
+            });
+            Assert.Equal("strict reader",
+                (await repository.LoadAsync(normalizedCollections)).Document.Title);
+
+            var missing = Path.Combine(root, "missing-document.merd");
+            File.Copy(canonical, missing);
+            DeleteEntry(missing, "document.json");
+            await Assert.ThrowsAsync<InvalidDataException>(() => repository.LoadAsync(missing));
+
+            var corrupted = Path.Combine(root, "corrupted-document.merd");
+            File.Copy(canonical, corrupted);
+            RewriteManifest(corrupted, manifest =>
+                manifest["document"]!.AsObject()["sha256"] = new string('0', 64));
+            await Assert.ThrowsAsync<InvalidDataException>(() => repository.LoadAsync(corrupted));
+
+            var oversizedAsset = Path.Combine(root, "oversized-asset.merd");
+            File.Copy(canonical, oversizedAsset);
+            RewriteManifest(oversizedAsset, manifest => manifest["assets"]!.AsArray().Add(new JsonObject
+            {
+                ["id"] = Guid.NewGuid(),
+                ["entry"] = $"assets/sha256/aa/{new string('a', 64)}",
+                ["fileName"] = "oversized.bin",
+                ["mediaType"] = "application/octet-stream",
+                ["sha256"] = new string('a', 64),
+                ["length"] = DomainRules.MaxAssetBytes + 1
+            }));
+            await Assert.ThrowsAsync<InvalidDataException>(() => repository.LoadAsync(oversizedAsset));
+
             foreach (var (name, entryName) in new[]
                      {
                          ("unexpected", "other.json"),
                          ("traversal", "../outside.bin"),
-                         ("duplicate", "document.json")
+                         ("duplicate", "document.json"),
+                         ("ambiguous-case", "Document.json"),
+                         ("backslash", "assets\\bad.bin"),
+                         ("directory", "folder/")
                      })
             {
                 var path = Path.Combine(root, $"{name}.merd");
@@ -71,6 +163,33 @@ public sealed class V10PersistenceTests
                 }
                 await Assert.ThrowsAsync<InvalidDataException>(() => repository.LoadAsync(path));
             }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ReaderRejectsAHighlyCompressedExpandedSizeBomb()
+    {
+        var root = CreateRoot();
+        try
+        {
+            var path = Path.Combine(root, "zip-bomb.merd");
+            await new MerdPackageRepository().SaveAsync(path, MerdProject.CreateNew("bomb"));
+            using (var archive = ZipFile.Open(path, ZipArchiveMode.Update))
+            {
+                var entry = archive.CreateEntry("bomb.bin", CompressionLevel.Optimal);
+                using var stream = entry.Open();
+                var zeros = new byte[64 * 1024];
+                for (var written = 0L; written < 513L * 1024L * 1024L; written += zeros.Length)
+                    stream.Write(zeros);
+            }
+
+            Assert.True(new FileInfo(path).Length < 512L * 1024L * 1024L);
+            await Assert.ThrowsAsync<InvalidDataException>(
+                () => new MerdPackageRepository().LoadAsync(path));
         }
         finally
         {
@@ -183,6 +302,26 @@ public sealed class V10PersistenceTests
         var replacement = archive.CreateEntry("manifest.json", CompressionLevel.Fastest);
         using var output = replacement.Open();
         JsonSerializer.Serialize(output, manifest);
+    }
+
+    private static void DeleteEntry(string path, string entryName)
+    {
+        using var archive = ZipFile.Open(path, ZipArchiveMode.Update);
+        (archive.GetEntry(entryName) ?? throw new InvalidDataException("Missing fixture entry.")).Delete();
+    }
+
+    private static JsonObject Asset(Guid id)
+    {
+        var hash = new string('a', 64);
+        return new JsonObject
+        {
+            ["id"] = id,
+            ["entry"] = $"assets/sha256/aa/{hash}",
+            ["fileName"] = "asset.bin",
+            ["mediaType"] = "application/octet-stream",
+            ["sha256"] = hash,
+            ["length"] = 1
+        };
     }
 
     private sealed class InconsistentAssetContent(byte[] declared, byte[] actual) : IAssetContent

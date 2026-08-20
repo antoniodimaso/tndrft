@@ -152,6 +152,170 @@ public sealed class DomainRulesInvariantTests
         Assert.Contains(errors, error => error.Contains("overflow", StringComparison.OrdinalIgnoreCase));
     }
 
+    [Fact]
+    public void MalformedDocumentStructureReportsEveryLocalInvariant()
+    {
+        var invalidPage = DocumentNode.PageNode(string.Empty) with
+        {
+            Page = new PageContent
+            {
+                Settings = new PageSettings
+                {
+                    WidthMm = double.NaN,
+                    HeightMm = 0,
+                    MarginLeftMm = 200,
+                    MarginRightMm = 200,
+                    BackgroundHex = "transparent"
+                },
+                Blocks = [null!]
+            },
+            Children = [DocumentNode.PageNode("illegal child")]
+        };
+        var container = DocumentNode.Chapter("container") with
+        {
+            Page = new PageContent(),
+            Children = default
+        };
+        var project = MerdProject.CreateNew() with
+        {
+            Document = MerdProject.CreateNew().Document with
+            {
+                Title = string.Empty,
+                Settings = null!,
+                LastActivePageNodeId = Guid.NewGuid(),
+                Nodes = [invalidPage, container]
+            }
+        };
+
+        var errors = DomainRules.Validate(project);
+
+        Assert.Contains(errors, error => error.Contains("title", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("no settings", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("dimensions", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("margins", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("background", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("null block", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("cannot contain child", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("cannot contain page data", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("uninitialized child", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("last active page", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void MalformedBlocksAndRunsAreRejectedWithoutShortCircuiting()
+    {
+        var missingAsset = Guid.NewGuid();
+        var list = new ListBlock
+        {
+            StartIndex = 0,
+            Items =
+            [
+                null!,
+                new ListItemContent
+                {
+                    Id = Guid.Empty,
+                    Style = null!,
+                    Runs = default
+                }
+            ]
+        };
+        var paragraph = new ParagraphBlock
+        {
+            Style = new ParagraphStyle { LineSpacing = double.PositiveInfinity },
+            Runs = ImmutableArray.Create(
+                null!,
+                new InlineRun
+                {
+                    Text = null!,
+                    Style = null!,
+                    PluginContent = new PluginInlineContent
+                    {
+                        PluginId = "bad plugin",
+                        TypeId = string.Empty,
+                        SchemaVersion = 0,
+                        Data = null!,
+                        AssetIds = [Guid.Empty, missingAsset],
+                        Fallback = new PluginContentFallback
+                        {
+                            Label = string.Empty,
+                            PreviewAssetId = Guid.Empty
+                        }
+                    }
+                })
+        };
+        var rule = new HorizontalRuleBlock { ThicknessPt = 0, ColorHex = "red" };
+        var project = ProjectWithBlocks(list, paragraph, rule);
+
+        var errors = DomainRules.Validate(project);
+
+        Assert.Contains(errors, error => error.Contains("start index", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("null item", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("list item identifier", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("uninitialized inline", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("null entry", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("no text style", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("invalid identifier", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("schema version", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("no data", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("horizontal rule", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void MalformedPluginStateQuarantineAndAssetsAreAllReported()
+    {
+        var missingAsset = Guid.NewGuid();
+        var state = new PluginDocumentState
+        {
+            PluginId = "bad plugin",
+            TypeId = string.Empty,
+            SchemaVersion = 0,
+            Data = null!,
+            AssetIds = [Guid.Empty, missingAsset, missingAsset]
+        };
+        var quarantine = new PluginQuarantineEntry
+        {
+            Scope = PluginQuarantineScope.Block,
+            ContentId = null,
+            PluginId = "bad plugin",
+            TypeId = string.Empty,
+            SchemaVersion = 0,
+            Reason = string.Empty,
+            Data = null!,
+            AssetIds = [missingAsset],
+            Fallback = new PluginContentFallback
+            {
+                Label = string.Empty,
+                PreviewAssetId = missingAsset
+            }
+        };
+        var invalidAssetId = Guid.NewGuid();
+        var project = MerdProject.CreateNew() with
+        {
+            Document = MerdProject.CreateNew().Document with
+            {
+                PluginStates = [null!, state, state],
+                PluginQuarantine = [null!, quarantine]
+            },
+            Assets = ImmutableDictionary<Guid, ProjectAsset>.Empty.Add(
+                invalidAssetId,
+                ProjectAsset.FromContent(Guid.NewGuid(), "../invalid.bin", "application/octet-stream", new HugeAssetContent()))
+        };
+
+        var errors = DomainRules.Validate(project);
+
+        Assert.Contains(errors, error => error.Contains("state collection contains a null", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("state has invalid metadata", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("duplicate plug-in document state", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("invalid asset references", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("quarantine collection contains a null", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("invalid quarantine metadata", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("quarantine entry references a missing asset", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("invalid fallback", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("fallback references a missing asset", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("asset with invalid metadata", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("exceeds", StringComparison.OrdinalIgnoreCase));
+    }
+
     private static MerdProject ProjectWithBlocks(params DocumentBlock[] blocks)
     {
         var page = DocumentNode.PageNode("Page") with

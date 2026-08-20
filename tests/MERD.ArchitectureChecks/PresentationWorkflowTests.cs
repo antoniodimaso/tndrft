@@ -1,0 +1,346 @@
+using System.Text.Json.Nodes;
+using MERD.Application.Abstractions;
+using MERD.Application.Results;
+using MERD.Application.Services;
+using MERD.Domain;
+using MERD.Domain.Blocks;
+using MERD.Domain.Documents;
+using MERD.Extensibility.Contracts;
+using MERD.Presentation.Abstractions;
+using MERD.Presentation.Services;
+using MERD.Presentation.ViewModels;
+using Xunit;
+
+namespace MERD.ArchitectureChecks;
+
+public sealed class PresentationWorkflowTests
+{
+    [Fact]
+    public async Task ViewModelProjectsEditorStateAndStopsListeningAfterDispose()
+    {
+        var fixture = new PresentationFixture();
+        using var viewModel = fixture.CreateViewModel();
+
+        fixture.Editor.RaiseStatus(new EditorStatusChangedEventArgs(
+            12, 80, 1.25, true, true, true, true, true, true,
+            "heading2", "center", "Inter", 16, "#112233", "#ffeeaa"));
+        Assert.Equal(12, viewModel.WordCount);
+        Assert.Equal(125, viewModel.ZoomPercent);
+        Assert.Equal("Heading 2", viewModel.SelectedParagraphRole);
+        Assert.True(viewModel.IsBold && viewModel.IsItalic && viewModel.IsUnderline && viewModel.IsStrike);
+
+        viewModel.SetZoom(118);
+        viewModel.SetFontFamily("Cambria");
+        viewModel.SetFontSize(18);
+        viewModel.SetParagraphRole("Title");
+        viewModel.SetTextColor("#010203");
+        viewModel.SetHighlight("#ffffff");
+        viewModel.SetHighlight(null);
+        viewModel.EditorCommand.Execute("toggleBold");
+        Assert.Equal(1.25, fixture.Editor.Zoom);
+        Assert.Contains(fixture.Editor.Commands, value => value.Command == "unsetHighlight");
+
+        fixture.Navigator.Raise(new MerdWorkspaceNavigationChangedEventArgs(Guid.NewGuid(), "Chapter", false));
+        Assert.Equal(0, viewModel.WordCount);
+        Assert.Equal("Chapter — chapter", viewModel.StatusText);
+        fixture.Navigator.Raise(new MerdWorkspaceNavigationChangedEventArgs(Guid.NewGuid(), "Page", true));
+        Assert.Equal("Page", viewModel.StatusText);
+        foreach (var (role, display) in new[]
+                 {
+                     ("title", "Title"), ("heading1", "Heading 1"), ("heading3", "Heading 3"),
+                     ("quote", "Quote"), ("caption", "Caption"), ("unknown", "Normal")
+                 })
+        {
+            fixture.Editor.RaiseStatus(new EditorStatusChangedEventArgs(1, 1, 1,
+                paragraphRole: role, fontFamily: "", fontSize: 0, foreground: "", highlight: ""));
+            Assert.Equal(display, viewModel.SelectedParagraphRole);
+        }
+        viewModel.EditorCommand.Execute(" ");
+        fixture.Navigator.Raise(new MerdWorkspaceNavigationChangedEventArgs(null, null, false));
+        Assert.Equal("No page", viewModel.StatusText);
+
+        viewModel.Dispose();
+        fixture.Editor.RaiseStatus(new EditorStatusChangedEventArgs(99, 99, 1));
+        Assert.Equal(0, viewModel.WordCount);
+    }
+
+    [Fact]
+    public void EditorBindingCommitsSnapshotsForwardsEventsAndUnsubscribes()
+    {
+        var fixture = new PresentationFixture();
+        using var binding = fixture.Binding;
+        var statuses = 0;
+        var navigations = 0;
+        binding.StatusChanged += (_, _) => statuses++;
+        binding.NavigationChanged += (_, _) => navigations++;
+
+        fixture.Editor.RaiseContentChanged();
+        Assert.True(fixture.Session.IsDirty);
+        var current = fixture.Session.Snapshot.FindFirstPage()!;
+        var changed = current.Page!.WithBlocks([ParagraphBlock.FromText("committed")]);
+        fixture.Editor.RaiseSnapshot(new EditorPageSnapshotEventArgs(current.Page.Id, changed));
+        fixture.Editor.RaiseStatus(new EditorStatusChangedEventArgs(1, 9, 1));
+        fixture.Navigator.Raise(new MerdWorkspaceNavigationChangedEventArgs(current.Id, current.Title, true));
+
+        Assert.Equal("committed", Assert.IsType<ParagraphBlock>(
+            fixture.Session.Snapshot.FindFirstPage()!.Page!.Blocks[0]).PlainText);
+        Assert.Equal(1, statuses);
+        Assert.Equal(1, navigations);
+
+        binding.ExecuteCommand("toggleBold", true);
+        binding.SetZoom(1.5);
+        binding.InsertContent(new JsonObject { ["type"] = "paragraph" }, null,
+            MerdEditorInsertionPlacement.TopLevelAfterSelection);
+        Assert.Equal(1.5, fixture.Editor.Zoom);
+        Assert.Single(fixture.Editor.Insertions);
+
+        binding.Dispose();
+        fixture.Editor.RaiseStatus(new EditorStatusChangedEventArgs(2, 10, 1));
+        Assert.Equal(1, statuses);
+    }
+
+    [Fact]
+    public async Task DocumentWorkflowCoversNewOpenSaveImportAndDropRouting()
+    {
+        var fixture = new PresentationFixture();
+        var workflow = fixture.Workflow;
+        var visualChanges = 0;
+        workflow.VisualStateChanged += (_, _) => visualChanges++;
+
+        await workflow.InitializeAsync();
+        await workflow.NewAsync();
+        Assert.Equal("New document", workflow.StatusText);
+
+        fixture.Files.SaveProjectResult = "saved.merd";
+        Assert.True(await workflow.SaveAsync());
+        Assert.Equal("saved.merd", fixture.Session.CurrentPath);
+        await workflow.SaveAsAsync();
+        Assert.True(fixture.State.FlushCount >= 2);
+
+        fixture.Files.OpenProjectResult = "opened.merd";
+        fixture.Repository.Loaded = MerdProject.CreateNew("Opened");
+        await workflow.OpenAsync();
+        Assert.Equal("Document opened", workflow.StatusText);
+
+        fixture.Files.OpenFileResult = "import.md";
+        await workflow.ImportAsync();
+        Assert.Equal("Imported — save as .merd", workflow.StatusText);
+
+        await workflow.HandleDroppedFileAsync("unknown.xyz");
+        Assert.Contains(fixture.Messages.Info, value => value.Contains("Unsupported format", StringComparison.Ordinal));
+        fixture.FileDrops.Handled = true;
+        await workflow.HandleDroppedFileAsync("handled.xyz");
+        Assert.True(visualChanges > 0);
+    }
+
+    [Fact]
+    public async Task WorkflowSurfacesCancelledDialogsAndOperationalFailures()
+    {
+        var fixture = new PresentationFixture();
+        Assert.False(await fixture.Workflow.SaveAsync());
+        await fixture.Workflow.SaveAsAsync();
+        await fixture.Workflow.OpenAsync();
+
+        var emptyConversion = new ImportExportCoordinator([], [], fixture.Session);
+        var emptyWorkflow = new MainWindowDocumentWorkflow(
+            fixture.Session, fixture.Documents, emptyConversion, fixture.Files, fixture.Messages,
+            fixture.State, new DocumentClosePipeline(fixture.Session, fixture.State, fixture.Messages, fixture.Recovery),
+            fixture.Navigator, fixture.FileDrops);
+        await emptyWorkflow.ImportAsync();
+        Assert.Contains("No importer is available.", fixture.Messages.Info);
+
+        fixture.Session.LoadDocument(MerdProject.CreateNew("failure"), "existing.merd", false);
+        fixture.Repository.ThrowOnSave = true;
+        Assert.False(await fixture.Workflow.SaveAsync());
+        fixture.Repository.ThrowOnSave = false;
+        fixture.Repository.ThrowOnLoad = true;
+        fixture.Files.OpenProjectResult = "broken.merd";
+        await fixture.Workflow.OpenAsync();
+        Assert.True(fixture.Messages.Errors.Count >= 2);
+    }
+
+    [Fact]
+    public async Task WorkspaceNavigatorFlushesPagesAndClearsInvalidSelections()
+    {
+        var session = new DocumentSession();
+        var editor = new EditorFake();
+        var state = new RecordingStateCoordinator();
+        var navigator = new WorkspaceNavigator(session, editor, state);
+        var changes = 0;
+        navigator.NavigationChanged += (_, _) => changes++;
+        var page = session.Snapshot.FindFirstPage()!;
+
+        await navigator.NavigateAsync(page.Id);
+        Assert.True(navigator.IsPageSelected);
+        Assert.Equal(1, editor.ShowCount);
+        Assert.Equal(1, editor.FocusCount);
+        var flushes = state.FlushCount;
+        await navigator.NavigateAsync(page.Id);
+        Assert.Equal(flushes, state.FlushCount);
+
+        var structure = new DocumentStructureService(session);
+        var added = structure.AddPage(structure.FindParent(page), "Other");
+        Assert.True(structure.Delete(page));
+        Assert.False(navigator.IsPageSelected);
+        Assert.True(editor.ClearCount > 0);
+
+        await navigator.NavigateAsync(added.Id);
+        session.LoadDocument(MerdProject.CreateNew("replacement"), null, false);
+        Assert.False(navigator.IsPageSelected);
+        navigator.Dispose();
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => navigator.NavigateAsync(Guid.NewGuid()));
+        Assert.True(changes >= 3);
+    }
+
+    private sealed class PresentationFixture
+    {
+        public PresentationFixture()
+        {
+            var close = new DocumentClosePipeline(Session, State, Messages, Recovery);
+            Documents = new DocumentService(Session, Repository, Clock);
+            Conversion = new ImportExportCoordinator([new MarkdownImporterFake()], [], Session);
+            Workflow = new MainWindowDocumentWorkflow(
+                Session, Documents, Conversion, Files, Messages, State, close, Navigator, FileDrops);
+            Binding = new MainWindowEditorBinding(Session, Editor, Errors, Navigator);
+        }
+
+        public DocumentSession Session { get; } = new(new FixedClock());
+        public MemoryRepository Repository { get; } = new();
+        public FixedClock Clock { get; } = new();
+        public RecordingStateCoordinator State { get; } = new();
+        public RecordingMessages Messages { get; } = new();
+        public NullRecovery Recovery { get; } = new();
+        public Dialogs Files { get; } = new();
+        public NavigatorFake Navigator { get; } = new();
+        public FileDropsFake FileDrops { get; } = new();
+        public EditorFake Editor { get; } = new();
+        public ErrorHandlerFake Errors { get; } = new();
+        public DocumentService Documents { get; }
+        public ImportExportCoordinator Conversion { get; }
+        public MainWindowDocumentWorkflow Workflow { get; }
+        public MainWindowEditorBinding Binding { get; }
+
+        public MainWindowViewModel CreateViewModel()
+            => new(Session, Workflow, Binding, Errors);
+    }
+
+    private sealed class FixedClock : IClock { public DateTimeOffset UtcNow => DateTimeOffset.UnixEpoch; }
+    private sealed class MemoryRepository : IProjectRepository
+    {
+        public MerdProject Loaded { get; set; } = MerdProject.CreateNew("Loaded");
+        public bool ThrowOnLoad { get; set; }
+        public bool ThrowOnSave { get; set; }
+        public Task<MerdProject> LoadAsync(string path, CancellationToken cancellationToken = default)
+            => ThrowOnLoad ? Task.FromException<MerdProject>(new IOException("load failed")) : Task.FromResult(Loaded);
+        public Task<ProjectSaveResult> SaveAsync(
+            string path, MerdProject project, CancellationToken cancellationToken = default)
+            => ThrowOnSave
+                ? Task.FromException<ProjectSaveResult>(new IOException("save failed"))
+                : Task.FromResult(new ProjectSaveResult(project));
+    }
+    private sealed class MarkdownImporterFake : IDocumentImporter
+    {
+        public IReadOnlyCollection<string> SupportedExtensions { get; } = [".md"];
+        public Task<MerdProject> ImportAsync(string path, CancellationToken cancellationToken = default)
+            => Task.FromResult(MerdProject.CreateNew("Imported"));
+    }
+    private sealed class RecordingStateCoordinator : IDocumentStateCoordinator
+    {
+        public int FlushCount { get; private set; }
+        public void Register(Func<CancellationToken, Task> flushParticipant) { }
+        public Task FlushAsync(CancellationToken cancellationToken = default)
+        {
+            FlushCount++;
+            return Task.CompletedTask;
+        }
+    }
+    private sealed class RecordingMessages : IMessageService
+    {
+        public List<string> Info { get; } = [];
+        public List<string> Errors { get; } = [];
+        public Task ShowInfoAsync(string message, string title = "MERD") { Info.Add(message); return Task.CompletedTask; }
+        public Task ShowErrorAsync(string message, string title = "MERD") { Errors.Add(message); return Task.CompletedTask; }
+        public Task<bool> ConfirmAsync(string message, string title = "MERD") => Task.FromResult(true);
+        public Task<UnsavedChangesChoice> AskSaveChangesAsync(string message = "Save changes before continuing?", string title = "MERD")
+            => Task.FromResult(UnsavedChangesChoice.Discard);
+        public Task<string?> PromptAsync(string message, string initialValue = "", string title = "MERD") => Task.FromResult<string?>(null);
+        public Task<string?> PromptMultilineAsync(string message, string initialValue = "", string title = "MERD") => Task.FromResult<string?>(null);
+    }
+    private sealed class NullRecovery : IDocumentRecoveryService
+    {
+        public Task SaveAsync(MerdProject project, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task<DocumentRecoverySnapshot?> GetLatestAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<DocumentRecoverySnapshot?>(null);
+        public Task DeleteAsync(Guid documentId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+    private sealed class Dialogs : IFileDialogService
+    {
+        public string? OpenProjectResult { get; set; }
+        public string? SaveProjectResult { get; set; }
+        public string? OpenFileResult { get; set; }
+        public Task<string?> OpenFileAsync(string title, IReadOnlyList<FileDialogFilter> filters, CancellationToken cancellationToken = default) => Task.FromResult(OpenFileResult);
+        public Task<string?> SaveFileAsync(string title, string suggestedFileName, string defaultExtension, IReadOnlyList<FileDialogFilter> filters, CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
+        public Task<string?> OpenProjectAsync(CancellationToken cancellationToken = default) => Task.FromResult(OpenProjectResult);
+        public Task<string?> SaveProjectAsync(string suggestedFileName, CancellationToken cancellationToken = default) => Task.FromResult(SaveProjectResult);
+        public Task<string?> OpenImageAsync(CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
+        public Task<string?> OpenPdfAsync(CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
+    }
+    private sealed class NavigatorFake : IMerdWorkspaceNavigator
+    {
+        public Guid? SelectedNodeId { get; private set; }
+        public bool IsPageSelected { get; private set; }
+        public event EventHandler<MerdWorkspaceNavigationChangedEventArgs>? NavigationChanged;
+        public Task NavigateAsync(Guid? nodeId, CancellationToken cancellationToken = default)
+        {
+            SelectedNodeId = nodeId;
+            IsPageSelected = nodeId is not null;
+            NavigationChanged?.Invoke(this, new MerdWorkspaceNavigationChangedEventArgs(nodeId, "Page", IsPageSelected));
+            return Task.CompletedTask;
+        }
+        public void Raise(MerdWorkspaceNavigationChangedEventArgs value)
+        {
+            SelectedNodeId = value.NodeId;
+            IsPageSelected = value.IsPage;
+            NavigationChanged?.Invoke(this, value);
+        }
+    }
+    private sealed class FileDropsFake : IMerdFileDropRouter
+    {
+        public bool Handled { get; set; }
+        public bool CanHandle(string path) => Handled;
+        public ValueTask<bool> HandleAsync(string path, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult(Handled);
+    }
+    private sealed class EditorFake : IPageEditorGateway
+    {
+        public bool IsAttached => true;
+        public double Zoom { get; private set; }
+        public int ShowCount { get; private set; }
+        public int ClearCount { get; private set; }
+        public int FocusCount { get; private set; }
+        public List<(string Command, object? Argument)> Commands { get; } = [];
+        public List<JsonObject> Insertions { get; } = [];
+        public event EventHandler? ContentChanged;
+        public event EventHandler<EditorPageSnapshotEventArgs>? SnapshotCommitted;
+        public event EventHandler<EditorStatusChangedEventArgs>? StatusChanged;
+        public event EventHandler<MerdEditorPluginMessageEventArgs>? MessageReceived { add { } remove { } }
+        public void ShowPage(PageContent page, DocumentSnapshot snapshot) => ShowCount++;
+        public void Clear() => ClearCount++;
+        public Task FlushAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public void Focus() => FocusCount++;
+        public void InsertContent(JsonObject node, JsonObject? assets = null, MerdEditorInsertionPlacement placement = MerdEditorInsertionPlacement.Selection) => Insertions.Add(node);
+        public void ExecuteCommand(string command, object? argument = null) => Commands.Add((command, argument));
+        public void SetZoom(double zoomFactor) => Zoom = zoomFactor;
+        public void Send(string pluginId, string messageType, JsonNode? payload = null, int contractVersion = 1) { }
+        public void RaiseContentChanged() => ContentChanged?.Invoke(this, EventArgs.Empty);
+        public void RaiseSnapshot(EditorPageSnapshotEventArgs value) => SnapshotCommitted?.Invoke(this, value);
+        public void RaiseStatus(EditorStatusChangedEventArgs value) => StatusChanged?.Invoke(this, value);
+    }
+    private sealed class ErrorHandlerFake : IErrorHandler
+    {
+        public string LogsDirectory => string.Empty;
+        public void Run(string operation, Action action, bool notifyUser = true) => action();
+        public Task RunAsync(string operation, Func<Task> action, bool notifyUser = true) => action();
+        public void Report(Exception exception, string operation, bool notifyUser = true) { }
+    }
+}

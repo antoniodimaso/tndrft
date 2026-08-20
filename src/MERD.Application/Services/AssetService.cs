@@ -109,10 +109,6 @@ public sealed class AssetService(
             throw new InvalidDataException("The prepared asset is invalid.");
         }
 
-        if (asset.Hash != asset.Content.Hash)
-        {
-            throw new InvalidDataException("The prepared asset checksum is invalid.");
-        }
     }
 
     private sealed class AddAssetCommand(ProjectAsset asset) : IDocumentCommand<ProjectAsset>
@@ -120,15 +116,6 @@ public sealed class AssetService(
         public DocumentChangeSet Changes => DocumentChangeSet.ForAsset(asset.Id);
 
         public DocumentCommandResult<ProjectAsset> Execute(MERD.Domain.MerdProject project)
-        {
-            if (project.Assets.TryGetValue(asset.Id, out var existing))
-            {
-                return string.Equals(existing.Sha256, asset.Sha256, StringComparison.OrdinalIgnoreCase)
-                    ? DocumentCommandResult.Success(project, existing)
-                    : DocumentCommandResult.Failure<ProjectAsset>(project, "The asset identifier is already used by different content.");
-            }
-            return DocumentCommandResult.Success(
-                project.AddAsset(asset), asset);
-        }
+            => DocumentCommandResult.Success(project.AddAsset(asset), asset);
     }
 }

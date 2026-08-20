@@ -1,5 +1,10 @@
 [
-  { "name": "snapshot-medium", "elapsedMilliseconds": 40.0, "allocatedBytes": 4500000 },
-  { "name": "index-medium", "elapsedMilliseconds": 6.0, "allocatedBytes": 700000 },
-  { "name": "save-medium", "elapsedMilliseconds": 2500.0, "allocatedBytes": 30000000 }
+  { "name": "snapshot-medium", "elapsedMilliseconds": 40.0, "allocatedBytes": 500 },
+  { "name": "index-medium", "elapsedMilliseconds": 6.0, "allocatedBytes": 400000 },
+  { "name": "save-medium", "elapsedMilliseconds": 2500.0, "allocatedBytes": 28000000 },
+  { "name": "save-asset-64mib", "elapsedMilliseconds": 3000.0, "allocatedBytes": 850000 },
+  { "name": "load-asset-64mib", "elapsedMilliseconds": 1000.0, "allocatedBytes": 350000 },
+  { "name": "markdown-import-medium", "elapsedMilliseconds": 250.0, "allocatedBytes": 12500000 },
+  { "name": "markdown-export-medium", "elapsedMilliseconds": 100.0, "allocatedBytes": 7700000 },
+  { "name": "editor-envelope", "elapsedMilliseconds": 0.1, "allocatedBytes": 1600 }
 ]
