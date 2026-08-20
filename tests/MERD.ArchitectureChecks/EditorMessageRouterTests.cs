@@ -45,7 +45,9 @@ public sealed class EditorMessageRouterTests
         router.OnWebMessageReceived(this, Message(pageSession.Page.Id, generation: 7));
 
         Xunit.Assert.Equal([7], received);
-        Xunit.Assert.Single(errors.Exceptions);
+        Xunit.Assert.Single(errors.Reports);
+        Xunit.Assert.False(errors.Reports[0].NotifyUser);
+        Xunit.Assert.Equal("discard stale plug-in message", errors.Reports[0].Operation);
     }
 
     [Fact]
@@ -245,11 +247,16 @@ public sealed class EditorMessageRouterTests
 
     private sealed class RecordingErrorHandler : IErrorHandler
     {
+        public List<(Exception Exception, string Operation, bool NotifyUser)> Reports { get; } = [];
         public List<Exception> Exceptions { get; } = [];
         public string LogsDirectory => string.Empty;
         public void Run(string operation, Action action, bool notifyUser = true) => action();
         public Task RunAsync(string operation, Func<Task> action, bool notifyUser = true) => action();
-        public void Report(Exception exception, string operation, bool notifyUser = true) => Exceptions.Add(exception);
+        public void Report(Exception exception, string operation, bool notifyUser = true)
+        {
+            Reports.Add((exception, operation, notifyUser));
+            Exceptions.Add(exception);
+        }
     }
 
     private sealed class RouterFixture : IDisposable

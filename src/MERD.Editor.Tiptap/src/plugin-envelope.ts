@@ -1,5 +1,13 @@
 export type PluginEnvelopeContext = Readonly<{ pageId: string | null; generation: number }>
 
+export const stalePluginMessageError = 'The plug-in message targets a stale editor page or generation.'
+
+export function isStalePluginMessageError(value: unknown): boolean {
+  return value instanceof Error
+    ? value.message === stalePluginMessageError
+    : String(value) === stalePluginMessageError
+}
+
 const identifier = /^[A-Za-z][A-Za-z0-9._-]{0,127}$/u
 
 export function createPluginEnvelope(

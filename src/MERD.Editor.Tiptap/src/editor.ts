@@ -8,7 +8,11 @@ import katex from 'katex'
 import 'katex/dist/katex.min.css'
 import './styles.css'
 import { collectEditorStatus, collectTextMetrics, type EditorTextMetrics } from './editor-status'
-import { targetsCurrentEditor } from './plugin-envelope'
+import {
+  isStalePluginMessageError,
+  stalePluginMessageError,
+  targetsCurrentEditor,
+} from './plugin-envelope'
 import { createEditorBridge, guid } from './editor-bridge'
 import type { EditorEnvelope, JsonRecord } from './editor-contracts'
 import { EditorTransferRuntime, requiredTransferString } from './editor-transfer'
@@ -335,7 +339,7 @@ function receive(message: EditorEnvelope): void {
         break
       case 'pluginMessage':
         if (!targetsCurrentEditor(payload, { pageId: currentPageId, generation: currentGeneration })) {
-          throw new Error('The plug-in message targets a stale editor page or generation.')
+          throw new Error(stalePluginMessageError)
         }
         window.dispatchEvent(new CustomEvent('merd:plugin-message', { detail: payload }))
         break
@@ -346,16 +350,19 @@ function receive(message: EditorEnvelope): void {
     }
     acknowledge(message, true)
   } catch (error) {
-    acknowledge(message, false, error instanceof Error ? error.message : String(error))
-    send('error', {
-      kind: 'message',
-      message: error instanceof Error ? error.message : String(error),
-      stack: error instanceof Error ? error.stack ?? '' : '',
-      pageId: currentPageId,
-      generation: currentGeneration,
-      messageId: message.messageId ?? null,
-      messageType: message.type,
-    })
+    const messageText = error instanceof Error ? error.message : String(error)
+    acknowledge(message, false, messageText)
+    if (!isStalePluginMessageError(error)) {
+      send('error', {
+        kind: 'message',
+        message: messageText,
+        stack: error instanceof Error ? error.stack ?? '' : '',
+        pageId: currentPageId,
+        generation: currentGeneration,
+        messageId: message.messageId ?? null,
+        messageType: message.type,
+      })
+    }
   }
 }
 

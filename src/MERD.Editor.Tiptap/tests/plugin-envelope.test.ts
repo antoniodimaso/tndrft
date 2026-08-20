@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createPluginEnvelope, targetsCurrentEditor } from '../src/plugin-envelope'
+import {
+  createPluginEnvelope,
+  isStalePluginMessageError,
+  stalePluginMessageError,
+  targetsCurrentEditor,
+} from '../src/plugin-envelope'
 
 test('creates a typed page-scoped dictionary activation envelope', () => {
   const envelope = createPluginEnvelope(
@@ -29,6 +34,11 @@ test('rejects stale page and generation messages', () => {
   assert.equal(targetsCurrentEditor(envelope, { pageId: 'second', generation: 2 }), false)
   assert.equal(targetsCurrentEditor(envelope, { pageId: 'first', generation: 3 }), false)
   assert.equal(targetsCurrentEditor(envelope, { pageId: 'first', generation: 2 }), true)
+})
+
+test('classifies stale editor messages as expected lifecycle events', () => {
+  assert.equal(isStalePluginMessageError(new Error(stalePluginMessageError)), true)
+  assert.equal(isStalePluginMessageError(new Error('another editor error')), false)
 })
 
 test('rejects unregistered message identifier syntax', () => {

@@ -258,14 +258,27 @@ internal sealed class EditorMessageRouter
         var pageIdText = value["pageId"]?.GetValue<string>();
         if (string.IsNullOrWhiteSpace(pluginId) || string.IsNullOrWhiteSpace(messageType)
             || !IsValidMessageIdentity(messageId) || contractVersion is null or <= 0
-            || generation is null or < 0 || generation.Value != _pageSession.Generation
-            || !_webViewLifecycle.IsReady || !_pageSession.IsDocumentReady || _pageSession.Page is null
-            || !Guid.TryParse(pageIdText, out var pageId) || pageId != _pageSession.Page.Id)
+            || generation is null or < 0 || !Guid.TryParse(pageIdText, out var pageId))
         {
-            throw new InvalidDataException("The editor sent an invalid or stale plug-in message.");
+            throw new InvalidDataException("The editor sent an invalid plug-in message.");
         }
+
         _ = PluginId.Parse(pluginId);
         _ = PluginMessageId.Parse(messageType);
+
+        if (generation.Value != _pageSession.Generation
+            || !_webViewLifecycle.IsReady
+            || !_pageSession.IsDocumentReady
+            || _pageSession.Page is null
+            || pageId != _pageSession.Page.Id)
+        {
+            _errors.Report(
+                new InvalidDataException("The editor sent an obsolete plug-in message; it was discarded."),
+                "discard stale plug-in message",
+                notifyUser: false);
+            return;
+        }
+
         var data = value["data"]?.DeepClone();
         if ((data?.ToJsonString().Length ?? 0) > EditorProtocol.MaxPluginPayloadCharacters)
             throw new InvalidDataException("The editor plug-in payload exceeds the allowed size.");
