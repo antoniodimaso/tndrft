@@ -23,6 +23,6 @@
   "devDependencies": {
     "esbuild": "0.25.8",
     "happy-dom": "20.11.2",
-    "typescript": "5.9.2"
+    "typescript": "7.0.2"
   }
 }
