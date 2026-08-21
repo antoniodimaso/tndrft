@@ -171,6 +171,9 @@ public interface IPluginPackageAssetCapability
 {
     ValueTask<Stream?> OpenReadAsync(string relativePath, CancellationToken cancellationToken = default);
     bool Exists(string relativePath);
+
+    /// <summary>Returns package files below a validated relative directory.</summary>
+    IReadOnlyList<string> EnumerateFiles(string relativeDirectory);
 }
 
 public sealed record PluginAssetImportRequest(string Path, int ContractVersion = 1);

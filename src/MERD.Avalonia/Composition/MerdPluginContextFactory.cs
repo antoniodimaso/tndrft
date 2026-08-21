@@ -642,6 +642,17 @@ internal sealed class MerdPluginContextFactory(
                 : null);
         }
 
+        public IReadOnlyList<string> EnumerateFiles(string relativeDirectory)
+        {
+            var directory = Resolve(relativeDirectory);
+            if (!Directory.Exists(directory)) return [];
+            return Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)
+                .Select(path => Path.GetRelativePath(_root, path)
+                    .Replace(Path.DirectorySeparatorChar, '/'))
+                .OrderBy(path => path, StringComparer.Ordinal)
+                .ToArray();
+        }
+
         private string Resolve(string relativePath)
         {
             if (string.IsNullOrWhiteSpace(relativePath) || Path.IsPathRooted(relativePath))
