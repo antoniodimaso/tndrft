@@ -65,14 +65,16 @@ internal sealed class MerdPluginContextFactory(
         {
             cancellationToken.ThrowIfCancellationRequested();
             var snapshot = _session.Snapshot;
+            var annotations = ImmutableArray.CreateBuilder<PluginInlineAnnotationSnapshot>();
             return ValueTask.FromResult(new PluginDocumentSnapshot(
                 snapshot.DocumentId,
                 snapshot.Title,
                 snapshot.Revision,
                 _session.CurrentPageNodeId,
-                snapshot.Document.Nodes.Select(ToSnapshot).ToImmutableArray(),
+                snapshot.Document.Nodes.Select(node => ToSnapshot(node, annotations)).ToImmutableArray(),
                 snapshot.Document.PluginStates.Select(state => new PluginDocumentStateSnapshot(
-                    state.PluginId, state.TypeId, state.SchemaVersion, state.Data, state.AssetIds)).ToImmutableArray()));
+                    state.PluginId, state.TypeId, state.SchemaVersion, state.Data, state.AssetIds)).ToImmutableArray(),
+                annotations.ToImmutable()));
         }
 
         public ValueTask<PluginOperationResult> ExecuteAsync(
@@ -126,20 +128,23 @@ internal sealed class MerdPluginContextFactory(
             Changed = null;
         }
 
-        private static PluginDocumentNodeSnapshot ToSnapshot(DocumentNode node)
+        private static PluginDocumentNodeSnapshot ToSnapshot(
+            DocumentNode node,
+            ImmutableArray<PluginInlineAnnotationSnapshot>.Builder annotations)
             => new(
                 node.Id,
                 node.Title,
                 node.IsPage ? PluginDocumentNodeKind.Page : PluginDocumentNodeKind.Section,
                 node.Page?.Id,
-                node.Page is null ? [] : CollectPluginContent(node.Page.Blocks),
-                node.Children.Select(ToSnapshot).ToImmutableArray());
+                node.Page is null ? [] : CollectPluginContent(node, annotations),
+                node.Children.Select(child => ToSnapshot(child, annotations)).ToImmutableArray());
 
         private static ImmutableArray<PluginContentSnapshot> CollectPluginContent(
-            IEnumerable<DocumentBlock> blocks)
+            DocumentNode pageNode,
+            ImmutableArray<PluginInlineAnnotationSnapshot>.Builder annotations)
         {
             var result = ImmutableArray.CreateBuilder<PluginContentSnapshot>();
-            foreach (var block in blocks)
+            foreach (var block in pageNode.Page!.Blocks)
             {
                 if (block is PluginBlock plugin)
                 {
@@ -148,11 +153,12 @@ internal sealed class MerdPluginContextFactory(
                 }
                 else if (block is ParagraphBlock paragraph)
                 {
-                    AddInline(paragraph.Runs, result);
+                    AddInline(paragraph.Runs, pageNode.Id, pageNode.Page.Id, result, annotations);
                 }
                 else if (block is ListBlock list)
                 {
-                    foreach (var item in list.Items) AddInline(item.Runs, result);
+                    foreach (var item in list.Items)
+                        AddInline(item.Runs, pageNode.Id, pageNode.Page.Id, result, annotations);
                 }
             }
             return result.ToImmutable();
@@ -160,13 +166,32 @@ internal sealed class MerdPluginContextFactory(
 
         private static void AddInline(
             IEnumerable<InlineRun> runs,
-            ImmutableArray<PluginContentSnapshot>.Builder result)
+            Guid pageNodeId,
+            Guid pageContentId,
+            ImmutableArray<PluginContentSnapshot>.Builder result,
+            ImmutableArray<PluginInlineAnnotationSnapshot>.Builder annotations)
         {
             foreach (var run in runs)
             {
-                if (run.PluginContent is not { } plugin) continue;
-                result.Add(new PluginContentSnapshot(run.Id, plugin.PluginId, plugin.TypeId,
-                    plugin.SchemaVersion, plugin.Data, plugin.AssetIds, Inline: true));
+                if (run.PluginContent is { } plugin)
+                {
+                    result.Add(new PluginContentSnapshot(run.Id, plugin.PluginId, plugin.TypeId,
+                        plugin.SchemaVersion, plugin.Data, plugin.AssetIds, Inline: true));
+                }
+
+                foreach (var mark in run.Marks.IsDefault ? [] : run.Marks)
+                {
+                    annotations.Add(new PluginInlineAnnotationSnapshot(
+                        mark.Id,
+                        pageNodeId,
+                        pageContentId,
+                        run.Id,
+                        run.Text,
+                        mark.PluginId,
+                        mark.TypeId,
+                        mark.SchemaVersion,
+                        mark.Payload));
+                }
             }
         }
     }

@@ -60,6 +60,7 @@ public static partial class DomainRules
         }
 
         var pageNodeIds = new HashSet<Guid>();
+        var inlineAnnotations = new Dictionary<Guid, MERD.Kernel.PluginInlineMark>();
         if (document.Nodes.IsDefault)
         {
             errors.Add("The document node collection is not initialized.");
@@ -125,7 +126,7 @@ public static partial class DomainRules
 
                 if (node.Page is not null)
                 {
-                    ValidatePage(node.Page, project, errors, ids, ref blockCount, ref runCount);
+                    ValidatePage(node.Page, project, errors, ids, inlineAnnotations, ref blockCount, ref runCount);
                 }
 
                 if (node.Children.IsDefault)
@@ -210,6 +211,7 @@ public static partial class DomainRules
         MerdProject project,
         List<string> errors,
         HashSet<Guid> ids,
+        Dictionary<Guid, MERD.Kernel.PluginInlineMark> inlineAnnotations,
         ref long blockCount,
         ref long runCount)
     {
@@ -253,7 +255,7 @@ public static partial class DomainRules
             errors.Add("A page has an uninitialized block collection.");
             return;
         }
-        ValidateBlocks(page.Blocks, project, errors, ids, ref blockCount, ref runCount);
+        ValidateBlocks(page.Blocks, project, errors, ids, inlineAnnotations, ref blockCount, ref runCount);
     }
 
     private static void ValidateBlocks(
@@ -261,6 +263,7 @@ public static partial class DomainRules
         MerdProject project,
         List<string> errors,
         HashSet<Guid> ids,
+        Dictionary<Guid, MERD.Kernel.PluginInlineMark> inlineAnnotations,
         ref long blockCount,
         ref long runCount)
     {
@@ -296,7 +299,7 @@ public static partial class DomainRules
                     }
                     else
                     {
-                        ValidateRuns(paragraph.Runs, project, errors, ids, ref runCount);
+                        ValidateRuns(paragraph.Runs, project, errors, ids, inlineAnnotations, ref runCount);
                     }
                     break;
 
@@ -325,7 +328,7 @@ public static partial class DomainRules
                         }
                         else
                         {
-                            ValidateRuns(item.Runs, project, errors, ids, ref runCount);
+                            ValidateRuns(item.Runs, project, errors, ids, inlineAnnotations, ref runCount);
                         }
                     }
                     break;
@@ -349,6 +352,7 @@ public static partial class DomainRules
         MerdProject project,
         List<string> errors,
         HashSet<Guid> ids,
+        Dictionary<Guid, MERD.Kernel.PluginInlineMark> annotations,
         ref long runCount)
     {
         foreach (var run in runs)
@@ -381,7 +385,15 @@ public static partial class DomainRules
                     errors.Add("An inline annotation collection contains a null entry.");
                     continue;
                 }
-                ValidateIdentifier(mark.Id, "inline annotation", ids, errors);
+                if (!annotations.TryGetValue(mark.Id, out var existing))
+                {
+                    ValidateIdentifier(mark.Id, "inline annotation", ids, errors);
+                    annotations[mark.Id] = mark;
+                }
+                else if (!existing.Equals(mark))
+                {
+                    errors.Add($"Inline annotation '{mark.Id}' is reused with conflicting data.");
+                }
                 ValidatePluginContent(
                     mark.PluginId, mark.TypeId, mark.SchemaVersion, mark.Payload,
                     [], null, null, project, errors);

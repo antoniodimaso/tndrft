@@ -32,6 +32,87 @@ public sealed class DomainRulesInvariantTests
     }
 
     [Fact]
+    public void OneInlineAnnotationMayCoverMultipleRunsWhenItsIdentityAndPayloadMatch()
+    {
+        var annotation = PluginInlineMark.Create(
+            Guid.NewGuid(),
+            "test.plugin",
+            "annotation",
+            1,
+            PluginPayload.FromJson("{\"value\":true}"));
+        var project = ProjectWithBlocks(new ParagraphBlock
+        {
+            Runs =
+            [
+                InlineRun.Create(Guid.NewGuid(), "first", TextStyle.Default, marks: [annotation]),
+                InlineRun.Create(Guid.NewGuid(), "second", TextStyle.Default, marks: [annotation])
+            ]
+        });
+
+        var errors = DomainRules.Validate(project);
+
+        Assert.DoesNotContain(errors, error => error.Contains("inline annotation", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void OneInlineAnnotationMayCoverRunsInDifferentBlocks()
+    {
+        var annotation = PluginInlineMark.Create(
+            Guid.NewGuid(),
+            "test.plugin",
+            "annotation",
+            1,
+            PluginPayload.FromJson("{\"value\":true}"));
+        var project = ProjectWithBlocks(
+            new ParagraphBlock
+            {
+                Runs = [InlineRun.Create(Guid.NewGuid(), "first", TextStyle.Default, marks: [annotation])]
+            },
+            new ParagraphBlock
+            {
+                Runs = [InlineRun.Create(Guid.NewGuid(), "second", TextStyle.Default, marks: [annotation])]
+            });
+
+        var errors = DomainRules.Validate(project);
+
+        Assert.DoesNotContain(errors, error => error.Contains("inline annotation", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void ReusingAnInlineAnnotationWithDifferentPayloadIsRejected()
+    {
+        var annotationId = Guid.NewGuid();
+        var project = ProjectWithBlocks(new ParagraphBlock
+        {
+            Runs =
+            [
+                InlineRun.Create(
+                    Guid.NewGuid(),
+                    "first",
+                    TextStyle.Default,
+                    marks:
+                    [
+                        PluginInlineMark.Create(annotationId, "test.plugin", "annotation", 1,
+                            PluginPayload.FromJson("{\"value\":true}"))
+                    ]),
+                InlineRun.Create(
+                    Guid.NewGuid(),
+                    "second",
+                    TextStyle.Default,
+                    marks:
+                    [
+                        PluginInlineMark.Create(annotationId, "test.plugin", "annotation", 1,
+                            PluginPayload.FromJson("{\"value\":false}"))
+                    ])
+            ]
+        });
+
+        var errors = DomainRules.Validate(project);
+
+        Assert.Contains(errors, error => error.Contains("conflicting data", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public void UndefinedEnumsAreRejected()
     {
         var paragraph = new ParagraphBlock

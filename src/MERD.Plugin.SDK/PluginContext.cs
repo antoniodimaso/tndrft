@@ -41,7 +41,8 @@ public sealed record PluginDocumentSnapshot(
     long Revision,
     Guid? CurrentPageNodeId,
     ImmutableArray<PluginDocumentNodeSnapshot> Nodes,
-    ImmutableArray<PluginDocumentStateSnapshot> States);
+    ImmutableArray<PluginDocumentStateSnapshot> States,
+    ImmutableArray<PluginInlineAnnotationSnapshot> InlineAnnotations = default);
 
 public sealed record PluginDocumentNodeSnapshot(
     Guid NodeId,
@@ -89,6 +90,10 @@ public interface IPluginEditorCapability
 {
     bool IsPageSelected { get; }
     event EventHandler<PluginEditorMessageReceivedEventArgs>? MessageReceived;
+    ValueTask<PluginOperationResult<PluginEditorSelectionSnapshot>> GetSelectionAsync(
+        CancellationToken cancellationToken = default)
+        => ValueTask.FromResult(PluginOperationResult.Failure<PluginEditorSelectionSnapshot>(
+            "The host does not expose editor selection data."));
     ValueTask<PluginOperationResult> ExecuteAsync(
         PluginEditorRequest request,
         CancellationToken cancellationToken = default);
@@ -156,6 +161,11 @@ public interface IPluginInteractionCapability
     ValueTask ShowInfoAsync(string message, string title = "MERD", CancellationToken cancellationToken = default);
     ValueTask<bool> ConfirmAsync(string message, string title = "MERD", CancellationToken cancellationToken = default);
     ValueTask ShowPanelAsync(string panelId, CancellationToken cancellationToken = default);
+    ValueTask<PluginOperationResult> OpenExternalUriAsync(
+        string uri,
+        CancellationToken cancellationToken = default)
+        => ValueTask.FromResult(PluginOperationResult.Failure(
+            "The host does not expose external URI opening."));
 }
 
 public sealed record PluginPromptRequest(
