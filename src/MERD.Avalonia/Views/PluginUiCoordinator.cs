@@ -263,7 +263,7 @@ internal sealed class PluginUiCoordinator(
             var panelId = registered.Contribution.Id;
             if (!_registeredPanelIds.Contains(panelId)) continue;
 
-            var item = new MenuItem();
+            var item = new MenuItem { Header = registered.Contribution.Title };
             item.Click += (_, _) => panels.Toggle(panelId);
             hosts.PanelsMenu.Items.Add(item);
             _panelMenuItems.Add(panelId, item);
