@@ -11,13 +11,20 @@ namespace MERD.Plugin.Lectern;
 internal sealed class LecternPanel :
     UserControl,
     IDisposable,
+    IPluginPanelHeaderActionProvider,
     IPluginPanelReparentingAware,
     IPluginPanelVisibilityAware
 {
     private const int ChunkSize = 128 * 1024;
     private readonly PluginContext _context;
     private readonly NativeWebView _viewer = new();
-    private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _status = new()
+    {
+        FontSize = 12,
+        TextWrapping = TextWrapping.NoWrap,
+        TextTrimming = TextTrimming.CharacterEllipsis,
+        VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
+    };
     private readonly SemaphoreSlim _loadGate = new(1, 1);
     private TaskCompletionSource<bool> _viewerReady = CreateViewerReadySource();
     private Task? _stageTask;
@@ -31,18 +38,20 @@ internal sealed class LecternPanel :
     public LecternPanel(PluginContext context)
     {
         _context = context;
-        var open = new Button { Content = "Open PDF…", Padding = new Thickness(8, 4) };
-        open.Click += OnOpenClick;
         _viewer.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
         _viewer.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Stretch;
         _viewer.AdapterCreated += OnAdapterCreated;
         _viewer.AdapterDestroyed += OnAdapterDestroyed;
         _viewer.NavigationCompleted += OnNavigationCompleted;
 
-        var header = new DockPanel { LastChildFill = true, Margin = new Thickness(10) };
-        DockPanel.SetDock(open, Dock.Right);
-        header.Children.Add(open);
-        header.Children.Add(_status);
+        var header = new Border
+        {
+            Padding = new Thickness(6, 2),
+            MinHeight = 22,
+            BorderBrush = Brushes.LightGray,
+            BorderThickness = new Thickness(0, 0, 0, 1),
+            Child = _status
+        };
 
         var layout = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
         layout.Children.Add(header);
@@ -54,6 +63,28 @@ internal sealed class LecternPanel :
             ? "Preparing Lectern viewer…"
             : "The Lectern viewer bundle is missing from this plugin package.";
         _ = InitializeAsync();
+    }
+
+    public Control CreateHeaderAction()
+    {
+        var open = new Button
+        {
+            Content = new TextBlock
+            {
+                Text = "Open PDF…",
+                FontSize = 12,
+                Foreground = Brushes.DodgerBlue,
+                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
+            },
+            Padding = new Thickness(4, 0),
+            MinHeight = 20,
+            Background = Brushes.Transparent,
+            BorderBrush = Brushes.Transparent,
+            BorderThickness = new Thickness(0)
+        };
+        open.Click += OnOpenClick;
+        ToolTip.SetTip(open, "Open PDF");
+        return open;
     }
 
     private async Task InitializeAsync()

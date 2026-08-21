@@ -17,7 +17,10 @@ using MERD.Plugin.UI.Contracts;
 
 namespace MERD.Plugin.Navigation;
 
-internal sealed class NavigationPanel : UserControl, IDisposable
+internal sealed class NavigationPanel :
+    UserControl,
+    IDisposable,
+    IPluginPanelHeaderActionProvider
 {
     private readonly PluginContext _context;
     private readonly TreeView _tree = new();
@@ -171,45 +174,32 @@ internal sealed class NavigationPanel : UserControl, IDisposable
         }
     }
 
-    private Grid BuildView()
+    private TreeView BuildView()
+        => _tree;
+
+    public Control CreateHeaderAction()
     {
         var actions = new Button
         {
-            Content = "+",
-            Padding = new Thickness(7, 2),
-            MinWidth = 28,
+            Content = new TextBlock
+            {
+                Text = "+",
+                FontSize = 16,
+                Foreground = Brushes.DodgerBlue,
+                VerticalAlignment = VerticalAlignment.Center
+            },
+            Padding = new Thickness(4, 0),
+            MinWidth = 20,
+            MinHeight = 20,
+            Background = Brushes.Transparent,
+            BorderBrush = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
             HorizontalContentAlignment = HorizontalAlignment.Center,
             VerticalContentAlignment = VerticalAlignment.Center,
             Flyout = CreateActionFlyout()
         };
         ToolTip.SetTip(actions, "Navigation actions");
-
-        var header = new Border
-        {
-            Padding = new Thickness(8, 6),
-            BorderBrush = Brushes.LightGray,
-            BorderThickness = new Thickness(0, 0, 0, 1),
-            Child = new DockPanel
-            {
-                LastChildFill = true,
-                Children =
-                {
-                    actions,
-                    new TextBlock
-                    {
-                        Text = "Navigation",
-                        FontSize = 18,
-                        VerticalAlignment = VerticalAlignment.Center
-                    }
-                }
-            }
-        };
-        DockPanel.SetDock(actions, Dock.Right);
-        var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
-        grid.Children.Add(header);
-        Grid.SetRow(_tree, 1);
-        grid.Children.Add(_tree);
-        return grid;
+        return actions;
     }
 
     private void OnChanged(object? sender, PluginDocumentChangedEventArgs e)
