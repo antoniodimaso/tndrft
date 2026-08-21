@@ -43,7 +43,9 @@ public sealed class SemanticDependencyTests
             ["MERD.Plugin.Lectern"] = ["MERD.Plugin.SDK", "MERD.Plugin.UI.Contracts"],
             ["MERD.Plugin.Math"] = ["MERD.ImportExport.Contracts", "MERD.Plugin.SDK"],
             ["MERD.Plugin.Media"] = ["MERD.ImportExport.Contracts", "MERD.Plugin.SDK"],
-            ["MERD.Plugin.Navigation"] = ["MERD.Plugin.SDK", "MERD.Plugin.UI.Contracts"]
+            ["MERD.Plugin.Navigation"] = ["MERD.Plugin.SDK", "MERD.Plugin.UI.Contracts"],
+            ["MERD.Plugin.Hyperlinks"] =
+            ["MERD.ImportExport.Contracts", "MERD.Plugin.SDK", "MERD.Plugin.UI.Contracts"]
         };
 
     [Fact]

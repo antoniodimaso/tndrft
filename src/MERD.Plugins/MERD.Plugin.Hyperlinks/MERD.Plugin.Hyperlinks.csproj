@@ -10,6 +10,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\MERD.Plugin.SDK\MERD.Plugin.SDK.csproj" />
     <ProjectReference Include="..\..\MERD.Plugin.UI.Contracts\MERD.Plugin.UI.Contracts.csproj" />
+    <ProjectReference Include="..\..\MERD.ImportExport.Contracts\MERD.ImportExport.Contracts.csproj" />
   </ItemGroup>
   <ItemGroup><PackageReference Include="Avalonia" /></ItemGroup>
 </Project>

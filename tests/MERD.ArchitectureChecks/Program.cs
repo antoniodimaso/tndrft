@@ -164,7 +164,9 @@ public sealed partial class MerdArchitectureTests : IDisposable
             "MERD.Plugin.Dictionary",
             "MERD.Plugin.Navigation",
             "MERD.Plugin.Lectern",
-            "MERD.Plugin.Formats"
+            "MERD.Plugin.Formats",
+            "MERD.Plugin.Hyperlinks",
+            "antoniodim.merd.hyperlinks"
         };
         var hostRoots = new[]
         {
