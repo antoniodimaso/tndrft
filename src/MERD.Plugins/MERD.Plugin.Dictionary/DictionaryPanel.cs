@@ -1,9 +1,9 @@
 using System.Collections.ObjectModel;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Interactivity;
 using MERD.Plugin.SDK;
 using MERD.Plugin.UI.Contracts;
 
@@ -14,27 +14,20 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
     private readonly PluginContext _context;
     private readonly TextBox _search = new() { PlaceholderText = "Search dictionary" };
     private readonly TextBlock _summary = new() { TextWrapping = TextWrapping.Wrap };
-    private readonly ListBox _entries = new();
+    private readonly StackPanel _groups = new() { Margin = new Thickness(8, 6), Spacing = 1 };
+    private readonly TextBlock _empty = new() { Margin = new Thickness(12), TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _term = new() { FontSize = 17, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _source = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _definition = new() { TextWrapping = TextWrapping.Wrap };
     private readonly Button _sourceButton = new();
     private readonly ObservableCollection<DictionaryEntryItem> _items = [];
+    private readonly HashSet<string> _collapsedGroups = new(StringComparer.Ordinal);
     private DictionaryEntryItem? _selected;
     private bool _disposed;
 
     public DictionaryPanel(PluginContext context)
     {
         _context = context;
-        _entries.ItemsSource = _items;
-        _entries.ItemTemplate = new FuncDataTemplate<DictionaryEntryItem>(
-            (item, _) => new TextBlock
-            {
-                Text = item?.DisplayLabel ?? string.Empty,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                Margin = new Thickness(4, 3)
-            });
-        _entries.SelectionChanged += OnSelectionChanged;
         _search.TextChanged += OnSearchChanged;
         Content = BuildView();
         _context.Documents.Changed += OnChanged;
@@ -70,6 +63,10 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
         Grid.SetColumn(_summary, 1);
         Grid.SetRow(_search, 1);
 
+        var list = new Grid();
+        list.Children.Add(new ScrollViewer { Content = _groups });
+        list.Children.Add(_empty);
+
         var detail = new Border
         {
             Padding = new Thickness(12, 10),
@@ -95,8 +92,8 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
 
         var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
         grid.Children.Add(header);
-        Grid.SetRow(_entries, 1);
-        grid.Children.Add(_entries);
+        Grid.SetRow(list, 1);
+        grid.Children.Add(list);
         Grid.SetRow(detail, 2);
         grid.Children.Add(detail);
         ShowEmptyDetail();
@@ -107,9 +104,108 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
 
     private void OnSearchChanged(object? sender, TextChangedEventArgs e) => _ = RefreshAsync();
 
-    private void OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    private void RebuildGroups(IReadOnlyList<DictionaryEntryItem> entries)
     {
-        _selected = _entries.SelectedItem as DictionaryEntryItem;
+        _groups.Children.Clear();
+        var search = _search.Text?.Trim() ?? string.Empty;
+        _empty.Text = entries.Count == 0
+            ? search.Length == 0 ? "Add entries from Insert." : "No matches."
+            : string.Empty;
+        _empty.IsVisible = entries.Count == 0;
+
+        foreach (var group in entries.GroupBy(item => item.GroupKey)
+                     .OrderBy(group => group.Key == "#" ? 1 : 0)
+                     .ThenBy(group => group.Key, StringComparer.CurrentCultureIgnoreCase))
+        {
+            var arrow = new TextBlock { Width = 20 };
+            var entriesPanel = new StackPanel
+            {
+                Margin = new Thickness(20, 1, 0, 5),
+                Spacing = 1
+            };
+            var section = new GroupSection(group.Key, arrow, entriesPanel);
+            var expanded = !_collapsedGroups.Contains(group.Key);
+            SetGroupExpanded(section, expanded);
+
+            var headerRow = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 4,
+                Children =
+                {
+                    arrow,
+                    new TextBlock { Text = group.Key, FontWeight = FontWeight.Bold },
+                    new TextBlock
+                    {
+                        Text = $"{group.Count()}",
+                        Margin = new Thickness(16, 0, 4, 0),
+                        Opacity = 0.65
+                    }
+                }
+            };
+            var header = new Button
+            {
+                Tag = section,
+                Content = headerRow,
+                Background = Brushes.Transparent,
+                BorderBrush = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(0, 3),
+                HorizontalContentAlignment = HorizontalAlignment.Stretch
+            };
+            header.Click += OnGroupClick;
+
+            foreach (var item in group)
+            {
+                var entryButton = new Button
+                {
+                    Tag = item,
+                    Content = new TextBlock
+                    {
+                        Text = item.Term,
+                        TextTrimming = TextTrimming.CharacterEllipsis
+                    },
+                    Background = Brushes.Transparent,
+                    BorderBrush = Brushes.Transparent,
+                    BorderThickness = new Thickness(0),
+                    Padding = new Thickness(0, 3),
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch
+                };
+                entryButton.Click += OnEntryClick;
+                entriesPanel.Children.Add(entryButton);
+            }
+
+            var groupPanel = new StackPanel
+            {
+                Children = { header, entriesPanel }
+            };
+            _groups.Children.Add(groupPanel);
+        }
+    }
+
+    private static void SetGroupExpanded(GroupSection section, bool expanded)
+    {
+        section.Entries.IsVisible = expanded;
+        section.Arrow.Text = expanded ? "▾" : "▸";
+    }
+
+    private void OnGroupClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: GroupSection section }) return;
+        var expanded = !section.Entries.IsVisible;
+        if (expanded) _collapsedGroups.Remove(section.Key);
+        else _collapsedGroups.Add(section.Key);
+        SetGroupExpanded(section, expanded);
+    }
+
+    private void OnEntryClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: DictionaryEntryItem item }) SelectEntry(item);
+    }
+
+    private void SelectEntry(DictionaryEntryItem? item)
+    {
+        _selected = item;
         if (_selected is null) ShowEmptyDetail();
         else
         {
@@ -122,7 +218,7 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
         }
     }
 
-    private async void OnSourceClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    private async void OnSourceClick(object? sender, RoutedEventArgs e)
     {
         if (_selected is null) return;
         try
@@ -173,12 +269,13 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
                 .ToArray();
             _items.Clear();
             foreach (var item in entries) _items.Add(item);
+            RebuildGroups(entries);
             _summary.Text = entries.Length == 0
                 ? "No entries"
                 : $"{entries.Length} entr{(entries.Length == 1 ? "y" : "ies")}";
-            _entries.SelectedItem = selectedId is null
+            SelectEntry(selectedId is null
                 ? null
-                : _items.FirstOrDefault(item => item.BlockId == selectedId);
+                : _items.FirstOrDefault(item => item.BlockId == selectedId));
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -191,10 +288,11 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
         if (_disposed) return;
         _disposed = true;
         _context.Documents.Changed -= OnChanged;
-        _entries.SelectionChanged -= OnSelectionChanged;
         _search.TextChanged -= OnSearchChanged;
         _sourceButton.Click -= OnSourceClick;
     }
+
+    private sealed record GroupSection(string Key, TextBlock Arrow, StackPanel Entries);
 
     private sealed class DictionaryEntryItem(DictionaryEntryReference entry)
     {
@@ -203,7 +301,6 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
         public string Term => entry.Term;
         public string DefinitionText => entry.DefinitionText;
         public string PageTitle => entry.PageTitle;
-        public int DocumentOrder => entry.DocumentOrder;
-        public string DisplayLabel => $"{DictionaryContentIndex.GetGroupKey(Term)}  {Term}";
+        public string GroupKey => DictionaryContentIndex.GetGroupKey(Term);
     }
 }
