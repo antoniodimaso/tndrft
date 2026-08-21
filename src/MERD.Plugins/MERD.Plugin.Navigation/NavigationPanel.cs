@@ -1,10 +1,15 @@
+using System.Collections;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
+using Avalonia.Data;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using MERD.Plugin.SDK;
 using MERD.Plugin.UI.Contracts;
@@ -19,6 +24,10 @@ internal sealed class NavigationPanel : UserControl, IDisposable
     private Bitmap? _folderIcon;
     private Bitmap? _pageIcon;
     private NavigationItem? _selected;
+    private readonly HashSet<Guid> _expandedNodeIds = [];
+    private readonly SemaphoreSlim _refreshGate = new(1, 1);
+    private long _selectionGeneration;
+    private bool _suppressSelection;
     private bool _disposed;
 
     public NavigationPanel(PluginContext context)
@@ -26,6 +35,16 @@ internal sealed class NavigationPanel : UserControl, IDisposable
         _context = context;
         _tree.ItemsSource = _roots;
         _tree.ItemTemplate = CreateItemTemplate();
+        _tree.Styles.Add(new Style(selector => selector.OfType<TreeViewItem>())
+        {
+            Setters =
+            {
+                new Setter(
+                    TreeViewItem.IsExpandedProperty,
+                    new Binding(nameof(NavigationItem.IsExpanded)) { Mode = BindingMode.TwoWay })
+            }
+        });
+        _tree.ContextMenu = CreateContextMenu();
         _tree.SelectionChanged += OnSelectionChanged;
         Content = BuildView();
         _context.Documents.Changed += OnChanged;
@@ -43,6 +62,24 @@ internal sealed class NavigationPanel : UserControl, IDisposable
                     Spacing = 6,
                     Margin = new Thickness(3, 3)
                 };
+                if (item is not null)
+                {
+                    for (var index = 0; index < item.AncestorHasNextSibling.Count; index++)
+                    {
+                        row.Children.Add(CreateGuide(
+                            through: item.AncestorHasNextSibling[index],
+                            current: false,
+                            hasNextSibling: false));
+                    }
+                    if (item.Depth > 0)
+                    {
+                        row.Children.Add(CreateGuide(
+                            through: true,
+                            current: true,
+                            hasNextSibling: item.HasNextSibling));
+                    }
+                    row.ContextMenu = CreateContextMenu(item);
+                }
                 Bitmap? icon = item is null
                     ? null
                     : item.Kind == PluginDocumentNodeKind.Section ? _folderIcon : _pageIcon;
@@ -74,6 +111,45 @@ internal sealed class NavigationPanel : UserControl, IDisposable
             },
             item => item?.Children ?? []);
 
+    private static Grid CreateGuide(bool through, bool current, bool hasNextSibling)
+    {
+        var grid = new Grid
+        {
+            Width = 18,
+            Height = 24,
+            RowDefinitions = new RowDefinitions("*,*")
+        };
+        var lineBrush = Brushes.Gray;
+        AddVertical(grid, lineBrush, row: 0, visible: current || through);
+        AddVertical(grid, lineBrush, row: 1, visible: current ? hasNextSibling : through);
+        if (current)
+        {
+            grid.Children.Add(new Border
+            {
+                Width = 9,
+                Height = 1,
+                Background = lineBrush,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(9, 0, 0, 0)
+            });
+        }
+        return grid;
+    }
+
+    private static void AddVertical(Grid grid, IBrush brush, int row, bool visible)
+    {
+        var line = new Border
+        {
+            Width = 1,
+            Background = brush,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            IsVisible = visible
+        };
+        Grid.SetRow(line, row);
+        grid.Children.Add(line);
+    }
+
     private async Task LoadIconsAsync()
     {
         var assets = _context.PackageAssets;
@@ -95,30 +171,38 @@ internal sealed class NavigationPanel : UserControl, IDisposable
 
     private Grid BuildView()
     {
-        var addChapter = new Button { Content = "+ Chapter", Padding = new Thickness(7, 3) };
-        var addPage = new Button { Content = "+ Page", Padding = new Thickness(7, 3) };
-        var rename = new Button { Content = "Rename", Padding = new Thickness(7, 3) };
-        var delete = new Button { Content = "Delete", Padding = new Thickness(7, 3) };
-        addChapter.Click += async (_, _) => await CreateAsync(chapter: true);
-        addPage.Click += async (_, _) => await CreateAsync(chapter: false);
-        rename.Click += async (_, _) => await RenameAsync();
-        delete.Click += async (_, _) => await DeleteAsync();
+        var actions = new Button
+        {
+            Content = "+",
+            Padding = new Thickness(7, 2),
+            MinWidth = 28,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Flyout = CreateActionFlyout()
+        };
+        ToolTip.SetTip(actions, "Navigation actions");
 
         var header = new Border
         {
-            Padding = new Thickness(8),
+            Padding = new Thickness(8, 6),
             BorderBrush = Brushes.LightGray,
             BorderThickness = new Thickness(0, 0, 0, 1),
-            Child = new StackPanel
+            Child = new DockPanel
             {
-                Spacing = 6,
+                LastChildFill = true,
                 Children =
                 {
-                    new TextBlock { Text = "Navigation", FontSize = 18 },
-                    new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 4, LineSpacing = 4, Children = { addChapter, addPage, rename, delete } }
+                    actions,
+                    new TextBlock
+                    {
+                        Text = "Navigation",
+                        FontSize = 18,
+                        VerticalAlignment = VerticalAlignment.Center
+                    }
                 }
             }
         };
+        DockPanel.SetDock(actions, Dock.Right);
         var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
         grid.Children.Add(header);
         Grid.SetRow(_tree, 1);
@@ -131,8 +215,15 @@ internal sealed class NavigationPanel : UserControl, IDisposable
     private async void OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         _selected = _tree.SelectedItem as NavigationItem;
-        if (_selected?.Kind == PluginDocumentNodeKind.Page)
-            await ExecuteAsync(new SelectPluginPageRequest(_selected.NodeId));
+        if (_suppressSelection || _selected?.Kind != PluginDocumentNodeKind.Page) return;
+
+        var generation = Interlocked.Increment(ref _selectionGeneration);
+        var result = await ExecuteAsync(
+            new SelectPluginPageRequest(_selected.NodeId),
+            showError: false);
+        if (generation != Volatile.Read(ref _selectionGeneration)) return;
+        if (!result.Succeeded && result.Error is { } error)
+            await _context.Interactions.ShowInfoAsync(error, cancellationToken: _context.ShutdownToken);
     }
 
     private async Task CreateAsync(bool chapter)
@@ -164,10 +255,12 @@ internal sealed class NavigationPanel : UserControl, IDisposable
         if (result.NodeId is { } nodeId) await RefreshAsync(nodeId);
     }
 
-    private async Task<PluginOperationResult> ExecuteAsync(PluginDocumentRequest request)
+    private async Task<PluginOperationResult> ExecuteAsync(
+        PluginDocumentRequest request,
+        bool showError = true)
     {
         var result = await _context.Documents.ExecuteAsync(request, _context.ShutdownToken);
-        if (!result.Succeeded && result.Error is { } error)
+        if (showError && !result.Succeeded && result.Error is { } error)
             await _context.Interactions.ShowInfoAsync(error, cancellationToken: _context.ShutdownToken);
         return result;
     }
@@ -176,24 +269,124 @@ internal sealed class NavigationPanel : UserControl, IDisposable
 
     private async Task RefreshAsync(Guid? selectedId)
     {
+        await _refreshGate.WaitAsync(_context.ShutdownToken);
         try
         {
             var snapshot = await _context.Documents.GetSnapshotAsync(_context.ShutdownToken);
             _roots.Clear();
-            foreach (var node in snapshot.Nodes) _roots.Add(CreateItem(node));
+            foreach (var (node, index) in snapshot.Nodes.Select((node, index) => (node, index)))
+            {
+                _roots.Add(CreateItem(node, depth: 0, [], index < snapshot.Nodes.Length - 1));
+            }
             var target = selectedId ?? snapshot.CurrentPageNodeId;
-            _selected = Find(target);
-            _tree.SelectedItem = _selected;
+            _suppressSelection = true;
+            try
+            {
+                _selected = Find(target);
+                _tree.SelectedItem = _selected;
+            }
+            finally
+            {
+                _suppressSelection = false;
+            }
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             _context.Logger.LogError(exception, "refresh navigation panel");
         }
+        finally
+        {
+            _refreshGate.Release();
+        }
     }
 
-    private static NavigationItem CreateItem(PluginDocumentNodeSnapshot node)
-        => new(node.NodeId, node.Title, node.Kind,
-            node.Children.Select(CreateItem).ToArray());
+    private NavigationItem CreateItem(
+        PluginDocumentNodeSnapshot node,
+        int depth,
+        IReadOnlyList<bool> ancestorHasNextSibling,
+        bool hasNextSibling)
+    {
+        var item = new NavigationItem(
+            node.NodeId,
+            node.Title,
+            node.Kind,
+            depth,
+            ancestorHasNextSibling,
+            hasNextSibling,
+            _expandedNodeIds);
+        var childAncestors = ancestorHasNextSibling
+            .Append(hasNextSibling)
+            .ToArray();
+        item.SetChildren(node.Children
+            .Select((child, index) => CreateItem(
+                child,
+                depth + 1,
+                childAncestors,
+                index < node.Children.Length - 1))
+            .ToArray());
+        return item;
+    }
+
+    private MenuFlyout CreateActionFlyout()
+    {
+        var menu = new MenuFlyout();
+        AddActionItems(menu.Items);
+        return menu;
+    }
+
+    private ContextMenu CreateContextMenu(NavigationItem? contextItem = null)
+    {
+        var menu = new ContextMenu();
+        AddActionItems(menu.Items, contextItem);
+        return menu;
+    }
+
+    private void AddActionItems(IList items, NavigationItem? contextItem = null)
+    {
+        items.Add(CreateActionItem("New chapter", async () =>
+        {
+            SelectContextItem(contextItem);
+            await CreateAsync(chapter: true);
+        }));
+        items.Add(CreateActionItem("New page", async () =>
+        {
+            SelectContextItem(contextItem);
+            await CreateAsync(chapter: false);
+        }));
+        items.Add(new Separator());
+        items.Add(CreateActionItem("Rename selected", async () =>
+        {
+            SelectContextItem(contextItem);
+            await RenameAsync();
+        }));
+        items.Add(CreateActionItem("Delete selected", async () =>
+        {
+            SelectContextItem(contextItem);
+            await DeleteAsync();
+        }));
+    }
+
+    private static MenuItem CreateActionItem(string header, Func<Task> action)
+    {
+        var item = new MenuItem { Header = header };
+        item.Click += async (_, _) => await action();
+        return item;
+    }
+
+    private void SelectContextItem(NavigationItem? item)
+    {
+        if (item is null) return;
+        _selected = item;
+        _suppressSelection = true;
+        try
+        {
+            _tree.SelectedItem = item;
+        }
+        finally
+        {
+            _suppressSelection = false;
+        }
+    }
 
     private NavigationItem? Find(Guid? nodeId)
         => nodeId is null ? null : _roots.SelectMany(item => item.Traverse()).FirstOrDefault(item => item.NodeId == nodeId.Value);
@@ -204,6 +397,7 @@ internal sealed class NavigationPanel : UserControl, IDisposable
         _disposed = true;
         _context.Documents.Changed -= OnChanged;
         _tree.SelectionChanged -= OnSelectionChanged;
+        _refreshGate.Dispose();
         _folderIcon?.Dispose();
         _pageIcon?.Dispose();
     }
@@ -212,13 +406,34 @@ internal sealed class NavigationPanel : UserControl, IDisposable
         Guid nodeId,
         string title,
         PluginDocumentNodeKind kind,
-        IReadOnlyList<NavigationItem> children)
+        int depth,
+        IReadOnlyList<bool> ancestorHasNextSibling,
+        bool hasNextSibling,
+        HashSet<Guid> expandedNodeIds) : INotifyPropertyChanged
     {
         public Guid NodeId { get; } = nodeId;
         public string Title { get; } = title;
         public PluginDocumentNodeKind Kind { get; } = kind;
-        public IReadOnlyList<NavigationItem> Children { get; } = children;
-        public string DisplayLabel => (Kind == PluginDocumentNodeKind.Section ? "📁 " : "📄 ") + Title;
+        public int Depth { get; } = depth;
+        public IReadOnlyList<bool> AncestorHasNextSibling { get; } = ancestorHasNextSibling;
+        public bool HasNextSibling { get; } = hasNextSibling;
+        public IReadOnlyList<NavigationItem> Children { get; private set; } = [];
+        public bool IsExpanded
+        {
+            get => expandedNodeIds.Contains(NodeId);
+            set
+            {
+                if (value == expandedNodeIds.Contains(NodeId)) return;
+                if (value) expandedNodeIds.Add(NodeId);
+                else expandedNodeIds.Remove(NodeId);
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsExpanded)));
+            }
+        }
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        public void SetChildren(IReadOnlyList<NavigationItem> children) => Children = children;
+
         public IEnumerable<NavigationItem> Traverse()
         {
             yield return this;
