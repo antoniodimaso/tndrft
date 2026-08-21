@@ -90,7 +90,9 @@ for (const directory of (await readdir(sourceRoot, { withFileTypes: true })).fil
 
   const bundlePath = join(packageRoot, 'bundle')
   try {
-    if ((await stat(bundlePath)).isDirectory()) await cp(bundlePath, destination, { recursive: true })
+    if ((await stat(bundlePath)).isDirectory()) {
+      await cp(bundlePath, join(destination, 'bundle'), { recursive: true })
+    }
   } catch {}
 
   const iconDirectory = join(packageRoot, 'Assets')
