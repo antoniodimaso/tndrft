@@ -4,6 +4,8 @@ using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
 using MERD.Plugin.SDK;
 using MERD.Plugin.UI.Contracts;
 
@@ -14,6 +16,8 @@ internal sealed class NavigationPanel : UserControl, IDisposable
     private readonly PluginContext _context;
     private readonly TreeView _tree = new();
     private readonly ObservableCollection<NavigationItem> _roots = [];
+    private Bitmap? _folderIcon;
+    private Bitmap? _pageIcon;
     private NavigationItem? _selected;
     private bool _disposed;
 
@@ -21,18 +25,72 @@ internal sealed class NavigationPanel : UserControl, IDisposable
     {
         _context = context;
         _tree.ItemsSource = _roots;
-        _tree.ItemTemplate = new FuncTreeDataTemplate<NavigationItem>(
-            (item, _) => new TextBlock
-            {
-                Text = item?.DisplayLabel ?? string.Empty,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                Margin = new Thickness(3, 3)
-            },
-            item => item?.Children ?? []);
+        _tree.ItemTemplate = CreateItemTemplate();
         _tree.SelectionChanged += OnSelectionChanged;
         Content = BuildView();
         _context.Documents.Changed += OnChanged;
         _ = RefreshAsync();
+        _ = LoadIconsAsync();
+    }
+
+    private FuncTreeDataTemplate<NavigationItem> CreateItemTemplate()
+        => new(
+            (item, _) =>
+            {
+                var row = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Spacing = 6,
+                    Margin = new Thickness(3, 3)
+                };
+                Bitmap? icon = item is null
+                    ? null
+                    : item.Kind == PluginDocumentNodeKind.Section ? _folderIcon : _pageIcon;
+                if (icon is not null)
+                {
+                    row.Children.Add(new Image
+                    {
+                        Source = icon,
+                        Width = 18,
+                        Height = 18,
+                        Stretch = Avalonia.Media.Stretch.Uniform
+                    });
+                }
+                else
+                {
+                    row.Children.Add(new TextBlock
+                    {
+                        Text = item?.Kind == PluginDocumentNodeKind.Section ? "📁" : "📄",
+                        Width = 18
+                    });
+                }
+                row.Children.Add(new TextBlock
+                {
+                    Text = item?.Title ?? string.Empty,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    VerticalAlignment = VerticalAlignment.Center
+                });
+                return row;
+            },
+            item => item?.Children ?? []);
+
+    private async Task LoadIconsAsync()
+    {
+        var assets = _context.PackageAssets;
+        if (assets is null || !assets.Exists("Assets/folder.png") || !assets.Exists("Assets/page.png")) return;
+        try
+        {
+            using var folder = await assets.OpenReadAsync("Assets/folder.png", _context.ShutdownToken);
+            using var page = await assets.OpenReadAsync("Assets/page.png", _context.ShutdownToken);
+            if (folder is null || page is null || _disposed) return;
+            _folderIcon = new Bitmap(folder);
+            _pageIcon = new Bitmap(page);
+            Dispatcher.UIThread.Post(() => _tree.ItemTemplate = CreateItemTemplate());
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _context.Logger.LogError(exception, "load navigation icons");
+        }
     }
 
     private Grid BuildView()
@@ -146,6 +204,8 @@ internal sealed class NavigationPanel : UserControl, IDisposable
         _disposed = true;
         _context.Documents.Changed -= OnChanged;
         _tree.SelectionChanged -= OnSelectionChanged;
+        _folderIcon?.Dispose();
+        _pageIcon?.Dispose();
     }
 
     private sealed class NavigationItem(
