@@ -58,13 +58,21 @@ public sealed class JsonPluginSettingsStore(IAppPaths paths) :
                 item => item.Key,
                 item => new Dictionary<string, string?>(item.Value ?? [], StringComparer.Ordinal),
                 StringComparer.Ordinal);
+        settings.LoadOrder = new Dictionary<string, int>(settings.LoadOrder ?? [], StringComparer.Ordinal);
         if (settings.Enabled.Keys.Any(id => !MerdIdentifiers.IsValid(id)))
         {
             throw new InvalidDataException("Plug-in settings contain an invalid identifier.");
         }
-        if (settings.Enabled.Count > 1_000 || settings.TrustedPackageHashes.Count > 1_000 || settings.Values.Count > 1_000)
+        if (settings.Enabled.Count > 1_000
+            || settings.TrustedPackageHashes.Count > 1_000
+            || settings.Values.Count > 1_000
+            || settings.LoadOrder.Count > 1_000)
         {
             throw new InvalidDataException("Plug-in settings contain too many entries.");
+        }
+        if (settings.LoadOrder.Any(item => !MerdIdentifiers.IsValid(item.Key) || item.Value <= 0))
+        {
+            throw new InvalidDataException("Plug-in settings contain an invalid load order.");
         }
         if (settings.Values.Any(item =>
                 !MerdIdentifiers.IsValid(item.Key)
@@ -145,6 +153,11 @@ public sealed class JsonPluginSettingsStore(IAppPaths paths) :
             current.Enabled = new Dictionary<string, bool>(settings.Enabled, StringComparer.Ordinal);
             current.TrustedPackageHashes = new Dictionary<string, string>(
                 settings.TrustedPackageHashes, StringComparer.Ordinal);
+            current.Values = settings.Values.ToDictionary(
+                item => item.Key,
+                item => new Dictionary<string, string?>(item.Value, StringComparer.Ordinal),
+                StringComparer.Ordinal);
+            current.LoadOrder = new Dictionary<string, int>(settings.LoadOrder, StringComparer.Ordinal);
             await SaveCoreAsync(current, cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -187,7 +200,8 @@ public sealed class JsonPluginSettingsStore(IAppPaths paths) :
             Values = settings.Values.ToDictionary(
                 item => item.Key,
                 item => new Dictionary<string, string?>(item.Value, StringComparer.Ordinal),
-                StringComparer.Ordinal)
+                StringComparer.Ordinal),
+            LoadOrder = new Dictionary<string, int>(settings.LoadOrder, StringComparer.Ordinal)
         };
 
     private static void ValidateValueKey(string pluginId, string key)

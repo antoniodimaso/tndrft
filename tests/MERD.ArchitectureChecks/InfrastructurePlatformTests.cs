@@ -27,6 +27,11 @@ public sealed class InfrastructurePlatformTests
                 TrustedPackageHashes = new Dictionary<string, string>
                 {
                     ["test.plugin"] = new string('a', 64)
+                },
+                LoadOrder = new Dictionary<string, int> { ["test.plugin"] = 1 },
+                Values = new Dictionary<string, Dictionary<string, string?>>
+                {
+                    ["test.plugin"] = new() { ["persisted"] = "yes" }
                 }
             });
             await store.SetValueAsync("test.plugin", "theme", "dark");
@@ -39,6 +44,8 @@ public sealed class InfrastructurePlatformTests
             var loaded = await reopened.LoadAsync();
             Assert.True(loaded.Enabled["test.plugin"]);
             Assert.Equal(2, loaded.Version);
+            Assert.Equal(1, loaded.LoadOrder["test.plugin"]);
+            Assert.Equal("yes", loaded.Values["test.plugin"]["persisted"]);
         }
         finally { Directory.Delete(root, recursive: true); }
     }
@@ -56,7 +63,8 @@ public sealed class InfrastructurePlatformTests
                          "{\"version\":0}",
                          "{\"version\":2,\"enabled\":{\"bad id!\":true}}",
                          "{\"version\":2,\"trustedPackageHashes\":{\"test.plugin\":\"bad\"}}",
-                         "{\"version\":2,\"values\":{\"test.plugin\":{\"bad\\nkey\":\"x\"}}}"
+                         "{\"version\":2,\"values\":{\"test.plugin\":{\"bad\\nkey\":\"x\"}}}",
+                         "{\"version\":2,\"loadOrder\":{\"test.plugin\":0}}"
                      })
             {
                 await File.WriteAllTextAsync(paths.PluginSettingsPath, json);
