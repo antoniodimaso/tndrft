@@ -36,10 +36,13 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
 
     private Grid BuildView()
     {
+        var borderBrush = this.FindResource("MerdBorderBrush") is IBrush brush
+            ? brush
+            : Brushes.LightGray;
         var header = new Border
         {
             Padding = new Thickness(8),
-            BorderBrush = (IBrush?)this.FindResource("MerdBorderBrush") ?? Brushes.LightGray,
+            BorderBrush = borderBrush,
             BorderThickness = new Thickness(0, 0, 0, 1),
             Child = new Grid
             {
@@ -70,7 +73,7 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
         var detail = new Border
         {
             Padding = new Thickness(12, 10),
-            BorderBrush = (IBrush?)this.FindResource("MerdBorderBrush") ?? Brushes.LightGray,
+            BorderBrush = borderBrush,
             BorderThickness = new Thickness(0, 1, 0, 0),
             Child = new StackPanel
             {

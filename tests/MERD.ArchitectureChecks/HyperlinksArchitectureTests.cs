@@ -35,6 +35,8 @@ public sealed class HyperlinksArchitectureTests
 
         var packaging = File.ReadAllText(Path.Combine(root, "scripts", "package-native-plugins.mjs"));
         Assert.Contains("manifestPath", packaging, StringComparison.Ordinal);
+        Assert.Contains("const editorPath = join(bundlePath, 'editor')", packaging, StringComparison.Ordinal);
+        Assert.Contains("join(destination, 'editor')", packaging, StringComparison.Ordinal);
         Assert.DoesNotContain("MERD.Plugin.Hyperlinks", packaging, StringComparison.Ordinal);
         Assert.DoesNotContain("antoniodim.merd.hyperlinks", packaging, StringComparison.Ordinal);
     }

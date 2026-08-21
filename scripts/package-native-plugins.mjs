@@ -92,6 +92,15 @@ for (const directory of (await readdir(sourceRoot, { withFileTypes: true })).fil
   try {
     if ((await stat(bundlePath)).isDirectory()) {
       await cp(bundlePath, join(destination, 'bundle'), { recursive: true })
+
+      // Editor extensions are declared relative to the plug-in package root.
+      // Keep the complete bundle for package-owned resources (for example the
+      // Lectern web viewer), while exposing its editor assets at the path the
+      // manifest and loader contract resolve.
+      const editorPath = join(bundlePath, 'editor')
+      if ((await stat(editorPath)).isDirectory()) {
+        await cp(editorPath, join(destination, 'editor'), { recursive: true })
+      }
     }
   } catch {}
 
