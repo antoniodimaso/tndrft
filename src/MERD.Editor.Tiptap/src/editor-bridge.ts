@@ -75,20 +75,22 @@ export function createEditorBridge(
 
   function installPluginApi(): void {
     window.merdPluginApi = {
-      send(pluginId: string, messageType: string, data: unknown = null): void {
-        send('pluginMessage', createPluginEnvelope(
-          pluginId,
-          messageType,
-          data,
-          context(),
-          guid().replaceAll('-', ''),
-        ) as JsonRecord)
-      },
+      send: sendPluginMessage,
     }
     for (const queued of window.__merdQueuedPluginMessages ?? []) {
       window.merdPluginApi.send(queued.pluginId, queued.messageType, queued.data)
     }
     window.__merdQueuedPluginMessages = []
+  }
+
+  function sendPluginMessage(pluginId: string, messageType: string, data: unknown = null): void {
+    send('pluginMessage', createPluginEnvelope(
+      pluginId,
+      messageType,
+      data,
+      context(),
+      guid().replaceAll('-', ''),
+    ) as JsonRecord)
   }
 
   function installGlobalErrorHandlers(): void {
@@ -132,6 +134,7 @@ export function createEditorBridge(
     send,
     acknowledge,
     sendSnapshot,
+    sendPluginMessage,
     reportEditorError,
     setLastInboundMessage: (message: EditorEnvelope) => { lastInboundMessage = message },
     installPluginApi,

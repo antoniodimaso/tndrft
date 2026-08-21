@@ -233,6 +233,64 @@ internal sealed class MerdPluginContextFactory(
 
         public bool IsPageSelected => _editor.IsAttached && _session.CurrentPageNodeId is not null;
 
+        public async ValueTask<PluginOperationResult<PluginEditorSelectionSnapshot>> GetSelectionAsync(
+            CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!IsPageSelected || _session.CurrentPageNodeId is not Guid pageNodeId)
+            {
+                return PluginOperationResult.Failure<PluginEditorSelectionSnapshot>(
+                    "There is no active MERD page selection.");
+            }
+
+            var requestId = Guid.NewGuid().ToString("N");
+            var completion = new TaskCompletionSource<PluginEditorMessageReceivedEventArgs>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            EventHandler<PluginEditorMessageReceivedEventArgs>? handler = null;
+            handler = (_, message) =>
+            {
+                if (!string.Equals(message.MessageType, "selection", StringComparison.Ordinal)
+                    || !string.Equals(
+                        message.Payload["requestId"]?.GetValue<string>(),
+                        requestId,
+                        StringComparison.Ordinal))
+                {
+                    return;
+                }
+                completion.TrySetResult(message);
+            };
+
+            MessageReceived += handler;
+            try
+            {
+                _editorHost().ExecuteEditorCommand(
+                    "getSelection",
+                    new { pluginId = _pluginId, requestId });
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeout.CancelAfter(TimeSpan.FromSeconds(5));
+                var message = await completion.Task.WaitAsync(timeout.Token).ConfigureAwait(true);
+                var payload = message.Payload.ToJsonObject();
+                return PluginOperationResult.Success(new PluginEditorSelectionSnapshot(
+                    pageNodeId,
+                    payload["text"]?.GetValue<string>() ?? string.Empty,
+                    payload["isCollapsed"]?.GetValue<bool>() ?? true));
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                return PluginOperationResult.Failure<PluginEditorSelectionSnapshot>(
+                    "The editor selection request timed out.");
+            }
+            catch (Exception exception) when (exception is InvalidOperationException or System.Text.Json.JsonException)
+            {
+                return PluginOperationResult.Failure<PluginEditorSelectionSnapshot>(
+                    $"The editor returned an invalid selection: {exception.Message}");
+            }
+            finally
+            {
+                MessageReceived -= handler;
+            }
+        }
+
         private void OnMessageReceived(object? sender, MerdEditorPluginMessageEventArgs message)
         {
             if (string.Equals(message.PluginId, _pluginId, StringComparison.Ordinal)
@@ -274,6 +332,34 @@ internal sealed class MerdPluginContextFactory(
                 case ExecutePluginEditorActionRequest action:
                     _editorHost().ExecuteEditorCommand(action.ActionId, action.Argument?.ToJsonObject());
                     break;
+                case ApplyPluginInlineMarkRequest apply:
+                    _editorHost().ExecuteEditorCommand(
+                        "applyPluginInlineMark",
+                        CreateInlineMarkArgument(apply.AnnotationId, apply.TypeId, apply.SchemaVersion, apply.Payload));
+                    break;
+                case InsertPluginInlineMarkTextRequest insertMark:
+                    var insertMarkArgument = CreateInlineMarkArgument(
+                        insertMark.AnnotationId,
+                        insertMark.TypeId,
+                        insertMark.SchemaVersion,
+                        insertMark.Payload);
+                    insertMarkArgument["text"] = insertMark.Text;
+                    insertMarkArgument["placement"] = insertMark.Placement.ToString();
+                    _editorHost().ExecuteEditorCommand("insertPluginInlineMark", insertMarkArgument);
+                    break;
+                case UpdatePluginInlineMarkRequest update:
+                    _editorHost().ExecuteEditorCommand(
+                        "updatePluginInlineMark",
+                        CreateInlineMarkArgument(update.AnnotationId, update.TypeId, update.SchemaVersion, update.Payload));
+                    break;
+                case RemovePluginInlineMarkRequest remove:
+                    _editorHost().ExecuteEditorCommand(
+                        "removePluginInlineMark",
+                        new System.Text.Json.Nodes.JsonObject
+                        {
+                            ["annotationId"] = remove.AnnotationId.ToString("D")
+                        });
+                    break;
                 case SendPluginEditorMessageRequest message:
                     _editor.Send(_pluginId, message.MessageType, message.Payload.ToJsonObject(), message.ContractVersion);
                     break;
@@ -291,6 +377,22 @@ internal sealed class MerdPluginContextFactory(
                         $"Unsupported editor request '{request.GetType().Name}'."));
             }
             return ValueTask.FromResult(PluginOperationResult.Success());
+        }
+
+        private System.Text.Json.Nodes.JsonObject CreateInlineMarkArgument(
+            Guid annotationId,
+            string typeId,
+            int schemaVersion,
+            PluginPayload payload)
+        {
+            return new System.Text.Json.Nodes.JsonObject
+            {
+                ["annotationId"] = annotationId.ToString("D"),
+                ["pluginId"] = _pluginId,
+                ["typeId"] = typeId,
+                ["schemaVersion"] = schemaVersion,
+                ["data"] = payload.ToJsonObject()
+            };
         }
 
         public void Dispose()

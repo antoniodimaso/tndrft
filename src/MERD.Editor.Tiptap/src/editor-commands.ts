@@ -1,5 +1,8 @@
 import type { Editor } from '@tiptap/core'
+import { TextSelection } from '@tiptap/pm/state'
 import type { JsonRecord } from './editor-contracts'
+
+type PluginMessageSender = (pluginId: string, messageType: string, data?: unknown) => void
 
 export function executeEditorCommand(
   editor: Editor,
@@ -8,6 +11,7 @@ export function executeEditorCommand(
   send: (type: string, payload?: JsonRecord | null) => void,
   status: () => JsonRecord,
   refreshMetrics: () => void,
+  sendPluginMessage: PluginMessageSender = () => {},
 ): void {
   const chain = editor.chain().focus()
   switch (command) {
@@ -58,9 +62,109 @@ export function executeEditorCommand(
         }))
       break
     case 'setParagraphRole': setParagraphRole(editor, String(argument ?? 'Normal')); break
+    case 'getSelection': getSelection(editor, argument, sendPluginMessage); break
+    case 'applyPluginInlineMark': applyPluginMark(editor, argument); break
+    case 'insertPluginInlineMark': insertPluginMarkedText(editor, argument); refreshMetrics(); break
+    case 'updatePluginInlineMark': updatePluginMark(editor, argument); break
+    case 'removePluginInlineMark': removePluginMark(editor, argument); break
     case 'revealAnnotation': revealAnnotation(editor, argument); break
   }
   send('statusChanged', status())
+}
+
+export function applyPluginMark(editor: Editor, argument: unknown): void {
+  const attributes = pluginMarkAttributes(argument)
+  if (!attributes) return
+  editor.chain().setMark('pluginMark', attributes).run()
+}
+
+export function insertPluginMarkedText(editor: Editor, argument: unknown): void {
+  const attributes = pluginMarkAttributes(argument)
+  const text = argument && typeof argument === 'object'
+    ? String((argument as JsonRecord).text ?? '')
+    : ''
+  if (!attributes || !text) return
+
+  const markType = editor.schema.marks.pluginMark
+  if (!markType) return
+  const { state, view } = editor
+  const { from, to } = state.selection
+  const transaction = state.tr.insertText(text, from, to)
+  const end = from + text.length
+  transaction.addMark(from, end, markType.create(attributes))
+  transaction.setSelection(TextSelection.near(transaction.doc.resolve(end)))
+  view.dispatch(transaction.scrollIntoView())
+  view.focus()
+}
+
+export function updatePluginMark(editor: Editor, argument: unknown): void {
+  const annotationId = annotationIdFrom(argument)
+  const attributes = pluginMarkAttributes(argument)
+  if (!annotationId || !attributes) return
+
+  const markType = editor.schema.marks.pluginMark
+  if (!markType) return
+  const transaction = editor.state.tr
+  editor.state.doc.nodesBetween(0, editor.state.doc.content.size, (node, position) => {
+    if (!node.isText) return
+    for (const mark of node.marks) {
+      if (mark.type.name !== 'pluginMark' || String(mark.attrs.annotationId ?? '') !== annotationId) continue
+      transaction.removeMark(position, position + node.nodeSize, mark)
+      transaction.addMark(position, position + node.nodeSize, markType.create(attributes))
+    }
+  })
+  if (transaction.docChanged) editor.view.dispatch(transaction)
+}
+
+export function removePluginMark(editor: Editor, argument: unknown): void {
+  const annotationId = annotationIdFrom(argument)
+  if (!annotationId) return
+
+  const transaction = editor.state.tr
+  editor.state.doc.nodesBetween(0, editor.state.doc.content.size, (node, position) => {
+    if (!node.isText) return
+    for (const mark of node.marks) {
+      if (mark.type.name === 'pluginMark' && String(mark.attrs.annotationId ?? '') === annotationId) {
+        transaction.removeMark(position, position + node.nodeSize, mark)
+      }
+    }
+  })
+  if (transaction.docChanged) editor.view.dispatch(transaction)
+}
+
+function getSelection(editor: Editor, argument: unknown, sendPluginMessage: PluginMessageSender): void {
+  if (!argument || typeof argument !== 'object') return
+  const pluginId = String((argument as JsonRecord).pluginId ?? '')
+  const requestId = String((argument as JsonRecord).requestId ?? '')
+  if (!pluginId || !requestId) return
+
+  const { selection } = editor.state
+  sendPluginMessage(pluginId, 'selection', {
+    requestId,
+    text: editor.state.doc.textBetween(selection.from, selection.to, '\n'),
+    isCollapsed: selection.empty,
+  })
+}
+
+function annotationIdFrom(argument: unknown): string {
+  if (!argument || typeof argument !== 'object') return ''
+  return String((argument as JsonRecord).annotationId ?? '')
+}
+
+function pluginMarkAttributes(argument: unknown): JsonRecord | null {
+  if (!argument || typeof argument !== 'object') return null
+  const value = argument as JsonRecord
+  const annotationId = String(value.annotationId ?? '')
+  const pluginId = String(value.pluginId ?? '')
+  const typeId = String(value.typeId ?? '')
+  const schemaVersion = Number(value.schemaVersion ?? 1)
+  if (!annotationId || !pluginId || !typeId || !Number.isSafeInteger(schemaVersion) || schemaVersion < 1) {
+    return null
+  }
+  const data = value.data && typeof value.data === 'object' && !Array.isArray(value.data)
+    ? value.data
+    : {}
+  return { annotationId, pluginId, typeId, schemaVersion, data }
 }
 
 function revealAnnotation(editor: Editor, argument: unknown): void {

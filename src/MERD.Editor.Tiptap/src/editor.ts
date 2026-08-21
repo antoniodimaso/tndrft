@@ -39,7 +39,7 @@ const bridge = createEditorBridge(protocolVersion, () => ({
   pageId: currentPageId,
   generation: currentGeneration,
 }))
-const { send, acknowledge, sendSnapshot, reportEditorError } = bridge
+const { send, acknowledge, sendSnapshot, sendPluginMessage, reportEditorError } = bridge
 bridge.installPluginApi()
 const transfers = new EditorTransferRuntime(setDocument)
 
@@ -320,6 +320,7 @@ function receive(message: EditorEnvelope): void {
           send,
           status,
           refreshTextMetrics,
+          sendPluginMessage,
         )
         break
       case 'setTheme': setTheme(payload); break

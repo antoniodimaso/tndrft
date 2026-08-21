@@ -84,3 +84,96 @@ test('paste refreshes metrics on success and reports clipboard failure', async (
     else Reflect.deleteProperty(globalThis, 'navigator')
   }
 })
+
+test('generic inline mark apply command preserves the selected text', () => {
+  const calls: Array<[string, ...unknown[]]> = []
+  const chain = new Proxy({}, {
+    get: (_target, property) => (...arguments_: unknown[]) => {
+      calls.push([String(property), ...arguments_])
+      return chain
+    },
+  })
+  const editor = {
+    chain: () => chain,
+    schema: { marks: { pluginMark: { create: (attrs: unknown) => attrs } } },
+    state: {
+      doc: {
+        content: { size: 0 },
+        nodesBetween: () => {},
+      },
+      selection: { from: 1, to: 1, empty: true },
+      tr: { docChanged: false },
+    },
+    view: { dispatch: () => {}, focus: () => {} },
+  } as any
+
+  executeEditorCommand(editor, 'applyPluginInlineMark', {
+    annotationId: 'anchor-1', pluginId: 'test.hyperlinks', typeId: 'hyperlink',
+    schemaVersion: 1, data: { target: 'url' },
+  }, () => {}, () => ({}), () => {})
+  assert.deepEqual(calls.slice(0, 3), [
+    ['focus'],
+    ['setMark', 'pluginMark', {
+      annotationId: 'anchor-1', pluginId: 'test.hyperlinks', typeId: 'hyperlink',
+      schemaVersion: 1, data: { target: 'url' },
+    }],
+    ['run'],
+  ])
+})
+
+test('generic inline mark update and remove commands affect every matching occurrence', () => {
+  const operations: string[] = []
+  const mark = { type: { name: 'pluginMark' }, attrs: { annotationId: 'anchor-1' } }
+  const node = { isText: true, nodeSize: 5, marks: [mark] }
+  const transaction: any = {
+    docChanged: false,
+    removeMark: () => { operations.push('remove'); transaction.docChanged = true; return transaction },
+    addMark: () => { operations.push('add'); transaction.docChanged = true; return transaction },
+  }
+  const editor = {
+    chain: () => ({ focus: () => ({}) }),
+    schema: { marks: { pluginMark: { create: (attrs: unknown) => attrs } } },
+    state: {
+      doc: {
+        content: { size: 10 },
+        nodesBetween: (_from: number, _to: number, callback: (value: typeof node, position: number) => void) => callback(node, 2),
+      },
+      tr: transaction,
+    },
+    view: { dispatch: () => operations.push('dispatch') },
+  } as any
+
+  executeEditorCommand(editor, 'updatePluginInlineMark', {
+    annotationId: 'anchor-1', pluginId: 'test.hyperlinks', typeId: 'hyperlink',
+    schemaVersion: 1, data: { target: 'page' },
+  }, () => {}, () => ({}), () => {})
+  assert.deepEqual(operations, ['remove', 'add', 'dispatch'])
+
+  operations.length = 0
+  transaction.docChanged = false
+  executeEditorCommand(editor, 'removePluginInlineMark', { annotationId: 'anchor-1' },
+    () => {}, () => ({}), () => {})
+  assert.deepEqual(operations, ['remove', 'dispatch'])
+})
+
+test('selection command replies through the generic plug-in message envelope', () => {
+  const messages: unknown[] = []
+  const editor = {
+    chain: () => ({ focus: () => ({}) }),
+    state: {
+      selection: { from: 1, to: 6, empty: false },
+      doc: { textBetween: () => 'selected text' },
+    },
+  } as any
+
+  executeEditorCommand(editor, 'getSelection', {
+    pluginId: 'test.hyperlinks', requestId: 'request-1',
+  }, () => {}, () => ({}), () => {},
+  (pluginId, messageType, data) => messages.push([pluginId, messageType, data]))
+
+  assert.deepEqual(messages, [[
+    'test.hyperlinks',
+    'selection',
+    { requestId: 'request-1', text: 'selected text', isCollapsed: false },
+  ]])
+})

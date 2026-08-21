@@ -200,6 +200,7 @@ const Subscript = Mark.create({
 const PluginMark = Mark.create({
   name: 'pluginMark',
   inclusive: false,
+  excludes: '',
   addAttributes() {
     return {
       annotationId: { default: null },
