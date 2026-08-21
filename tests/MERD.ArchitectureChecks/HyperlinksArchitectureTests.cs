@@ -25,6 +25,10 @@ public sealed class HyperlinksArchitectureTests
         Assert.Equal("antoniodim.merd.hyperlinks", manifest.RootElement.GetProperty("id").GetString());
         Assert.Equal("MERD.Plugin.Hyperlinks.dll",
             manifest.RootElement.GetProperty("entryPoint").GetProperty("assembly").GetString());
+        Assert.Contains(
+            "document-content",
+            manifest.RootElement.GetProperty("capabilities").EnumerateArray().Select(value => value.GetString()),
+            StringComparer.Ordinal);
         var extension = Assert.Single(manifest.RootElement.GetProperty("editorExtensions").EnumerateArray());
         Assert.True(File.Exists(Path.Combine(packageRoot, "bundle", extension.GetProperty("script").GetString()!)));
         Assert.True(File.Exists(Path.Combine(packageRoot, "bundle", extension.GetProperty("style").GetString()!)));
