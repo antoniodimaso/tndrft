@@ -60,7 +60,7 @@ public sealed class HyperlinksPlugin :
             "Named _Anchor…", CreateAnchorCommandId, 152));
         registry.AddToolbarItem(new PluginToolbarItemContribution(
             PluginId + ".toolbar.create-url", "insert", CreateUrlCommandId,
-            "Create external hyperlink", 150, Text: "Link"));
+            "Create external hyperlink", 250, Text: "Link"));
         registry.AddPanel(new PluginPanelContribution(
             "hyperlinks", "Hyperlinks", PluginPanelPlacement.Right, 360, 150));
         registry.AddMarkdownProjection(new PluginMarkdownProjectionContribution(
