@@ -11,6 +11,7 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using MERD.Plugin.SDK;
 using MERD.Plugin.UI.Contracts;
 
@@ -226,7 +227,7 @@ internal sealed class NavigationPanel : UserControl, IDisposable
         while (visual is not null)
         {
             if (visual is TreeViewItem item) return item;
-            visual = visual.VisualParent;
+            visual = visual.GetVisualParent();
         }
 
         return null;
