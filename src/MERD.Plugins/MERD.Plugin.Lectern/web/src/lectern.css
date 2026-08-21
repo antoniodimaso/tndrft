@@ -1,11 +1,12 @@
 :root {
   color-scheme: light;
-  --lectern-workspace: #d7d7d7;
+  --lectern-workspace: #e1e1e1;
   --lectern-page: #ffffff;
   --lectern-ink: #202020;
   --lectern-muted: #666666;
-  --lectern-surface: #f4f4f4;
-  --lectern-border: #c7c7c7;
+  --lectern-surface: #ffffff;
+  --lectern-control: #f3f3f3;
+  --lectern-border: #d1d1d1;
   --lectern-selection: #316ac5;
   --lectern-selection-text: #ffffff;
   --lectern-shadow: rgba(0, 0, 0, 0.24);
@@ -24,7 +25,7 @@ body {
 
 #viewerContainer {
   position: absolute;
-  inset: 42px 0 0;
+  inset: 0 0 30px;
   overflow: auto;
   background: var(--lectern-workspace);
   outline: none;
@@ -32,37 +33,61 @@ body {
 
 .toolbar {
   position: absolute;
-  inset: 0 0 auto;
+  inset: auto 0 0;
   z-index: 30;
   display: flex;
   align-items: center;
-  gap: 6px;
-  height: 42px;
-  padding: 5px 8px;
+  justify-content: space-between;
+  height: 30px;
+  padding: 2px 6px;
   box-sizing: border-box;
   background: var(--lectern-surface);
-  border-bottom: 1px solid var(--lectern-border);
+  border-top: 1px solid var(--lectern-border);
   color: var(--lectern-ink);
   user-select: none;
+}
+
+.status-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 100%;
+}
+
+.status-page-group {
+  margin-left: 4px;
+}
+
+.status-zoom-group {
+  margin-left: auto;
+  margin-right: 4px;
+}
+
+.status-label {
+  color: var(--lectern-ink);
+  opacity: 0.72;
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 .toolbar-button,
 .zoom-select,
 .page-control input {
-  min-height: 28px;
+  min-height: 24px;
   box-sizing: border-box;
   border: 1px solid var(--lectern-border);
-  border-radius: 3px;
-  background: var(--lectern-page);
+  border-radius: 4px;
+  background: var(--lectern-control);
   color: var(--lectern-ink);
-  font: inherit;
+  font: 12px Inter, "Segoe UI", sans-serif;
 }
 
 .toolbar-button {
-  width: 30px;
+  width: 24px;
   padding: 0;
-  font-size: 19px;
-  line-height: 24px;
+  font-size: 17px;
+  line-height: 20px;
   cursor: pointer;
 }
 
@@ -88,22 +113,18 @@ body {
 }
 
 .page-control input {
-  width: 48px;
-  padding: 3px 5px;
+  width: 42px;
+  padding: 1px 5px;
   text-align: right;
+  background: var(--lectern-page);
 }
 
 .zoom-select {
-  min-width: 88px;
-  padding: 3px 7px;
+  width: 78px;
+  min-width: 78px;
+  padding: 1px 6px;
+  background: var(--lectern-page);
   cursor: pointer;
-}
-
-.toolbar-separator {
-  width: 1px;
-  height: 22px;
-  margin: 0 3px;
-  background: var(--lectern-border);
 }
 
 .pdfViewer {
@@ -135,7 +156,7 @@ body {
 
 .state-panel {
   position: absolute;
-  inset: 42px 0 0;
+  inset: 0 0 30px;
   z-index: 20;
   display: flex;
   flex-direction: column;

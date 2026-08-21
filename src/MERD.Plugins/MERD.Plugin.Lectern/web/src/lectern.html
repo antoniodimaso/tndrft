@@ -8,31 +8,35 @@
   <link rel="stylesheet" href="lectern.css" />
 </head>
 <body>
-  <div id="toolbar" class="toolbar" role="toolbar" aria-label="PDF controls">
-    <button id="previousPage" class="toolbar-button" type="button" title="Previous page" aria-label="Previous page">‹</button>
-    <label class="page-control" for="pageNumber">
-      <span>Page</span>
+  <div id="toolbar" class="toolbar status-bar" role="toolbar" aria-label="PDF controls">
+    <div class="status-group status-page-group">
+      <span class="status-label">Page</span>
+      <button id="previousPage" class="toolbar-button" type="button" title="Previous page" aria-label="Previous page">‹</button>
+      <label class="page-control" for="pageNumber">
       <input id="pageNumber" type="number" min="1" step="1" value="1" inputmode="numeric" aria-label="Current page" />
       <span aria-hidden="true">/</span>
       <span id="pageCount" aria-label="Page count">0</span>
-    </label>
-    <button id="nextPage" class="toolbar-button" type="button" title="Next page" aria-label="Next page">›</button>
-    <span class="toolbar-separator" aria-hidden="true"></span>
-    <button id="zoomOut" class="toolbar-button" type="button" title="Zoom out" aria-label="Zoom out">−</button>
-    <select id="zoomSelect" class="zoom-select" aria-label="Zoom">
-      <option value="25">25%</option>
-      <option value="50">50%</option>
-      <option value="75">75%</option>
-      <option value="85">85%</option>
-      <option value="100" selected>100%</option>
-      <option value="125">125%</option>
-      <option value="150">150%</option>
-      <option value="175">175%</option>
-      <option value="200">200%</option>
-      <option value="page-fit">Fit page</option>
-      <option value="page-width">Fit width</option>
-    </select>
-    <button id="zoomIn" class="toolbar-button" type="button" title="Zoom in" aria-label="Zoom in">+</button>
+      </label>
+      <button id="nextPage" class="toolbar-button" type="button" title="Next page" aria-label="Next page">›</button>
+    </div>
+    <div class="status-group status-zoom-group">
+      <span class="status-label">Zoom</span>
+      <button id="zoomOut" class="toolbar-button" type="button" title="Zoom out" aria-label="Zoom out">−</button>
+      <select id="zoomSelect" class="zoom-select" aria-label="Zoom">
+        <option value="25">25%</option>
+        <option value="50">50%</option>
+        <option value="75">75%</option>
+        <option value="85">85%</option>
+        <option value="100" selected>100%</option>
+        <option value="125">125%</option>
+        <option value="150">150%</option>
+        <option value="175">175%</option>
+        <option value="200">200%</option>
+        <option value="page-fit">Fit page</option>
+        <option value="page-width">Fit width</option>
+      </select>
+      <button id="zoomIn" class="toolbar-button" type="button" title="Zoom in" aria-label="Zoom in">+</button>
+    </div>
   </div>
   <div id="viewerContainer" tabindex="0" aria-label="PDF viewer">
     <div id="viewer" class="pdfViewer"></div>
