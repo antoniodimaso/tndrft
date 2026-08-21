@@ -58,6 +58,8 @@ public sealed class LecternWebBoundaryTests
             root, "src", "MERD.Avalonia", "Docking", "ToolPanelManager.cs"));
         var panelHost = File.ReadAllText(Path.Combine(
             root, "src", "MERD.Avalonia", "Docking", "ToolPanelHost.axaml.cs"));
+        var floatingHost = File.ReadAllText(Path.Combine(
+            root, "src", "MERD.Avalonia", "Docking", "FloatingToolPanelWindow.axaml.cs"));
         var lectern = File.ReadAllText(Path.Combine(
             root, "src", "MERD.Plugins", "MERD.Plugin.Lectern", "LecternPanel.cs"));
         var navigation = File.ReadAllText(Path.Combine(
@@ -68,7 +70,9 @@ public sealed class LecternWebBoundaryTests
         Assert.Contains("IPluginPanelVisibilityAware", contracts, StringComparison.Ordinal);
         Assert.Contains("IPluginPanelHeaderActionProvider", panelHost, StringComparison.Ordinal);
         Assert.Contains("IPluginPanelReparentingAware", manager, StringComparison.Ordinal);
-        Assert.Contains("IPluginPanelVisibilityAware", manager, StringComparison.Ordinal);
+        Assert.Contains("IPluginPanelVisibilityAware", panelHost, StringComparison.Ordinal);
+        Assert.Contains("IPluginPanelVisibilityAware", floatingHost, StringComparison.Ordinal);
+        Assert.Contains("placement != ToolPanelPlacement.Hidden", manager, StringComparison.Ordinal);
         Assert.Contains("IPluginPanelHeaderActionProvider", lectern, StringComparison.Ordinal);
         Assert.Contains("IPluginPanelHeaderActionProvider", navigation, StringComparison.Ordinal);
         Assert.Contains("_viewer.BeginReparenting(true)", lectern, StringComparison.Ordinal);

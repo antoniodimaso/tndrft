@@ -36,12 +36,6 @@ public sealed partial class ToolPanelHost : UserControl
             return null;
         }
 
-        if (_activePanelId == id)
-        {
-            PanelContent.Content = null;
-            PanelHeaderAction.Content = null;
-        }
-
         _panels.Remove(panel);
         _activePanelId = _panels.LastOrDefault()?.Id;
         RebuildTabs();
@@ -81,11 +75,34 @@ public sealed partial class ToolPanelHost : UserControl
         }
 
         var active = _panels.FirstOrDefault(panel => panel.Id == _activePanelId);
-        PanelContent.Content = active?.Content;
-        PanelHeaderAction.Content = active?.Content is IPluginPanelHeaderActionProvider actionProvider
+        SetDisplayedPanel(active?.Content);
+        IsVisible = _panels.Count != 0;
+    }
+
+    private void SetDisplayedPanel(Control? content)
+    {
+        var current = PanelContent.Content as Control;
+        if (ReferenceEquals(current, content))
+        {
+            return;
+        }
+
+        if (current is IPluginPanelVisibilityAware hidingAware)
+        {
+            hidingAware.OnPanelHiding();
+        }
+
+        PanelHeaderAction.Content = null;
+        PanelContent.Content = null;
+        PanelContent.Content = content;
+        PanelHeaderAction.Content = content is IPluginPanelHeaderActionProvider actionProvider
             ? actionProvider.CreateHeaderAction()
             : null;
-        IsVisible = _panels.Count != 0;
+
+        if (content is IPluginPanelVisibilityAware shownAware)
+        {
+            shownAware.OnPanelShown();
+        }
     }
 
     private void OnTabClick(object? sender, RoutedEventArgs e)

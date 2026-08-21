@@ -246,14 +246,9 @@ public sealed class ToolPanelManager : IDisposable
         }
 
         CaptureCurrentSize(panel);
-        var wasHidden = panel.Placement == ToolPanelPlacement.Hidden;
-        if (placement == ToolPanelPlacement.Hidden && panel.Content is IPluginPanelVisibilityAware hidingAware)
-        {
-            hidingAware.OnPanelHiding();
-        }
-
         IDisposable? reparenting = null;
-        if ((panel.Placement != ToolPanelPlacement.Hidden || panel.IsParked)
+        if (panel.Placement != ToolPanelPlacement.Hidden
+            && placement != ToolPanelPlacement.Hidden
             && panel.Content is IPluginPanelReparentingAware reparentingAware)
         {
             reparenting = reparentingAware.BeginReparenting();
@@ -285,10 +280,6 @@ public sealed class ToolPanelManager : IDisposable
         }
 
         panel.Placement = placement;
-        if (wasHidden && placement != ToolPanelPlacement.Hidden && panel.Content is IPluginPanelVisibilityAware shownAware)
-        {
-            shownAware.OnPanelShown();
-        }
         UpdateGrid();
         if (save) SaveLayout();
         LayoutChanged?.Invoke(this, EventArgs.Empty);

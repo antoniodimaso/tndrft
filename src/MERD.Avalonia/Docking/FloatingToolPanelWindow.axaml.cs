@@ -9,6 +9,7 @@ public sealed partial class FloatingToolPanelWindow : Window
     public FloatingToolPanelWindow()
     {
         InitializeComponent();
+        Opened += OnWindowOpened;
         Closing += OnWindowClosing;
     }
 
@@ -31,8 +32,21 @@ public sealed partial class FloatingToolPanelWindow : Window
 
     public void DetachContent()
     {
+        if (PanelContent.Content is IPluginPanelVisibilityAware visibilityAware)
+        {
+            visibilityAware.OnPanelHiding();
+        }
+
         PanelContent.Content = null;
         PanelHeaderAction.Content = null;
+    }
+
+    private void OnWindowOpened(object? sender, EventArgs e)
+    {
+        if (PanelContent.Content is IPluginPanelVisibilityAware visibilityAware)
+        {
+            visibilityAware.OnPanelShown();
+        }
     }
 
     private void OnDockLeft(object? sender, RoutedEventArgs e)
