@@ -15,12 +15,14 @@
                  TextWrapping="Wrap"
                  Foreground="{DynamicResource MerdMutedTextBrush}" />
       <Border BorderBrush="{DynamicResource MerdBorderBrush}" BorderThickness="1" Padding="8,6">
-        <Grid ColumnDefinitions="70,*,120,170,100">
+        <Grid ColumnDefinitions="70,*,92,84,100,170,100">
           <TextBlock Grid.Column="0" Text="Enabled" FontWeight="SemiBold" />
           <TextBlock Grid.Column="1" Text="Name" FontWeight="SemiBold" />
-          <TextBlock Grid.Column="2" Text="Origin" FontWeight="SemiBold" />
-          <TextBlock Grid.Column="3" Text="Author" FontWeight="SemiBold" />
-          <TextBlock Grid.Column="4" Text="Version" FontWeight="SemiBold" />
+          <TextBlock Grid.Column="2" Text="Load Order" FontWeight="SemiBold" />
+          <TextBlock Grid.Column="3" Text="Move" FontWeight="SemiBold" />
+          <TextBlock Grid.Column="4" Text="Origin" FontWeight="SemiBold" />
+          <TextBlock Grid.Column="5" Text="Author" FontWeight="SemiBold" />
+          <TextBlock Grid.Column="6" Text="Version" FontWeight="SemiBold" />
         </Grid>
       </Border>
     </StackPanel>
@@ -31,14 +33,18 @@
       </ScrollViewer>
     </Border>
 
-    <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
-      <TextBlock x:Name="RestartMessage"
-                 Grid.Column="0"
-                 Text="Restart MERD to apply changes."
-                 IsVisible="False"
-                 VerticalAlignment="Center"
-                 FontWeight="SemiBold"
-                 Foreground="{DynamicResource MerdAccentBrush}" />
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" Margin="0,4,0,0">
+      <StackPanel Grid.Column="0" Spacing="2">
+        <TextBlock x:Name="RestartMessage"
+                   Text="Restart MERD to apply changes."
+                   IsVisible="False"
+                   FontWeight="SemiBold"
+                   Foreground="{DynamicResource MerdAccentBrush}" />
+        <TextBlock Text="*Load Order only affects the order in which plug-in contributions appear on the toolbar. It does not affect plug-in startup, dependencies, or command execution.*"
+                   TextWrapping="Wrap"
+                   FontStyle="Italic"
+                   Foreground="{DynamicResource MerdMutedTextBrush}" />
+      </StackPanel>
       <Button Grid.Column="1" Content="Close" MinWidth="90" IsDefault="True" Click="OnCloseClick" />
     </Grid>
   </Grid>
