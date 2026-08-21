@@ -19,6 +19,7 @@ internal sealed class LecternPanel : UserControl, IDisposable
         TaskCreationOptions.RunContinuationsAsynchronously);
     private Task? _stageTask;
     private string? _bundleDirectory;
+    private bool _adapterReady;
     private bool _navigationStarted;
     private bool _disposed;
 
@@ -221,11 +222,15 @@ internal sealed class LecternPanel : UserControl, IDisposable
         }
     }
 
-    private void OnAdapterCreated(object? sender, EventArgs e) => NavigateViewerIfReady();
+    private void OnAdapterCreated(object? sender, EventArgs e)
+    {
+        _adapterReady = true;
+        NavigateViewerIfReady();
+    }
 
     private void NavigateViewerIfReady()
     {
-        if (_bundleDirectory is null || _navigationStarted || _disposed) return;
+        if (!_adapterReady || _bundleDirectory is null || _navigationStarted || _disposed) return;
         var htmlPath = Path.Combine(_bundleDirectory, "lectern.html");
         if (!File.Exists(htmlPath))
         {
@@ -233,7 +238,7 @@ internal sealed class LecternPanel : UserControl, IDisposable
             return;
         }
         _navigationStarted = true;
-        _viewer.Navigate(new Uri(htmlPath));
+        _viewer.Navigate(new Uri(Path.GetFullPath(htmlPath), UriKind.Absolute));
     }
 
     private void OnNavigationCompleted(object? sender, WebViewNavigationCompletedEventArgs e)
@@ -282,6 +287,7 @@ internal sealed class LecternPanel : UserControl, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        _adapterReady = false;
         _viewer.AdapterCreated -= OnAdapterCreated;
         _viewer.NavigationCompleted -= OnNavigationCompleted;
         _viewerReady.TrySetCanceled();

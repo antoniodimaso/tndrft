@@ -113695,6 +113695,14 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
   var loadingDetail = document.querySelector("#loadingDetail");
   var errorState = document.querySelector("#errorState");
   var errorDetail = document.querySelector("#errorDetail");
+  var previousPageButton = document.querySelector("#previousPage");
+  var nextPageButton = document.querySelector("#nextPage");
+  var pageNumberInput = document.querySelector("#pageNumber");
+  var pageCountLabel = document.querySelector("#pageCount");
+  var zoomOutButton = document.querySelector("#zoomOut");
+  var zoomSelect = document.querySelector("#zoomSelect");
+  var zoomInButton = document.querySelector("#zoomIn");
+  var zoomLevels = [25, 50, 75, 85, 100, 125, 150, 175, 200];
   function assetUrl(relativePath) {
     return new URL(relativePath, document.baseURI).toString();
   }
@@ -113753,6 +113761,7 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
     for (const element of [emptyState, loadingState, errorState]) {
       element.classList.toggle("hidden", element !== target);
     }
+    updateToolbar();
   }
   function showError(error, loadId = currentLoadId) {
     const message = errorMessage(error);
@@ -113762,6 +113771,53 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
   }
   function clamp(value, minimum, maximum) {
     return Math.min(maximum, Math.max(minimum, value));
+  }
+  function updateToolbar() {
+    var _a3;
+    const pageCount = (_a3 = documentProxy == null ? void 0 : documentProxy.numPages) != null ? _a3 : 0;
+    const pageNumber = pageCount > 0 ? clamp(pdfViewer.currentPageNumber || 1, 1, pageCount) : 1;
+    const enabled = pageCount > 0;
+    pageNumberInput.value = String(pageNumber);
+    pageNumberInput.max = String(Math.max(pageCount, 1));
+    pageCountLabel.textContent = String(pageCount);
+    previousPageButton.disabled = !enabled || pageNumber <= 1;
+    nextPageButton.disabled = !enabled || pageNumber >= pageCount;
+    pageNumberInput.disabled = !enabled;
+    zoomOutButton.disabled = !enabled;
+    zoomSelect.disabled = !enabled;
+    zoomInButton.disabled = !enabled;
+    if (!enabled) {
+      zoomSelect.value = "100";
+      return;
+    }
+    const scaleValue = pdfViewer.currentScaleValue;
+    if (scaleValue === "page-fit" || scaleValue === "page-width") {
+      zoomSelect.value = scaleValue;
+      return;
+    }
+    const zoomPercent = Math.round((pdfViewer.currentScale || 1) * 100);
+    const nearest = zoomLevels.reduce((best, value) => Math.abs(value - zoomPercent) < Math.abs(best - zoomPercent) ? value : best, 100);
+    zoomSelect.value = String(nearest);
+  }
+  function goToPage(value) {
+    var _a3;
+    const pageCount = (_a3 = documentProxy == null ? void 0 : documentProxy.numPages) != null ? _a3 : 0;
+    if (pageCount === 0 || !Number.isFinite(value)) return;
+    pdfViewer.currentPageNumber = clamp(Math.trunc(value), 1, pageCount);
+    updateToolbar();
+    publishState(true);
+  }
+  function setZoomSelection(value) {
+    if (!documentProxy) return;
+    if (value === "page-fit" || value === "page-width") {
+      pdfViewer.currentScaleValue = value;
+    } else {
+      const zoomPercent = Number(value);
+      if (!Number.isFinite(zoomPercent)) return;
+      pdfViewer.currentScale = clamp(zoomPercent, 25, 200) / 100;
+    }
+    updateToolbar();
+    publishState(true);
   }
   function decodeBase64(value) {
     const binary = atob(value);
@@ -113829,6 +113885,7 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
     currentLoadId = "";
     pendingChunks = [];
     pendingLength = 0;
+    updateToolbar();
     try {
       pdfViewer.setDocument(null);
     } catch {
@@ -113927,6 +113984,7 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
     if (generation !== loadGeneration) return;
     showOnly(null);
     await restorePosition(options);
+    updateToolbar();
     const state = currentState();
     post({
       ...state,
@@ -113936,8 +113994,16 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
       pageCount: documentProxy.numPages
     });
   }
-  eventBus.on("pagechanging", () => publishState());
-  eventBus.on("scalechanging", () => publishState());
+  eventBus.on("pagechanging", () => {
+    updateToolbar();
+    publishState();
+  });
+  eventBus.on("scalechanging", () => {
+    updateToolbar();
+    publishState();
+  });
+  eventBus.on("pagesinit", updateToolbar);
+  eventBus.on("pagesloaded", updateToolbar);
   container.addEventListener("scroll", () => publishState(), { passive: true });
   container.addEventListener("pointerup", () => publishState(true));
   window.addEventListener("blur", () => publishState(true));
@@ -113952,8 +114018,31 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
     const currentIndex = levels.reduce((bestIndex, value, index) => Math.abs(value - current) < Math.abs(levels[bestIndex] - current) ? index : bestIndex, 0);
     const nextIndex = clamp(currentIndex + (event.deltaY < 0 ? 1 : -1), 0, levels.length - 1);
     pdfViewer.currentScale = levels[nextIndex] / 100;
+    updateToolbar();
     publishState(true);
   }, { passive: false });
+  previousPageButton.addEventListener("click", () => goToPage(pdfViewer.currentPageNumber - 1));
+  nextPageButton.addEventListener("click", () => goToPage(pdfViewer.currentPageNumber + 1));
+  pageNumberInput.addEventListener("change", () => goToPage(Number(pageNumberInput.value)));
+  pageNumberInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      goToPage(Number(pageNumberInput.value));
+    }
+  });
+  zoomOutButton.addEventListener("click", () => {
+    if (!documentProxy) return;
+    const current = Math.round((pdfViewer.currentScale || 1) * 100);
+    const next = zoomLevels.reduce((best, value) => value < current && value > best ? value : best, 25);
+    setZoomSelection(String(next));
+  });
+  zoomInButton.addEventListener("click", () => {
+    if (!documentProxy) return;
+    const current = Math.round((pdfViewer.currentScale || 1) * 100);
+    const next = zoomLevels.reduce((best, value) => value > current && value < best ? value : best, 200);
+    setZoomSelection(String(next));
+  });
+  zoomSelect.addEventListener("change", () => setZoomSelection(zoomSelect.value));
   new ResizeObserver(() => {
     if (documentProxy) pdfViewer.update();
   }).observe(container);
@@ -114001,6 +114090,7 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
     setZoom(zoomPercent) {
       if (!documentProxy || !Number.isFinite(zoomPercent)) return;
       pdfViewer.currentScale = clamp(zoomPercent, 25, 200) / 100;
+      updateToolbar();
       publishState(true);
     },
     requestState() {
@@ -114028,6 +114118,7 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
       announceReady();
     }
   };
+  updateToolbar();
   if (!announceReady()) {
     const readyTimer = window.setInterval(() => {
       if (announceReady()) window.clearInterval(readyTimer);

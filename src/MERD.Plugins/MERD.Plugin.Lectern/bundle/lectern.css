@@ -5418,13 +5418,80 @@ body {
 }
 #viewerContainer {
   position: absolute;
-  top: 0;
+  top: 42px;
   right: 0;
   bottom: 0;
   left: 0;
   overflow: auto;
   background: var(--lectern-workspace);
   outline: none;
+}
+.toolbar {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 42px;
+  padding: 5px 8px;
+  box-sizing: border-box;
+  background: var(--lectern-surface);
+  border-bottom: 1px solid var(--lectern-border);
+  color: var(--lectern-ink);
+  user-select: none;
+}
+.toolbar-button,
+.zoom-select,
+.page-control input {
+  min-height: 28px;
+  box-sizing: border-box;
+  border: 1px solid var(--lectern-border);
+  border-radius: 3px;
+  background: var(--lectern-page);
+  color: var(--lectern-ink);
+  font: inherit;
+}
+.toolbar-button {
+  width: 30px;
+  padding: 0;
+  font-size: 19px;
+  line-height: 24px;
+  cursor: pointer;
+}
+.toolbar-button:hover:not(:disabled),
+.zoom-select:hover:not(:disabled),
+.page-control input:hover:not(:disabled) {
+  border-color: var(--lectern-selection);
+}
+.toolbar-button:disabled,
+.zoom-select:disabled,
+.page-control input:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.page-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.page-control input {
+  width: 48px;
+  padding: 3px 5px;
+  text-align: right;
+}
+.zoom-select {
+  min-width: 88px;
+  padding: 3px 7px;
+  cursor: pointer;
+}
+.toolbar-separator {
+  width: 1px;
+  height: 22px;
+  margin: 0 3px;
+  background: var(--lectern-border);
 }
 .pdfViewer {
   padding: 16px 0 32px;
@@ -5450,7 +5517,7 @@ body {
 }
 .state-panel {
   position: absolute;
-  top: 0;
+  top: 42px;
   right: 0;
   bottom: 0;
   left: 0;

@@ -81,6 +81,15 @@ const loadingState = document.querySelector<HTMLDivElement>('#loadingState')!
 const loadingDetail = document.querySelector<HTMLSpanElement>('#loadingDetail')!
 const errorState = document.querySelector<HTMLDivElement>('#errorState')!
 const errorDetail = document.querySelector<HTMLSpanElement>('#errorDetail')!
+const previousPageButton = document.querySelector<HTMLButtonElement>('#previousPage')!
+const nextPageButton = document.querySelector<HTMLButtonElement>('#nextPage')!
+const pageNumberInput = document.querySelector<HTMLInputElement>('#pageNumber')!
+const pageCountLabel = document.querySelector<HTMLSpanElement>('#pageCount')!
+const zoomOutButton = document.querySelector<HTMLButtonElement>('#zoomOut')!
+const zoomSelect = document.querySelector<HTMLSelectElement>('#zoomSelect')!
+const zoomInButton = document.querySelector<HTMLButtonElement>('#zoomIn')!
+
+const zoomLevels = [25, 50, 75, 85, 100, 125, 150, 175, 200]
 
 function assetUrl(relativePath: string): string {
   return new URL(relativePath, document.baseURI).toString()
@@ -150,6 +159,7 @@ function showOnly(target: HTMLElement | null): void {
   for (const element of [emptyState, loadingState, errorState]) {
     element.classList.toggle('hidden', element !== target)
   }
+  updateToolbar()
 }
 
 function showError(error: unknown, loadId = currentLoadId): void {
@@ -161,6 +171,61 @@ function showError(error: unknown, loadId = currentLoadId): void {
 
 function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(maximum, Math.max(minimum, value))
+}
+
+function updateToolbar(): void {
+  const pageCount = documentProxy?.numPages ?? 0
+  const pageNumber = pageCount > 0
+    ? clamp(pdfViewer.currentPageNumber || 1, 1, pageCount)
+    : 1
+  const enabled = pageCount > 0
+
+  pageNumberInput.value = String(pageNumber)
+  pageNumberInput.max = String(Math.max(pageCount, 1))
+  pageCountLabel.textContent = String(pageCount)
+  previousPageButton.disabled = !enabled || pageNumber <= 1
+  nextPageButton.disabled = !enabled || pageNumber >= pageCount
+  pageNumberInput.disabled = !enabled
+  zoomOutButton.disabled = !enabled
+  zoomSelect.disabled = !enabled
+  zoomInButton.disabled = !enabled
+
+  if (!enabled) {
+    zoomSelect.value = '100'
+    return
+  }
+
+  const scaleValue = pdfViewer.currentScaleValue
+  if (scaleValue === 'page-fit' || scaleValue === 'page-width') {
+    zoomSelect.value = scaleValue
+    return
+  }
+
+  const zoomPercent = Math.round((pdfViewer.currentScale || 1) * 100)
+  const nearest = zoomLevels.reduce((best, value) =>
+    Math.abs(value - zoomPercent) < Math.abs(best - zoomPercent) ? value : best, 100)
+  zoomSelect.value = String(nearest)
+}
+
+function goToPage(value: number): void {
+  const pageCount = documentProxy?.numPages ?? 0
+  if (pageCount === 0 || !Number.isFinite(value)) return
+  pdfViewer.currentPageNumber = clamp(Math.trunc(value), 1, pageCount)
+  updateToolbar()
+  publishState(true)
+}
+
+function setZoomSelection(value: string): void {
+  if (!documentProxy) return
+  if (value === 'page-fit' || value === 'page-width') {
+    pdfViewer.currentScaleValue = value
+  } else {
+    const zoomPercent = Number(value)
+    if (!Number.isFinite(zoomPercent)) return
+    pdfViewer.currentScale = clamp(zoomPercent, 25, 200) / 100
+  }
+  updateToolbar()
+  publishState(true)
 }
 
 function decodeBase64(value: string): Uint8Array {
@@ -232,6 +297,7 @@ async function destroyDocument(): Promise<void> {
   currentLoadId = ''
   pendingChunks = []
   pendingLength = 0
+  updateToolbar()
 
   try {
     pdfViewer.setDocument(null)
@@ -341,6 +407,7 @@ async function openPendingDocument(generation: number): Promise<void> {
 
   showOnly(null)
   await restorePosition(options)
+  updateToolbar()
   const state = currentState()
   post({
     ...state,
@@ -351,8 +418,16 @@ async function openPendingDocument(generation: number): Promise<void> {
   })
 }
 
-eventBus.on('pagechanging', () => publishState())
-eventBus.on('scalechanging', () => publishState())
+eventBus.on('pagechanging', () => {
+  updateToolbar()
+  publishState()
+})
+eventBus.on('scalechanging', () => {
+  updateToolbar()
+  publishState()
+})
+eventBus.on('pagesinit', updateToolbar)
+eventBus.on('pagesloaded', updateToolbar)
 container.addEventListener('scroll', () => publishState(), { passive: true })
 container.addEventListener('pointerup', () => publishState(true))
 window.addEventListener('blur', () => publishState(true))
@@ -368,8 +443,32 @@ container.addEventListener('wheel', event => {
     Math.abs(value - current) < Math.abs(levels[bestIndex]! - current) ? index : bestIndex, 0)
   const nextIndex = clamp(currentIndex + (event.deltaY < 0 ? 1 : -1), 0, levels.length - 1)
   pdfViewer.currentScale = levels[nextIndex]! / 100
+  updateToolbar()
   publishState(true)
 }, { passive: false })
+
+previousPageButton.addEventListener('click', () => goToPage(pdfViewer.currentPageNumber - 1))
+nextPageButton.addEventListener('click', () => goToPage(pdfViewer.currentPageNumber + 1))
+pageNumberInput.addEventListener('change', () => goToPage(Number(pageNumberInput.value)))
+pageNumberInput.addEventListener('keydown', event => {
+  if (event.key === 'Enter') {
+    event.preventDefault()
+    goToPage(Number(pageNumberInput.value))
+  }
+})
+zoomOutButton.addEventListener('click', () => {
+  if (!documentProxy) return
+  const current = Math.round((pdfViewer.currentScale || 1) * 100)
+  const next = zoomLevels.reduce((best, value) => value < current && value > best ? value : best, 25)
+  setZoomSelection(String(next))
+})
+zoomInButton.addEventListener('click', () => {
+  if (!documentProxy) return
+  const current = Math.round((pdfViewer.currentScale || 1) * 100)
+  const next = zoomLevels.reduce((best, value) => value > current && value < best ? value : best, 200)
+  setZoomSelection(String(next))
+})
+zoomSelect.addEventListener('change', () => setZoomSelection(zoomSelect.value))
 
 new ResizeObserver(() => {
   if (documentProxy) pdfViewer.update()
@@ -422,6 +521,7 @@ window.lecternHost = {
   setZoom(zoomPercent): void {
     if (!documentProxy || !Number.isFinite(zoomPercent)) return
     pdfViewer.currentScale = clamp(zoomPercent, 25, 200) / 100
+    updateToolbar()
     publishState(true)
   },
 
@@ -452,6 +552,8 @@ window.lecternHost = {
     announceReady()
   },
 }
+
+updateToolbar()
 
 
 
