@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' data: blob:;" />
+  <title>Lectern</title>
+  <link rel="stylesheet" href="lectern.css" />
+</head>
+<body>
+  <div id="viewerContainer" tabindex="0" aria-label="PDF viewer">
+    <div id="viewer" class="pdfViewer"></div>
+  </div>
+  <div id="emptyState" class="state-panel">
+    <strong>No PDF</strong>
+    <span>Open a PDF.</span>
+  </div>
+  <div id="loadingState" class="state-panel hidden" aria-live="polite">
+    <strong>Loading PDF…</strong>
+    <span id="loadingDetail"></span>
+  </div>
+  <div id="errorState" class="state-panel hidden" aria-live="assertive">
+    <strong>PDF unavailable</strong>
+    <span id="errorDetail"></span>
+  </div>
+
+  <script src="lectern-bootstrap.js"></script>
+
+
+  <script src="lectern.js"></script>
+</body>
+</html>

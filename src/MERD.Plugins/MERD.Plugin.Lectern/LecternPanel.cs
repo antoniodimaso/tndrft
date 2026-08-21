@@ -1,4 +1,8 @@
+using System.Text.Json;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Media;
+using Avalonia.Threading;
 using MERD.Plugin.SDK;
 using MERD.Plugin.UI.Contracts;
 
@@ -6,40 +10,282 @@ namespace MERD.Plugin.Lectern;
 
 internal sealed class LecternPanel : UserControl, IDisposable
 {
+    private const int ChunkSize = 128 * 1024;
     private readonly PluginContext _context;
-    private readonly TextBlock _status = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+    private readonly NativeWebView _viewer = new();
+    private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly SemaphoreSlim _loadGate = new(1, 1);
+    private readonly TaskCompletionSource<bool> _viewerReady = new(
+        TaskCreationOptions.RunContinuationsAsynchronously);
+    private Task? _stageTask;
+    private string? _bundleDirectory;
+    private bool _navigationStarted;
+    private bool _disposed;
 
     public LecternPanel(PluginContext context)
     {
         _context = context;
-        var open = new Button { Content = "Open PDF…" };
+        var open = new Button { Content = "Open PDF…", Padding = new Thickness(8, 4) };
         open.Click += OnOpenClick;
-        Content = new StackPanel
-        {
-            Margin = new Avalonia.Thickness(12), Spacing = 10,
-            Children =
-            {
-                new TextBlock { Text = "Lectern", FontSize = 18 },
-                open,
-                _status
-            }
-        };
+        _viewer.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
+        _viewer.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Stretch;
+        _viewer.AdapterCreated += OnAdapterCreated;
+        _viewer.NavigationCompleted += OnNavigationCompleted;
+
+        var header = new DockPanel { LastChildFill = true, Margin = new Thickness(10) };
+        DockPanel.SetDock(open, Dock.Right);
+        header.Children.Add(open);
+        header.Children.Add(_status);
+
+        var layout = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
+        layout.Children.Add(header);
+        Grid.SetRow(_viewer, 1);
+        layout.Children.Add(_viewer);
+        Content = layout;
+
         _status.Text = context.PackageAssets?.Exists("bundle/lectern.html") == true
-            ? "Lectern package assets are available."
-            : "No embedded viewer bundle is installed yet.";
+            ? "Preparing Lectern viewer…"
+            : "The Lectern viewer bundle is missing from this plugin package.";
+        _ = InitializeAsync();
+    }
+
+    private async Task InitializeAsync()
+    {
+        try
+        {
+            await EnsureViewerReadyAsync(_context.ShutdownToken);
+            var state = await ReadStateAsync(_context.ShutdownToken);
+            if (state?.PdfAssetId is not { } assetId) return;
+            if (await _context.Assets.FindAsync(assetId, _context.ShutdownToken) is null)
+            {
+                _status.Text = "The previously opened PDF is no longer available.";
+                return;
+            }
+            await LoadPdfAsync(
+                assetId,
+                state.PdfFileName ?? "PDF document",
+                state.PageNumber,
+                state.PageOffsetRatio,
+                state.ZoomPercent,
+                _context.ShutdownToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _context.Logger.LogError(exception, "initialize Lectern viewer");
+            _status.Text = $"Lectern could not initialize: {exception.Message}";
+        }
     }
 
     private async void OnOpenClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
-        var path = await _context.Interactions.PickFileAsync(
-            new PluginFilePickerRequest("Open PDF", [new PluginFileFilter("PDF", [".pdf"])]),
-            _context.ShutdownToken);
-        if (!string.IsNullOrWhiteSpace(path))
+        try
         {
-            var asset = await _context.Assets.ImportAsync(new PluginAssetImportRequest(path), _context.ShutdownToken);
-            _status.Text = asset.Succeeded ? "PDF loaded into the Lectern plugin." : asset.Error;
+            var path = await _context.Interactions.PickFileAsync(
+                new PluginFilePickerRequest("Open PDF", [new PluginFileFilter("PDF", [".pdf"])]),
+                _context.ShutdownToken);
+            if (string.IsNullOrWhiteSpace(path)) return;
+
+            var imported = await _context.Assets.ImportAsync(
+                new PluginAssetImportRequest(path),
+                _context.ShutdownToken);
+            if (!imported.Succeeded || imported.Value == Guid.Empty)
+            {
+                _status.Text = imported.Error ?? "The PDF could not be imported.";
+                return;
+            }
+
+            var assetId = imported.Value;
+            var fileName = Path.GetFileName(path);
+            var state = new LecternState(assetId, fileName);
+            var snapshot = await _context.Documents.GetSnapshotAsync(_context.ShutdownToken);
+            var saved = await _context.Documents.ExecuteAsync(
+                new UpsertPluginStateRequest(
+                    LecternStateCodec.TypeId,
+                    LecternStateCodec.SchemaVersion,
+                    LecternStateCodec.Encode(state),
+                    [assetId],
+                    snapshot.Revision),
+                _context.ShutdownToken);
+            if (!saved.Succeeded)
+            {
+                _status.Text = saved.Error ?? "The Lectern state could not be saved.";
+                return;
+            }
+
+            await LoadPdfAsync(assetId, fileName, 1, 0, 100, _context.ShutdownToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _context.Logger.LogError(exception, "open PDF in Lectern");
+            _status.Text = $"Lectern could not open the PDF: {exception.Message}";
         }
     }
 
-    public void Dispose() { }
+    private async Task LoadPdfAsync(
+        Guid assetId,
+        string fileName,
+        int pageNumber,
+        double pageOffsetRatio,
+        double zoomPercent,
+        CancellationToken cancellationToken)
+    {
+        await _loadGate.WaitAsync(cancellationToken);
+        try
+        {
+            await EnsureViewerReadyAsync(cancellationToken);
+            await using var stream = await _context.Assets.OpenReadAsync(assetId, cancellationToken)
+                ?? throw new InvalidOperationException("The imported PDF could not be read.");
+
+            var options = JsonSerializer.Serialize(new
+            {
+                loadId = Guid.NewGuid().ToString("D"),
+                fileName,
+                pageNumber,
+                pageOffsetRatio,
+                zoomPercent
+            });
+            await _viewer.InvokeScript($"window.lecternHost.beginLoad({options});");
+
+            var buffer = new byte[ChunkSize];
+            int read;
+            while ((read = await stream.ReadAsync(buffer.AsMemory(), cancellationToken)) > 0)
+            {
+                var base64 = Convert.ToBase64String(buffer, 0, read);
+                var encoded = JsonSerializer.Serialize(base64);
+                await _viewer.InvokeScript($"window.lecternHost.appendChunk({encoded});");
+            }
+
+            await _viewer.InvokeScript("window.lecternHost.commitLoad();");
+            _status.Text = $"Showing {fileName}";
+        }
+        finally
+        {
+            _loadGate.Release();
+        }
+    }
+
+    private async Task EnsureViewerReadyAsync(CancellationToken cancellationToken)
+    {
+        _stageTask ??= StageBundleAsync(cancellationToken);
+        await _stageTask;
+        await _viewerReady.Task.WaitAsync(cancellationToken);
+    }
+
+    private async Task StageBundleAsync(CancellationToken cancellationToken)
+    {
+        var packageAssets = _context.PackageAssets
+            ?? throw new InvalidOperationException("The Lectern package assets are unavailable.");
+        var files = packageAssets.EnumerateFiles("bundle");
+        if (files.Count == 0)
+            throw new InvalidOperationException("The Lectern viewer bundle is missing from the plugin package.");
+
+        var directory = Path.Combine(
+            Path.GetTempPath(),
+            "merd-lectern",
+            _context.PluginId,
+            Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            foreach (var packagePath in files)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                const string prefix = "bundle/";
+                if (!packagePath.StartsWith(prefix, StringComparison.Ordinal)) continue;
+                var relativePath = packagePath[prefix.Length..].Replace('/', Path.DirectorySeparatorChar);
+                var target = Path.GetFullPath(Path.Combine(directory, relativePath));
+                var root = Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar)
+                    + Path.DirectorySeparatorChar;
+                if (!target.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("The Lectern package contains an invalid asset path.");
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                await using var source = await packageAssets.OpenReadAsync(packagePath, cancellationToken)
+                    ?? throw new InvalidDataException($"Lectern asset '{packagePath}' could not be read.");
+                await using var destination = new FileStream(
+                    target,
+                    FileMode.Create,
+                    FileAccess.Write,
+                    FileShare.Read,
+                    64 * 1024,
+                    FileOptions.Asynchronous | FileOptions.SequentialScan);
+                await source.CopyToAsync(destination, cancellationToken);
+            }
+
+            _bundleDirectory = directory;
+            NavigateViewerIfReady();
+        }
+        catch
+        {
+            TryDeleteDirectory(directory);
+            throw;
+        }
+    }
+
+    private void OnAdapterCreated(object? sender, EventArgs e) => NavigateViewerIfReady();
+
+    private void NavigateViewerIfReady()
+    {
+        if (_bundleDirectory is null || _navigationStarted || _disposed) return;
+        var htmlPath = Path.Combine(_bundleDirectory, "lectern.html");
+        if (!File.Exists(htmlPath))
+        {
+            _viewerReady.TrySetException(new InvalidDataException("The Lectern HTML bundle is missing."));
+            return;
+        }
+        _navigationStarted = true;
+        _viewer.Navigate(new Uri(htmlPath));
+    }
+
+    private void OnNavigationCompleted(object? sender, WebViewNavigationCompletedEventArgs e)
+    {
+        if (e.IsSuccess)
+        {
+            _viewerReady.TrySetResult(true);
+            _status.Text = "Lectern viewer ready.";
+        }
+        else
+        {
+            _viewerReady.TrySetException(new InvalidOperationException("The Lectern viewer failed to load."));
+        }
+    }
+
+    private async Task<LecternState?> ReadStateAsync(CancellationToken cancellationToken)
+    {
+        var snapshot = await _context.Documents.GetSnapshotAsync(cancellationToken);
+        var state = snapshot.States.FirstOrDefault(item =>
+            item.PluginId == _context.PluginId && item.TypeId == LecternStateCodec.TypeId);
+        if (state is null) return null;
+        try
+        {
+            return LecternStateCodec.Decode(state.Payload);
+        }
+        catch (Exception exception) when (exception is InvalidDataException or JsonException)
+        {
+            _context.Logger.LogError(exception, "read Lectern document state");
+            return null;
+        }
+    }
+
+    private static void TryDeleteDirectory(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
+        }
+        catch
+        {
+            // Temporary viewer files are best-effort cleanup only.
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _viewer.AdapterCreated -= OnAdapterCreated;
+        _viewer.NavigationCompleted -= OnNavigationCompleted;
+        _viewerReady.TrySetCanceled();
+        _loadGate.Dispose();
+        if (_bundleDirectory is not null) TryDeleteDirectory(_bundleDirectory);
+    }
 }

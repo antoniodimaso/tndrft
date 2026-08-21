@@ -4,5 +4,13 @@
     <ProjectReference Include="..\..\MERD.Plugin.SDK\MERD.Plugin.SDK.csproj" />
     <ProjectReference Include="..\..\MERD.Plugin.UI.Contracts\MERD.Plugin.UI.Contracts.csproj" />
   </ItemGroup>
-  <ItemGroup><PackageReference Include="Avalonia" /></ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Controls.WebView" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="bundle\**\*"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
