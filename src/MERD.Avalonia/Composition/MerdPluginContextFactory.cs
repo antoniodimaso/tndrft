@@ -53,6 +53,7 @@ internal sealed class MerdPluginContextFactory(
         private readonly DocumentStructureService _structure;
         private readonly IDocumentStateCoordinator _stateCoordinator;
         private readonly IMerdWorkspaceNavigator _navigator;
+        private long _observedRevision;
         private bool _disposed;
 
         public DocumentHost(
@@ -67,7 +68,9 @@ internal sealed class MerdPluginContextFactory(
             _structure = structure;
             _stateCoordinator = stateCoordinator;
             _navigator = navigator;
+            _observedRevision = session.Snapshot.Revision;
             _session.DocumentChanged += OnDocumentChanged;
+            _session.ProjectChanged += OnProjectChanged;
         }
 
         public event EventHandler<PluginDocumentChangedEventArgs>? Changed;
@@ -187,17 +190,38 @@ internal sealed class MerdPluginContextFactory(
         }
 
         private void OnDocumentChanged(object? sender, DocumentChangedEventArgs args)
-            => Changed?.Invoke(this, new PluginDocumentChangedEventArgs(new PluginDocumentChangeSet(
+        {
+            _observedRevision = args.Revision;
+            Changed?.Invoke(this, new PluginDocumentChangedEventArgs(new PluginDocumentChangeSet(
                 args.PreviousRevision, args.Revision,
                 args.Changes.NodeIds, args.Changes.PageIds, args.Changes.BlockIds,
                 args.Changes.AssetIds, args.Changes.PluginStateKeys,
                 args.Changes.StructureChanged, args.Changes.AffectsEntireDocument)));
+        }
+
+        private void OnProjectChanged(object? sender, EventArgs args)
+        {
+            var revision = _session.Snapshot.Revision;
+            var previousRevision = _observedRevision;
+            _observedRevision = revision;
+            Changed?.Invoke(this, new PluginDocumentChangedEventArgs(new PluginDocumentChangeSet(
+                previousRevision,
+                revision,
+                [],
+                [],
+                [],
+                [],
+                ImmutableHashSet.Create<string>(StringComparer.Ordinal),
+                StructureChanged: true,
+                AffectsEntireDocument: true)));
+        }
 
         public void Dispose()
         {
             if (_disposed) return;
             _disposed = true;
             _session.DocumentChanged -= OnDocumentChanged;
+            _session.ProjectChanged -= OnProjectChanged;
             Changed = null;
         }
 

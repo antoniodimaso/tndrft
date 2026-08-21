@@ -81,6 +81,21 @@ public sealed class LecternWebBoundaryTests
         Assert.DoesNotContain("MERD.UI.Contracts", lectern, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void DocumentReplacementRefreshesPluginContextsAndLecternState()
+    {
+        var root = FindRepositoryRoot();
+        var contextFactory = File.ReadAllText(Path.Combine(
+            root, "src", "MERD.Avalonia", "Composition", "MerdPluginContextFactory.cs"));
+        var lectern = File.ReadAllText(Path.Combine(
+            root, "src", "MERD.Plugins", "MERD.Plugin.Lectern", "LecternPanel.cs"));
+
+        Assert.Contains("_session.ProjectChanged += OnProjectChanged", contextFactory, StringComparison.Ordinal);
+        Assert.Contains("AffectsEntireDocument: true", contextFactory, StringComparison.Ordinal);
+        Assert.Contains("_context.Documents.Changed += OnDocumentChanged", lectern, StringComparison.Ordinal);
+        Assert.Contains("e.Changes.AffectsEntireDocument", lectern, StringComparison.Ordinal);
+    }
+
     private static string FindRepositoryRoot()
     {
         var current = new DirectoryInfo(AppContext.BaseDirectory);

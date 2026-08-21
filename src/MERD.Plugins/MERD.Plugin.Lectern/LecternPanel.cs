@@ -32,6 +32,7 @@ internal sealed class LecternPanel :
     private bool _adapterReady;
     private bool _navigationStarted;
     private bool _initializationCompleted;
+    private int _documentReloadVersion;
     private int _restoreAfterRecreateScheduled;
     private bool _disposed;
 
@@ -43,6 +44,7 @@ internal sealed class LecternPanel :
         _viewer.AdapterCreated += OnAdapterCreated;
         _viewer.AdapterDestroyed += OnAdapterDestroyed;
         _viewer.NavigationCompleted += OnNavigationCompleted;
+        _context.Documents.Changed += OnDocumentChanged;
 
         var header = new Border
         {
@@ -91,21 +93,9 @@ internal sealed class LecternPanel :
     {
         try
         {
-            await EnsureViewerReadyAsync(_context.ShutdownToken);
-            var state = await ReadStateAsync(_context.ShutdownToken);
-            if (state?.PdfAssetId is not { } assetId) return;
-            if (await _context.Assets.FindAsync(assetId, _context.ShutdownToken) is null)
-            {
-                _status.Text = "The previously opened PDF is no longer available.";
-                return;
-            }
-            await LoadPdfAsync(
-                assetId,
-                state.PdfFileName ?? "PDF document",
-                state.PageNumber,
-                state.PageOffsetRatio,
-                state.ZoomPercent,
-                _context.ShutdownToken);
+            await ReloadCurrentDocumentAsync(
+                Volatile.Read(ref _documentReloadVersion),
+                clearWhenMissing: false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -327,6 +317,54 @@ internal sealed class LecternPanel :
         }
     }
 
+    private void OnDocumentChanged(object? sender, PluginDocumentChangedEventArgs e)
+    {
+        if (!e.Changes.AffectsEntireDocument || _disposed) return;
+        var reloadVersion = Interlocked.Increment(ref _documentReloadVersion);
+        _ = ReloadCurrentDocumentAsync(reloadVersion, clearWhenMissing: true);
+    }
+
+    private async Task ReloadCurrentDocumentAsync(int reloadVersion, bool clearWhenMissing)
+    {
+        try
+        {
+            await EnsureViewerReadyAsync(_context.ShutdownToken);
+            var state = await ReadStateAsync(_context.ShutdownToken);
+            if (reloadVersion != Volatile.Read(ref _documentReloadVersion) || _disposed) return;
+
+            if (state?.PdfAssetId is not { } assetId)
+            {
+                if (clearWhenMissing)
+                {
+                    await _viewer.InvokeScript("window.lecternHost.clear();");
+                    _status.Text = "No PDF is open in this document.";
+                }
+                return;
+            }
+
+            if (await _context.Assets.FindAsync(assetId, _context.ShutdownToken) is null)
+            {
+                await _viewer.InvokeScript("window.lecternHost.clear();");
+                _status.Text = "The previously opened PDF is no longer available.";
+                return;
+            }
+
+            if (reloadVersion != Volatile.Read(ref _documentReloadVersion) || _disposed) return;
+            await LoadPdfAsync(
+                assetId,
+                state.PdfFileName ?? "PDF document",
+                state.PageNumber,
+                state.PageOffsetRatio,
+                state.ZoomPercent,
+                _context.ShutdownToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _context.Logger.LogError(exception, "reload Lectern after document change");
+            _status.Text = $"Lectern could not reload the document PDF: {exception.Message}";
+        }
+    }
+
     private async Task RestorePdfAfterAdapterRecreateAsync()
     {
         try
@@ -421,6 +459,7 @@ internal sealed class LecternPanel :
         _viewer.AdapterCreated -= OnAdapterCreated;
         _viewer.AdapterDestroyed -= OnAdapterDestroyed;
         _viewer.NavigationCompleted -= OnNavigationCompleted;
+        _context.Documents.Changed -= OnDocumentChanged;
         _viewerReady.TrySetCanceled();
         _loadGate.Dispose();
         if (_bundleDirectory is not null) TryDeleteDirectory(_bundleDirectory);
