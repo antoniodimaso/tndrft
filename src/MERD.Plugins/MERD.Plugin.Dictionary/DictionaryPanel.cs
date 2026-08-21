@@ -17,7 +17,11 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
     private readonly StackPanel _groups = new() { Margin = new Thickness(8, 6), Spacing = 1 };
     private readonly TextBlock _empty = new() { Margin = new Thickness(12), TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _term = new() { FontSize = 17, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
-    private readonly TextBlock _source = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _source = new()
+    {
+        TextWrapping = TextWrapping.Wrap,
+        Foreground = Brushes.DodgerBlue
+    };
     private readonly TextBlock _definition = new() { TextWrapping = TextWrapping.Wrap };
     private readonly Button _sourceButton = new();
     private readonly ObservableCollection<DictionaryEntryItem> _items = [];

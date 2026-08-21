@@ -46,6 +46,7 @@ internal sealed class NavigationPanel : UserControl, IDisposable
         });
         _tree.ContextMenu = CreateContextMenu();
         _tree.SelectionChanged += OnSelectionChanged;
+        _tree.PointerPressed += OnTreePointerPressed;
         Content = BuildView();
         _context.Documents.Changed += OnChanged;
         _ = RefreshAsync();
@@ -210,7 +211,41 @@ internal sealed class NavigationPanel : UserControl, IDisposable
         return grid;
     }
 
-    private void OnChanged(object? sender, PluginDocumentChangedEventArgs e) => _ = RefreshAsync();
+    private void OnChanged(object? sender, PluginDocumentChangedEventArgs e)
+        => _ = RefreshAsync(_selected?.NodeId);
+
+    private void OnTreePointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        var point = e.GetCurrentPoint(_tree);
+        if (!point.Properties.IsLeftButtonPressed && !point.Properties.IsRightButtonPressed) return;
+        if (FindTreeViewItem(e.Source as Visual) is null) ClearSelection();
+    }
+
+    private static TreeViewItem? FindTreeViewItem(Visual? visual)
+    {
+        while (visual is not null)
+        {
+            if (visual is TreeViewItem item) return item;
+            visual = visual.VisualParent;
+        }
+
+        return null;
+    }
+
+    private void ClearSelection()
+    {
+        if (_selected is null && _tree.SelectedItem is null) return;
+        _selected = null;
+        _suppressSelection = true;
+        try
+        {
+            _tree.SelectedItem = null;
+        }
+        finally
+        {
+            _suppressSelection = false;
+        }
+    }
 
     private async void OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
@@ -282,7 +317,7 @@ internal sealed class NavigationPanel : UserControl, IDisposable
             _suppressSelection = true;
             try
             {
-                _selected = Find(target);
+                _selected = Find(target) ?? Find(snapshot.CurrentPageNodeId);
                 _tree.SelectedItem = _selected;
             }
             finally
@@ -397,6 +432,7 @@ internal sealed class NavigationPanel : UserControl, IDisposable
         _disposed = true;
         _context.Documents.Changed -= OnChanged;
         _tree.SelectionChanged -= OnSelectionChanged;
+        _tree.PointerPressed -= OnTreePointerPressed;
         _refreshGate.Dispose();
         _folderIcon?.Dispose();
         _pageIcon?.Dispose();
