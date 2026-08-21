@@ -15,12 +15,13 @@ internal sealed class LecternPanel : UserControl, IDisposable
     private readonly NativeWebView _viewer = new();
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap };
     private readonly SemaphoreSlim _loadGate = new(1, 1);
-    private readonly TaskCompletionSource<bool> _viewerReady = new(
-        TaskCreationOptions.RunContinuationsAsynchronously);
+    private TaskCompletionSource<bool> _viewerReady = CreateViewerReadySource();
     private Task? _stageTask;
     private string? _bundleDirectory;
     private bool _adapterReady;
     private bool _navigationStarted;
+    private bool _initializationCompleted;
+    private int _restoreAfterRecreateScheduled;
     private bool _disposed;
 
     public LecternPanel(PluginContext context)
@@ -31,6 +32,7 @@ internal sealed class LecternPanel : UserControl, IDisposable
         _viewer.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
         _viewer.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Stretch;
         _viewer.AdapterCreated += OnAdapterCreated;
+        _viewer.AdapterDestroyed += OnAdapterDestroyed;
         _viewer.NavigationCompleted += OnNavigationCompleted;
 
         var header = new DockPanel { LastChildFill = true, Margin = new Thickness(10) };
@@ -74,6 +76,10 @@ internal sealed class LecternPanel : UserControl, IDisposable
         {
             _context.Logger.LogError(exception, "initialize Lectern viewer");
             _status.Text = $"Lectern could not initialize: {exception.Message}";
+        }
+        finally
+        {
+            _initializationCompleted = true;
         }
     }
 
@@ -169,7 +175,22 @@ internal sealed class LecternPanel : UserControl, IDisposable
     {
         _stageTask ??= StageBundleAsync(cancellationToken);
         await _stageTask;
-        await _viewerReady.Task.WaitAsync(cancellationToken);
+        while (true)
+        {
+            var ready = _viewerReady;
+            try
+            {
+                await ready.Task.WaitAsync(cancellationToken);
+                return;
+            }
+            catch (InvalidOperationException) when (
+                !_disposed && !ReferenceEquals(ready, _viewerReady))
+            {
+                // The native adapter was replaced while the panel was being reparented.
+                // Wait for the new adapter's navigation cycle instead of keeping the
+                // panel attached to the completed cycle of the old adapter.
+            }
+        }
     }
 
     private async Task StageBundleAsync(CancellationToken cancellationToken)
@@ -228,6 +249,18 @@ internal sealed class LecternPanel : UserControl, IDisposable
         NavigateViewerIfReady();
     }
 
+    private void OnAdapterDestroyed(object? sender, EventArgs e)
+    {
+        if (_disposed) return;
+
+        _adapterReady = false;
+        _navigationStarted = false;
+        var previousReady = _viewerReady;
+        _viewerReady = CreateViewerReadySource();
+        previousReady.TrySetException(new InvalidOperationException(
+            "The Lectern WebView adapter was recreated."));
+    }
+
     private void NavigateViewerIfReady()
     {
         if (!_adapterReady || _bundleDirectory is null || _navigationStarted || _disposed) return;
@@ -247,10 +280,42 @@ internal sealed class LecternPanel : UserControl, IDisposable
         {
             _viewerReady.TrySetResult(true);
             _status.Text = "Lectern viewer ready.";
+            if (_initializationCompleted &&
+                Interlocked.Exchange(ref _restoreAfterRecreateScheduled, 1) == 0)
+            {
+                _ = RestorePdfAfterAdapterRecreateAsync();
+            }
         }
         else
         {
             _viewerReady.TrySetException(new InvalidOperationException("The Lectern viewer failed to load."));
+        }
+    }
+
+    private async Task RestorePdfAfterAdapterRecreateAsync()
+    {
+        try
+        {
+            var state = await ReadStateAsync(_context.ShutdownToken);
+            if (state?.PdfAssetId is not { } assetId) return;
+            if (await _context.Assets.FindAsync(assetId, _context.ShutdownToken) is null) return;
+
+            await LoadPdfAsync(
+                assetId,
+                state.PdfFileName ?? "PDF document",
+                state.PageNumber,
+                state.PageOffsetRatio,
+                state.ZoomPercent,
+                _context.ShutdownToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _context.Logger.LogError(exception, "restore Lectern viewer after adapter recreation");
+            _status.Text = $"Lectern could not restore the PDF: {exception.Message}";
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _restoreAfterRecreateScheduled, 0);
         }
     }
 
@@ -289,9 +354,13 @@ internal sealed class LecternPanel : UserControl, IDisposable
         _disposed = true;
         _adapterReady = false;
         _viewer.AdapterCreated -= OnAdapterCreated;
+        _viewer.AdapterDestroyed -= OnAdapterDestroyed;
         _viewer.NavigationCompleted -= OnNavigationCompleted;
         _viewerReady.TrySetCanceled();
         _loadGate.Dispose();
         if (_bundleDirectory is not null) TryDeleteDirectory(_bundleDirectory);
     }
+
+    private static TaskCompletionSource<bool> CreateViewerReadySource()
+        => new(TaskCreationOptions.RunContinuationsAsynchronously);
 }
