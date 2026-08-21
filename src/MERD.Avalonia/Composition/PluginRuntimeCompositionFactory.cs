@@ -39,6 +39,8 @@ internal static class PluginRuntimeCompositionFactory
         var uiContributions = new MerdPluginUiContributionCatalog();
         var contextFactory = new MerdPluginContextFactory(
             documents.Session,
+            documents.Structure,
+            editor.StateCoordinator,
             editor.Navigator,
             documents.Assets,
             editor.Editor,

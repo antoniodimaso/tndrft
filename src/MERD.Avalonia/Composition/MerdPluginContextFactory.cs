@@ -16,6 +16,8 @@ namespace MERD.Avalonia.Composition;
 
 internal sealed class MerdPluginContextFactory(
     DocumentSession session,
+    DocumentStructureService structure,
+    IDocumentStateCoordinator stateCoordinator,
     IMerdWorkspaceNavigator navigator,
     AssetService assets,
     IMerdEditorPluginChannel editor,
@@ -34,7 +36,7 @@ internal sealed class MerdPluginContextFactory(
     public PluginContext Create(string pluginId, string? packagePath)
         => new(
             pluginId,
-            new DocumentHost(pluginId, session, navigator),
+            new DocumentHost(pluginId, session, structure, stateCoordinator, navigator),
             new EditorHost(pluginId, session, editor, editorHost),
             new AssetHost(session, assets),
             new InteractionHost(messages, files, toolPanels),
@@ -48,13 +50,22 @@ internal sealed class MerdPluginContextFactory(
     {
         private readonly string _pluginId;
         private readonly DocumentSession _session;
+        private readonly DocumentStructureService _structure;
+        private readonly IDocumentStateCoordinator _stateCoordinator;
         private readonly IMerdWorkspaceNavigator _navigator;
         private bool _disposed;
 
-        public DocumentHost(string pluginId, DocumentSession session, IMerdWorkspaceNavigator navigator)
+        public DocumentHost(
+            string pluginId,
+            DocumentSession session,
+            DocumentStructureService structure,
+            IDocumentStateCoordinator stateCoordinator,
+            IMerdWorkspaceNavigator navigator)
         {
             _pluginId = pluginId;
             _session = session;
+            _structure = structure;
+            _stateCoordinator = stateCoordinator;
             _navigator = navigator;
             _session.DocumentChanged += OnDocumentChanged;
         }
@@ -85,6 +96,11 @@ internal sealed class MerdPluginContextFactory(
             return request switch
             {
                 SelectPluginPageRequest select => SelectPage(select),
+                CreatePluginChapterRequest create => CreateChapter(create),
+                CreatePluginPageRequest create => CreatePage(create),
+                RenamePluginNodeRequest rename => RenameNode(rename),
+                DeletePluginNodeRequest delete => DeleteNode(delete),
+                MovePluginNodeRequest move => MoveNode(move),
                 UpsertPluginStateRequest upsert => UpsertState(upsert),
                 _ => ValueTask.FromResult(PluginOperationResult.Failure(
                     $"Unsupported document request '{request.GetType().Name}'."))
@@ -93,6 +109,63 @@ internal sealed class MerdPluginContextFactory(
 
         private ValueTask<PluginOperationResult> SelectPage(SelectPluginPageRequest request)
             => NavigateAsync(request);
+
+        private async ValueTask<PluginOperationResult> CreateChapter(CreatePluginChapterRequest request)
+        {
+            await _stateCoordinator.FlushAsync(cancellationToken: CancellationToken.None).ConfigureAwait(true);
+            var node = _structure.AddChapter(FindNode(request.ParentNodeId), request.Title);
+            return PluginOperationResult.Success(nodeId: node.Id);
+        }
+
+        private async ValueTask<PluginOperationResult> CreatePage(CreatePluginPageRequest request)
+        {
+            await _stateCoordinator.FlushAsync(cancellationToken: CancellationToken.None).ConfigureAwait(true);
+            var node = _structure.AddPage(FindNode(request.ParentNodeId), request.Title);
+            return PluginOperationResult.Success(nodeId: node.Id);
+        }
+
+        private ValueTask<PluginOperationResult> RenameNode(RenamePluginNodeRequest request)
+        {
+            if (!TryFindNode(request.NodeId, out var node))
+                return ValueTask.FromResult<PluginOperationResult>(PluginOperationResult.Failure("The document node no longer exists."));
+            return ValueTask.FromResult<PluginOperationResult>(_structure.Rename(node, request.Title)
+                ? PluginOperationResult.Success(nodeId: request.NodeId)
+                : PluginOperationResult.Failure("The document node could not be renamed."));
+        }
+
+        private async ValueTask<PluginOperationResult> DeleteNode(DeletePluginNodeRequest request)
+        {
+            await _stateCoordinator.FlushAsync(cancellationToken: CancellationToken.None).ConfigureAwait(true);
+            if (!TryFindNode(request.NodeId, out var node))
+                return PluginOperationResult.Failure("The document node no longer exists.");
+            if (!_structure.Delete(node))
+                return PluginOperationResult.Failure("The last page cannot be deleted.");
+            return PluginOperationResult.Success(nodeId: _session.Snapshot.FindFirstPage()?.Id);
+        }
+
+        private async ValueTask<PluginOperationResult> MoveNode(MovePluginNodeRequest request)
+        {
+            await _stateCoordinator.FlushAsync(cancellationToken: CancellationToken.None).ConfigureAwait(true);
+            if (!TryFindNode(request.NodeId, out var node))
+                return PluginOperationResult.Failure("The document node no longer exists.");
+            var target = FindNode(request.TargetNodeId);
+            var placement = request.Placement switch
+            {
+                PluginDocumentNodeMovePlacement.Before => DocumentNodeMovePlacement.Before,
+                PluginDocumentNodeMovePlacement.Inside => DocumentNodeMovePlacement.Inside,
+                PluginDocumentNodeMovePlacement.After => DocumentNodeMovePlacement.After,
+                _ => DocumentNodeMovePlacement.Root
+            };
+            return _structure.Move(node, target, placement)
+                ? PluginOperationResult.Success(nodeId: request.NodeId)
+                : PluginOperationResult.Failure("The requested document move is not valid.");
+        }
+
+        private DocumentNode? FindNode(Guid? nodeId)
+            => nodeId is { } id && TryFindNode(id, out var node) ? node : null;
+
+        private bool TryFindNode(Guid nodeId, out DocumentNode node)
+            => _session.Index.TryGetNode(nodeId, out node!);
 
         private async ValueTask<PluginOperationResult> NavigateAsync(SelectPluginPageRequest request)
         {

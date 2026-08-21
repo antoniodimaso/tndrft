@@ -27,6 +27,27 @@ public interface IPluginDocumentCapability
 public abstract record PluginDocumentRequest(int ContractVersion = 1);
 public sealed record SelectPluginPageRequest(Guid PageNodeId, int ContractVersion = 1)
     : PluginDocumentRequest(ContractVersion);
+public sealed record CreatePluginChapterRequest(
+    Guid? ParentNodeId,
+    string Title,
+    int ContractVersion = 1) : PluginDocumentRequest(ContractVersion);
+public sealed record CreatePluginPageRequest(
+    Guid? ParentNodeId,
+    string Title,
+    int ContractVersion = 1) : PluginDocumentRequest(ContractVersion);
+public sealed record RenamePluginNodeRequest(
+    Guid NodeId,
+    string Title,
+    int ContractVersion = 1) : PluginDocumentRequest(ContractVersion);
+public sealed record DeletePluginNodeRequest(
+    Guid NodeId,
+    int ContractVersion = 1) : PluginDocumentRequest(ContractVersion);
+public sealed record MovePluginNodeRequest(
+    Guid NodeId,
+    Guid? TargetNodeId,
+    PluginDocumentNodeMovePlacement Placement,
+    int ContractVersion = 1) : PluginDocumentRequest(ContractVersion);
+public enum PluginDocumentNodeMovePlacement { Before, Inside, After, Root }
 public sealed record UpsertPluginStateRequest(
     string TypeId,
     int SchemaVersion,
@@ -202,10 +223,10 @@ public interface IPluginLifecycle
 
 public sealed record PluginAssetInfo(Guid Id, string FileName, string MediaType, long Length, string Sha256);
 
-public readonly record struct PluginOperationResult(bool Succeeded, string? Error)
+public readonly record struct PluginOperationResult(bool Succeeded, string? Error, Guid? NodeId = null)
 {
-    public static PluginOperationResult Success() => new(true, null);
-    public static PluginOperationResult Failure(string error) => new(false, error);
+    public static PluginOperationResult Success(Guid? nodeId = null) => new(true, null, nodeId);
+    public static PluginOperationResult Failure(string error) => new(false, error, null);
     public static PluginOperationResult<T> Success<T>(T value) => new(true, value, null);
     public static PluginOperationResult<T> Failure<T>(string error) => new(false, default, error);
 }
