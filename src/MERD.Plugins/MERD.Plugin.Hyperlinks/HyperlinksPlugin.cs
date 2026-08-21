@@ -1,18 +1,20 @@
-using MERD.Plugin.SDK;
 using MERD.Kernel;
+using MERD.Plugin.SDK;
+using System.Text.Json.Nodes;
 
 namespace MERD.Plugin.Hyperlinks;
 
 /// <summary>
 /// Native hyperlink provider. All document and editor communication goes through SDK contracts.
 /// </summary>
-public sealed class HyperlinksPlugin : IPluginContributionProvider
+public sealed class HyperlinksPlugin : IPluginContributionProvider, IPluginLifecycle
 {
     public const string PluginId = "antoniodim.merd.hyperlinks";
 
     private const string CreateUrlCommandId = PluginId + ".create-url";
     private const string CreatePageCommandId = PluginId + ".create-page";
     private const string CreateAnchorCommandId = PluginId + ".create-anchor";
+    private PluginContext? _context;
 
     public void RegisterContributions(IPluginContributionRegistry registry)
     {
@@ -54,6 +56,113 @@ public sealed class HyperlinksPlugin : IPluginContributionProvider
         registry.AddToolbarItem(new PluginToolbarItemContribution(
             PluginId + ".toolbar.create-url", "insert", CreateUrlCommandId,
             "Create external hyperlink", 150, Text: "Link"));
+    }
+
+    public ValueTask InitializeAsync(
+        PluginContext context,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        _context = context;
+        context.Editor.MessageReceived += OnEditorMessageReceived;
+        return ValueTask.CompletedTask;
+    }
+
+    public ValueTask ShutdownAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (_context is not null)
+            _context.Editor.MessageReceived -= OnEditorMessageReceived;
+        _context = null;
+        return ValueTask.CompletedTask;
+    }
+
+    private void OnEditorMessageReceived(object? sender, PluginEditorMessageReceivedEventArgs message)
+    {
+        if (!string.Equals(message.MessageType, "hyperlinkActivated", StringComparison.Ordinal)) return;
+        _ = HandleEditorMessageAsync(message);
+    }
+
+    private async Task HandleEditorMessageAsync(PluginEditorMessageReceivedEventArgs message)
+    {
+        var context = _context;
+        if (context is null) return;
+        try
+        {
+            if (message.Payload["data"] is not JsonObject data)
+            {
+                context.Logger.Warn("Hyperlink activation did not contain a payload.");
+                return;
+            }
+            var annotationId = Guid.TryParse(
+                message.Payload["annotationId"]?.GetValue<string>(), out var parsedId)
+                ? parsedId
+                : Guid.Empty;
+            var payload = PluginPayload.FromJsonObject(data);
+            if (!HyperlinkPayload.TryRead(payload, out var hyperlink))
+            {
+                context.Logger.Warn("Hyperlink activation contained an invalid payload.");
+                return;
+            }
+
+            switch (hyperlink.Kind, hyperlink.Target)
+            {
+                case ("link", "url"):
+                    var opened = await context.Interactions.OpenExternalUriAsync(
+                        hyperlink.Url,
+                        context.ShutdownToken);
+                    if (!opened.Succeeded) context.Logger.Warn(opened.Error ?? "Could not open external URI.");
+                    break;
+                case ("link", "page") when hyperlink.PageNodeId is Guid pageNodeId:
+                    await NavigateToPageAsync(context, pageNodeId, annotationId);
+                    break;
+                case ("link", "anchor") when hyperlink.AnchorId is Guid anchorId:
+                    await NavigateToAnchorAsync(context, anchorId);
+                    break;
+            }
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            context.Logger.LogError(exception, "handle hyperlink activation");
+        }
+    }
+
+    private static async ValueTask NavigateToPageAsync(
+        PluginContext context,
+        Guid pageNodeId,
+        Guid annotationId)
+    {
+        var result = await context.Documents.ExecuteAsync(
+            new SelectPluginPageRequest(pageNodeId),
+            context.ShutdownToken);
+        if (!result.Succeeded)
+        {
+            context.Logger.Warn(result.Error ?? "Could not navigate to the target page.");
+            return;
+        }
+        if (annotationId != Guid.Empty)
+        {
+            await context.Editor.ExecuteAsync(
+                new RevealPluginAnnotationRequest(pageNodeId, annotationId),
+                context.ShutdownToken);
+        }
+    }
+
+    private static async ValueTask NavigateToAnchorAsync(
+        PluginContext context,
+        Guid anchorId)
+    {
+        var snapshot = await context.Documents.GetSnapshotAsync(context.ShutdownToken);
+        var anchor = snapshot.InlineAnnotations
+            .Where(annotation => annotation.AnnotationId == anchorId)
+            .Select(annotation => new { annotation.PageNodeId, annotation.AnnotationId })
+            .FirstOrDefault();
+        if (anchor is null)
+        {
+            context.Logger.Warn("The target anchor is no longer present in the document.");
+            return;
+        }
+        await NavigateToPageAsync(context, anchor.PageNodeId, anchor.AnnotationId);
     }
 
     private static async ValueTask CreateUrlAsync(

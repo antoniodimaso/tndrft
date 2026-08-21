@@ -489,6 +489,30 @@ internal sealed class MerdPluginContextFactory(
             toolPanels.Show(panelId);
             return ValueTask.CompletedTask;
         }
+
+        public ValueTask<PluginOperationResult> OpenExternalUriAsync(
+            string uri,
+            CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (string.IsNullOrWhiteSpace(uri))
+                return ValueTask.FromResult(PluginOperationResult.Failure("The external URI is empty."));
+
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = uri,
+                    UseShellExecute = true
+                });
+                return ValueTask.FromResult(PluginOperationResult.Success());
+            }
+            catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
+            {
+                return ValueTask.FromResult(PluginOperationResult.Failure(
+                    $"The default browser could not open the URI: {exception.Message}"));
+            }
+        }
     }
 
     private sealed class SettingsHost(

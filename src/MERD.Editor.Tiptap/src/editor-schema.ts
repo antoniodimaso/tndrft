@@ -214,6 +214,9 @@ const PluginMark = Mark.create({
   renderHTML({ HTMLAttributes }) {
     return ['span', mergeAttributes(HTMLAttributes, {
       'data-merd-plugin-mark': 'true',
+      'data-plugin-id': String(HTMLAttributes.pluginId ?? ''),
+      'data-plugin-type': String(HTMLAttributes.typeId ?? ''),
+      'data-annotation-id': String(HTMLAttributes.annotationId ?? ''),
       class: 'merd-plugin-mark',
     }), 0]
   },

@@ -8,5 +8,8 @@
   "origin": "native",
   "description": "Persistent links to MERD pages, named anchors and external URLs.",
   "entryPoint": { "assembly": "MERD.Plugin.Hyperlinks.dll", "type": "MERD.Plugin.Hyperlinks.HyperlinksPlugin" },
-  "capabilities": ["commands", "menus", "toolbar", "editor"]
+  "editorExtensions": [
+    { "id": "hyperlinks", "script": "editor/hyperlinks.js", "style": "editor/hyperlinks.css" }
+  ],
+  "capabilities": ["commands", "menus", "toolbar", "editor", "lifecycle"]
 }

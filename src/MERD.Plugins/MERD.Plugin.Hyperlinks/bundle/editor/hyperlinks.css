@@ -1,0 +1,17 @@
+.tiptap span.merd-plugin-mark[data-plugin-id="antoniodim.merd.hyperlinks"][data-plugin-type="hyperlink"] {
+  color: var(--link);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.tiptap span.merd-plugin-mark[data-plugin-id="antoniodim.merd.hyperlinks"][data-plugin-type="hyperlink"]:hover {
+  color: var(--accent);
+  text-decoration-thickness: 2px;
+}
+
+.tiptap span.merd-plugin-mark[data-plugin-id="antoniodim.merd.hyperlinks"][data-plugin-type="hyperlink"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
