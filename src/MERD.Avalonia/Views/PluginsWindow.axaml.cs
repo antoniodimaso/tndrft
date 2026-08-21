@@ -50,17 +50,17 @@ public sealed partial class PluginsWindow : Window
 
                 var row = new Grid
                 {
-                    ColumnDefinitions = ColumnDefinitions.Parse("70,*,92,84,100,170,100"),
+                    ColumnDefinitions = ColumnDefinitions.Parse("70,*,100,170,100,84,92"),
                     Margin = new Thickness(8, 7)
                 };
                 row.Tag = entry.Metadata.Id;
                 row.Children.Add(enabled);
                 row.Children.Add(Cell(entry.Metadata.Name, 1));
-                row.Children.Add(Cell(entry.LoadOrder.ToString(CultureInfo.InvariantCulture), 2));
+                row.Children.Add(Cell(entry.Origin.ToString(), 2));
+                row.Children.Add(Cell(entry.Metadata.Author, 3));
+                row.Children.Add(Cell(entry.Metadata.Version.ToString(), 4));
                 row.Children.Add(CreateMoveButtons(entry.Metadata.Id, entry.LoadOrder));
-                row.Children.Add(Cell(entry.Origin.ToString(), 4));
-                row.Children.Add(Cell(entry.Metadata.Author, 5));
-                row.Children.Add(Cell(entry.Metadata.Version.ToString(), 6));
+                row.Children.Add(Cell(entry.LoadOrder.ToString(CultureInfo.InvariantCulture), 6));
                 DragDrop.SetAllowDrop(row, true);
                 DragDrop.AddDragOverHandler(row, OnRowDragOver);
                 DragDrop.AddDropHandler(row, OnRowDrop);
