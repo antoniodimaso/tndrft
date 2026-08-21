@@ -1,5 +1,6 @@
 using MERD.Kernel;
 using MERD.Plugin.SDK;
+using MERD.Plugin.UI.Contracts;
 using System.Text.Json.Nodes;
 
 namespace MERD.Plugin.Hyperlinks;
@@ -7,7 +8,10 @@ namespace MERD.Plugin.Hyperlinks;
 /// <summary>
 /// Native hyperlink provider. All document and editor communication goes through SDK contracts.
 /// </summary>
-public sealed class HyperlinksPlugin : IPluginContributionProvider, IPluginLifecycle
+public sealed class HyperlinksPlugin :
+    IPluginContributionProvider,
+    IPluginLifecycle,
+    IPluginUiContributionProvider
 {
     public const string PluginId = "antoniodim.merd.hyperlinks";
 
@@ -56,7 +60,16 @@ public sealed class HyperlinksPlugin : IPluginContributionProvider, IPluginLifec
         registry.AddToolbarItem(new PluginToolbarItemContribution(
             PluginId + ".toolbar.create-url", "insert", CreateUrlCommandId,
             "Create external hyperlink", 150, Text: "Link"));
+        registry.AddPanel(new PluginPanelContribution(
+            "hyperlinks", "Hyperlinks", PluginPanelPlacement.Right, 360, 150));
     }
+
+    public void RegisterUiContributions(IPluginUiContributionRegistry registry)
+        => registry.AddPanel(new PluginPanelProviderContribution("hyperlinks", context =>
+        {
+            var panel = new HyperlinksPanel(context);
+            return new MerdPluginPanelInstance(panel, null, panel);
+        }));
 
     public ValueTask InitializeAsync(
         PluginContext context,

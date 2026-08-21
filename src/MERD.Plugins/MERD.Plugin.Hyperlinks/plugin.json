@@ -11,5 +11,5 @@
   "editorExtensions": [
     { "id": "hyperlinks", "script": "editor/hyperlinks.js", "style": "editor/hyperlinks.css" }
   ],
-  "capabilities": ["commands", "menus", "toolbar", "editor", "lifecycle"]
+  "capabilities": ["commands", "menus", "toolbar", "panels", "editor", "lifecycle"]
 }

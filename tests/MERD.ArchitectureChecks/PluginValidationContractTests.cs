@@ -101,6 +101,7 @@ public sealed class PluginValidationContractTests
         Assert.Equal(HyperlinkPayload.TypeId, contribution.TypeId);
         Assert.Equal(HyperlinkPayload.CurrentSchemaVersion, contribution.CurrentSchemaVersion);
         Assert.NotNull(contribution.Validate);
+        Assert.Contains(registry.Panels, panel => panel.Id == "hyperlinks");
     }
 
     [Fact]
@@ -158,13 +159,14 @@ public sealed class PluginValidationContractTests
         public List<PluginContentContribution> Blocks { get; } = [];
         public List<PluginContentContribution> Inline { get; } = [];
         public List<PluginInlineMarkContribution> InlineMarks { get; } = [];
+        public List<PluginPanelContribution> Panels { get; } = [];
         public void AddBlock(PluginContentContribution contribution) => Blocks.Add(contribution);
         public void AddInline(PluginContentContribution contribution) => Inline.Add(contribution);
         public void AddInlineMark(PluginInlineMarkContribution contribution) => InlineMarks.Add(contribution);
         public void AddCommand(PluginCommandContribution contribution) { }
         public void AddMenuItem(PluginMenuItemContribution contribution) { }
         public void AddToolbarItem(PluginToolbarItemContribution contribution) { }
-        public void AddPanel(PluginPanelContribution contribution) { }
+        public void AddPanel(PluginPanelContribution contribution) => Panels.Add(contribution);
         public void AddImporter(PluginImporterContribution contribution) { }
         public void AddExporter(PluginExporterContribution contribution) { }
         public void AddMarkdownProjection(PluginMarkdownProjectionContribution contribution) { }
