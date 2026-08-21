@@ -69,19 +69,9 @@ internal sealed class NavigationPanel :
                 };
                 if (item is not null)
                 {
-                    for (var index = 0; index < item.AncestorHasNextSibling.Count; index++)
-                    {
-                        row.Children.Add(CreateGuide(
-                            through: item.AncestorHasNextSibling[index],
-                            current: false,
-                            hasNextSibling: false));
-                    }
                     if (item.Depth > 0)
                     {
-                        row.Children.Add(CreateGuide(
-                            through: true,
-                            current: true,
-                            hasNextSibling: item.HasNextSibling));
+                        row.Children.Add(new Border { Width = item.Depth * 18 });
                     }
                     row.ContextMenu = CreateContextMenu(item);
                 }
@@ -115,45 +105,6 @@ internal sealed class NavigationPanel :
                 return row;
             },
             item => item?.Children ?? []);
-
-    private static Grid CreateGuide(bool through, bool current, bool hasNextSibling)
-    {
-        var grid = new Grid
-        {
-            Width = 18,
-            Height = 24,
-            RowDefinitions = new RowDefinitions("*,*")
-        };
-        var lineBrush = Brushes.Gray;
-        AddVertical(grid, lineBrush, row: 0, visible: current || through);
-        AddVertical(grid, lineBrush, row: 1, visible: current ? hasNextSibling : through);
-        if (current)
-        {
-            grid.Children.Add(new Border
-            {
-                Width = 9,
-                Height = 1,
-                Background = lineBrush,
-                HorizontalAlignment = HorizontalAlignment.Left,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(9, 0, 0, 0)
-            });
-        }
-        return grid;
-    }
-
-    private static void AddVertical(Grid grid, IBrush brush, int row, bool visible)
-    {
-        var line = new Border
-        {
-            Width = 1,
-            Background = brush,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            IsVisible = visible
-        };
-        Grid.SetRow(line, row);
-        grid.Children.Add(line);
-    }
 
     private async Task LoadIconsAsync()
     {
@@ -300,9 +251,9 @@ internal sealed class NavigationPanel :
         {
             var snapshot = await _context.Documents.GetSnapshotAsync(_context.ShutdownToken);
             _roots.Clear();
-            foreach (var (node, index) in snapshot.Nodes.Select((node, index) => (node, index)))
+            foreach (var node in snapshot.Nodes)
             {
-                _roots.Add(CreateItem(node, depth: 0, [], index < snapshot.Nodes.Length - 1));
+                _roots.Add(CreateItem(node, depth: 0));
             }
             var target = selectedId ?? snapshot.CurrentPageNodeId;
             _suppressSelection = true;
@@ -328,27 +279,16 @@ internal sealed class NavigationPanel :
 
     private NavigationItem CreateItem(
         PluginDocumentNodeSnapshot node,
-        int depth,
-        IReadOnlyList<bool> ancestorHasNextSibling,
-        bool hasNextSibling)
+        int depth)
     {
         var item = new NavigationItem(
             node.NodeId,
             node.Title,
             node.Kind,
             depth,
-            ancestorHasNextSibling,
-            hasNextSibling,
             _expandedNodeIds);
-        var childAncestors = ancestorHasNextSibling
-            .Append(hasNextSibling)
-            .ToArray();
         item.SetChildren(node.Children
-            .Select((child, index) => CreateItem(
-                child,
-                depth + 1,
-                childAncestors,
-                index < node.Children.Length - 1))
+            .Select(child => CreateItem(child, depth + 1))
             .ToArray());
         return item;
     }
@@ -434,16 +374,12 @@ internal sealed class NavigationPanel :
         string title,
         PluginDocumentNodeKind kind,
         int depth,
-        IReadOnlyList<bool> ancestorHasNextSibling,
-        bool hasNextSibling,
         HashSet<Guid> expandedNodeIds) : INotifyPropertyChanged
     {
         public Guid NodeId { get; } = nodeId;
         public string Title { get; } = title;
         public PluginDocumentNodeKind Kind { get; } = kind;
         public int Depth { get; } = depth;
-        public IReadOnlyList<bool> AncestorHasNextSibling { get; } = ancestorHasNextSibling;
-        public bool HasNextSibling { get; } = hasNextSibling;
         public IReadOnlyList<NavigationItem> Children { get; private set; } = [];
         public bool IsExpanded
         {
