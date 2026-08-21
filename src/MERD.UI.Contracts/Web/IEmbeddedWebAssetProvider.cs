@@ -3,7 +3,6 @@ namespace MERD.UI.Contracts;
 public interface IEmbeddedWebAssetProvider
 {
     Uri GetEditorUri(EditorPluginAssets plugins);
-    Uri GetLecternUri();
 }
 
 public sealed record EditorPluginAssets(

@@ -37,7 +37,8 @@ public sealed class EditorMessageRouterTests
             new EditorOperationRegistry(),
             new EditorSnapshotTransferBuffer(2, 4096),
             () => Task.CompletedTask,
-            (_, _) => { });
+            (_, _) => { },
+            action => action());
         var received = new List<int>();
         router.MessageReceived += (_, message) => received.Add(message.Generation);
 
@@ -278,7 +279,8 @@ public sealed class EditorMessageRouterTests
                     Initializations++;
                     return Task.CompletedTask;
                 },
-                (_, operation) => TrackedOperations.Add(operation));
+                (_, operation) => TrackedOperations.Add(operation),
+                action => action());
             Router.MessageReceived += (_, message) => Received.Add(message.Generation);
         }
 
@@ -317,10 +319,12 @@ public sealed class EditorMessageRouterTests
         }
 
         public void Send(string type, JsonNode? payload, int version = EditorProtocol.CurrentVersion)
-            => Router.OnWebMessageReceived(this, new WebMessageReceivedEventArgs
+        {
+            Router.OnWebMessageReceived(this, new WebMessageReceivedEventArgs
             {
                 Body = JsonSerializer.Serialize(new EditorEnvelope(type, payload, version), WebJson)
             });
+        }
 
         public void Dispose()
         {

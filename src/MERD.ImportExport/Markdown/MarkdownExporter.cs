@@ -5,11 +5,17 @@ using MERD.Domain;
 using MERD.Domain.Assets;
 using MERD.Domain.Blocks;
 using MERD.Domain.Documents;
+using MERD.ImportExport.Contracts;
 
 namespace MERD.ImportExport.Markdown;
 
 public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifactProvider, IDocumentExportArtifactCleaner, IDocumentExportAnalyzer
 {
+    private readonly IReadOnlyList<MerdMarkdownProjection> _projections;
+
+    public MarkdownExporter(IEnumerable<MerdMarkdownProjection>? projections = null)
+        => _projections = (projections ?? []).ToArray();
+
     public IReadOnlyCollection<string> SupportedExtensions { get; } = [".md", ".markdown"];
 
     public IReadOnlyList<string> GetAuxiliaryDirectoryPaths(string documentPath)
@@ -45,8 +51,6 @@ public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifac
             new("page-layout", "Page layout and pagination are not preserved.")
         };
         var blocks = EnumerateBlocks(snapshot.Document).ToArray();
-        if (blocks.Any(block => block is PluginBlock plugin && BuiltInPluginContent.Is(plugin, BuiltInPluginContent.MediaPluginId, "canvas")))
-            warnings.Add(new("drawings", "Drawings are replaced by a text notice."));
         if (blocks.Any(block => block is PluginBlock)
             || blocks.OfType<ParagraphBlock>().SelectMany(block => block.Runs).Any(run => run.PluginContent is not null)
             || blocks.OfType<ListBlock>().SelectMany(block => block.Items).SelectMany(item => item.Runs).Any(run => run.PluginContent is not null))
@@ -67,7 +71,7 @@ public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifac
 
         foreach (var root in project.Document.Nodes)
         {
-            await WriteNodeAsync(root, 1, builder, project, assetDirectoryName, assetDirectory, cancellationToken).ConfigureAwait(false);
+            await WriteNodeAsync(root, 1, builder, project, assetDirectoryName, assetDirectory, _projections, cancellationToken).ConfigureAwait(false);
         }
 
         await File.WriteAllTextAsync(path, builder.ToString().TrimEnd() + Environment.NewLine, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
@@ -80,6 +84,7 @@ public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifac
         MerdProject project,
         string assetDirectoryName,
         string assetDirectory,
+        IReadOnlyList<MerdMarkdownProjection> projections,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -95,12 +100,12 @@ public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifac
             {
                 builder.Append("### ").AppendLine(MarkdownEscaping.Text(node.Title)).AppendLine();
             }
-            await WritePageAsync(node.Page, builder, project, assetDirectoryName, assetDirectory, cancellationToken).ConfigureAwait(false);
+            await WritePageAsync(node.Page, builder, project, assetDirectoryName, assetDirectory, projections, cancellationToken).ConfigureAwait(false);
         }
 
         foreach (var child in node.Children)
         {
-            await WriteNodeAsync(child, level + 1, builder, project, assetDirectoryName, assetDirectory, cancellationToken).ConfigureAwait(false);
+            await WriteNodeAsync(child, level + 1, builder, project, assetDirectoryName, assetDirectory, projections, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -110,6 +115,7 @@ public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifac
         MerdProject project,
         string assetDirectoryName,
         string assetDirectory,
+        IReadOnlyList<MerdMarkdownProjection> projections,
         CancellationToken cancellationToken)
     {
         foreach (var block in page.Blocks)
@@ -126,13 +132,13 @@ public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifac
                         MERD.Domain.Styling.ParagraphRole.Quote => "> ",
                         _ => string.Empty
                     };
-                    builder.Append(prefix).AppendLine(MarkdownInlineParser.ToMarkdown(paragraph.Runs)).AppendLine();
+                    builder.Append(prefix).AppendLine(MarkdownInlineParser.ToMarkdown(paragraph.Runs, projections)).AppendLine();
                     break;
                 case ListBlock list:
                     for (var index = 0; index < list.Items.Length; index++)
                     {
                         var marker = list.Ordered ? $"{list.StartIndex + index}. " : "- ";
-                        builder.Append(marker).AppendLine(MarkdownInlineParser.ToMarkdown(list.Items[index].Runs));
+                        builder.Append(marker).AppendLine(MarkdownInlineParser.ToMarkdown(list.Items[index].Runs, projections));
                     }
                     builder.AppendLine();
                     break;
@@ -146,6 +152,7 @@ public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifac
                         project,
                         assetDirectoryName,
                         assetDirectory,
+                        projections,
                         cancellationToken).ConfigureAwait(false);
                     break;
             }
@@ -158,41 +165,16 @@ public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifac
         MerdProject project,
         string assetDirectoryName,
         string assetDirectory,
+        IReadOnlyList<MerdMarkdownProjection> projections,
         CancellationToken cancellationToken)
     {
-        if (BuiltInPluginContent.Is(plugin, BuiltInPluginContent.MathPluginId, "formula"))
+        var exchange = ToExchange(plugin);
+        var projection = projections.FirstOrDefault(item =>
+            string.Equals(item.PluginId, plugin.PluginId, StringComparison.Ordinal)
+            && string.Equals(item.TypeId, plugin.TypeId, StringComparison.Ordinal));
+        if (projection?.RenderBlock is { } render && render(exchange) is { } rendered)
         {
-            builder.AppendLine("$$").AppendLine(BuiltInPluginContent.Text(plugin, "latex")).AppendLine("$$").AppendLine();
-            return;
-        }
-        if (BuiltInPluginContent.Is(plugin, BuiltInPluginContent.CodePluginId, "code"))
-        {
-            builder.AppendLine("```").AppendLine(BuiltInPluginContent.Text(plugin)).AppendLine("```").AppendLine();
-            return;
-        }
-        if (BuiltInPluginContent.Is(plugin, BuiltInPluginContent.MediaPluginId, "image")
-            && project.FindAsset(BuiltInPluginContent.AssetId(plugin)) is { } image)
-        {
-            Directory.CreateDirectory(assetDirectory);
-            var outputName = $"{image.Id:N}{Path.GetExtension(image.FileName).ToLowerInvariant()}";
-            await WriteAssetAsync(image, Path.Combine(assetDirectory, outputName), cancellationToken).ConfigureAwait(false);
-            var relative = Path.Combine(assetDirectoryName, outputName).Replace('\\', '/');
-            var alt = plugin.Data["alt"]?.GetValue<string>() ?? plugin.Fallback?.PlainText ?? string.Empty;
-            builder.Append("![").Append(MarkdownEscaping.Text(alt)).Append("](").Append(relative).AppendLine(")").AppendLine();
-            return;
-        }
-        if (BuiltInPluginContent.Is(plugin, BuiltInPluginContent.DictionaryPluginId, "definition"))
-        {
-            var term = plugin.Data["term"]?.GetValue<string>() ?? plugin.Fallback?.Label ?? "Definition";
-            builder.Append("> **").Append(MarkdownEscaping.Text(term)).AppendLine("**");
-            foreach (var line in (plugin.Fallback?.PlainText ?? string.Empty).Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n'))
-                builder.Append("> ").AppendLine(MarkdownEscaping.Text(line));
-            builder.AppendLine();
-            return;
-        }
-        if (BuiltInPluginContent.Is(plugin, BuiltInPluginContent.MediaPluginId, "canvas"))
-        {
-            builder.AppendLine("> [MERD drawing cannot be represented in plain Markdown.]\n");
+            builder.AppendLine(rendered.TrimEnd()).AppendLine();
             return;
         }
 
@@ -227,6 +209,12 @@ public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifac
             .AppendLine("]")
             .AppendLine();
     }
+
+    private static MerdExchangePluginContent ToExchange(PluginBlock plugin)
+        => new(plugin.PluginId, plugin.TypeId, plugin.SchemaVersion, plugin.Data, plugin.AssetIds,
+            plugin.Fallback is null ? null : new MerdExchangeFallback(
+                plugin.Fallback.Label, plugin.Fallback.PlainText, plugin.Fallback.PreviewAssetId),
+            plugin.ExtensionData);
 
     private static async Task WriteAssetAsync(
         ProjectAsset asset,

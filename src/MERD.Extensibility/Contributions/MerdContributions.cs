@@ -4,6 +4,9 @@ using MERD.Domain.Blocks;
 using MERD.Domain.Documents;
 using MERD.Extensibility.Contracts;
 using MERD.Plugin.SDK;
+using MERD.Plugin.UI.Contracts;
+using MERD.ImportExport.Contracts;
+using MERD.Kernel;
 
 namespace MERD.Extensibility.Contributions;
 
@@ -68,7 +71,6 @@ public sealed record MerdPanelContribution(
     string Title,
     MerdPanelPlacement DefaultPlacement,
     double DefaultSize,
-    Func<MerdPluginPanelInstance> CreatePanel,
     int Order = 0) : MerdContribution(Id, Order);
 
 public sealed record MerdImporterContribution(
@@ -120,6 +122,31 @@ public sealed record MerdInlineContentContribution(
     Func<JsonObject, IMerdEditorMappingContext, PluginInlineContent>? FromEditorNodeWithContext = null,
     Func<PluginInlineContent, PluginValidationResult>? ValidateContent = null) : MerdContribution(Id, Order);
 
+public sealed record MerdInlineMarkContribution(
+    string Id,
+    string PluginId,
+    string TypeId,
+    int CurrentSchemaVersion,
+    int MinimumReadableSchemaVersion = 1,
+    Func<int, JsonObject, JsonObject>? Migrate = null,
+    Func<PluginInlineMark, PluginValidationResult>? ValidateMark = null,
+    int Order = 0,
+    string EditorMarkType = "pluginMark") : MerdContribution(Id, Order);
+
+public sealed record MerdMarkdownProjectionContribution(
+    string Id,
+    string PluginId,
+    string TypeId,
+    MerdMarkdownProjection Projection,
+    int Order = 0) : MerdContribution(Id, Order);
+
+public sealed record MerdPdfProjectionContribution(
+    string Id,
+    string PluginId,
+    string TypeId,
+    MerdPdfProjection Projection,
+    int Order = 0) : MerdContribution(Id, Order);
+
 public sealed record MerdJsonMigrationStep(
     int FromVersion,
     Func<JsonObject, JsonObject> Apply);
@@ -151,5 +178,5 @@ public sealed record MerdFileDropContribution(
     Func<string, CancellationToken, ValueTask> HandleAsync,
     int Order = 0) : MerdContribution(Id, Order);
 
-public sealed record RegisteredContribution<T>(MerdPluginMetadata Owner, T Contribution)
+public sealed record RegisteredContribution<T>(MerdContributionOwner Owner, T Contribution)
     where T : MerdContribution;

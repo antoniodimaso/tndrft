@@ -37,6 +37,15 @@ public sealed class CanvasPlugin : IPluginContributionProvider
             "antoniodim.merd.media.canvas", "canvas", 1, "drawingBlock",
             CanvasContentAdapter.ToEditor, CanvasContentAdapter.FromEditor,
             Validate: MediaContentValidator.ValidateCanvas));
+        registry.AddMarkdownProjection(new PluginMarkdownProjectionContribution(
+            "antoniodim.merd.media.canvas.markdown", "canvas",
+            RenderBlock: content => content.Fallback?.PlainText
+                ?? "[Drawing cannot be represented in Markdown]"));
+        registry.AddPdfProjection(new PluginPdfProjectionContribution(
+            "antoniodim.merd.media.image.pdf", "image",
+            RenderBlock: content => new MERD.ImportExport.Contracts.MerdPdfRenderFragment(
+                MERD.ImportExport.Contracts.MerdPdfFragmentKind.Image,
+                AssetId: content.AssetIds.FirstOrDefault())));
         registry.AddFileDropHandler(new PluginFileDropContribution(
             "antoniodim.merd.media.image.drop", ImageExtensions, InsertDroppedImageAsync, 100));
     }

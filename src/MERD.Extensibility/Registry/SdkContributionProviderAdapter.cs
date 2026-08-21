@@ -1,8 +1,8 @@
 using System.Collections.Immutable;
 using MERD.Domain.Blocks;
-using MERD.Domain.Documents;
-using MERD.Extensibility.Contracts;
 using MERD.Extensibility.Contributions;
+using MERD.Extensibility.Contracts;
+using MERD.ImportExport.Contracts;
 using MERD.Plugin.SDK;
 
 namespace MERD.Extensibility.Registry;
@@ -10,22 +10,19 @@ namespace MERD.Extensibility.Registry;
 internal sealed class SdkContributionProviderAdapter(
     string pluginId,
     PluginContext context,
-    PluginHostAdapters hostAdapters,
     IPluginContributionProvider provider) : IMerdContributionProvider
 {
     public void RegisterContributions(IMerdPluginRegistry registry)
-        => provider.RegisterContributions(new Registry(pluginId, context, hostAdapters, registry));
+        => provider.RegisterContributions(new Registry(pluginId, context, registry));
 
     private sealed class Registry(
         string pluginId,
         PluginContext context,
-        PluginHostAdapters hostAdapters,
         IMerdPluginRegistry registry) : IPluginContributionRegistry
     {
         public void AddCommand(PluginCommandContribution contribution)
             => registry.AddCommand(new MerdCommandContribution(
-                contribution.Id,
-                contribution.Title,
+                contribution.Id, contribution.Title,
                 cancellationToken => contribution.ExecuteAsync(context, cancellationToken),
                 contribution.CanExecute is null ? null : () => contribution.CanExecute(context),
                 contribution.Order));
@@ -42,11 +39,8 @@ internal sealed class SdkContributionProviderAdapter(
                     PluginMenuSlot.Plugins => MerdMenuSlots.Plugins,
                     _ => throw new ArgumentOutOfRangeException(nameof(contribution))
                 },
-                contribution.Label,
-                contribution.CommandId,
-                contribution.Order,
-                contribution.Shortcut,
-                contribution.BeginGroup));
+                contribution.Label, contribution.CommandId, contribution.Order,
+                contribution.Shortcut, contribution.BeginGroup));
 
         public void AddToolbarItem(PluginToolbarItemContribution contribution)
             => registry.AddToolbarItem(new MerdToolbarItemContribution(
@@ -56,71 +50,91 @@ internal sealed class SdkContributionProviderAdapter(
 
         public void AddPanel(PluginPanelContribution contribution)
             => registry.AddPanel(new MerdPanelContribution(
-                contribution.Id,
-                contribution.Title,
+                contribution.Id, contribution.Title,
                 (MerdPanelPlacement)contribution.DefaultPlacement,
-                contribution.DefaultSize,
-                    () => hostAdapters.Panels.CreatePanel(pluginId, contribution.Id, context),
-                contribution.Order));
+                contribution.DefaultSize, contribution.Order));
 
         public void AddImporter(PluginImporterContribution contribution)
             => registry.AddImporter(new MerdImporterContribution(
-                contribution.Id,
-                contribution.Title,
-                () => hostAdapters.Formats.CreateImporter(pluginId, contribution.AdapterId),
+                contribution.Id, contribution.Title,
+                () => new SdkDocumentImporterAdapter(contribution.CreateImporter(), context),
                 contribution.Order));
 
         public void AddExporter(PluginExporterContribution contribution)
             => registry.AddExporter(new MerdExporterContribution(
+                contribution.Id, contribution.Title, contribution.DefaultExtension,
+                () => new SdkDocumentExporterAdapter(contribution.CreateExporter(), context),
+                contribution.Order));
+
+        public void AddMarkdownProjection(PluginMarkdownProjectionContribution contribution)
+            => registry.AddMarkdownProjection(new MerdMarkdownProjectionContribution(
                 contribution.Id,
-                contribution.Title,
-                contribution.DefaultExtension,
-                () => hostAdapters.Formats.CreateExporter(pluginId, contribution.AdapterId),
+                pluginId,
+                contribution.TypeId,
+                new MerdMarkdownProjection(
+                    pluginId,
+                    contribution.TypeId,
+                    contribution.RenderBlock is null ? null : content => contribution.RenderBlock(ToSdk(content)),
+                    contribution.RenderInline is null ? null : content => contribution.RenderInline(ToSdk(content)),
+                    contribution.ParseBlock is null ? null : text => ToExchange(contribution.ParseBlock(text), pluginId, contribution.TypeId),
+                    contribution.ParseInline is null ? null : text => ToExchange(contribution.ParseInline(text), pluginId, contribution.TypeId)),
+                contribution.Order));
+
+        public void AddPdfProjection(PluginPdfProjectionContribution contribution)
+            => registry.AddPdfProjection(new MerdPdfProjectionContribution(
+                contribution.Id,
+                pluginId,
+                contribution.TypeId,
+                new MerdPdfProjection(
+                    pluginId,
+                    contribution.TypeId,
+                    contribution.RenderBlock is null ? null : content => contribution.RenderBlock(ToSdk(content)),
+                    contribution.RenderInline is null ? null : content => contribution.RenderInline(ToSdk(content))),
                 contribution.Order));
 
         public void AddBlock(PluginContentContribution contribution)
             => registry.AddDocumentBlock(new MerdDocumentBlockContribution(
-                contribution.Id,
-                contribution.TypeId,
-                contribution.CurrentSchemaVersion,
+                contribution.Id, contribution.TypeId, contribution.CurrentSchemaVersion,
                 contribution.EditorNodeType,
                 block => contribution.ToEditorNode(ToSdk(block)).ToJsonObject(),
                 node => ToDomainBlock(
                     pluginId, contribution.TypeId, contribution.CurrentSchemaVersion,
                     contribution.FromEditorNode(PluginPayload.FromJsonObject(node))),
-                contribution.Order,
-                contribution.MinimumReadableSchemaVersion,
+                contribution.Order, contribution.MinimumReadableSchemaVersion,
                 Migrate: CreateMigration(contribution),
                 ValidateContent: contribution.Validate is null
                     ? null
                     : block => contribution.Validate(ToSdk(block))));
 
-        public void AddHostBlock(PluginHostContentContribution contribution)
-            => registry.AddDocumentBlock(hostAdapters.Content
-                .CreateBlock(pluginId, contribution));
-
         public void AddInline(PluginContentContribution contribution)
             => registry.AddInlineContent(new MerdInlineContentContribution(
-                contribution.Id,
-                contribution.TypeId,
-                contribution.CurrentSchemaVersion,
+                contribution.Id, contribution.TypeId, contribution.CurrentSchemaVersion,
                 contribution.EditorNodeType,
                 content => contribution.ToEditorNode(ToSdk(content)).ToJsonObject(),
                 node => ToDomainInline(
                     pluginId, contribution.TypeId, contribution.CurrentSchemaVersion,
                     contribution.FromEditorNode(PluginPayload.FromJsonObject(node))),
-                contribution.Order,
-                contribution.MinimumReadableSchemaVersion,
+                contribution.Order, contribution.MinimumReadableSchemaVersion,
                 Migrate: CreateMigration(contribution),
                 ValidateContent: contribution.Validate is null
                     ? null
                     : content => contribution.Validate(ToSdk(content))));
 
+        public void AddInlineMark(PluginInlineMarkContribution contribution)
+            => registry.AddInlineMark(new MerdInlineMarkContribution(
+                contribution.Id, pluginId, contribution.TypeId, contribution.CurrentSchemaVersion,
+                contribution.MinimumReadableSchemaVersion,
+                CreateMigration(contribution),
+                contribution.Validate is null
+                    ? null
+                    : mark => contribution.Validate(new PluginContentValue(
+                        Guid.Empty, mark.Payload, [], null, null)),
+                contribution.Order,
+                contribution.EditorMarkType));
+
         public void AddDocumentState(PluginStateContribution contribution)
             => registry.AddDocumentState(new MerdDocumentStateContribution(
-                contribution.Id,
-                contribution.TypeId,
-                contribution.CurrentSchemaVersion,
+                contribution.Id, contribution.TypeId, contribution.CurrentSchemaVersion,
                 contribution.MinimumReadableSchemaVersion,
                 contribution.Migrations.IsDefaultOrEmpty
                     ? null
@@ -138,22 +152,22 @@ internal sealed class SdkContributionProviderAdapter(
 
         public void AddFileDropHandler(PluginFileDropContribution contribution)
             => registry.AddFileDropHandler(new MerdFileDropContribution(
-                contribution.Id,
-                contribution.Extensions,
+                contribution.Id, contribution.Extensions,
                 (path, cancellationToken) => contribution.HandleAsync(context, path, cancellationToken),
                 contribution.Order));
 
         private static Func<int, System.Text.Json.Nodes.JsonObject, System.Text.Json.Nodes.JsonObject>? CreateMigration(
             PluginContentContribution contribution)
-            => contribution.Migrations.IsDefaultOrEmpty
-                ? null
-                : (version, payload) => ApplyMigrations(
-                    version, PluginPayload.FromJsonObject(payload), contribution.Migrations).ToJsonObject();
+            => contribution.Migrations.IsDefaultOrEmpty ? null : (version, payload) => ApplyMigrations(
+                version, PluginPayload.FromJsonObject(payload), contribution.Migrations).ToJsonObject();
+
+        private static Func<int, System.Text.Json.Nodes.JsonObject, System.Text.Json.Nodes.JsonObject>? CreateMigration(
+            PluginInlineMarkContribution contribution)
+            => contribution.Migrations.IsDefaultOrEmpty ? null : (version, payload) => ApplyMigrations(
+                version, PluginPayload.FromJsonObject(payload), contribution.Migrations).ToJsonObject();
 
         private static PluginPayload ApplyMigrations(
-            int version,
-            PluginPayload payload,
-            ImmutableArray<PluginMigrationStep> migrations)
+            int version, PluginPayload payload, ImmutableArray<PluginMigrationStep> migrations)
         {
             var current = payload;
             var next = version;
@@ -176,33 +190,39 @@ internal sealed class SdkContributionProviderAdapter(
                 content.Fallback is null ? null : new PluginFallback(content.Fallback.Label, content.Fallback.PlainText),
                 content.ExtensionData);
 
+        private static MerdExchangePluginContent? ToExchange(
+            PluginContentValue? content, string pluginId, string typeId)
+            => content is null ? null : new(
+                pluginId, typeId, 1, content.Data, content.AssetIds,
+                content.Fallback is null ? null : new MerdExchangeFallback(
+                    content.Fallback.Label ?? "Plug-in content", content.Fallback.PlainText),
+                content.ExtensionData);
+
+        private static PluginContentValue ToSdk(MerdExchangePluginContent content)
+            => new(
+                Guid.Empty,
+                content.Payload,
+                content.AssetIds,
+                content.Fallback is null
+                    ? null
+                    : new PluginFallback(content.Fallback.Label, content.Fallback.PlainText),
+                content.ExtensionData);
+
         private static PluginBlock ToDomainBlock(
             string pluginId, string typeId, int schemaVersion, PluginContentValue content)
             => PluginBlock.Create(
                 content.Id == Guid.Empty ? Guid.NewGuid() : content.Id,
-                pluginId,
-                typeId,
-                schemaVersion,
-                content.Data,
-                content.AssetIds,
-                ToDomainFallback(content.Fallback),
-                content.ExtensionData);
+                pluginId, typeId, schemaVersion, content.Data, content.AssetIds,
+                ToDomainFallback(content.Fallback), content.ExtensionData);
 
         private static PluginInlineContent ToDomainInline(
             string pluginId, string typeId, int schemaVersion, PluginContentValue content)
             => PluginInlineContent.Create(
-                pluginId,
-                typeId,
-                schemaVersion,
-                content.Data,
-                content.AssetIds,
-                ToDomainFallback(content.Fallback),
-                content.ExtensionData);
+                pluginId, typeId, schemaVersion, content.Data, content.AssetIds,
+                ToDomainFallback(content.Fallback), content.ExtensionData);
 
-        private static MERD.Domain.Blocks.PluginContentFallback? ToDomainFallback(PluginFallback? fallback)
-            => fallback is null
-                ? null
-                : MERD.Domain.Blocks.PluginContentFallback.Create(
-                    fallback.Label ?? "Plug-in content", fallback.PlainText);
+        private static PluginContentFallback? ToDomainFallback(PluginFallback? fallback)
+            => fallback is null ? null : PluginContentFallback.Create(
+                fallback.Label ?? "Plug-in content", fallback.PlainText);
     }
 }

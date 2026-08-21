@@ -93,6 +93,16 @@ internal sealed class PersistenceRunV10
     public string Text { get; set; } = string.Empty;
     public PersistencePluginInlineV10? PluginContent { get; set; }
     public PersistenceTextStyleV10 Style { get; set; } = new();
+    public List<PersistenceInlineMarkV10> Marks { get; set; } = [];
+}
+
+internal sealed class PersistenceInlineMarkV10
+{
+    public Guid Id { get; set; }
+    public string PluginId { get; set; } = string.Empty;
+    public string TypeId { get; set; } = string.Empty;
+    public int SchemaVersion { get; set; } = 1;
+    public JsonObject Data { get; set; } = [];
 }
 
 internal sealed class PersistencePluginInlineV10

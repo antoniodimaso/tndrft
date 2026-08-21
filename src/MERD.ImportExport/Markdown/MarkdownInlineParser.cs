@@ -1,113 +1,31 @@
 using MERD.Domain.Blocks;
 using MERD.Domain.Styling;
+using MERD.ImportExport.Contracts;
 
 namespace MERD.ImportExport.Markdown;
 
 internal static class MarkdownInlineParser
 {
-    public static List<InlineRun> Parse(string text)
-    {
-        var result = new List<InlineRun>();
-        var index = 0;
-        var buffer = new System.Text.StringBuilder();
-        var style = TextStyle.Default;
-
-        void Flush()
-        {
-            if (buffer.Length == 0)
-            {
-                return;
-            }
-
-            result.Add(InlineRun.FromText(buffer.ToString(), style.Clone()));
-            buffer.Clear();
-        }
-
-        while (index < text.Length)
-        {
-            if (Matches(text, index, "**") || Matches(text, index, "__"))
-            {
-                Flush();
-                style = style.WithBold(!style.Bold);
-                index += 2;
-                continue;
-            }
-
-            if (text[index] is '*' or '_')
-            {
-                Flush();
-                style = style.WithItalic(!style.Italic);
-                index++;
-                continue;
-            }
-
-            if (Matches(text, index, "~~"))
-            {
-                Flush();
-                style = style.WithStrikethrough(!style.Strikethrough);
-                index += 2;
-                continue;
-            }
-
-            if (text[index] == '$' && (index + 1 >= text.Length || text[index + 1] != '$'))
-            {
-                var end = FindClosingDollar(text, index + 1);
-                if (end > index + 1)
-                {
-                    Flush();
-                    result.Add(BuiltInPluginContent.InlineMath(text[(index + 1)..end].Trim(), style.Clone()));
-                    index = end + 1;
-                    continue;
-                }
-            }
-
-            if (text[index] == '`')
-            {
-                Flush();
-                var end = text.IndexOf('`', index + 1);
-                if (end >= 0)
-                {
-                    result.Add(InlineRun.FromText(
-                        text[(index + 1)..end],
-                        TextStyle.Create(
-                            "Cascadia Mono",
-                            TextStyle.DefaultFontSizePt,
-                            "#FF202020",
-                            "#FFF0F0F0",
-                            code: true)));
-                    index = end + 1;
-                    continue;
-                }
-            }
-
-            if (text[index] == '\\' && index + 1 < text.Length)
-            {
-                index++;
-                buffer.Append(text[index]);
-                index++;
-                continue;
-            }
-
-            buffer.Append(text[index]);
-            index++;
-        }
-
-        Flush();
-        return result.Count == 0 ? [InlineRun.FromText(string.Empty)] : result;
-    }
-
-    public static string ToMarkdown(IEnumerable<InlineRun> runs)
+    public static string ToMarkdown(
+        IEnumerable<InlineRun> runs,
+        IReadOnlyList<MerdMarkdownProjection>? projections = null)
     {
         var builder = new System.Text.StringBuilder();
         foreach (var run in runs)
         {
             if (run.PluginContent is { } plugin)
             {
-                if (string.Equals(plugin.PluginId, BuiltInPluginContent.MathPluginId, StringComparison.Ordinal)
-                    && string.Equals(plugin.TypeId, "formula", StringComparison.Ordinal))
+                var projection = projections?.FirstOrDefault(item =>
+                    string.Equals(item.PluginId, plugin.PluginId, StringComparison.Ordinal)
+                    && string.Equals(item.TypeId, plugin.TypeId, StringComparison.Ordinal));
+                var exchange = new MerdExchangePluginContent(
+                    plugin.PluginId, plugin.TypeId, plugin.SchemaVersion, plugin.Data, plugin.AssetIds,
+                    plugin.Fallback is null ? null : new MerdExchangeFallback(
+                        plugin.Fallback.Label, plugin.Fallback.PlainText, plugin.Fallback.PreviewAssetId),
+                    plugin.ExtensionData);
+                if (projection?.RenderInline is { } render && render(exchange) is { } rendered)
                 {
-                    var latex = plugin.Data["latex"]?.GetValue<string>() ?? string.Empty;
-                    builder.Append('$').Append(latex.Replace("$", @"\$", StringComparison.Ordinal)).Append('$');
+                    builder.Append(rendered);
                     continue;
                 }
                 builder.Append(MarkdownEscaping.Text(plugin.Fallback?.PlainText ?? $"[{plugin.PluginId}:{plugin.TypeId}]"));
@@ -136,30 +54,5 @@ internal static class MarkdownInlineParser
         }
         return builder.ToString();
     }
-
-    private static int FindClosingDollar(string text, int start)
-    {
-        for (var index = start; index < text.Length; index++)
-        {
-            if (text[index] != '$')
-            {
-                continue;
-            }
-
-            var backslashes = 0;
-            for (var cursor = index - 1; cursor >= 0 && text[cursor] == '\\'; cursor--)
-            {
-                backslashes++;
-            }
-            if (backslashes % 2 == 0)
-            {
-                return index;
-            }
-        }
-        return -1;
-    }
-
-    private static bool Matches(string text, int index, string token)
-        => index + token.Length <= text.Length && text.AsSpan(index, token.Length).SequenceEqual(token);
 
 }

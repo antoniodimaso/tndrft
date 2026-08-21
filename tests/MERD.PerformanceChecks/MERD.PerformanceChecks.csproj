@@ -9,6 +9,7 @@
     <ProjectReference Include="..\..\src\MERD.Application\MERD.Application.csproj" />
     <ProjectReference Include="..\..\src\MERD.Infrastructure\MERD.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\MERD.ImportExport\MERD.ImportExport.csproj" />
+    <ProjectReference Include="..\..\src\MERD.ImportExport.Contracts\MERD.ImportExport.Contracts.csproj" />
     <ProjectReference Include="..\..\src\MERD.Editor.Contracts\MERD.Editor.Contracts.csproj" />
   </ItemGroup>
   <ItemGroup>

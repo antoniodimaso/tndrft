@@ -33,6 +33,7 @@ internal sealed class EditorMessageRouter
     private readonly EditorSnapshotTransferBuffer _snapshotTransfers;
     private readonly Func<Task> _initializeReadyEditorAsync;
     private readonly Action<Task, string> _track;
+    private readonly Action<Action> _dispatch;
 
     public EditorMessageRouter(
         IErrorHandler errors,
@@ -42,7 +43,8 @@ internal sealed class EditorMessageRouter
         EditorOperationRegistry operations,
         EditorSnapshotTransferBuffer snapshotTransfers,
         Func<Task> initializeReadyEditorAsync,
-        Action<Task, string> track)
+        Action<Task, string> track,
+        Action<Action>? dispatch = null)
     {
         _errors = errors;
         _webViewLifecycle = webViewLifecycle;
@@ -52,6 +54,7 @@ internal sealed class EditorMessageRouter
         _snapshotTransfers = snapshotTransfers;
         _initializeReadyEditorAsync = initializeReadyEditorAsync;
         _track = track;
+        _dispatch = dispatch ?? DispatchToUi;
     }
 
     public event EventHandler? ContentChanged;
@@ -84,14 +87,13 @@ internal sealed class EditorMessageRouter
             return;
         }
 
-        if (Dispatcher.UIThread.CheckAccess())
-        {
-            ProcessWebMessage(body);
-        }
-        else
-        {
-            Dispatcher.UIThread.Post(() => ProcessWebMessage(body));
-        }
+        _dispatch(() => ProcessWebMessage(body));
+    }
+
+    private static void DispatchToUi(Action action)
+    {
+        if (Dispatcher.UIThread.CheckAccess()) action();
+        else Dispatcher.UIThread.Post(action);
     }
 
     private void ProcessWebMessage(string body)

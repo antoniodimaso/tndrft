@@ -12,6 +12,8 @@ using MERD.Extensibility.Contributions;
 using MERD.Extensibility.Loading;
 using MERD.Extensibility.Registry;
 using MERD.UI.Contracts;
+using MERD.Plugin.UI.Contracts;
+using PluginPanelInstance = MERD.Plugin.UI.Contracts.MerdPluginPanelInstance;
 
 namespace MERD.Avalonia.Views;
 
@@ -28,6 +30,7 @@ internal sealed record PluginUiHosts(
 internal sealed class PluginUiCoordinator(
     PluginUiHosts hosts,
     IReadOnlyMerdPluginRegistry plugins,
+    MerdPluginUiContributionCatalog uiContributions,
     IErrorHandler errors,
     DesktopExportCoordinator exports,
     ToolPanelManager panels,
@@ -110,13 +113,17 @@ internal sealed class PluginUiCoordinator(
     {
         foreach (var registered in plugins.Panels)
         {
-            MerdPluginPanelInstance? panel = null;
+            PluginPanelInstance? panel = null;
             try
             {
-                panel = registered.Contribution.CreatePanel();
-                var view = panel.View as Control
-                    ?? throw new InvalidOperationException(
-                        $"Panel '{registered.Contribution.Id}' did not create an Avalonia Control.");
+                if (!uiContributions.TryCreatePanel(
+                        registered.Owner.Id, registered.Contribution.Id, out panel)
+                    || panel is null)
+                {
+                    throw new InvalidOperationException(
+                        $"Panel '{registered.Contribution.Id}' has no UI provider from plugin '{registered.Owner.Id}'.");
+                }
+                var view = panel.View;
                 if (view is IMerdStateFlushParticipant flusher)
                 {
                     stateCoordinator.Register(flusher.FlushStateAsync);

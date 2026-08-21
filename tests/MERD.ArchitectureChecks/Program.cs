@@ -9,7 +9,6 @@ using MERD.Application.Abstractions;
 using MERD.Application.Results;
 using MERD.Application.Services;
 using MERD.Avalonia.Editor;
-using MERD.Avalonia.PluginAdapters.Dictionary;
 using MERD.Domain;
 using MERD.Domain.Assets;
 using MERD.Domain.Blocks;
@@ -31,6 +30,7 @@ using MERD.Presentation.Services;
 using MERD.Plugin.SDK;
 using MERD.Plugin.Dictionary;
 using MERD.Plugin.Lectern;
+using MERD.Plugin.UI.Contracts;
 using MERD.TestPlugin;
 using Xunit;
 
@@ -156,11 +156,38 @@ public sealed partial class MerdArchitectureTests : IDisposable
             "Two plug-ins must not claim the same dropped-file extension.");
     }
 
-    static void CheckExplicitPluginHostAdapters()
+    static void CheckHostPluginIsolation()
     {
-        Assert(typeof(PluginHostAdapters).GetProperties().Select(property => property.PropertyType).All(type =>
-                type != typeof(IServiceProvider) && type.Name != "MerdHostContext"),
-            "The plug-in host boundary still exposes a service locator.");
+        var root = FindRepositoryRoot();
+        var forbidden = new[]
+        {
+            "MERD.Plugin.Dictionary",
+            "MERD.Plugin.Navigation",
+            "MERD.Plugin.Lectern",
+            "MERD.Plugin.Formats"
+        };
+        var hostRoots = new[]
+        {
+            Path.Combine(root, "src", "MERD.Avalonia"),
+            Path.Combine(root, "src", "MERD.Avalonia.PluginAdapters"),
+            Path.Combine(root, "src", "MERD.Extensibility"),
+            Path.Combine(root, "src", "MERD.ImportExport")
+        };
+        foreach (var hostRoot in hostRoots)
+        {
+            foreach (var file in Directory.EnumerateFiles(hostRoot, "*.*", SearchOption.AllDirectories)
+                         .Where(path => path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
+                             || path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)))
+            {
+                var text = File.ReadAllText(file);
+                Assert(!forbidden.Any(text.Contains),
+                    $"Host project '{Path.GetRelativePath(root, file)}' references a concrete plug-in.");
+            }
+        }
+        Assert(!File.Exists(Path.Combine(root, "src", "MERD.Avalonia", "Composition", "NativePluginFormatAdapters.cs")),
+            "Native format adapters still exist in the host.");
+        Assert(!File.Exists(Path.Combine(root, "src", "MERD.Plugins", "MERD.Plugin.Formats", "plugin.json")),
+            "The retired built-in Formats plug-in is still packaged.");
     }
 
     static void CheckOpaqueDataRoundTrip()
@@ -447,7 +474,6 @@ public sealed partial class MerdArchitectureTests : IDisposable
                 [new MerdPluginSource(root, MerdPluginOrigin.Native)],
                 new Version(0, 4, 0),
                 registry,
-                TestHostAdapters(),
                 new MemoryPluginSettingsStore(),
                 (exception, _) => errors.Add(exception),
                 id => new PluginContext(
@@ -484,7 +510,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
             var loader = new MerdPluginLoader();
             using var catalog = await loader.LoadAsync(
                 [new MerdPluginSource(root, MerdPluginOrigin.Native)],
-                new Version(0, 4, 0), new MerdPluginRegistry(), TestHostAdapters(),
+                new Version(0, 4, 0), new MerdPluginRegistry(),
                 new MemoryPluginSettingsStore(), pluginContextFactory: id => new PluginContext(
                     id, tracker, tracker, tracker, tracker, tracker, tracker, tracker, CancellationToken.None));
             await loader.DisposeAsync();
@@ -511,7 +537,6 @@ public sealed partial class MerdArchitectureTests : IDisposable
                     ],
                     new Version(0, 4, 0),
                     new MerdPluginRegistry(),
-                    TestHostAdapters(),
                     new MemoryPluginSettingsStore(new MerdPluginSettings
                     {
                         Enabled = new Dictionary<string, bool>(StringComparer.Ordinal) { ["test.removed"] = true }
@@ -560,7 +585,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
         var sdk = typeof(PluginContext).Assembly;
         Assert(sdk.GetReferencedAssemblies().All(reference =>
                 !reference.Name!.StartsWith("MERD.", StringComparison.Ordinal)
-                || reference.Name is "MERD.Plugin.SDK" or "MERD.Kernel"),
+                || reference.Name is "MERD.Plugin.SDK" or "MERD.Kernel" or "MERD.ImportExport.Contracts"),
             "The plug-in SDK references another MERD layer.");
         Assert(typeof(PluginContext).GetProperties().All(property => property.PropertyType != typeof(IServiceProvider))
                && typeof(PluginDocumentRequest).IsAbstract
@@ -1713,7 +1738,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
     static void CheckPluginPanelLifetime()
     {
         var lifetime = new CountingDisposable();
-        var panel = new MerdPluginPanelInstance(new object(), new object(), lifetime);
+        var panel = new MerdPluginPanelInstance(new global::Avalonia.Controls.Border(), new object(), lifetime);
         panel.Dispose();
         panel.Dispose();
         Assert(lifetime.DisposeCount == 1, "A plug-in panel lifetime was disposed more than once.");
@@ -1767,7 +1792,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
         List<Exception> errors)
         => loader.LoadAsync(
                 [new MerdPluginSource(root, MerdPluginOrigin.External)],
-                new Version(0, 4, 0), registry, TestHostAdapters(), settings,
+                new Version(0, 4, 0), registry, settings,
                 (exception, _) => errors.Add(exception),
                 pluginContextFactory: id =>
                 {
@@ -1776,32 +1801,6 @@ public sealed partial class MerdArchitectureTests : IDisposable
                         id, capabilities, capabilities, capabilities, capabilities,
                         capabilities, capabilities, capabilities, CancellationToken.None);
                 });
-
-    static PluginHostAdapters TestHostAdapters()
-    {
-        var adapters = new ThrowingHostAdapters();
-        return new PluginHostAdapters(adapters, adapters, adapters);
-    }
-
-    private sealed class ThrowingHostAdapters :
-        IMerdPluginPanelAdapterRegistry,
-        IMerdPluginFormatAdapterRegistry,
-        IMerdPluginContentAdapterRegistry
-    {
-        public MerdPluginPanelInstance CreatePanel(string pluginId, string panelId, PluginContext context)
-            => throw new NotSupportedException("UI adapters are not used by this test.");
-
-        public IDocumentImporter CreateImporter(string pluginId, string adapterId)
-            => throw new NotSupportedException("Importer adapters are not used by this test.");
-
-        public IDocumentExporter CreateExporter(string pluginId, string adapterId)
-            => throw new NotSupportedException("Exporter adapters are not used by this test.");
-
-        public MerdDocumentBlockContribution CreateBlock(
-            string pluginId,
-            PluginHostContentContribution contribution)
-            => throw new NotSupportedException("Content adapters are not used by this test.");
-    }
 
     static void Register(
         MerdPluginRegistry registry,
@@ -1880,7 +1879,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
         SchemaVersion = 1,
         Data = Payload(new JsonObject { ["assetId"] = assetId.ToString("D") }),
         AssetIds = [assetId],
-        Fallback = new PluginContentFallback { Label = "Image" }
+        Fallback = new PluginContentFallback { Label = "Image", PreviewAssetId = assetId }
     };
 
     static DocumentNode WithBlocks(DocumentNode pageNode, params DocumentBlock[] blocks)
@@ -2152,8 +2151,14 @@ public sealed partial class MerdArchitectureTests : IDisposable
         public void RegisterContributions(IMerdPluginRegistry registry)
             => registry.AddDocumentBlock(new MerdDocumentBlockContribution(
                 "antoniodim.merd.dictionary.definition", "definition", 1, "definitionBlock",
-                ToEditorNodeWithContext: DefinitionContentAdapter.ToEditor,
-                FromEditorNodeWithContext: DefinitionContentAdapter.FromEditor));
+                ToEditorNodeWithContext: (block, _) => new JsonObject
+                {
+                    ["type"] = "definitionBlock",
+                    ["attrs"] = block.Data.ToJsonObject()
+                },
+                FromEditorNodeWithContext: (node, _) => PluginBlock.Create(
+                    "antoniodim.merd.dictionary", "definition", 1,
+                    PluginPayload.FromJsonObject((node["attrs"] as JsonObject)?.DeepClone().AsObject() ?? []))));
     }
 
     sealed class FileDropProvider(string id, string extension) : IMerdContributionProvider

@@ -15,34 +15,35 @@ public sealed class SemanticDependencyTests
             ["MERD.UI.Contracts"] = [],
             ["MERD.Extensibility.Contracts"] = [],
             ["MERD.Domain"] = ["MERD.Kernel"],
-            ["MERD.Plugin.SDK"] = ["MERD.Kernel"],
+            ["MERD.Plugin.SDK"] = ["MERD.ImportExport.Contracts", "MERD.Kernel"],
             ["MERD.Application"] = ["MERD.Domain", "MERD.Kernel"],
             ["MERD.Extensibility"] =
-            ["MERD.Application", "MERD.Domain", "MERD.Extensibility.Contracts", "MERD.Plugin.SDK"],
+            ["MERD.Application", "MERD.Domain", "MERD.Extensibility.Contracts", "MERD.Plugin.SDK", "MERD.Plugin.UI.Contracts"],
             ["MERD.Infrastructure"] =
             ["MERD.Application", "MERD.Domain", "MERD.Extensibility.Contracts", "MERD.Kernel"],
-            ["MERD.ImportExport"] = ["MERD.Application", "MERD.Domain"],
+            ["MERD.ImportExport"] = ["MERD.Application", "MERD.Domain", "MERD.ImportExport.Contracts"],
             ["MERD.Presentation"] =
             ["MERD.Application", "MERD.Domain", "MERD.Editor.Contracts", "MERD.Extensibility.Contracts"],
             ["MERD.Avalonia.PluginAdapters"] =
             [
                 "MERD.Application", "MERD.Domain", "MERD.Extensibility", "MERD.Extensibility.Contracts",
-                "MERD.Kernel", "MERD.Plugin.SDK", "MERD.Plugin.Dictionary", "MERD.Plugin.Lectern",
-                "MERD.Plugin.Navigation", "MERD.UI.Contracts"
+                "MERD.Kernel", "MERD.Plugin.SDK", "MERD.UI.Contracts"
             ],
             ["MERD.Avalonia"] =
             [
-                "MERD.Application", "MERD.Avalonia.PluginAdapters", "MERD.Domain", "MERD.Editor.Contracts",
+                "MERD.Application", "MERD.Domain", "MERD.Editor.Contracts",
                 "MERD.Extensibility", "MERD.Extensibility.Contracts", "MERD.ImportExport", "MERD.Infrastructure",
-                "MERD.Plugin.SDK", "MERD.Presentation", "MERD.UI.Contracts"
+                "MERD.Plugin.SDK", "MERD.Plugin.UI.Contracts", "MERD.Presentation", "MERD.UI.Contracts"
             ],
-            ["MERD.Plugin.Code"] = ["MERD.Plugin.SDK"],
-            ["MERD.Plugin.Dictionary"] = ["MERD.Plugin.SDK"],
-            ["MERD.Plugin.Formats"] = ["MERD.Plugin.SDK"],
-            ["MERD.Plugin.Lectern"] = ["MERD.Plugin.SDK"],
-            ["MERD.Plugin.Math"] = ["MERD.Plugin.SDK"],
-            ["MERD.Plugin.Media"] = ["MERD.Plugin.SDK"],
-            ["MERD.Plugin.Navigation"] = ["MERD.Plugin.SDK"]
+            ["MERD.ImportExport.Contracts"] = ["MERD.Kernel"],
+            ["MERD.Plugin.UI.Contracts"] = ["MERD.Plugin.SDK"],
+            ["MERD.Plugin.Code"] = ["MERD.ImportExport.Contracts", "MERD.Plugin.SDK"],
+            ["MERD.Plugin.Dictionary"] = ["MERD.ImportExport.Contracts", "MERD.Plugin.SDK", "MERD.Plugin.UI.Contracts"],
+            ["MERD.Plugin.Docx"] = ["MERD.ImportExport.Contracts", "MERD.Plugin.SDK"],
+            ["MERD.Plugin.Lectern"] = ["MERD.Plugin.SDK", "MERD.Plugin.UI.Contracts"],
+            ["MERD.Plugin.Math"] = ["MERD.ImportExport.Contracts", "MERD.Plugin.SDK"],
+            ["MERD.Plugin.Media"] = ["MERD.ImportExport.Contracts", "MERD.Plugin.SDK"],
+            ["MERD.Plugin.Navigation"] = ["MERD.Plugin.SDK", "MERD.Plugin.UI.Contracts"]
         };
 
     [Fact]

@@ -1,4 +1,6 @@
+using System.Collections.Immutable;
 using System.Text.Json.Nodes;
+using MERD.Kernel;
 using MERD.Domain.Styling;
 
 namespace MERD.Avalonia.Editor;
@@ -55,13 +57,21 @@ internal static class TiptapStyleMapper
     }
 
     public static TextStyle ParseTextStyle(JsonArray? marks)
+        => ParseTextStyle(marks, out _);
+
+    public static TextStyle ParseTextStyle(JsonArray? marks, out ImmutableArray<PluginInlineMark> pluginMarks)
     {
         var bold = false; var italic = false; var underline = false; var strike = false;
         var code = false;
         var superscript = false; var subscript = false;
         var fontFamily = TextStyle.DefaultFontFamily; var fontSize = TextStyle.DefaultFontSizePt;
         var foreground = "#FF000000"; string? highlight = null;
-        if (marks is null) return TextStyle.Default;
+        if (marks is null)
+        {
+            pluginMarks = [];
+            return TextStyle.Default;
+        }
+        var annotations = ImmutableArray.CreateBuilder<PluginInlineMark>();
         for (var index = 0; index < marks.Count; index++)
         {
             if (marks[index] is not JsonObject mark)
@@ -85,13 +95,50 @@ internal static class TiptapStyleMapper
                 case "highlight":
                     highlight = ToArgbColor(attrs?["color"]?.GetValue<string>());
                     break;
+                case "pluginMark":
+                    annotations.Add(ParsePluginMark(attrs));
+                    break;
                 default:
                     throw new InvalidDataException($"Unsupported editor text mark '{type ?? "<missing>"}'.");
             }
         }
+        pluginMarks = annotations.ToImmutable();
         return TextStyle.Create(
             fontFamily, fontSize, foreground, highlight, bold, italic, underline,
             strike, code, superscript, subscript);
+    }
+
+    public static JsonObject ToPluginMark(PluginInlineMark mark)
+    {
+        ArgumentNullException.ThrowIfNull(mark);
+        return new JsonObject
+        {
+            ["type"] = "pluginMark",
+            ["attrs"] = new JsonObject
+            {
+                ["annotationId"] = mark.Id.ToString("D"),
+                ["pluginId"] = mark.PluginId,
+                ["typeId"] = mark.TypeId,
+                ["schemaVersion"] = mark.SchemaVersion,
+                ["data"] = mark.Payload.ToJsonObject()
+            }
+        };
+    }
+
+    private static PluginInlineMark ParsePluginMark(JsonObject? attrs)
+    {
+        if (attrs is null
+            || !Guid.TryParse(attrs["annotationId"]?.GetValue<string>(), out var id)
+            || id == Guid.Empty)
+            throw new InvalidDataException("A plug-in annotation has an invalid identifier.");
+        var pluginId = attrs["pluginId"]?.GetValue<string>();
+        var typeId = attrs["typeId"]?.GetValue<string>();
+        var schemaVersion = attrs["schemaVersion"]?.GetValue<int?>() ?? 0;
+        if (string.IsNullOrWhiteSpace(pluginId) || string.IsNullOrWhiteSpace(typeId) || schemaVersion < 1)
+            throw new InvalidDataException("A plug-in annotation has invalid identity metadata.");
+        if (attrs["data"] is not JsonObject data)
+            throw new InvalidDataException("A plug-in annotation has no JSON payload.");
+        return PluginInlineMark.Create(id, pluginId, typeId, schemaVersion, PluginPayload.FromJsonObject(data));
     }
 
     public static ParagraphStyle ParseParagraphStyle(JsonObject? attrs)

@@ -197,6 +197,27 @@ const Subscript = Mark.create({
   renderHTML: () => ['sub', 0],
 })
 
+const PluginMark = Mark.create({
+  name: 'pluginMark',
+  inclusive: false,
+  addAttributes() {
+    return {
+      annotationId: { default: null },
+      pluginId: { default: '' },
+      typeId: { default: '' },
+      schemaVersion: { default: 1 },
+      data: { default: {}, rendered: false },
+    }
+  },
+  parseHTML: () => [{ tag: 'span[data-merd-plugin-mark]' }],
+  renderHTML({ HTMLAttributes }) {
+    return ['span', mergeAttributes(HTMLAttributes, {
+      'data-merd-plugin-mark': 'true',
+      class: 'merd-plugin-mark',
+    }), 0]
+  },
+})
+
 function parseJsonAttribute(value: unknown): JsonRecord {
   if (value && typeof value === 'object' && !Array.isArray(value)) return value as JsonRecord
   if (typeof value !== 'string' || !value.trim()) return {}
@@ -354,6 +375,7 @@ const MerdListItem = ListItem.extend({
       MerdHighlight,
       Superscript,
       Subscript,
+      PluginMark,
       PluginBlockNode,
       PluginInlineNode,
       PluginEnvelopeAttributes,

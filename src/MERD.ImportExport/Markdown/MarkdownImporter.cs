@@ -10,6 +10,7 @@ using MERD.Domain.Blocks;
 using MERD.Domain.Documents;
 using MERD.Domain.Styling;
 using MERD.Domain.Validation;
+using MERD.ImportExport.Contracts;
 using MdBlock = Markdig.Syntax.Block;
 using MdCodeBlock = Markdig.Syntax.CodeBlock;
 using MdListBlock = Markdig.Syntax.ListBlock;
@@ -21,6 +22,11 @@ namespace MERD.ImportExport.Markdown;
 
 public sealed class MarkdownImporter : IDocumentImporter
 {
+    private readonly IReadOnlyList<MerdMarkdownProjection> _projections;
+
+    public MarkdownImporter(IEnumerable<MerdMarkdownProjection>? projections = null)
+        => _projections = (projections ?? []).ToArray();
+
     private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder()
         .UseMathematics()
         .Build();
@@ -44,7 +50,7 @@ public sealed class MarkdownImporter : IDocumentImporter
                 context.ApplyHeading(heading.Level, InlineText(heading.Inline).Trim());
                 continue;
             }
-            await AddBlockAsync(block, context, cancellationToken).ConfigureAwait(false);
+            await AddBlockAsync(block, context, _projections, cancellationToken).ConfigureAwait(false);
         }
 
         context.RemoveEmptyPlaceholderRoots();
@@ -54,13 +60,19 @@ public sealed class MarkdownImporter : IDocumentImporter
     private static async Task AddBlockAsync(
         MdBlock block,
         ImportContext context,
+        IReadOnlyList<MerdMarkdownProjection> projections,
         CancellationToken cancellationToken,
         bool quote = false)
     {
         switch (block)
         {
             case MdMathBlock math:
-                context.Blocks.Add(BuiltInPluginContent.MathBlock(math.Lines.ToString().Trim()));
+                if (TryParseBlock(projections, math.Lines.ToString().Trim()) is { } mathContent)
+                    context.Blocks.Add(PluginBlock.Create(
+                        Guid.NewGuid(), mathContent.PluginId, mathContent.TypeId, mathContent.SchemaVersion,
+                        mathContent.Payload, mathContent.AssetIds, ToFallback(mathContent.Fallback), mathContent.ExtensionData));
+                else
+                    context.Blocks.Add(MerdParagraphBlock.FromText(math.Lines.ToString().Trim()));
                 return;
 
             case MdParagraphBlock paragraph when TryGetStandaloneImage(paragraph, out var image):
@@ -71,7 +83,7 @@ public sealed class MarkdownImporter : IDocumentImporter
                 context.Blocks.Add(MerdParagraphBlock.Create(
                     quote ? ParagraphRole.Quote : ParagraphRole.Normal,
                     ParagraphStyle.Default,
-                    ConvertInlines(paragraph.Inline)));
+                    ConvertInlines(paragraph.Inline, projections)));
                 return;
 
             case MdListBlock list:
@@ -82,7 +94,7 @@ public sealed class MarkdownImporter : IDocumentImporter
                     foreach (var paragraph in DescendantParagraphs(item))
                     {
                         if (runs.Count != 0) runs.Add(InlineRun.FromText(Environment.NewLine));
-                        runs.AddRange(ConvertInlines(paragraph.Inline));
+                        runs.AddRange(ConvertInlines(paragraph.Inline, projections));
                     }
                     items.Add(ListItemContent.Create(
                         ParagraphStyle.Default,
@@ -97,7 +109,7 @@ public sealed class MarkdownImporter : IDocumentImporter
             case QuoteBlock quoteBlock:
                 foreach (var child in quoteBlock)
                 {
-                    await AddBlockAsync(child, context, cancellationToken, quote: true).ConfigureAwait(false);
+                    await AddBlockAsync(child, context, projections, cancellationToken, quote: true).ConfigureAwait(false);
                 }
                 return;
 
@@ -106,15 +118,18 @@ public sealed class MarkdownImporter : IDocumentImporter
                 return;
 
             case MdCodeBlock code:
-                context.Blocks.Add(BuiltInPluginContent.Code(
-                    code.Lines.ToString().TrimEnd(),
-                    ParagraphStyle.Default));
+                if (TryParseBlock(projections, code.Lines.ToString().TrimEnd()) is { } codeContent)
+                    context.Blocks.Add(PluginBlock.Create(
+                        Guid.NewGuid(), codeContent.PluginId, codeContent.TypeId, codeContent.SchemaVersion,
+                        codeContent.Payload, codeContent.AssetIds, ToFallback(codeContent.Fallback), codeContent.ExtensionData));
+                else
+                    context.Blocks.Add(MerdParagraphBlock.FromText(code.Lines.ToString().TrimEnd(), ParagraphRole.Code));
                 return;
 
             case ContainerBlock container:
                 foreach (var child in container)
                 {
-                    await AddBlockAsync(child, context, cancellationToken, quote).ConfigureAwait(false);
+                    await AddBlockAsync(child, context, projections, cancellationToken, quote).ConfigureAwait(false);
                 }
                 return;
 
@@ -144,7 +159,8 @@ public sealed class MarkdownImporter : IDocumentImporter
                 GetMediaType(imagePath),
                 data);
             context.AddAsset(asset);
-            context.Blocks.Add(BuiltInPluginContent.Image(asset.Id, alt, alt));
+            context.Blocks.Add(MerdParagraphBlock.FromText(
+                $"[Image: {alt}] ({Path.Combine(Path.GetFileName(context.BaseDirectory), Path.GetFileName(imagePath))})"));
             return;
         }
 
@@ -154,14 +170,20 @@ public sealed class MarkdownImporter : IDocumentImporter
                 : $"[Image not found: {source}]"));
     }
 
-    private static List<InlineRun> ConvertInlines(ContainerInline? container)
+    private static List<InlineRun> ConvertInlines(
+        ContainerInline? container,
+        IReadOnlyList<MerdMarkdownProjection> projections)
     {
         var result = new List<InlineRun>();
-        AppendInlines(container?.FirstChild, TextStyle.Default, result);
+        AppendInlines(container?.FirstChild, TextStyle.Default, result, projections);
         return result.Count == 0 ? [InlineRun.FromText(string.Empty)] : result;
     }
 
-    private static void AppendInlines(Inline? current, TextStyle style, List<InlineRun> result)
+    private static void AppendInlines(
+        Inline? current,
+        TextStyle style,
+        List<InlineRun> result,
+        IReadOnlyList<MerdMarkdownProjection> projections)
     {
         while (current is not null)
         {
@@ -177,21 +199,30 @@ public sealed class MarkdownImporter : IDocumentImporter
                     AddText(result, code.Content, CodeStyle());
                     break;
                 case MathInline math:
-                    result.Add(BuiltInPluginContent.InlineMath(math.Content.ToString().Trim(), style.Clone()));
+                    if (TryParseInline(projections, math.Content.ToString().Trim()) is { } mathContent)
+                    {
+                        result.Add(InlineRun.Create(
+                            Guid.NewGuid(), string.Empty, style.Clone(),
+                            PluginInlineContent.Create(
+                                mathContent.PluginId, mathContent.TypeId, mathContent.SchemaVersion,
+                                mathContent.Payload, mathContent.AssetIds, ToFallback(mathContent.Fallback),
+                                mathContent.ExtensionData)));
+                    }
+                    else AddText(result, math.Content.ToString(), style);
                     break;
                 case EmphasisInline emphasis:
                     var emphasized = style.Clone();
                     if (emphasis.DelimiterChar == '~') emphasized = emphasized.WithStrikethrough(true);
                     else if (emphasis.DelimiterCount >= 2) emphasized = emphasized.WithBold(true);
                     else emphasized = emphasized.WithItalic(true);
-                    AppendInlines(emphasis.FirstChild, emphasized, result);
+                    AppendInlines(emphasis.FirstChild, emphasized, result, projections);
                     break;
                 case LinkInline link when link.IsImage:
                     AddText(result, $"[{InlineText(link)}] ({link.Url})", style);
                     break;
                 case LinkInline link:
                     var before = result.Count;
-                    AppendInlines(link.FirstChild, style, result);
+                    AppendInlines(link.FirstChild, style, result, projections);
                     if (result.Count == before) AddText(result, link.Url ?? string.Empty, style);
                     else if (!string.IsNullOrWhiteSpace(link.Url)) AddText(result, $" ({link.Url})", style);
                     break;
@@ -205,7 +236,7 @@ public sealed class MarkdownImporter : IDocumentImporter
                     AddText(result, html.Tag, style);
                     break;
                 case ContainerInline nested:
-                    AppendInlines(nested.FirstChild, style, result);
+                    AppendInlines(nested.FirstChild, style, result, projections);
                     break;
             }
             current = current.NextSibling;
@@ -376,6 +407,20 @@ public sealed class MarkdownImporter : IDocumentImporter
             CurrentChapter.Children.Remove(CurrentPage);
         }
     }
+
+    private static MerdExchangePluginContent? TryParseBlock(
+        IReadOnlyList<MerdMarkdownProjection> projections, string text)
+        => projections.Select(projection => projection.ParseBlock?.Invoke(text))
+            .FirstOrDefault(content => content is not null);
+
+    private static MerdExchangePluginContent? TryParseInline(
+        IReadOnlyList<MerdMarkdownProjection> projections, string text)
+        => projections.Select(projection => projection.ParseInline?.Invoke(text))
+            .FirstOrDefault(content => content is not null);
+
+    private static PluginContentFallback? ToFallback(MerdExchangeFallback? fallback)
+        => fallback is null ? null : PluginContentFallback.Create(
+            fallback.Label, fallback.PlainText, fallback.PreviewAssetId, fallback.ExtensionData);
 
     private sealed class MutableNode
     {

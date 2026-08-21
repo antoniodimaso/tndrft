@@ -150,11 +150,25 @@ internal static class PersistenceProjectV10Mapper
                     PluginPayload.FromJsonObject(source.PluginContent.Data),
                     source.PluginContent.AssetIds,
                     ToDomain(source.PluginContent.Fallback),
-                    ToPayload(source.PluginContent.ExtensionData)));
+                    ToPayload(source.PluginContent.ExtensionData)),
+            source.Marks.Select(mark => MERD.Kernel.PluginInlineMark.Create(
+                mark.Id,
+                mark.PluginId,
+                mark.TypeId,
+                mark.SchemaVersion,
+                PluginPayload.FromJsonObject(mark.Data))));
 
     private static PersistenceRunV10 FromDomain(InlineRun source) => new()
     {
         Id = source.Id, Text = source.Text, Style = FromDomain(source.Style),
+        Marks = source.Marks.Select(mark => new PersistenceInlineMarkV10
+        {
+            Id = mark.Id,
+            PluginId = mark.PluginId,
+            TypeId = mark.TypeId,
+            SchemaVersion = mark.SchemaVersion,
+            Data = mark.Payload.ToJsonObject()
+        }).ToList(),
         PluginContent = source.PluginContent is null ? null : new PersistencePluginInlineV10
         {
             PluginId = source.PluginContent.PluginId, TypeId = source.PluginContent.TypeId,

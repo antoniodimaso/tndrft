@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>MERD.ImportExport.Contracts</RootNamespace>
+    <AssemblyName>MERD.ImportExport.Contracts</AssemblyName>
+    <Version>1.0.0</Version>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\MERD.Kernel\MERD.Kernel.csproj" />
+  </ItemGroup>
+</Project>

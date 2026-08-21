@@ -374,6 +374,18 @@ public static partial class DomainRules
                     plugin.PluginId, plugin.TypeId, plugin.SchemaVersion, plugin.Data,
                     plugin.AssetIds, plugin.Fallback, plugin.ExtensionData, project, errors);
             }
+            foreach (var mark in run.Marks.IsDefault ? [] : run.Marks)
+            {
+                if (mark is null)
+                {
+                    errors.Add("An inline annotation collection contains a null entry.");
+                    continue;
+                }
+                ValidateIdentifier(mark.Id, "inline annotation", ids, errors);
+                ValidatePluginContent(
+                    mark.PluginId, mark.TypeId, mark.SchemaVersion, mark.Payload,
+                    [], null, null, project, errors);
+            }
             if (run.Style is null)
             {
                 errors.Add("An inline run has no text style.");

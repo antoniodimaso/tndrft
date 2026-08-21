@@ -7,7 +7,11 @@ using MERD.Extensibility.Contracts;
 using MERD.Extensibility.Loading;
 using MERD.Extensibility.Registry;
 using MERD.Extensibility.Services;
+using MERD.Extensibility.Contributions;
 using MERD.Infrastructure.Platform;
+using MERD.ImportExport.Markdown;
+using MERD.ImportExport.Pdf;
+using MERD.ImportExport.PlainText;
 using MERD.Infrastructure.Storage;
 using MERD.Presentation.Abstractions;
 using MERD.Presentation.Services;
@@ -31,6 +35,19 @@ public static class MerdApplicationComposition
         theme.ApplyStoredTheme();
 
         var plugins = new MerdPluginRegistry();
+        plugins.RegisterCore(core =>
+        {
+            core.AddImporter(new MerdImporterContribution(
+                "merd.core.import.markdown", "Markdown", () => new MarkdownImporter(), 100));
+            core.AddImporter(new MerdImporterContribution(
+                "merd.core.import.plaintext", "Plain text", () => new PlainTextImporter(), 110));
+            core.AddExporter(new MerdExporterContribution(
+                "merd.core.export.markdown", "Markdown", ".md", () => new MarkdownExporter(), 100));
+            core.AddExporter(new MerdExporterContribution(
+                "merd.core.export.plaintext", "Plain text", ".txt", () => new PlainTextExporter(), 110));
+            core.AddExporter(new MerdExporterContribution(
+                "merd.core.export.pdf", "PDF", ".pdf", () => new PdfExporter(), 200));
+        });
         var documentComposition = DocumentCompositionFactory.Create(paths, errors, clock, dispatcher, plugins);
         var session = documentComposition.Session;
         var documentOperations = documentComposition.Operations;
@@ -66,9 +83,10 @@ public static class MerdApplicationComposition
                 ],
                 applicationVersion,
                 plugins,
-                 pluginComposition.HostAdapters,
-                 pluginComposition.Settings,
+                pluginComposition.Settings,
                  (exception, operation) => errors.Report(exception, operation, notifyUser: false),
+                 pluginComposition.ContextFactory.Create,
+                 pluginComposition.UiContributions,
                  pluginComposition.ContextFactory.Create)
             .ConfigureAwait(true);
         plugins.Seal();
@@ -110,6 +128,7 @@ public static class MerdApplicationComposition
         WritePluginDiagnostics(plugins, errors);
         var dependencies = new MainWindowDependencies(
             viewModel,
+            pluginComposition.UiContributions,
             theme,
             dialogs,
             errors,

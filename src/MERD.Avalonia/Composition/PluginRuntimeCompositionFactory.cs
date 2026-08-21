@@ -11,13 +11,14 @@ using MERD.Plugin.SDK;
 using MERD.Presentation.Abstractions;
 using MERD.Presentation.Services;
 using MERD.UI.Contracts;
+using MERD.Plugin.UI.Contracts;
 
 namespace MERD.Avalonia.Composition;
 
 internal sealed record PluginRuntimeComposition(
     MerdPluginLoader Runtime,
     JsonPluginSettingsStore Settings,
-    PluginHostAdapters HostAdapters,
+    MerdPluginUiContributionCatalog UiContributions,
     MerdPluginContextFactory ContextFactory);
 
 internal static class PluginRuntimeCompositionFactory
@@ -35,19 +36,7 @@ internal static class PluginRuntimeCompositionFactory
     {
         var runtime = new MerdPluginLoader(Path.Combine(paths.CacheDirectory, "VerifiedPlugins"), clock);
         var settings = new JsonPluginSettingsStore(paths);
-        var nativePluginUi = new NativePluginUiAdapters(
-            documents.Session,
-            documents.Structure,
-            editor.StateCoordinator,
-            editor.Navigator,
-            errors,
-            documents.Assets,
-            files,
-            editor.WebAssets);
-        var hostAdapters = new PluginHostAdapters(
-            nativePluginUi,
-            new NativePluginFormatAdapters(),
-            nativePluginUi);
+        var uiContributions = new MerdPluginUiContributionCatalog();
         var contextFactory = new MerdPluginContextFactory(
             documents.Session,
             editor.Navigator,
@@ -61,6 +50,6 @@ internal static class PluginRuntimeCompositionFactory
             errors,
             diagnosticLog,
             clock);
-        return new PluginRuntimeComposition(runtime, settings, hostAdapters, contextFactory);
+        return new PluginRuntimeComposition(runtime, settings, uiContributions, contextFactory);
     }
 }

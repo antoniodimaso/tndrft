@@ -7,7 +7,7 @@ public sealed partial class MerdArchitectureTests
     [Fact] public void ManifestBackedOrigin() => CheckExplicitOrigin();
     [Fact] public void RegistryCollisionsAndRollback() => CheckRegistryIsolation();
     [Fact] public void RegistryOrderingAndEditorProtection() => CheckRegistryValidation();
-    [Fact] public void PluginHostUsesExplicitAdapters() => CheckExplicitPluginHostAdapters();
+    [Fact] public void HostDoesNotReferenceConcretePlugins() => CheckHostPluginIsolation();
     [Fact] public void OpaquePluginDataRoundTrip() => CheckOpaqueDataRoundTrip();
     [Fact] public void FailedContentMigrationPreservesData() => CheckMigrationFailure();
     [Fact] public void PluginContentContractsHaveNoNativeAdapters() => CheckPluginContentContractBoundary();

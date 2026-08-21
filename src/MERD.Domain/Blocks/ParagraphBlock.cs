@@ -53,6 +53,7 @@ public sealed record InlineRun
     public Guid Id { get; internal init; } = Guid.NewGuid();
     public string Text { get; internal init; } = string.Empty;
     public PluginInlineContent? PluginContent { get; internal init; }
+    public ImmutableArray<MERD.Kernel.PluginInlineMark> Marks { get; internal init; } = [];
     public TextStyle Style { get; internal init; } = new();
     public bool IsPluginContent => PluginContent is not null;
 
@@ -60,21 +61,31 @@ public sealed record InlineRun
         Guid id,
         string text,
         TextStyle style,
-        PluginInlineContent? pluginContent = null)
+        PluginInlineContent? pluginContent = null,
+        IEnumerable<MERD.Kernel.PluginInlineMark>? marks = null)
     {
         if (id == Guid.Empty) throw new ArgumentException("The run identifier cannot be empty.", nameof(id));
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(style);
-        return new InlineRun { Id = id, Text = text, Style = style, PluginContent = pluginContent };
+        return new InlineRun
+        {
+            Id = id,
+            Text = text,
+            Style = style,
+            PluginContent = pluginContent,
+            Marks = (marks ?? []).ToImmutableArray()
+        };
     }
 
     public static InlineRun FromText(string text, TextStyle? style = null)
         => Create(Guid.NewGuid(), text, style ?? TextStyle.Default);
 
     public InlineRun WithId(Guid id)
-        => Create(id, Text, Style, PluginContent);
+        => Create(id, Text, Style, PluginContent, Marks);
     public InlineRun WithPluginContent(PluginInlineContent pluginContent)
-        => Create(Id, Text, Style, pluginContent);
+        => Create(Id, Text, Style, pluginContent, Marks);
+    public InlineRun WithMarks(IEnumerable<MERD.Kernel.PluginInlineMark> marks)
+        => Create(Id, Text, Style, PluginContent, marks);
     public InlineRun AsText(string text)
-        => Create(Id, text, Style);
+        => Create(Id, text, Style, null, Marks);
 }

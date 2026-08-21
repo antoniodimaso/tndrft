@@ -29,6 +29,9 @@ internal sealed class MerdPluginContextFactory(
     IClock clock)
 {
     public PluginContext Create(string pluginId)
+        => Create(pluginId, null);
+
+    public PluginContext Create(string pluginId, string? packagePath)
         => new(
             pluginId,
             new DocumentHost(pluginId, session, navigator),
@@ -38,7 +41,8 @@ internal sealed class MerdPluginContextFactory(
             new SettingsHost(pluginId, settings),
             new Logger(pluginId, errors, diagnosticLog),
             new Clock(clock),
-            CancellationToken.None);
+            CancellationToken.None,
+            packagePath is null ? null : new PackageAssetHost(packagePath));
 
     private sealed class DocumentHost : IPluginDocumentCapability, IDisposable
     {
@@ -248,6 +252,15 @@ internal sealed class MerdPluginContextFactory(
                 case SendPluginEditorMessageRequest message:
                     _editor.Send(_pluginId, message.MessageType, message.Payload.ToJsonObject(), message.ContractVersion);
                     break;
+                case RevealPluginAnnotationRequest reveal:
+                    _editorHost().ExecuteEditorCommand(
+                        "revealAnnotation",
+                        new System.Text.Json.Nodes.JsonObject
+                        {
+                            ["pageNodeId"] = reveal.PageNodeId.ToString("D"),
+                            ["annotationId"] = reveal.AnnotationId.ToString("D")
+                        });
+                    break;
                 default:
                     return ValueTask.FromResult(PluginOperationResult.Failure(
                         $"Unsupported editor request '{request.GetType().Name}'."));
@@ -383,6 +396,42 @@ internal sealed class MerdPluginContextFactory(
     private sealed class Clock(IClock clock) : IPluginClock
     {
         public DateTimeOffset UtcNow => clock.UtcNow;
+    }
+
+    private sealed class PackageAssetHost(string packagePath) : IPluginPackageAssetCapability
+    {
+        private readonly string _root = Path.GetFullPath(packagePath);
+
+        public bool Exists(string relativePath)
+        {
+            var path = Resolve(relativePath);
+            return File.Exists(path);
+        }
+
+        public ValueTask<Stream?> OpenReadAsync(string relativePath, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var path = Resolve(relativePath);
+            return ValueTask.FromResult<Stream?>(File.Exists(path)
+                ? new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024,
+                    FileOptions.Asynchronous | FileOptions.SequentialScan)
+                : null);
+        }
+
+        private string Resolve(string relativePath)
+        {
+            if (string.IsNullOrWhiteSpace(relativePath) || Path.IsPathRooted(relativePath))
+                throw new ArgumentException("Package asset paths must be relative.", nameof(relativePath));
+            var full = Path.GetFullPath(Path.Combine(_root, relativePath));
+            var root = _root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+            var comparison = OperatingSystem.IsWindows()
+                ? StringComparison.OrdinalIgnoreCase
+                : StringComparison.Ordinal;
+            if (!full.StartsWith(root, comparison))
+                throw new ArgumentException("Package asset paths cannot escape the plugin package.", nameof(relativePath));
+            return full;
+        }
     }
 
     private sealed class PluginLogEntryException(string message) : Exception(message);

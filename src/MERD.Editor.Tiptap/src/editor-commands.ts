@@ -30,7 +30,20 @@ export function executeEditorCommand(
     case 'setColor': chain.setMark('textStyle', { color: String(argument ?? '#000000') }).run(); break
     case 'setHighlight': chain.setMark('highlight', { color: String(argument ?? '#fff59d') }).run(); break
     case 'unsetHighlight': chain.unsetMark('highlight').run(); break
-    case 'clearFormatting': chain.unsetAllMarks().clearNodes().run(); break
+    case 'clearFormatting':
+      chain
+        .unsetMark('bold')
+        .unsetMark('italic')
+        .unsetMark('underline')
+        .unsetMark('strike')
+        .unsetMark('code')
+        .unsetMark('superscript')
+        .unsetMark('subscript')
+        .unsetMark('textStyle')
+        .unsetMark('highlight')
+        .clearNodes()
+        .run()
+      break
     case 'selectAll': chain.selectAll().run(); break
     case 'cut': document.execCommand('cut'); break
     case 'copy': document.execCommand('copy'); break
@@ -45,8 +58,31 @@ export function executeEditorCommand(
         }))
       break
     case 'setParagraphRole': setParagraphRole(editor, String(argument ?? 'Normal')); break
+    case 'revealAnnotation': revealAnnotation(editor, argument); break
   }
   send('statusChanged', status())
+}
+
+function revealAnnotation(editor: Editor, argument: unknown): void {
+  const annotationId = argument && typeof argument === 'object'
+    ? String((argument as JsonRecord).annotationId ?? '')
+    : ''
+  if (!annotationId) return
+
+  let start: number | null = null
+  let end: number | null = null
+  editor.state.doc.descendants((node, position) => {
+    if (!node.isText || start !== null) return true
+    if (node.marks.some(mark => mark.type.name === 'pluginMark'
+      && String(mark.attrs.annotationId ?? '') === annotationId)) {
+      start = position
+      end = position + node.nodeSize
+      return false
+    }
+    return true
+  })
+  if (start === null || end === null) return
+  editor.chain().focus().setTextSelection({ from: start, to: end }).scrollIntoView().run()
 }
 
 function setParagraphRole(editor: Editor, displayRole: string): void {

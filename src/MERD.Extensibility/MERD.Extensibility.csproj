@@ -9,5 +9,6 @@
     <ProjectReference Include="..\MERD.Application\MERD.Application.csproj" />
     <ProjectReference Include="..\MERD.Extensibility.Contracts\MERD.Extensibility.Contracts.csproj" />
     <ProjectReference Include="..\MERD.Plugin.SDK\MERD.Plugin.SDK.csproj" />
+    <ProjectReference Include="..\MERD.Plugin.UI.Contracts\MERD.Plugin.UI.Contracts.csproj" />
   </ItemGroup>
 </Project>

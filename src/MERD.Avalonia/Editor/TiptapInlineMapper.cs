@@ -21,6 +21,10 @@ internal sealed class TiptapInlineMapper(TiptapPluginContentMapper plugins)
             if (string.IsNullOrEmpty(run.Text)) continue;
 
             var marks = ToMarks(run.Style);
+            foreach (var annotation in run.Marks)
+            {
+                marks.Add(TiptapStyleMapper.ToPluginMark(annotation));
+            }
             var segments = run.Text.Replace("\r\n", "\n", StringComparison.Ordinal)
                 .Replace('\r', '\n').Split('\n');
             for (var index = 0; index < segments.Length; index++)
@@ -66,9 +70,12 @@ internal sealed class TiptapInlineMapper(TiptapPluginContentMapper plugins)
                 }
                 if (type != "text")
                     throw new InvalidDataException($"Unsupported editor inline type '{type ?? "<missing>"}' at position {index + 1}.");
-                runs.Add(InlineRun.FromText(
+                var style = ParseTextStyle(child["marks"] as JsonArray, out var annotations);
+                runs.Add(InlineRun.Create(
+                    Guid.NewGuid(),
                     child["text"]?.GetValue<string>() ?? string.Empty,
-                    ParseTextStyle(child["marks"] as JsonArray)));
+                    style,
+                    marks: annotations));
             }
         }
         if (runs.Count == 0) runs.Add(InlineRun.FromText(string.Empty));

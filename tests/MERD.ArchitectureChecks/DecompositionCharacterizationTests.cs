@@ -1,6 +1,5 @@
 using System.Reflection;
 using MERD.Avalonia.Editor;
-using MERD.Avalonia.PluginAdapters.Lectern;
 using MERD.Avalonia.Views;
 using MERD.Presentation.Abstractions;
 using Xunit;
@@ -39,7 +38,6 @@ public sealed partial class MerdArchitectureTests
     {
         AssertPublicMethods(typeof(TiptapDocumentMapper), "CreateLoadPayload", "ToTiptapDocument", "ApplyTiptapDocument", "ToNode", "FromNode");
         AssertPublicMethods(typeof(MainWindow), "Dispose");
-        AssertPublicMethods(typeof(LecternView), "CreateHeaderAction", "BeginReparenting", "OnPanelHiding", "OnPanelShown", "SetTheme", "FlushStateAsync", "Dispose");
     }
 
     [Fact]
@@ -47,9 +45,6 @@ public sealed partial class MerdArchitectureTests
     {
         Xunit.Assert.DoesNotContain(
             typeof(NativeWebEditorGateway).GetMethods(BindingFlags.Public | BindingFlags.Instance),
-            method => method.ReturnType.Name.Contains("Coordinator", StringComparison.Ordinal));
-        Xunit.Assert.DoesNotContain(
-            typeof(LecternView).GetMethods(BindingFlags.Public | BindingFlags.Instance),
             method => method.ReturnType.Name.Contains("Coordinator", StringComparison.Ordinal));
     }
 

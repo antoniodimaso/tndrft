@@ -7,9 +7,9 @@
   <ItemGroup>
     <ProjectReference Include="..\MERD.Domain\MERD.Domain.csproj" />
     <ProjectReference Include="..\MERD.Application\MERD.Application.csproj" />
+    <ProjectReference Include="..\MERD.ImportExport.Contracts\MERD.ImportExport.Contracts.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="DocumentFormat.OpenXml" />
     <PackageReference Include="QuestPDF" GeneratePathProperty="true" />
     <PackageReference Include="Markdig" />
   </ItemGroup>

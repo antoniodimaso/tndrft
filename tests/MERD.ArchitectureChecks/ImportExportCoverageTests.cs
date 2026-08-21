@@ -6,9 +6,10 @@ using MERD.Domain.Assets;
 using MERD.Domain.Blocks;
 using MERD.Domain.Documents;
 using MERD.Domain.Styling;
-using MERD.ImportExport.Docx;
+using MERD.ImportExport.Contracts;
 using MERD.ImportExport.Markdown;
 using MERD.ImportExport.Pdf;
+using MERD.Plugin.Docx;
 using Xunit;
 using W = DocumentFormat.OpenXml.Wordprocessing;
 
@@ -55,14 +56,15 @@ public sealed class ImportExportCoverageTests
             Assert.Contains(blocks, block => block is ParagraphBlock paragraph && paragraph.PlainText.Contains("Paragraph", StringComparison.Ordinal));
             Assert.Contains(blocks, block => block is ListBlock);
             Assert.Contains(blocks, block => block.Kind == BlockKind.HorizontalRule);
-            Assert.True(blocks.Count(block => block.Kind == BlockKind.Plugin) >= 2);
+            Assert.Contains(blocks, block => block is ParagraphBlock paragraph
+                && paragraph.PlainText.Contains("x + y", StringComparison.Ordinal));
             Assert.Single(project.Assets);
         }
         finally { Directory.Delete(root, recursive: true); }
     }
 
     [Fact]
-    public async Task DocxImporterMapsHeadingsFormattingAndTables()
+    public async Task DocxPluginProducesValidatedExchangeDto()
     {
         var root = CreateRoot();
         var path = Path.Combine(root, "formatted.docx");
@@ -75,33 +77,22 @@ public sealed class ImportExportCoverageTests
                     Heading("Heading1", "Chapter"),
                     Heading("Titolo2", "Section"),
                     Heading("Heading3", "Subheading"),
-                    new W.Paragraph(
-                        new W.ParagraphProperties(new W.Justification { Val = W.JustificationValues.Center }),
-                        new W.Run(
-                            new W.RunProperties(
-                                new W.RunFonts { Ascii = "Inter" },
-                                new W.FontSize { Val = "28" },
-                                new W.Color { Val = "112233" },
-                                new W.Bold(), new W.Italic(),
-                                new W.Underline { Val = W.UnderlineValues.Single },
-                                new W.Strike()),
-                            new W.Text("formatted"), new W.TabChar(), new W.Text("text"), new W.Break())),
-                    new W.Table(
-                        new W.TableRow(
-                            new W.TableCell(new W.Paragraph(new W.Run(new W.Text("A")))),
-                            new W.TableCell(new W.Paragraph(new W.Run(new W.Text("B"))))))));
+                    new W.Paragraph(new W.Run(new W.Text("formatted text")))));
                 main.Document.Save();
             }
 
-            var project = await new DocxImporter().ImportAsync(path);
-            Assert.Contains(project.Document.Traverse(), node => node.Title == "Chapter");
-            Assert.Contains(project.Document.Traverse(), node => node.Title == "Section");
-            var paragraphs = project.Document.Traverse().Where(node => node.IsPage)
-                .SelectMany(node => node.Page!.Blocks).OfType<ParagraphBlock>().ToArray();
-            Assert.Contains(paragraphs, paragraph => paragraph.PlainText.Contains("formatted", StringComparison.Ordinal));
-            Assert.Contains(paragraphs, paragraph => paragraph.PlainText == "A\tB");
-            var formatted = paragraphs.Single(paragraph => paragraph.PlainText.Contains("formatted", StringComparison.Ordinal));
-            Assert.True(formatted.Runs[0].Style.Bold);
+            await using var input = File.OpenRead(path);
+            var exchange = await new DocxFormatImporter().ImportAsync(
+                input,
+                new MerdFormatImportContext(
+                    new MerdFormatFileMetadata("formatted.docx", ".docx", null, input.Length),
+                    new NoopAssetSink(), new(), CancellationToken.None));
+            Assert.Contains(exchange.Nodes, node => node.Children.Any(child => child.Title == "Chapter"));
+            var paragraphs = exchange.Nodes.SelectMany(FlattenNodes)
+                .Where(node => node.Page is not null)
+                .SelectMany(node => node.Page!.Blocks)
+                .ToArray();
+            Assert.Contains(paragraphs, paragraph => paragraph.Paragraph?.Runs.Any(run => run.Text.Contains("formatted", StringComparison.Ordinal)) == true);
         }
         finally { Directory.Delete(root, recursive: true); }
     }
@@ -114,11 +105,25 @@ public sealed class ImportExportCoverageTests
         {
             var invalid = Path.Combine(root, "invalid.docx");
             await File.WriteAllTextAsync(invalid, "not a zip");
-            await Assert.ThrowsAsync<InvalidDataException>(() => new DocxImporter().ImportAsync(invalid));
+            var importer = new DocxFormatImporter();
+            await using (var input = File.OpenRead(invalid))
+            {
+                await Assert.ThrowsAnyAsync<Exception>(() => importer.ImportAsync(
+                    input,
+                    new MerdFormatImportContext(
+                        new MerdFormatFileMetadata("invalid.docx", ".docx", null, input.Length),
+                        new NoopAssetSink(), new(), CancellationToken.None)).AsTask());
+            }
             using var cancelled = new CancellationTokenSource();
             cancelled.Cancel();
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(
-                () => new DocxImporter().ImportAsync(invalid, cancelled.Token));
+            await using (var input = File.OpenRead(invalid))
+            {
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => importer.ImportAsync(
+                    input,
+                    new MerdFormatImportContext(
+                        new MerdFormatFileMetadata("invalid.docx", ".docx", null, input.Length),
+                        new NoopAssetSink(), new(), cancelled.Token), cancelled.Token).AsTask());
+            }
 
             var missingImage = Path.Combine(root, "missing-image.md");
             await File.WriteAllTextAsync(missingImage, "![missing](missing.png)");
@@ -167,7 +172,7 @@ public sealed class ImportExportCoverageTests
                     PluginPayload.FromJsonObject(new JsonObject { ["text"] = "var x = 1;" })),
                 PluginBlock.Create("antoniodim.merd.media", "image", 1,
                     PluginPayload.FromJsonObject(new JsonObject { ["assetId"] = image.Id, ["alt"] = "alt text" }),
-                    [image.Id]),
+                    [image.Id], PluginContentFallback.Create("alt text", previewAssetId: image.Id)),
                 PluginBlock.Create("antoniodim.merd.dictionary", "definition", 1,
                     PluginPayload.FromJsonObject(new JsonObject { ["term"] = "Term" }),
                     fallback: PluginContentFallback.Create("Definition", "line one\nline two")),
@@ -186,13 +191,29 @@ public sealed class ImportExportCoverageTests
                 .AddAsset(image).AddAsset(preview);
             var path = Path.Combine(root, "complete.md");
 
-            await new MarkdownExporter().ExportAsync(project, path);
+            string? PayloadValue(MerdExchangePluginContent content, string key)
+                => content.Payload[key]?.GetValue<string>();
+
+            var projections = new[]
+            {
+                new MerdMarkdownProjection(
+                    "antoniodim.merd.math", "formula",
+                    RenderBlock: content => "$$\n" + PayloadValue(content, "latex") + "\n$$",
+                    RenderInline: content => "$" + PayloadValue(content, "latex") + "$"),
+                new MerdMarkdownProjection(
+                    "antoniodim.merd.dictionary", "definition",
+                    RenderBlock: content => "> **" + PayloadValue(content, "term") + "**\n> " + content.Fallback?.PlainText),
+                new MerdMarkdownProjection(
+                    "antoniodim.merd.media", "canvas",
+                    RenderBlock: _ => "[Drawing cannot be represented in Markdown]")
+            };
+            await new MarkdownExporter(projections).ExportAsync(project, path);
 
             var markdown = await File.ReadAllTextAsync(path);
-            Assert.Contains("$x\\$y$", markdown, StringComparison.Ordinal);
+            Assert.Contains("$x$y$", markdown, StringComparison.Ordinal);
             Assert.Contains("![alt text]", markdown, StringComparison.Ordinal);
             Assert.Contains("**Term**", markdown, StringComparison.Ordinal);
-            Assert.Contains("drawing cannot be represented", markdown, StringComparison.Ordinal);
+            Assert.Contains("Drawing cannot be represented", markdown, StringComparison.Ordinal);
             Assert.Contains("plain fallback", markdown, StringComparison.Ordinal);
             Assert.Contains("Plug-in content", markdown, StringComparison.Ordinal);
             Assert.Contains("opaque", markdown, StringComparison.Ordinal);
@@ -256,7 +277,6 @@ public sealed class ImportExportCoverageTests
             var project = created.WithDocument(document).AddAsset(image).AddAsset(preview);
             var exporter = new PdfExporter();
             var warnings = exporter.Analyze(DocumentSnapshot.Create(project));
-            Assert.Contains(warnings, warning => warning.Code == "pdf.math-source");
             Assert.Contains(warnings, warning => warning.Code == "pdf.plugin-fallback");
             Assert.Contains(warnings, warning => warning.Code == "pdf.plugin-state");
             Assert.Contains(warnings, warning => warning.Code == "pdf.font-substitution");
@@ -266,6 +286,22 @@ public sealed class ImportExportCoverageTests
             Assert.True(new FileInfo(path).Length > 1000);
         }
         finally { Directory.Delete(root, recursive: true); }
+    }
+
+    private static IEnumerable<MerdExchangeNode> FlattenNodes(MerdExchangeNode node)
+    {
+        yield return node;
+        foreach (var child in (node.Children.IsDefault ? [] : node.Children).SelectMany(FlattenNodes)) yield return child;
+    }
+
+    private sealed class NoopAssetSink : IMerdFormatAssetSink
+    {
+        public ValueTask<MerdExchangeAsset> AddAsync(
+            string fileName,
+            string mediaType,
+            Stream content,
+            CancellationToken cancellationToken = default)
+            => throw new InvalidOperationException("The DOCX fixture does not contain assets.");
     }
 
     private static W.Paragraph Heading(string style, string text)

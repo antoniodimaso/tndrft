@@ -2,6 +2,8 @@ using MERD.Application.Abstractions;
 using MERD.Application.Services;
 using MERD.Avalonia.Services;
 using MERD.Extensibility.Registry;
+using MERD.ImportExport.Markdown;
+using MERD.ImportExport.Pdf;
 
 namespace MERD.Avalonia.Composition;
 
@@ -36,9 +38,15 @@ internal static class ImportExportCompositionFactory
         IErrorHandler errors)
     {
         var result = new List<IDocumentImporter>();
+        var projections = plugins.MarkdownProjections.Select(item => item.Contribution.Projection).ToArray();
+        var pdfProjections = plugins.PdfProjections.Select(item => item.Contribution.Projection).ToArray();
         foreach (var registered in plugins.Importers)
         {
-            try { result.Add(registered.Contribution.CreateImporter()); }
+            try
+            {
+                var importer = registered.Contribution.CreateImporter();
+                result.Add(importer is MarkdownImporter ? new MarkdownImporter(projections) : importer);
+            }
             catch (Exception exception) when (PluginBoundaryExceptionPolicy.IsIsolatedFailure(exception))
             {
                 errors.Report(exception, $"initialize importer '{registered.Contribution.Id}'", notifyUser: false);
@@ -52,9 +60,17 @@ internal static class ImportExportCompositionFactory
         IErrorHandler errors)
     {
         var result = new Dictionary<string, IDocumentExporter>(StringComparer.Ordinal);
+        var projections = plugins.MarkdownProjections.Select(item => item.Contribution.Projection).ToArray();
+        var pdfProjections = plugins.PdfProjections.Select(item => item.Contribution.Projection).ToArray();
         foreach (var registered in plugins.Exporters)
         {
-            try { result.Add(registered.Contribution.Id, registered.Contribution.CreateExporter()); }
+            try
+            {
+                var exporter = registered.Contribution.CreateExporter();
+                result.Add(registered.Contribution.Id,
+                    exporter is MarkdownExporter ? new MarkdownExporter(projections)
+                    : exporter is PdfExporter ? new PdfExporter(pdfProjections) : exporter);
+            }
             catch (Exception exception) when (PluginBoundaryExceptionPolicy.IsIsolatedFailure(exception))
             {
                 errors.Report(exception, $"initialize exporter '{registered.Contribution.Id}'", notifyUser: false);

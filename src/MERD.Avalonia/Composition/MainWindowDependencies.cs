@@ -8,11 +8,13 @@ using MERD.Extensibility.Registry;
 using MERD.Presentation.Services;
 using MERD.Presentation.ViewModels;
 using MERD.UI.Contracts;
+using MERD.Plugin.UI.Contracts;
 
 namespace MERD.Avalonia.Composition;
 
 public sealed record MainWindowDependencies(
     MainWindowViewModel ViewModel,
+    MerdPluginUiContributionCatalog UiContributions,
     UiThemeService ThemeService,
     IMessageService Messages,
     IErrorHandler Errors,

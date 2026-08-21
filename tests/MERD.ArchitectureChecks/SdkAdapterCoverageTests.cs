@@ -4,6 +4,7 @@ using MERD.Domain.Blocks;
 using MERD.Domain.Documents;
 using MERD.Extensibility.Contracts;
 using MERD.Extensibility.Registry;
+using MERD.ImportExport.Contracts;
 using MERD.Plugin.SDK;
 using Xunit;
 
@@ -20,7 +21,7 @@ public sealed partial class MerdArchitectureTests
             capabilities, capabilities, capabilities, CancellationToken.None);
         var registry = new MerdPluginRegistry();
         Register(registry, "test.sdk",
-            new SdkContributionProviderAdapter("test.sdk", context, TestHostAdapters(), new CompleteSdkProvider()));
+            new SdkContributionProviderAdapter("test.sdk", context, new CompleteSdkProvider()));
 
         Xunit.Assert.Equal(5, registry.MenuItems.Count);
         var command = Xunit.Assert.Single(registry.Commands).Contribution;
@@ -65,7 +66,7 @@ public sealed partial class MerdArchitectureTests
         var registry = new MerdPluginRegistry();
         Xunit.Assert.Throws<InvalidOperationException>(() => Register(registry, "test.invalid",
             new SdkContributionProviderAdapter(
-                "test.invalid", context, TestHostAdapters(), new InvalidMenuProvider())));
+                "test.invalid", context, new InvalidMenuProvider())));
         Xunit.Assert.Equal(MerdPluginState.Failed, Xunit.Assert.Single(registry.Plugins).State);
     }
 
@@ -82,8 +83,8 @@ public sealed partial class MerdArchitectureTests
                 "test.sdk.toolbar", "insert", "test.sdk.command", "Toolbar", Text: "SDK"));
             registry.AddPanel(new PluginPanelContribution(
                 "test.sdk.panel", "Panel", PluginPanelPlacement.Right, 300));
-            registry.AddImporter(new PluginImporterContribution("test.sdk.import", "Import", "import"));
-            registry.AddExporter(new PluginExporterContribution("test.sdk.export", "Export", ".sdk", "export"));
+            registry.AddImporter(new PluginImporterContribution("test.sdk.import", "Import", () => new TestImporter()));
+            registry.AddExporter(new PluginExporterContribution("test.sdk.export", "Export", ".sdk", () => new TestExporter()));
             var migration = ImmutableArray.Create(new PluginMigrationStep(1, payload =>
                 PluginPayload.FromJsonObject(new JsonObject { ["value"] = payload["value"]!.GetValue<int>() + 1 })));
             registry.AddBlock(new PluginContentContribution(
@@ -111,5 +112,19 @@ public sealed partial class MerdArchitectureTests
         public void RegisterContributions(IPluginContributionRegistry registry)
             => registry.AddMenuItem(new PluginMenuItemContribution(
                 "test.invalid.menu", (PluginMenuSlot)999, "Invalid", "test.invalid.command"));
+    }
+
+    private sealed class TestImporter : IMerdFormatImporter
+    {
+        public IReadOnlyCollection<string> SupportedExtensions => [".sdk"];
+        public ValueTask<MerdExchangeDocument> ImportAsync(Stream input, MerdFormatImportContext context, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult(MerdExchangeDocument.Create("SDK", []));
+    }
+
+    private sealed class TestExporter : IMerdFormatExporter
+    {
+        public IReadOnlyCollection<string> SupportedExtensions => [".sdk"];
+        public ValueTask ExportAsync(MerdExchangeDocument document, Stream output, MerdFormatExportContext context, CancellationToken cancellationToken = default)
+            => ValueTask.CompletedTask;
     }
 }

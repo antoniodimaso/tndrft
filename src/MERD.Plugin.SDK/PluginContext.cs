@@ -12,7 +12,8 @@ public sealed record PluginContext(
     IPluginSettingsCapability Settings,
     IPluginLogger Logger,
     IPluginClock Clock,
-    CancellationToken ShutdownToken);
+    CancellationToken ShutdownToken,
+    IPluginPackageAssetCapability? PackageAssets = null);
 
 public interface IPluginDocumentCapability
 {
@@ -125,6 +126,11 @@ public sealed record SendPluginEditorMessageRequest(
     PluginPayload Payload,
     int ContractVersion = 1) : PluginEditorRequest(ContractVersion);
 
+public sealed record RevealPluginAnnotationRequest(
+    Guid PageNodeId,
+    Guid AnnotationId,
+    int ContractVersion = 1) : PluginEditorRequest(ContractVersion);
+
 public interface IPluginAssetCapability
 {
     ValueTask<PluginAssetInfo?> FindAsync(Guid assetId, CancellationToken cancellationToken = default);
@@ -132,6 +138,13 @@ public interface IPluginAssetCapability
     ValueTask<PluginOperationResult<Guid>> ImportAsync(
         PluginAssetImportRequest request,
         CancellationToken cancellationToken = default);
+}
+
+/// <summary>Read-only access to files shipped inside the current plugin package.</summary>
+public interface IPluginPackageAssetCapability
+{
+    ValueTask<Stream?> OpenReadAsync(string relativePath, CancellationToken cancellationToken = default);
+    bool Exists(string relativePath);
 }
 
 public sealed record PluginAssetImportRequest(string Path, int ContractVersion = 1);

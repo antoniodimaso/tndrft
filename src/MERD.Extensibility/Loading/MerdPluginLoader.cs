@@ -6,6 +6,7 @@ using MERD.Extensibility.Contracts;
 using MERD.Extensibility.Contributions;
 using MERD.Extensibility.Registry;
 using MERD.Plugin.SDK;
+using MERD.Plugin.UI.Contracts;
 
 namespace MERD.Extensibility.Loading;
 
@@ -60,17 +61,17 @@ public sealed class MerdPluginLoader : IAsyncDisposable
         IEnumerable<MerdPluginSource> sources,
         Version applicationVersion,
         MerdPluginRegistry registry,
-        PluginHostAdapters hostAdapters,
         IMerdPluginSettingsStore settingsStore,
         Action<Exception, string>? reportError = null,
         Func<string, PluginContext>? pluginContextFactory = null,
+        MerdPluginUiContributionCatalog? uiContributions = null,
+        Func<string, string, PluginContext>? packagePluginContextFactory = null,
         CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(sources);
         ArgumentNullException.ThrowIfNull(applicationVersion);
         ArgumentNullException.ThrowIfNull(registry);
-        ArgumentNullException.ThrowIfNull(hostAdapters);
         ArgumentNullException.ThrowIfNull(settingsStore);
         _reportError = reportError;
 
@@ -184,8 +185,9 @@ public sealed class MerdPluginLoader : IAsyncDisposable
                         manifest,
                         source.Origin,
                         registry,
-                        hostAdapters,
                         pluginContextFactory,
+                        uiContributions,
+                        packagePluginContextFactory,
                         initializationBudget,
                         cancellationToken).ConfigureAwait(false);
                     entries.Add(ToCatalogEntry(registry.Plugins.Single(item => item.Metadata.Id == manifest.Id), configuredEnabled));
@@ -250,8 +252,9 @@ public sealed class MerdPluginLoader : IAsyncDisposable
         MerdPluginManifest manifest,
         MerdPluginOrigin origin,
         MerdPluginRegistry registry,
-        PluginHostAdapters hostAdapters,
         Func<string, PluginContext>? pluginContextFactory,
+        MerdPluginUiContributionCatalog? uiContributions,
+        Func<string, string, PluginContext>? packagePluginContextFactory,
         PluginInitializationBudget initializationBudget,
         CancellationToken cancellationToken)
     {
@@ -274,20 +277,29 @@ public sealed class MerdPluginLoader : IAsyncDisposable
             }
             var instance = Activator.CreateInstance(entryType)
                 ?? throw new InvalidDataException($"Plug-in entry point '{manifest.EntryPoint.Type}' could not be created.");
-            if (instance is not IPluginContributionProvider && instance is not IPluginLifecycle)
+            if (instance is not IPluginContributionProvider
+                && instance is not IPluginLifecycle
+                && instance is not IPluginUiContributionProvider)
             {
                 throw new InvalidDataException(
                     $"Plug-in entry point '{manifest.EntryPoint.Type}' does not implement a MERD capability contract.");
             }
 
             ValidateEntrypointCapabilities(instance, manifest);
-            sdkContext = instance is IPluginContributionProvider or IPluginLifecycle
-                ? pluginContextFactory?.Invoke(manifest.Id)
+            sdkContext = instance is IPluginContributionProvider or IPluginLifecycle or IPluginUiContributionProvider
+                ? packagePluginContextFactory?.Invoke(manifest.Id, packagePath)
+                    ?? pluginContextFactory?.Invoke(manifest.Id)
                 : null;
-            if (instance is IPluginContributionProvider or IPluginLifecycle && sdkContext is null)
+            if (instance is IPluginContributionProvider or IPluginLifecycle or IPluginUiContributionProvider && sdkContext is null)
             {
                 throw new InvalidDataException(
                     $"Plug-in '{manifest.Id}' requires the versioned PluginContext SDK.");
+            }
+            if (instance is IPluginUiContributionProvider uiProvider)
+            {
+                if (uiContributions is null)
+                    throw new InvalidDataException($"Plugin '{manifest.Id}' exposes UI contributions but no UI catalog is available.");
+                uiContributions.Register(manifest.Id, sdkContext!, uiProvider);
             }
 
             if (instance is IPluginLifecycle sdkLifecycle)
@@ -302,7 +314,7 @@ public sealed class MerdPluginLoader : IAsyncDisposable
             }
 
             var contributionProvider = instance is IPluginContributionProvider sdkContributions
-                ? new SdkContributionProviderAdapter(manifest.Id, sdkContext!, hostAdapters, sdkContributions)
+                ? new SdkContributionProviderAdapter(manifest.Id, sdkContext!, sdkContributions)
                 : null;
             registry.Register(
                 manifest.Metadata,
@@ -311,6 +323,20 @@ public sealed class MerdPluginLoader : IAsyncDisposable
                 manifest.Capabilities,
                 new PackagedContributionProvider(contributionProvider, manifest, packagePath));
 
+            if (uiContributions is not null)
+            {
+                var declaredPanelIds = registry.Panels
+                    .Where(item => string.Equals(item.Owner.Id, manifest.Id, StringComparison.Ordinal))
+                    .Select(item => item.Contribution.Id)
+                    .ToHashSet(StringComparer.Ordinal);
+                var providedPanelIds = uiContributions.GetPanelIds(manifest.Id).ToHashSet(StringComparer.Ordinal);
+                if (!declaredPanelIds.SetEquals(providedPanelIds))
+                {
+                    throw new InvalidDataException(
+                        $"Plug-in '{manifest.Id}' must provide exactly one UI provider for every declared panel.");
+                }
+            }
+
             if (initializedLifecycle is not null)
                 _sdkLifecycles.Add(new LoadedSdkLifecycle(manifest.Id, initializedLifecycle));
             if (sdkContext is not null) _sdkContexts.Add(new LoadedSdkContext(manifest.Id, sdkContext));
@@ -318,6 +344,7 @@ public sealed class MerdPluginLoader : IAsyncDisposable
         }
         catch
         {
+            uiContributions?.RemovePlugin(manifest.Id);
             if (initializedLifecycle is not null)
                 await ShutdownFailedLifecycleAsync(manifest.Id, initializedLifecycle).ConfigureAwait(false);
             if (sdkContext is not null) await DisposeSdkContextAsync(sdkContext).ConfigureAwait(false);
@@ -390,6 +417,12 @@ public sealed class MerdPluginLoader : IAsyncDisposable
         {
             throw new InvalidDataException(
                 $"Plug-in '{manifest.Id}' has a lifecycle without declaring capability 'lifecycle'.");
+        }
+        if (instance is IPluginUiContributionProvider
+            && !manifest.Capabilities.Contains("panels", StringComparer.Ordinal))
+        {
+            throw new InvalidDataException(
+                $"Plug-in '{manifest.Id}' has UI contributions without declaring capability 'panels'.");
         }
     }
 

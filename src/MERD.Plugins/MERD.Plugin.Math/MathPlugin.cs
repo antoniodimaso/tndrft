@@ -36,6 +36,20 @@ public sealed class MathPlugin : IPluginContributionProvider
             "antoniodim.merd.math.inline", "formula", 1, "inlineMath",
             MathContentAdapter.ToEditorInline, MathContentAdapter.FromEditorInline,
             Validate: MathContentAdapter.ValidateInline));
+        registry.AddMarkdownProjection(new PluginMarkdownProjectionContribution(
+            "antoniodim.merd.math.markdown", "formula",
+            RenderBlock: RenderBlock,
+            RenderInline: RenderInline,
+            ParseBlock: ParseBlock,
+            ParseInline: ParseInline));
+        registry.AddPdfProjection(new PluginPdfProjectionContribution(
+            "antoniodim.merd.math.pdf", "formula",
+            RenderBlock: content => new MERD.ImportExport.Contracts.MerdPdfRenderFragment(
+                MERD.ImportExport.Contracts.MerdPdfFragmentKind.Box,
+                content.Data["latex"]?.GetValue<string>() ?? content.Fallback?.PlainText ?? string.Empty),
+            RenderInline: content => new MERD.ImportExport.Contracts.MerdPdfRenderFragment(
+                MERD.ImportExport.Contracts.MerdPdfFragmentKind.Text,
+                $"${content.Data["latex"]?.GetValue<string>() ?? content.Fallback?.PlainText ?? string.Empty}$")));
     }
 
     private static async ValueTask InsertFormulaAsync(PluginContext context, CancellationToken cancellationToken)
@@ -62,4 +76,16 @@ public sealed class MathPlugin : IPluginContributionProvider
 
     private static PluginPayload Payload<T>(T value)
         => PluginPayload.FromUtf8(JsonSerializer.SerializeToUtf8Bytes(value));
+
+    private static string? RenderBlock(PluginContentValue content)
+        => $"$$\n{content.Data["latex"]?.GetValue<string>() ?? content.Fallback?.PlainText ?? string.Empty}\n$$";
+
+    private static string? RenderInline(PluginContentValue content)
+        => $"${content.Data["latex"]?.GetValue<string>() ?? content.Fallback?.PlainText ?? string.Empty}$";
+
+    private static PluginContentValue? ParseBlock(string text)
+        => new(Guid.Empty, Payload(new { latex = text.Trim() }), [], new PluginFallback("Math Formula", text.Trim()));
+
+    private static PluginContentValue? ParseInline(string text)
+        => new(Guid.Empty, Payload(new { latex = text.Trim() }), [], new PluginFallback("Inline Math", $"${text.Trim()}$"));
 }

@@ -109,9 +109,7 @@ public sealed class AvaloniaCoreServicesCoverageTests
             var clock = new Clock(new DateTimeOffset(2026, 8, 20, 0, 0, 0, TimeSpan.Zero));
             var locator = new EditorAssetLocator(paths, clock);
             var plain = locator.GetEditorUri(new EditorPluginAssets([], [], [], false));
-            var lectern = locator.GetLecternUri();
             Assert.True(File.Exists(plain.LocalPath));
-            Assert.True(File.Exists(lectern.LocalPath));
 
             var script = Path.Combine(root, "extension.js");
             var style = Path.Combine(root, "extension.css");

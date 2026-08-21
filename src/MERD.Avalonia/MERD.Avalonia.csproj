@@ -21,7 +21,7 @@
     <ProjectReference Include="..\MERD.Extensibility\MERD.Extensibility.csproj" />
     <ProjectReference Include="..\MERD.Extensibility.Contracts\MERD.Extensibility.Contracts.csproj" />
     <ProjectReference Include="..\MERD.Plugin.SDK\MERD.Plugin.SDK.csproj" />
-    <ProjectReference Include="..\MERD.Avalonia.PluginAdapters\MERD.Avalonia.PluginAdapters.csproj" />
+    <ProjectReference Include="..\MERD.Plugin.UI.Contracts\MERD.Plugin.UI.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

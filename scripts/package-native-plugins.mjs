@@ -19,7 +19,12 @@ const sharedAssemblies = new Set([
   'MERD.Extensibility.dll',
   'MERD.Infrastructure.dll',
   'MERD.Presentation.dll',
-  'MERD.UI.Contracts.dll'
+  'MERD.UI.Contracts.dll',
+  'MERD.Kernel.dll',
+  'MERD.Plugin.SDK.dll',
+  'MERD.Plugin.UI.Contracts.dll',
+  'MERD.ImportExport.Contracts.dll',
+  'MERD.Extensibility.Contracts.dll'
 ])
 
 function isSharedAssembly(name) {

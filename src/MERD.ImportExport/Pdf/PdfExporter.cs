@@ -4,6 +4,7 @@ using MERD.Domain;
 using MERD.Domain.Blocks;
 using MERD.Domain.Documents;
 using MERD.Domain.Styling;
+using MERD.ImportExport.Contracts;
 using QuestPDF.Drawing;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
@@ -16,6 +17,10 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
     private const string PortableFontFamily = "Lato";
     private static readonly object FontRegistrationLock = new();
     private static bool _fontsRegistered;
+    private readonly IReadOnlyList<MerdPdfProjection> _projections;
+
+    public PdfExporter(IEnumerable<MerdPdfProjection>? projections = null)
+        => _projections = (projections ?? []).ToArray();
 
     public IReadOnlyCollection<string> SupportedExtensions { get; } = [".pdf"];
 
@@ -36,12 +41,6 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
             })
             .ToArray();
         var warnings = new List<DocumentExportWarning>();
-
-        if (blocks.OfType<PluginBlock>().Any(block => BuiltInPluginContent.Is(block, BuiltInPluginContent.MathPluginId, "formula"))
-            || runs.Any(run => run.PluginContent is { } inline && string.Equals(inline.PluginId, BuiltInPluginContent.MathPluginId, StringComparison.Ordinal)))
-        {
-            warnings.Add(new("pdf.math-source", "Equations are exported as LaTeX source."));
-        }
 
         if (blocks.OfType<PluginBlock>().Any() || runs.Any(run => run.PluginContent is not null))
         {
@@ -77,7 +76,7 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
             foreach (var node in pages)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                ComposePage(container, node, project);
+                ComposePage(container, node, project, _projections);
             }
         });
 
@@ -85,7 +84,11 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
         return Task.CompletedTask;
     }
 
-    private static void ComposePage(IDocumentContainer container, DocumentNode node, MerdProject project)
+    private static void ComposePage(
+        IDocumentContainer container,
+        DocumentNode node,
+        MerdProject project,
+        IReadOnlyList<MerdPdfProjection> projections)
     {
         var pageContent = node.Page!;
         container.Page(page =>
@@ -105,7 +108,7 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
                 column.Spacing(5, Unit.Millimetre);
                 foreach (var block in pageContent.Blocks)
                 {
-                    ComposeBlock(column, block, project);
+                    ComposeBlock(column, block, project, projections);
                 }
             });
 
@@ -117,7 +120,11 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
         });
     }
 
-    private static void ComposeBlock(ColumnDescriptor column, DocumentBlock block, MerdProject project)
+    private static void ComposeBlock(
+        ColumnDescriptor column,
+        DocumentBlock block,
+        MerdProject project,
+        IReadOnlyList<MerdPdfProjection> projections)
     {
         switch (block)
         {
@@ -129,7 +136,7 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
                     ParagraphAlignment.Right => item.AlignRight(),
                     _ => item
                 };
-                item.Text(text => ComposeRuns(text, paragraph.Runs));
+                item.Text(text => ComposeRuns(text, paragraph.Runs, projections));
                 break;
 
             case ListBlock list:
@@ -143,7 +150,7 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
                         {
                             row.ConstantItem(8, Unit.Millimetre)
                                 .Text(list.Ordered ? $"{list.StartIndex + itemIndex}." : "•");
-                            row.RelativeItem().Text(text => ComposeRuns(text, list.Items[itemIndex].Runs));
+                            row.RelativeItem().Text(text => ComposeRuns(text, list.Items[itemIndex].Runs, projections));
                         });
                     }
                 });
@@ -153,38 +160,16 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
                 column.Item().LineHorizontal((float)rule.ThicknessPt).LineColor(ToQuestColor(rule.ColorHex));
                 break;
 
-            case PluginBlock plugin when BuiltInPluginContent.Is(plugin, BuiltInPluginContent.MathPluginId, "formula"):
-                column.Item().AlignCenter()
-                    .Border(1).BorderColor(Colors.Grey.Lighten2).Background(Colors.Grey.Lighten4).Padding(8)
-                    .Text($"$${BuiltInPluginContent.Text(plugin, "latex")}$$")
-                    .FontFamily(PortableFontFamily).FontSize(11);
-                break;
-
-            case PluginBlock plugin when BuiltInPluginContent.Is(plugin, BuiltInPluginContent.MediaPluginId, "image")
-                                               && project.FindAsset(BuiltInPluginContent.AssetId(plugin)) is { } pluginImage:
-                column.Item().AlignCenter().Image(Materialize(pluginImage)).FitArea();
-                if (plugin.Data["caption"]?.GetValue<string>() is { Length: > 0 } pluginCaption)
-                    column.Item().AlignCenter().Text(pluginCaption).FontSize(9).Italic().FontColor(Colors.Grey.Darken1);
-                break;
-
-            case PluginBlock plugin when BuiltInPluginContent.Is(plugin, BuiltInPluginContent.CodePluginId, "code"):
-                column.Item().Background(Colors.Grey.Lighten4).Padding(8)
-                    .Text(BuiltInPluginContent.Text(plugin)).FontFamily(PortableFontFamily);
-                break;
-
-            case PluginBlock plugin when BuiltInPluginContent.Is(plugin, BuiltInPluginContent.DictionaryPluginId, "definition"):
-                column.Item().Border(2).BorderColor("#7F1D1D").Padding(8).Column(content =>
-                {
-                    content.Item().Text(plugin.Data["term"]?.GetValue<string>() ?? plugin.Fallback?.Label ?? "Definition").Bold();
-                    content.Item().Text(plugin.Fallback?.PlainText ?? string.Empty);
-                });
-                break;
-
-            case PluginBlock plugin when BuiltInPluginContent.Is(plugin, BuiltInPluginContent.MediaPluginId, "canvas"):
-                column.Item().Border(1).Padding(8).Text("MERD canvas drawing").Italic();
-                break;
-
             case PluginBlock plugin:
+                var projection = projections.FirstOrDefault(item =>
+                    string.Equals(item.PluginId, plugin.PluginId, StringComparison.Ordinal)
+                    && string.Equals(item.TypeId, plugin.TypeId, StringComparison.Ordinal));
+                var fragment = projection?.RenderBlock?.Invoke(ToExchange(plugin));
+                if (fragment is not null)
+                {
+                    ComposeFragment(column, fragment, project);
+                    break;
+                }
                 if (plugin.Fallback?.PreviewAssetId is Guid previewId
                     && project.FindAsset(previewId) is { } previewAsset
                     && previewAsset.MediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
@@ -208,19 +193,26 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
         }
     }
 
-    private static void ComposeRuns(TextDescriptor text, IEnumerable<InlineRun> runs)
+    private static void ComposeRuns(
+        TextDescriptor text,
+        IEnumerable<InlineRun> runs,
+        IReadOnlyList<MerdPdfProjection> projections)
     {
         foreach (var run in runs)
         {
             if (run.PluginContent is { } pluginInline)
             {
-                if (string.Equals(pluginInline.PluginId, BuiltInPluginContent.MathPluginId, StringComparison.Ordinal)
-                    && string.Equals(pluginInline.TypeId, "formula", StringComparison.Ordinal))
+                var projection = projections.FirstOrDefault(item =>
+                    string.Equals(item.PluginId, pluginInline.PluginId, StringComparison.Ordinal)
+                    && string.Equals(item.TypeId, pluginInline.TypeId, StringComparison.Ordinal));
+                var fragment = projection?.RenderInline?.Invoke(ToExchange(pluginInline));
+                if (fragment is { Kind: MerdPdfFragmentKind.Text } inlineText)
                 {
-                    text.Span($"${pluginInline.Data["latex"]?.GetValue<string>() ?? string.Empty}$")
+                    var projected = text.Span(inlineText.Text ?? string.Empty)
                         .FontFamily(PortableFontFamily)
                         .FontSize((float)run.Style.FontSizePt)
-                        .FontColor(ToQuestColor(run.Style.ForegroundHex));
+                        .FontColor(ToQuestColor(inlineText.Foreground ?? "#FF000000"));
+                    if (inlineText.Emphasized) projected.Bold();
                     continue;
                 }
                 text.Span(pluginInline.Fallback?.PlainText ?? $"[{pluginInline.PluginId}:{pluginInline.TypeId}]")
@@ -243,6 +235,36 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
     {
         yield return block;
     }
+
+    private static void ComposeFragment(ColumnDescriptor column, MerdPdfRenderFragment fragment, MerdProject project)
+    {
+        switch (fragment.Kind)
+        {
+            case MerdPdfFragmentKind.Image when fragment.AssetId is Guid assetId
+                && project.FindAsset(assetId) is { } asset:
+                column.Item().AlignCenter().Image(Materialize(asset)).FitArea();
+                break;
+            case MerdPdfFragmentKind.Box:
+                column.Item().Border(1).Background(Colors.Grey.Lighten4).Padding(8)
+                    .Text(fragment.Text ?? string.Empty);
+                break;
+            default:
+                column.Item().Text(fragment.Text ?? string.Empty).FontFamily(PortableFontFamily);
+                break;
+        }
+    }
+
+    private static MerdExchangePluginContent ToExchange(PluginBlock plugin)
+        => new(plugin.PluginId, plugin.TypeId, plugin.SchemaVersion, plugin.Data, plugin.AssetIds,
+            plugin.Fallback is null ? null : new MerdExchangeFallback(
+                plugin.Fallback.Label, plugin.Fallback.PlainText, plugin.Fallback.PreviewAssetId),
+            plugin.ExtensionData);
+
+    private static MerdExchangePluginContent ToExchange(PluginInlineContent plugin)
+        => new(plugin.PluginId, plugin.TypeId, plugin.SchemaVersion, plugin.Data, plugin.AssetIds,
+            plugin.Fallback is null ? null : new MerdExchangeFallback(
+                plugin.Fallback.Label, plugin.Fallback.PlainText, plugin.Fallback.PreviewAssetId),
+            plugin.ExtensionData);
 
     private static byte[] Materialize(MERD.Domain.Assets.ProjectAsset asset)
     {

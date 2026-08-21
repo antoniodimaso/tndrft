@@ -21,9 +21,6 @@ public sealed class EditorAssetLocator(IAppPaths paths, IClock clock, IErrorHand
         return RequireFile(runtimeDirectory, "index.html", "The runtime Tiptap editor could not be prepared.");
     }
 
-    public Uri GetLecternUri()
-        => RequireFile(GetEditorDirectory(), "lectern.html", "The bundled Lectern viewer was not found.");
-
     private static string GetEditorDirectory()
     {
         var directory = Path.Combine(AppContext.BaseDirectory, "editor");

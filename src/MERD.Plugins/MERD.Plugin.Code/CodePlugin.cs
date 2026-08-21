@@ -33,5 +33,17 @@ public sealed class CodePlugin : IPluginContributionProvider
             "antoniodim.merd.code.block", "code", 1, "codeBlock",
             CodeContentAdapter.ToEditor, CodeContentAdapter.FromEditor,
             Validate: CodeContentAdapter.Validate));
+        registry.AddMarkdownProjection(new PluginMarkdownProjectionContribution(
+            "antoniodim.merd.code.markdown", "code",
+            RenderBlock: content => $"```\n{content.Data["text"]?.GetValue<string>() ?? content.Fallback?.PlainText ?? string.Empty}\n```",
+            ParseBlock: text => new PluginContentValue(
+                Guid.Empty,
+                PluginPayload.FromJsonObject(new System.Text.Json.Nodes.JsonObject { ["text"] = text }),
+                [], new PluginFallback("Code Block", text))));
+        registry.AddPdfProjection(new PluginPdfProjectionContribution(
+            "antoniodim.merd.code.pdf", "code",
+            RenderBlock: content => new MERD.ImportExport.Contracts.MerdPdfRenderFragment(
+                MERD.ImportExport.Contracts.MerdPdfFragmentKind.Box,
+                content.Data["text"]?.GetValue<string>() ?? content.Fallback?.PlainText ?? string.Empty)));
     }
 }

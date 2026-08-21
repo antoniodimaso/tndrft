@@ -1,10 +1,11 @@
 using System.Collections.Immutable;
 using System.Text.Json;
 using MERD.Plugin.SDK;
+using MERD.Plugin.UI.Contracts;
 
 namespace MERD.Plugin.Dictionary;
 
-public sealed class DictionaryPlugin : IPluginContributionProvider
+public sealed class DictionaryPlugin : IPluginContributionProvider, IPluginUiContributionProvider
 {
     public const string PluginId = "antoniodim.merd.dictionary";
     private const string CommandId = PluginId + ".insert";
@@ -22,11 +23,33 @@ public sealed class DictionaryPlugin : IPluginContributionProvider
             "New dictionary entry", 100, Icon: "Assets/dictionary.png"));
         registry.AddPanel(new PluginPanelContribution(
             "dictionary", "Dictionary", PluginPanelPlacement.Right, 320, 200));
-        registry.AddHostBlock(new PluginHostContentContribution(
-            PluginId + ".definition", "definition", 1,
-            "definitionBlock", "dictionary-definition",
+        registry.AddBlock(new PluginContentContribution(
+            PluginId + ".definition", "definition", 1, "definitionBlock",
+            DictionaryDefinitionMapping.ToEditor,
+            DictionaryDefinitionMapping.FromEditor,
             Validate: DictionaryContentIndex.Validate));
+        registry.AddMarkdownProjection(new PluginMarkdownProjectionContribution(
+            PluginId + ".markdown", "definition",
+            RenderBlock: content =>
+            {
+                var term = content.Data["term"]?.GetValue<string>() ?? content.Fallback?.Label ?? "Definition";
+                var text = content.Fallback?.PlainText ?? string.Empty;
+                return $"> **{term}**\n" + string.Join("\n", text.Split('\n').Select(line => $"> {line}"));
+            }));
+        registry.AddPdfProjection(new PluginPdfProjectionContribution(
+            PluginId + ".pdf", "definition",
+            RenderBlock: content => new MERD.ImportExport.Contracts.MerdPdfRenderFragment(
+                MERD.ImportExport.Contracts.MerdPdfFragmentKind.Box,
+                $"{content.Data["term"]?.GetValue<string>() ?? content.Fallback?.Label ?? "Definition"}\n{content.Fallback?.PlainText ?? string.Empty}",
+                Emphasized: true)));
     }
+
+    public void RegisterUiContributions(IPluginUiContributionRegistry registry)
+        => registry.AddPanel(new PluginPanelProviderContribution("dictionary", context =>
+        {
+            var panel = new DictionaryPanel(context);
+            return new MerdPluginPanelInstance(panel, null, new DisposableAction(panel.Dispose));
+        }));
 
     private static async ValueTask InsertDefinitionAsync(
         PluginContext context,
@@ -70,4 +93,10 @@ public sealed class DictionaryPlugin : IPluginContributionProvider
             node, PluginEditorInsertionPlacement.TopLevelAfterSelection,
             ImmutableArray<Guid>.Empty), cancellationToken);
     }
+}
+
+internal sealed class DisposableAction(Action? action = null) : IDisposable
+{
+    private Action? _action = action;
+    public void Dispose() => Interlocked.Exchange(ref _action, null)?.Invoke();
 }

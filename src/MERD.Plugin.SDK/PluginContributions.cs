@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using MERD.ImportExport.Contracts;
 
 namespace MERD.Plugin.SDK;
 
@@ -15,9 +16,11 @@ public interface IPluginContributionRegistry
     void AddPanel(PluginPanelContribution contribution);
     void AddImporter(PluginImporterContribution contribution);
     void AddExporter(PluginExporterContribution contribution);
+    void AddMarkdownProjection(PluginMarkdownProjectionContribution contribution);
+    void AddPdfProjection(PluginPdfProjectionContribution contribution);
     void AddBlock(PluginContentContribution contribution);
-    void AddHostBlock(PluginHostContentContribution contribution);
     void AddInline(PluginContentContribution contribution);
+    void AddInlineMark(PluginInlineMarkContribution contribution);
     void AddDocumentState(PluginStateContribution contribution);
     void AddEditorExtension(PluginEditorExtensionContribution contribution);
     void AddFileDropHandler(PluginFileDropContribution contribution);
@@ -63,14 +66,30 @@ public sealed record PluginPanelContribution(
 public sealed record PluginImporterContribution(
     string Id,
     string Title,
-    string AdapterId,
+    Func<IMerdFormatImporter> CreateImporter,
     int Order = 0) : PluginContribution(Id, Order);
 
 public sealed record PluginExporterContribution(
     string Id,
     string Title,
     string DefaultExtension,
-    string AdapterId,
+    Func<IMerdFormatExporter> CreateExporter,
+    int Order = 0) : PluginContribution(Id, Order);
+
+public sealed record PluginMarkdownProjectionContribution(
+    string Id,
+    string TypeId,
+    Func<PluginContentValue, string?>? RenderBlock = null,
+    Func<PluginContentValue, string?>? RenderInline = null,
+    Func<string, PluginContentValue?>? ParseBlock = null,
+    Func<string, PluginContentValue?>? ParseInline = null,
+    int Order = 0) : PluginContribution(Id, Order);
+
+public sealed record PluginPdfProjectionContribution(
+    string Id,
+    string TypeId,
+    Func<PluginContentValue, MerdPdfRenderFragment?>? RenderBlock = null,
+    Func<PluginContentValue, MerdPdfRenderFragment?>? RenderInline = null,
     int Order = 0) : PluginContribution(Id, Order);
 
 public sealed record PluginFallback(string? Label = null, string? PlainText = null);
@@ -123,18 +142,17 @@ public sealed record PluginContentContribution(
     ImmutableArray<PluginMigrationStep> Migrations = default,
     PluginContentValidator? Validate = null) : PluginContribution(Id, Order);
 
-public sealed record PluginHostContentContribution(
+public sealed record PluginMigrationStep(int FromVersion, Func<PluginPayload, PluginPayload> Apply);
+
+public sealed record PluginInlineMarkContribution(
     string Id,
     string TypeId,
     int CurrentSchemaVersion,
-    string EditorNodeType,
-    string AdapterId,
     int Order = 0,
     int MinimumReadableSchemaVersion = 1,
     ImmutableArray<PluginMigrationStep> Migrations = default,
-    PluginContentValidator? Validate = null) : PluginContribution(Id, Order);
-
-public sealed record PluginMigrationStep(int FromVersion, Func<PluginPayload, PluginPayload> Apply);
+    PluginContentValidator? Validate = null,
+    string EditorMarkType = "pluginMark") : PluginContribution(Id, Order);
 
 public sealed record PluginStateContribution(
     string Id,

@@ -1,8 +1,9 @@
 using MERD.Plugin.SDK;
+using MERD.Plugin.UI.Contracts;
 
 namespace MERD.Plugin.Lectern;
 
-public sealed class LecternPlugin : IPluginContributionProvider
+public sealed class LecternPlugin : IPluginContributionProvider, IPluginUiContributionProvider
 {
     public const string PluginId = "antoniodim.merd.lectern";
 
@@ -16,4 +17,11 @@ public sealed class LecternPlugin : IPluginContributionProvider
         registry.AddPanel(new PluginPanelContribution(
             "lectern", "Lectern", PluginPanelPlacement.Right, 620, 300));
     }
+
+    public void RegisterUiContributions(IPluginUiContributionRegistry registry)
+        => registry.AddPanel(new PluginPanelProviderContribution("lectern", context =>
+        {
+            var panel = new LecternPanel(context);
+            return new MerdPluginPanelInstance(panel, null, panel);
+        }));
 }

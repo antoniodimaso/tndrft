@@ -28,7 +28,7 @@ public sealed class PluginRegistryLifecycleCoverageTests
             MerdPluginOrigin.External, "failed", [], "load failed");
 
         Assert.True(registry.TryGetCommand("test.command", out var command));
-        Assert.Equal(active, command!.Owner);
+        Assert.Equal(active.Id, command!.Owner.Id);
         Assert.False(registry.TryGetCommand("missing", out _));
         Assert.False(registry.TryGetDocumentBlock("test.active", "missing", out _));
         Assert.False(registry.TryGetInlineContent("test.active", "missing", out _));
@@ -88,13 +88,10 @@ public sealed class PluginRegistryLifecycleCoverageTests
                     "missing.command", "Bad"))),
             ("panel", ["panels"], r => r.AddPanel(
                 new MerdPanelContribution("bad.panel", "Bad", MerdPanelPlacement.Left,
-                    double.NaN, null!))),
+                    double.NaN))),
             ("panel-title", ["panels"], r => r.AddPanel(
                 new MerdPanelContribution("bad.panel.title", string.Empty, MerdPanelPlacement.Left,
-                    200, null!))),
-            ("panel-factory", ["panels"], r => r.AddPanel(
-                new MerdPanelContribution("bad.panel.factory", "Bad", MerdPanelPlacement.Left,
-                    200, null!))),
+                    200))),
             ("importer", ["importers"], r => r.AddImporter(
                 new MerdImporterContribution("bad.importer", string.Empty, null!))),
             ("importer-factory", ["importers"], r => r.AddImporter(
@@ -167,8 +164,7 @@ public sealed class PluginRegistryLifecycleCoverageTests
             }),
             ("panel-capability", [], r => r.AddPanel(
                 new MerdPanelContribution(
-                    "cap.panel", "Panel", MerdPanelPlacement.Left, 240,
-                    () => new MerdPluginPanelInstance(new object(), null, new Lifetime())))),
+                    "cap.panel", "Panel", MerdPanelPlacement.Left, 240))),
             ("importer-capability", [], r => r.AddImporter(
                 new MerdImporterContribution("cap.importer", "Importer", () => new Importer()))),
             ("exporter-capability", [], r => r.AddExporter(

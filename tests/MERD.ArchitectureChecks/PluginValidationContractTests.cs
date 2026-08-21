@@ -12,10 +12,10 @@ namespace MERD.ArchitectureChecks;
 public sealed class PluginValidationContractTests
 {
     [Fact]
-    public void ContentAndHostContributionsExposeTypedValidators()
+    public void ContentAndAnnotationContributionsExposeTypedValidators()
     {
         Assert.NotNull(typeof(PluginContentContribution).GetProperty("Validate"));
-        Assert.NotNull(typeof(PluginHostContentContribution).GetProperty("Validate"));
+        Assert.NotNull(typeof(PluginInlineMarkContribution).GetProperty("Validate"));
         Assert.Equal(
             typeof(PluginStateValidator),
             Nullable.GetUnderlyingType(typeof(PluginStateContribution).GetProperty("Validate")!.PropertyType)
@@ -37,7 +37,7 @@ public sealed class PluginValidationContractTests
         Assert.False(registry.Blocks.Single(item => item.TypeId == "formula").Validate!(invalidMath).IsValid);
         Assert.False(registry.Inline.Single().Validate!(invalidMath).IsValid);
         Assert.False(registry.Blocks.Single(item => item.TypeId == "code").Validate!(invalidCode).IsValid);
-        Assert.False(registry.HostBlocks.Single().Validate!(invalidDictionary).IsValid);
+        Assert.False(registry.Blocks.Single(item => item.TypeId == "definition").Validate!(invalidDictionary).IsValid);
 
         Assert.True(registry.Blocks.Single(item => item.TypeId == "formula").Validate!(
             Value(new JsonObject
@@ -51,7 +51,7 @@ public sealed class PluginValidationContractTests
             Value(new JsonObject { ["latex"] = "x" })).IsValid);
         Assert.True(registry.Blocks.Single(item => item.TypeId == "code").Validate!(
             Value(new JsonObject { ["text"] = "return 0;", ["style"] = new JsonObject() })).IsValid);
-        Assert.True(registry.HostBlocks.Single().Validate!(
+        Assert.True(registry.Blocks.Single(item => item.TypeId == "definition").Validate!(
             Value(new JsonObject
             {
                 ["term"] = "Term",
@@ -133,17 +133,18 @@ public sealed class PluginValidationContractTests
     private sealed class CapturingRegistry : IPluginContributionRegistry
     {
         public List<PluginContentContribution> Blocks { get; } = [];
-        public List<PluginHostContentContribution> HostBlocks { get; } = [];
         public List<PluginContentContribution> Inline { get; } = [];
         public void AddBlock(PluginContentContribution contribution) => Blocks.Add(contribution);
-        public void AddHostBlock(PluginHostContentContribution contribution) => HostBlocks.Add(contribution);
         public void AddInline(PluginContentContribution contribution) => Inline.Add(contribution);
+        public void AddInlineMark(PluginInlineMarkContribution contribution) { }
         public void AddCommand(PluginCommandContribution contribution) { }
         public void AddMenuItem(PluginMenuItemContribution contribution) { }
         public void AddToolbarItem(PluginToolbarItemContribution contribution) { }
         public void AddPanel(PluginPanelContribution contribution) { }
         public void AddImporter(PluginImporterContribution contribution) { }
         public void AddExporter(PluginExporterContribution contribution) { }
+        public void AddMarkdownProjection(PluginMarkdownProjectionContribution contribution) { }
+        public void AddPdfProjection(PluginPdfProjectionContribution contribution) { }
         public void AddDocumentState(PluginStateContribution contribution) { }
         public void AddEditorExtension(PluginEditorExtensionContribution contribution) { }
         public void AddFileDropHandler(PluginFileDropContribution contribution) { }
