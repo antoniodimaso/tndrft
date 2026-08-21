@@ -82,8 +82,6 @@ const loadingState = document.querySelector<HTMLDivElement>('#loadingState')!
 const loadingDetail = document.querySelector<HTMLSpanElement>('#loadingDetail')!
 const errorState = document.querySelector<HTMLDivElement>('#errorState')!
 const errorDetail = document.querySelector<HTMLSpanElement>('#errorDetail')!
-const previousPageButton = document.querySelector<HTMLButtonElement>('#previousPage')!
-const nextPageButton = document.querySelector<HTMLButtonElement>('#nextPage')!
 const pageNumberInput = document.querySelector<HTMLInputElement>('#pageNumber')!
 const pageCountLabel = document.querySelector<HTMLSpanElement>('#pageCount')!
 const zoomOutButton = document.querySelector<HTMLButtonElement>('#zoomOut')!
@@ -184,8 +182,6 @@ function updateToolbar(): void {
   pageNumberInput.value = String(pageNumber)
   pageNumberInput.max = String(Math.max(pageCount, 1))
   pageCountLabel.textContent = String(pageCount)
-  previousPageButton.disabled = !enabled || pageNumber <= 1
-  nextPageButton.disabled = !enabled || pageNumber >= pageCount
   pageNumberInput.disabled = !enabled
   zoomOutButton.disabled = !enabled
   zoomSelect.disabled = !enabled
@@ -448,8 +444,6 @@ container.addEventListener('wheel', event => {
   publishState(true)
 }, { passive: false })
 
-previousPageButton.addEventListener('click', () => goToPage(pdfViewer.currentPageNumber - 1))
-nextPageButton.addEventListener('click', () => goToPage(pdfViewer.currentPageNumber + 1))
 pageNumberInput.addEventListener('change', () => goToPage(Number(pageNumberInput.value)))
 pageNumberInput.addEventListener('keydown', event => {
   if (event.key === 'Enter') {

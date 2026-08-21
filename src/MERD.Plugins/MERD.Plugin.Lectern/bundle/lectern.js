@@ -113695,8 +113695,6 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
   var loadingDetail = document.querySelector("#loadingDetail");
   var errorState = document.querySelector("#errorState");
   var errorDetail = document.querySelector("#errorDetail");
-  var previousPageButton = document.querySelector("#previousPage");
-  var nextPageButton = document.querySelector("#nextPage");
   var pageNumberInput = document.querySelector("#pageNumber");
   var pageCountLabel = document.querySelector("#pageCount");
   var zoomOutButton = document.querySelector("#zoomOut");
@@ -113780,8 +113778,6 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
     pageNumberInput.value = String(pageNumber);
     pageNumberInput.max = String(Math.max(pageCount, 1));
     pageCountLabel.textContent = String(pageCount);
-    previousPageButton.disabled = !enabled || pageNumber <= 1;
-    nextPageButton.disabled = !enabled || pageNumber >= pageCount;
     pageNumberInput.disabled = !enabled;
     zoomOutButton.disabled = !enabled;
     zoomSelect.disabled = !enabled;
@@ -114021,8 +114017,6 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
     updateToolbar();
     publishState(true);
   }, { passive: false });
-  previousPageButton.addEventListener("click", () => goToPage(pdfViewer.currentPageNumber - 1));
-  nextPageButton.addEventListener("click", () => goToPage(pdfViewer.currentPageNumber + 1));
   pageNumberInput.addEventListener("change", () => goToPage(Number(pageNumberInput.value)));
   pageNumberInput.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {

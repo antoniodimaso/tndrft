@@ -113,7 +113,7 @@ body {
 }
 
 .page-control input {
-  width: 42px;
+  width: 62px;
   padding: 1px 5px;
   text-align: right;
   background: var(--lectern-page);
