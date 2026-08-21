@@ -49,7 +49,7 @@ internal sealed class MainWindowCommandCoordinator : IDisposable
 
     public async Task OpenPluginsListAsync()
     {
-        var window = new PluginsWindow(_pluginCatalog, _errors, _messages);
+        var window = new PluginsWindow(_pluginCatalog, _errors, _messages, _pluginUi.RebuildToolbar);
         await window.ShowDialog(_owner);
     }
 

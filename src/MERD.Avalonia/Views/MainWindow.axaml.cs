@@ -97,6 +97,7 @@ public sealed partial class MainWindow : Window, IDisposable
                 PanelsMenuItem,
                 PluginToolbarGroups),
             _plugins,
+            dependencies.PluginCatalog,
             dependencies.UiContributions,
             _errors,
             dependencies.ExportCoordinator,

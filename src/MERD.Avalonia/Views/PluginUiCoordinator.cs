@@ -30,6 +30,7 @@ internal sealed record PluginUiHosts(
 internal sealed class PluginUiCoordinator(
     PluginUiHosts hosts,
     IReadOnlyMerdPluginRegistry plugins,
+    IMerdPluginCatalog pluginCatalog,
     MerdPluginUiContributionCatalog uiContributions,
     IErrorHandler errors,
     DesktopExportCoordinator exports,
@@ -43,6 +44,7 @@ internal sealed class PluginUiCoordinator(
     private readonly Dictionary<string, List<Control>> _commandControls = new(StringComparer.Ordinal);
     private readonly HashSet<string> _registeredPanelIds = new(StringComparer.Ordinal);
     private readonly HashSet<string> _reportedCommandStateFailures = new(StringComparer.Ordinal);
+    private readonly List<(string CommandId, Control Control)> _toolbarControls = [];
     private bool _disposed;
 
     public void Build()
@@ -218,8 +220,17 @@ internal sealed class PluginUiCoordinator(
 
     private void BuildContributionToolbar()
     {
+        ClearToolbarControls();
         hosts.ToolbarGroups.Children.Clear();
-        foreach (var group in plugins.ToolbarItems.GroupBy(
+        var loadOrder = pluginCatalog.Entries.ToDictionary(
+            entry => entry.Metadata.Id,
+            entry => entry.LoadOrder,
+            StringComparer.Ordinal);
+        var orderedItems = plugins.ToolbarItems
+            .OrderBy(item => ToolbarOwnerOrder(item, loadOrder))
+            .ThenBy(item => item.Contribution.Order)
+            .ThenBy(item => item.Contribution.Id, StringComparer.Ordinal);
+        foreach (var group in orderedItems.GroupBy(
                      item => item.Contribution.GroupId,
                      StringComparer.Ordinal))
         {
@@ -242,6 +253,7 @@ internal sealed class PluginUiCoordinator(
                     button.Click += async (_, _) => await ExecuteCommandAsync(contribution.CommandId);
                     items.Children.Add(button);
                     TrackCommandControl(contribution.CommandId, button);
+                    _toolbarControls.Add((contribution.CommandId, button));
                 }
                 catch (Exception exception) when (PluginBoundaryExceptionPolicy.IsIsolatedFailure(exception))
                 {
@@ -300,6 +312,32 @@ internal sealed class PluginUiCoordinator(
         {
             focusEditor();
         }
+    }
+
+    private static int ToolbarOwnerOrder(
+        RegisteredContribution<MerdToolbarItemContribution> item,
+        Dictionary<string, int> loadOrder)
+        => item.Owner.IsCore
+            ? 0
+            : loadOrder.TryGetValue(item.Owner.Id, out var order) ? order : int.MaxValue;
+
+    private void ClearToolbarControls()
+    {
+        foreach (var (commandId, control) in _toolbarControls)
+        {
+            if (_commandControls.TryGetValue(commandId, out var controls))
+            {
+                controls.Remove(control);
+            }
+        }
+        _toolbarControls.Clear();
+    }
+
+    public void RebuildToolbar()
+    {
+        if (_disposed) return;
+        BuildContributionToolbar();
+        RefreshCommandStates();
     }
 
     private void TrackCommandControl(string commandId, Control control)
