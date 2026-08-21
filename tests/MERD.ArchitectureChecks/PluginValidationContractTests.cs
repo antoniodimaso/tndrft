@@ -61,6 +61,48 @@ public sealed class PluginValidationContractTests
     }
 
     [Fact]
+    public void DictionaryCanonicalNestedBlocksRemainVisibleInTheEditor()
+    {
+        var registry = new CapturingRegistry();
+        new DictionaryPlugin().RegisterContributions(registry);
+        var definition = registry.Blocks.Single(item => item.TypeId == "definition");
+        var source = Value(new JsonObject
+        {
+            ["term"] = "Theorem",
+            ["blocks"] = new JsonArray
+            {
+                new JsonObject
+                {
+                    ["type"] = "paragraph",
+                    ["id"] = Guid.NewGuid().ToString("D"),
+                    ["runs"] = new JsonArray
+                    {
+                        new JsonObject
+                        {
+                            ["id"] = Guid.NewGuid().ToString("D"),
+                            ["text"] = "The original definition remains available.",
+                            ["style"] = new JsonObject { ["bold"] = true }
+                        }
+                    }
+                }
+            }
+        });
+
+        var editor = definition.ToEditorNode(source).ToJsonObject();
+        var paragraph = Assert.IsType<JsonObject>(Assert.IsType<JsonArray>(editor["content"])[0]);
+        var text = Assert.IsType<JsonObject>(Assert.IsType<JsonArray>(paragraph["content"])[0]);
+        Assert.Equal("definitionBlock", editor["type"]?.GetValue<string>());
+        Assert.Equal("paragraph", paragraph["type"]?.GetValue<string>());
+        Assert.Equal("The original definition remains available.", text["text"]?.GetValue<string>());
+
+        var restored = definition.FromEditorNode(PluginPayload.FromJsonObject(editor));
+        var restoredBlock = Assert.IsType<JsonArray>(restored.Data.ToJsonObject()["blocks"])[0];
+        Assert.Equal(
+            "The original definition remains available.",
+            restoredBlock?["runs"]?[0]?["text"]?.GetValue<string>());
+    }
+
+    [Fact]
     public void MediaEnforcesStrokePerStrokeAndAggregatePointLimits()
     {
         var registry = new CapturingRegistry();
