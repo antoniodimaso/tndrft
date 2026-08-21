@@ -1,6 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using MERD.UI.Contracts;
+using MERD.Plugin.UI.Contracts;
 
 namespace MERD.Avalonia.Docking;
 
@@ -18,7 +18,7 @@ public sealed partial class FloatingToolPanelWindow : Window
         PanelId = panelId;
         Title = title;
         PanelContent.Content = content;
-        PanelHeaderAction.Content = content is IToolPanelHeaderActionProvider actionProvider
+        PanelHeaderAction.Content = content is IPluginPanelHeaderActionProvider actionProvider
             ? actionProvider.CreateHeaderAction()
             : null;
     }

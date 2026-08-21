@@ -8,7 +8,11 @@ using MERD.Plugin.UI.Contracts;
 
 namespace MERD.Plugin.Lectern;
 
-internal sealed class LecternPanel : UserControl, IDisposable
+internal sealed class LecternPanel :
+    UserControl,
+    IDisposable,
+    IPluginPanelReparentingAware,
+    IPluginPanelVisibilityAware
 {
     private const int ChunkSize = 128 * 1024;
     private readonly PluginContext _context;
@@ -316,6 +320,36 @@ internal sealed class LecternPanel : UserControl, IDisposable
         finally
         {
             Interlocked.Exchange(ref _restoreAfterRecreateScheduled, 0);
+        }
+    }
+
+    public IDisposable BeginReparenting()
+        => _viewer.BeginReparenting(true);
+
+    public void OnPanelHiding()
+    {
+        // The reparenting scope preserves the native WebView while the host parks the panel.
+    }
+
+    public void OnPanelShown()
+    {
+        if (_disposed) return;
+        Dispatcher.UIThread.Post(
+            () => _ = RefreshVisibleViewerAsync(),
+            DispatcherPriority.Loaded);
+    }
+
+    private async Task RefreshVisibleViewerAsync()
+    {
+        if (_disposed || !_adapterReady) return;
+        try
+        {
+            await EnsureViewerReadyAsync(_context.ShutdownToken);
+            await _viewer.InvokeScript("window.lecternHost.refreshLayout();");
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _context.Logger.LogError(exception, "refresh Lectern after panel show");
         }
     }
 

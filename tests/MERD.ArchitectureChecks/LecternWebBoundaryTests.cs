@@ -48,6 +48,26 @@ public sealed class LecternWebBoundaryTests
         Assert.DoesNotContain("antoniodim.merd.lectern", script, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void NativePanelLifecycleUsesPublicUiContractsWithoutConcreteHostCoupling()
+    {
+        var root = FindRepositoryRoot();
+        var contracts = File.ReadAllText(Path.Combine(
+            root, "src", "MERD.Plugin.UI.Contracts", "PluginUiContributions.cs"));
+        var manager = File.ReadAllText(Path.Combine(
+            root, "src", "MERD.Avalonia", "Docking", "ToolPanelManager.cs"));
+        var lectern = File.ReadAllText(Path.Combine(
+            root, "src", "MERD.Plugins", "MERD.Plugin.Lectern", "LecternPanel.cs"));
+
+        Assert.Contains("IPluginPanelReparentingAware", contracts, StringComparison.Ordinal);
+        Assert.Contains("IPluginPanelVisibilityAware", contracts, StringComparison.Ordinal);
+        Assert.Contains("IPluginPanelReparentingAware", manager, StringComparison.Ordinal);
+        Assert.Contains("IPluginPanelVisibilityAware", manager, StringComparison.Ordinal);
+        Assert.Contains("_viewer.BeginReparenting(true)", lectern, StringComparison.Ordinal);
+        Assert.DoesNotContain("MERD.Plugin.Lectern", manager, StringComparison.Ordinal);
+        Assert.DoesNotContain("MERD.UI.Contracts", lectern, StringComparison.Ordinal);
+    }
+
     private static string FindRepositoryRoot()
     {
         var current = new DirectoryInfo(AppContext.BaseDirectory);

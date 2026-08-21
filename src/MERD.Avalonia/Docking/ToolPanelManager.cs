@@ -1,8 +1,8 @@
 using Avalonia;
 using Avalonia.Controls;
-using MERD.UI.Contracts;
 using Avalonia.Threading;
 using MERD.Application.Abstractions;
+using MERD.Plugin.UI.Contracts;
 
 namespace MERD.Avalonia.Docking;
 
@@ -247,14 +247,14 @@ public sealed class ToolPanelManager : IDisposable
 
         CaptureCurrentSize(panel);
         var wasHidden = panel.Placement == ToolPanelPlacement.Hidden;
-        if (placement == ToolPanelPlacement.Hidden && panel.Content is IToolPanelVisibilityAware hidingAware)
+        if (placement == ToolPanelPlacement.Hidden && panel.Content is IPluginPanelVisibilityAware hidingAware)
         {
             hidingAware.OnPanelHiding();
         }
 
         IDisposable? reparenting = null;
         if ((panel.Placement != ToolPanelPlacement.Hidden || panel.IsParked)
-            && panel.Content is IToolPanelReparentingAware reparentingAware)
+            && panel.Content is IPluginPanelReparentingAware reparentingAware)
         {
             reparenting = reparentingAware.BeginReparenting();
         }
@@ -285,7 +285,7 @@ public sealed class ToolPanelManager : IDisposable
         }
 
         panel.Placement = placement;
-        if (wasHidden && placement != ToolPanelPlacement.Hidden && panel.Content is IToolPanelVisibilityAware shownAware)
+        if (wasHidden && placement != ToolPanelPlacement.Hidden && panel.Content is IPluginPanelVisibilityAware shownAware)
         {
             shownAware.OnPanelShown();
         }

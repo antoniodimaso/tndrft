@@ -114096,6 +114096,14 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
     requestState() {
       publishState(true);
     },
+    refreshLayout() {
+      if (!documentProxy) return;
+      pdfViewer.update();
+      window.requestAnimationFrame(() => {
+        pdfViewer.update();
+        updateToolbar();
+      });
+    },
     setTheme(theme) {
       const root = document.documentElement;
       const mappings = {

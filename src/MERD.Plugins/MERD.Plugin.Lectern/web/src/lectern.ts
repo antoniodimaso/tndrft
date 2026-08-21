@@ -68,6 +68,7 @@ declare global {
       clear: () => Promise<void>
       setZoom: (zoomPercent: number) => void
       requestState: () => void
+      refreshLayout: () => void
       setTheme: (theme: LecternTheme) => void
       announceReady: () => void
     }
@@ -527,6 +528,15 @@ window.lecternHost = {
 
   requestState(): void {
     publishState(true)
+  },
+
+  refreshLayout(): void {
+    if (!documentProxy) return
+    pdfViewer.update()
+    window.requestAnimationFrame(() => {
+      pdfViewer.update()
+      updateToolbar()
+    })
   },
 
   setTheme(theme): void {

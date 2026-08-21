@@ -1,6 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using MERD.UI.Contracts;
+using MERD.Plugin.UI.Contracts;
 
 namespace MERD.Avalonia.Docking;
 
@@ -82,7 +82,7 @@ public sealed partial class ToolPanelHost : UserControl
 
         var active = _panels.FirstOrDefault(panel => panel.Id == _activePanelId);
         PanelContent.Content = active?.Content;
-        PanelHeaderAction.Content = active?.Content is IToolPanelHeaderActionProvider actionProvider
+        PanelHeaderAction.Content = active?.Content is IPluginPanelHeaderActionProvider actionProvider
             ? actionProvider.CreateHeaderAction()
             : null;
         IsVisible = _panels.Count != 0;

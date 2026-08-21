@@ -14,6 +14,28 @@ public interface IPluginUiContributionRegistry
     void AddPanel(PluginPanelProviderContribution contribution);
 }
 
+/// <summary>Optional provider for a control displayed in the host-owned panel header.</summary>
+public interface IPluginPanelHeaderActionProvider
+{
+    Control CreateHeaderAction();
+}
+
+/// <summary>
+/// Allows a native plugin view to preserve platform controls while MERD moves the panel
+/// between docked, floating and hidden hosts.
+/// </summary>
+public interface IPluginPanelReparentingAware
+{
+    IDisposable BeginReparenting();
+}
+
+/// <summary>Receives panel visibility transitions without exposing host docking types.</summary>
+public interface IPluginPanelVisibilityAware
+{
+    void OnPanelHiding();
+    void OnPanelShown();
+}
+
 /// <summary>Host-owned catalog for UI providers discovered from plugin packages.</summary>
 public sealed class MerdPluginUiContributionCatalog : IPluginUiContributionRegistry
 {
