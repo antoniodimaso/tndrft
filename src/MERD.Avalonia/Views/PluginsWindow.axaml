@@ -15,14 +15,13 @@
                  TextWrapping="Wrap"
                  Foreground="{DynamicResource MerdMutedTextBrush}" />
       <Border BorderBrush="{DynamicResource MerdBorderBrush}" BorderThickness="1" Padding="8,6">
-        <Grid ColumnDefinitions="70,*,100,170,100,84,92">
+        <Grid ColumnDefinitions="70,*,100,170,100,140">
           <TextBlock Grid.Column="0" Text="Enabled" FontWeight="SemiBold" />
           <TextBlock Grid.Column="1" Text="Name" FontWeight="SemiBold" />
           <TextBlock Grid.Column="2" Text="Origin" FontWeight="SemiBold" />
           <TextBlock Grid.Column="3" Text="Author" FontWeight="SemiBold" />
           <TextBlock Grid.Column="4" Text="Version" FontWeight="SemiBold" />
-          <TextBlock Grid.Column="5" Text="Move" FontWeight="SemiBold" />
-          <TextBlock Grid.Column="6" Text="Load Order" FontWeight="SemiBold" />
+          <TextBlock Grid.Column="5" Text="Load Order" FontWeight="SemiBold" />
         </Grid>
       </Border>
     </StackPanel>

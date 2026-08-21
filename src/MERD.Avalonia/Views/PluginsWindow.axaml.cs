@@ -50,7 +50,7 @@ public sealed partial class PluginsWindow : Window
 
                 var row = new Grid
                 {
-                    ColumnDefinitions = ColumnDefinitions.Parse("70,*,100,170,100,84,92"),
+                    ColumnDefinitions = ColumnDefinitions.Parse("70,*,100,170,100,140"),
                     Margin = new Thickness(8, 7)
                 };
                 row.Tag = entry.Metadata.Id;
@@ -59,8 +59,7 @@ public sealed partial class PluginsWindow : Window
                 row.Children.Add(Cell(entry.Origin.ToString(), 2));
                 row.Children.Add(Cell(entry.Metadata.Author, 3));
                 row.Children.Add(Cell(entry.Metadata.Version.ToString(), 4));
-                row.Children.Add(CreateMoveButtons(entry.Metadata.Id, entry.LoadOrder));
-                row.Children.Add(Cell(entry.LoadOrder.ToString(CultureInfo.InvariantCulture), 6));
+                row.Children.Add(CreateLoadOrderControl(entry.Metadata.Id, entry.LoadOrder));
                 DragDrop.SetAllowDrop(row, true);
                 DragDrop.AddDragOverHandler(row, OnRowDragOver);
                 DragDrop.AddDropHandler(row, OnRowDrop);
@@ -94,7 +93,7 @@ public sealed partial class PluginsWindow : Window
         return cell;
     }
 
-    private StackPanel CreateMoveButtons(string pluginId, int loadOrder)
+    private StackPanel CreateLoadOrderControl(string pluginId, int loadOrder)
     {
         var up = new Button
         {
@@ -126,9 +125,16 @@ public sealed partial class PluginsWindow : Window
             Spacing = 2,
             VerticalAlignment = global::Avalonia.Layout.VerticalAlignment.Center
         };
+        buttons.Children.Add(new TextBlock
+        {
+            Text = loadOrder.ToString(CultureInfo.InvariantCulture),
+            Width = 32,
+            TextAlignment = global::Avalonia.Media.TextAlignment.Center,
+            VerticalAlignment = global::Avalonia.Layout.VerticalAlignment.Center
+        });
         buttons.Children.Add(up);
         buttons.Children.Add(down);
-        Grid.SetColumn(buttons, 3);
+        Grid.SetColumn(buttons, 5);
         return buttons;
     }
 
