@@ -33,7 +33,7 @@ if %NODE_MAJOR% LSS 22 (
   exit /b 1
 )
 
-echo Building the local editor and Lectern...
+echo Building the local editor...
 pushd "src\MERD.Editor.Tiptap"
 if exist package-lock.json (
   call npm ci --no-audit --no-fund
@@ -64,6 +64,13 @@ if errorlevel 1 (
   exit /b 1
 )
 popd
+
+echo Building native plug-in web bundles...
+node "scripts\build-native-plugin-web.mjs"
+if errorlevel 1 (
+  echo ERROR: Native plug-in web bundles could not be built.
+  exit /b 1
+)
 
 echo Removing previous build artifacts...
 for %%R in (src tests) do (

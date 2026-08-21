@@ -16,6 +16,6 @@
   </ItemGroup>
   <Target Name="EnsureEditorBundle" BeforeTargets="PrepareForBuild"
           Condition="!Exists('$(MSBuildProjectDirectory)/../../src/MERD.Editor.Tiptap/dist/index.html')">
-    <Error Text="The editor bundle is missing. Run npm run build in src/MERD.Editor.Tiptap first." />
+    <Error Text="The editor web bundle is missing. Run npm run build in src/MERD.Editor.Tiptap first." />
   </Target>
 </Project>

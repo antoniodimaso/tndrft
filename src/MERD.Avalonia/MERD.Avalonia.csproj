@@ -46,8 +46,8 @@
   </ItemGroup>
 
   <Target Name="EnsureWebBundles" BeforeTargets="PrepareForBuild"
-          Condition="!Exists('$(MSBuildProjectDirectory)/../MERD.Editor.Tiptap/dist/index.html') Or !Exists('$(MSBuildProjectDirectory)/../MERD.Editor.Tiptap/dist/lectern.html')">
-    <Error Text="The editor or Lectern web bundle is missing. Run npm install and npm run build in src/MERD.Editor.Tiptap before building MERD.Avalonia." />
+          Condition="!Exists('$(MSBuildProjectDirectory)/../MERD.Editor.Tiptap/dist/index.html')">
+    <Error Text="The Tiptap editor web bundle is missing. Run npm install and npm run build in src/MERD.Editor.Tiptap before building MERD.Avalonia." />
   </Target>
 
   <Target Name="CreatePluginDirectory" AfterTargets="Publish">

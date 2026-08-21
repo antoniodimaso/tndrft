@@ -17,6 +17,7 @@
 !publish.sh
 !scripts/
 !scripts/package-native-plugins.mjs
+!scripts/build-native-plugin-web.mjs
 !.github/
 !.github/**/
 !.github/dependabot.yml
@@ -34,6 +35,7 @@
 !src/**/*.html
 !src/**/*.mjs
 !src/MERD.Editor.Tiptap/src/lectern-bootstrap.js
+!src/MERD.Plugins/**/web/src/*.js
 !src/MERD.Plugins/**/bundle/**/*.js
 !src/**/*.xml
 !src/**/*.manifest
@@ -95,6 +97,7 @@ project.nuget.cache
 # Generated Node.js / npm / TypeScript / bundler artifacts
 # -----------------------------------------------------------------------------
 src/MERD.Editor.Tiptap/node_modules/
+src/MERD.Plugins/**/web/node_modules/
 src/MERD.Editor.Tiptap/dist/
 src/MERD.Editor.Tiptap/.test-dist/
 src/MERD.Editor.Tiptap/npm-shrinkwrap.json

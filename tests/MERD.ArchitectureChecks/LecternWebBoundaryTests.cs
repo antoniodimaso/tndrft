@@ -1,0 +1,58 @@
+using Xunit;
+
+namespace MERD.ArchitectureChecks;
+
+public sealed class LecternWebBoundaryTests
+{
+    [Fact]
+    public void LecternWebSourceDoesNotLiveInTheCoreEditorProject()
+    {
+        var root = FindRepositoryRoot();
+        var editorSource = Path.Combine(root, "src", "MERD.Editor.Tiptap", "src");
+        var editorBuild = File.ReadAllText(Path.Combine(root, "src", "MERD.Editor.Tiptap", "build.mjs"));
+        var editorPackage = File.ReadAllText(Path.Combine(root, "src", "MERD.Editor.Tiptap", "package.json"));
+        var avaloniaProject = File.ReadAllText(Path.Combine(root, "src", "MERD.Avalonia", "MERD.Avalonia.csproj"));
+
+        Assert.Empty(Directory.EnumerateFiles(editorSource, "*lectern*", SearchOption.AllDirectories));
+        Assert.DoesNotContain("lectern", editorBuild, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("pdfjs-dist", editorPackage, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("lectern", avaloniaProject, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void LecternOwnsItsWebBuildAndPackageDependencies()
+    {
+        var root = FindRepositoryRoot();
+        var webRoot = Path.Combine(root, "src", "MERD.Plugins", "MERD.Plugin.Lectern", "web");
+        var package = File.ReadAllText(Path.Combine(webRoot, "package.json"));
+        var build = File.ReadAllText(Path.Combine(webRoot, "build.mjs"));
+
+        Assert.Contains("pdfjs-dist", package, StringComparison.Ordinal);
+        Assert.Contains("lectern.ts", build, StringComparison.Ordinal);
+        Assert.Contains("bundle", build, StringComparison.Ordinal);
+        Assert.True(File.Exists(Path.Combine(webRoot, "package-lock.json")));
+        Assert.True(File.Exists(Path.Combine(webRoot, "src", "lectern.ts")));
+        Assert.True(File.Exists(Path.Combine(webRoot, "src", "lectern.html")));
+        Assert.True(File.Exists(Path.Combine(webRoot, "src", "lectern.css")));
+    }
+
+    [Fact]
+    public void NativePluginWebBuildDiscoveryIsGeneric()
+    {
+        var root = FindRepositoryRoot();
+        var script = File.ReadAllText(Path.Combine(root, "scripts", "build-native-plugin-web.mjs"));
+
+        Assert.Contains("src', 'MERD.Plugins", script, StringComparison.Ordinal);
+        Assert.Contains("package.json", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("MERD.Plugin.Lectern", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("antoniodim.merd.lectern", script, StringComparison.Ordinal);
+    }
+
+    private static string FindRepositoryRoot()
+    {
+        var current = new DirectoryInfo(AppContext.BaseDirectory);
+        while (current is not null && !File.Exists(Path.Combine(current.FullName, "MERD.sln")))
+            current = current.Parent;
+        return current?.FullName ?? throw new DirectoryNotFoundException("Repository root not found.");
+    }
+}
