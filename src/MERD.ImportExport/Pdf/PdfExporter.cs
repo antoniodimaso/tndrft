@@ -220,15 +220,37 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
                 continue;
             }
 
-            var span = text.Span(run.Text)
+            var markFragment = RenderMark(run, projections);
+            var renderedText = markFragment?.Text ?? run.Text;
+            var span = (markFragment?.LinkUri is { Length: > 0 } linkUri
+                    ? text.Hyperlink(linkUri, renderedText)
+                    : text.Span(renderedText))
                 .FontFamily(PortableFontFamily)
                 .FontSize((float)run.Style.FontSizePt)
-                .FontColor(ToQuestColor(run.Style.ForegroundHex));
+                .FontColor(ToQuestColor(markFragment?.Foreground ?? run.Style.ForegroundHex));
             if (run.Style.Bold) span.Bold();
             if (run.Style.Italic) span.Italic();
-            if (run.Style.Underline) span.Underline();
+            if (run.Style.Underline || markFragment?.Underlined == true) span.Underline();
             if (run.Style.Strikethrough) span.Strikethrough();
         }
+    }
+
+    private static MerdPdfRenderFragment? RenderMark(
+        InlineRun run,
+        IReadOnlyList<MerdPdfProjection> projections)
+    {
+        if (run.Marks.IsDefaultOrEmpty) return null;
+        MerdPdfRenderFragment? rendered = null;
+        foreach (var mark in run.Marks)
+        {
+            var projection = projections.FirstOrDefault(item =>
+                string.Equals(item.PluginId, mark.PluginId, StringComparison.Ordinal)
+                && string.Equals(item.TypeId, mark.TypeId, StringComparison.Ordinal));
+            var exchange = new MerdExchangeInlineMark(
+                mark.Id, mark.PluginId, mark.TypeId, mark.SchemaVersion, mark.Payload);
+            rendered = projection?.RenderMark?.Invoke(exchange, rendered?.Text ?? run.Text) ?? rendered;
+        }
+        return rendered;
     }
 
     private static IEnumerable<DocumentBlock> TraverseBlocks(DocumentBlock block)

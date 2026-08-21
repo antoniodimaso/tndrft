@@ -9,6 +9,7 @@ using MERD.Domain.Styling;
 using MERD.ImportExport.Contracts;
 using MERD.ImportExport.Markdown;
 using MERD.ImportExport.Pdf;
+using MERD.Kernel;
 using MERD.Plugin.Docx;
 using Xunit;
 using W = DocumentFormat.OpenXml.Wordprocessing;
@@ -286,6 +287,77 @@ public sealed class ImportExportCoverageTests
             Assert.True(new FileInfo(path).Length > 1000);
         }
         finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public async Task InlineMarkProjectionsPreserveExternalUrlsAndFallbackInternalTargets()
+    {
+        var root = CreateRoot();
+        try
+        {
+            var external = PluginInlineMark.Create(
+                Guid.NewGuid(),
+                "test.plugin",
+                "hyperlink",
+                1,
+                PluginPayload.FromJsonObject(new JsonObject { ["url"] = "https://example.test" }));
+            var internalTargetId = Guid.NewGuid();
+            var internalTarget = PluginInlineMark.Create(
+                Guid.NewGuid(),
+                "test.plugin",
+                "hyperlink",
+                1,
+                PluginPayload.FromJsonObject(new JsonObject { ["pageNodeId"] = internalTargetId.ToString("D") }));
+            var paragraph = ParagraphBlock.Create(
+                ParagraphRole.Normal,
+                ParagraphStyle.Default,
+                [
+                    InlineRun.Create(Guid.NewGuid(), "external", TextStyle.Default, marks: [external]),
+                    InlineRun.Create(Guid.NewGuid(), " internal", TextStyle.Default, marks: [internalTarget])
+                ]);
+            var created = MerdProject.CreateNew("Hyperlink projections");
+            var page = DocumentNode.PageNode("Page").WithPage(PageContent.Create([paragraph]));
+            var project = created.WithDocument(created.Document.WithNodes([page]));
+
+            var markdownPath = Path.Combine(root, "hyperlinks.md");
+            await new MarkdownExporter([
+                new MerdMarkdownProjection(
+                    "test.plugin",
+                    "hyperlink",
+                    RenderMark: (mark, text) => mark.Payload["url"]?.GetValue<string>() is { } url
+                        ? $"[{text}](<{url}>)"
+                        : text)
+            ]).ExportAsync(project, markdownPath);
+            var markdown = await File.ReadAllTextAsync(markdownPath);
+            Assert.Contains("[external](<https://example.test>)", markdown, StringComparison.Ordinal);
+            Assert.Contains(" internal", markdown, StringComparison.Ordinal);
+            Assert.DoesNotContain(internalTargetId.ToString("D"), markdown, StringComparison.Ordinal);
+
+            var pdfMarkSeen = false;
+            var pdfPath = Path.Combine(root, "hyperlinks.pdf");
+            await new PdfExporter([
+                new MerdPdfProjection(
+                    "test.plugin",
+                    "hyperlink",
+                    RenderMark: (mark, text) => mark.Payload["url"]?.GetValue<string>() is { } url
+                        ? MarkPdfUrl(url, text, ref pdfMarkSeen)
+                        : new MerdPdfRenderFragment(MerdPdfFragmentKind.Text, text))
+            ]).ExportAsync(project, pdfPath);
+            Assert.True(pdfMarkSeen);
+            Assert.True(new FileInfo(pdfPath).Length > 1000);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    private static MerdPdfRenderFragment MarkPdfUrl(string url, string text, ref bool seen)
+    {
+        seen = true;
+        return new MerdPdfRenderFragment(
+            MerdPdfFragmentKind.Text,
+            text,
+            Foreground: "#FF315F8F",
+            Underlined: true,
+            LinkUri: url);
     }
 
     private static IEnumerable<MerdExchangeNode> FlattenNodes(MerdExchangeNode node)

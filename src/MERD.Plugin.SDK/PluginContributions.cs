@@ -83,14 +83,23 @@ public sealed record PluginMarkdownProjectionContribution(
     Func<PluginContentValue, string?>? RenderInline = null,
     Func<string, PluginContentValue?>? ParseBlock = null,
     Func<string, PluginContentValue?>? ParseInline = null,
-    int Order = 0) : PluginContribution(Id, Order);
+    int Order = 0,
+    Func<PluginInlineMarkValue, string, string?>? RenderMark = null) : PluginContribution(Id, Order);
 
 public sealed record PluginPdfProjectionContribution(
     string Id,
     string TypeId,
     Func<PluginContentValue, MerdPdfRenderFragment?>? RenderBlock = null,
     Func<PluginContentValue, MerdPdfRenderFragment?>? RenderInline = null,
-    int Order = 0) : PluginContribution(Id, Order);
+    int Order = 0,
+    Func<PluginInlineMarkValue, string, MerdPdfRenderFragment?>? RenderMark = null) : PluginContribution(Id, Order);
+
+public sealed record PluginInlineMarkValue(
+    Guid Id,
+    string PluginId,
+    string TypeId,
+    int SchemaVersion,
+    PluginPayload Payload);
 
 public sealed record PluginFallback(string? Label = null, string? PlainText = null);
 

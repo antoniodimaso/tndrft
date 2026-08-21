@@ -50,9 +50,29 @@ internal static class MarkdownInlineParser
             {
                 value = $"**{value}**";
             }
-            builder.Append(value);
+            builder.Append(ApplyMarkProjections(value, run, projections));
         }
         return builder.ToString();
+    }
+
+    private static string ApplyMarkProjections(
+        string value,
+        InlineRun run,
+        IReadOnlyList<MerdMarkdownProjection>? projections)
+    {
+        if (projections is null || run.Marks.IsDefaultOrEmpty) return value;
+        var rendered = value;
+        foreach (var mark in run.Marks)
+        {
+            var projection = projections.FirstOrDefault(item =>
+                string.Equals(item.PluginId, mark.PluginId, StringComparison.Ordinal)
+                && string.Equals(item.TypeId, mark.TypeId, StringComparison.Ordinal));
+            var exchange = new MerdExchangeInlineMark(
+                mark.Id, mark.PluginId, mark.TypeId, mark.SchemaVersion, mark.Payload);
+            if (projection?.RenderMark?.Invoke(exchange, rendered) is { } projected)
+                rendered = projected;
+        }
+        return rendered;
     }
 
 }

@@ -77,7 +77,8 @@ internal sealed class SdkContributionProviderAdapter(
                     contribution.RenderBlock is null ? null : content => contribution.RenderBlock(ToSdk(content)),
                     contribution.RenderInline is null ? null : content => contribution.RenderInline(ToSdk(content)),
                     contribution.ParseBlock is null ? null : text => ToExchange(contribution.ParseBlock(text), pluginId, contribution.TypeId),
-                    contribution.ParseInline is null ? null : text => ToExchange(contribution.ParseInline(text), pluginId, contribution.TypeId)),
+                    contribution.ParseInline is null ? null : text => ToExchange(contribution.ParseInline(text), pluginId, contribution.TypeId),
+                    contribution.RenderMark is null ? null : (mark, text) => contribution.RenderMark(ToSdk(mark), text)),
                 contribution.Order));
 
         public void AddPdfProjection(PluginPdfProjectionContribution contribution)
@@ -89,7 +90,8 @@ internal sealed class SdkContributionProviderAdapter(
                     pluginId,
                     contribution.TypeId,
                     contribution.RenderBlock is null ? null : content => contribution.RenderBlock(ToSdk(content)),
-                    contribution.RenderInline is null ? null : content => contribution.RenderInline(ToSdk(content))),
+                    contribution.RenderInline is null ? null : content => contribution.RenderInline(ToSdk(content)),
+                    contribution.RenderMark is null ? null : (mark, text) => contribution.RenderMark(ToSdk(mark), text)),
                 contribution.Order));
 
         public void AddBlock(PluginContentContribution contribution)
@@ -207,6 +209,9 @@ internal sealed class SdkContributionProviderAdapter(
                     ? null
                     : new PluginFallback(content.Fallback.Label, content.Fallback.PlainText),
                 content.ExtensionData);
+
+        private static PluginInlineMarkValue ToSdk(MerdExchangeInlineMark mark)
+            => new(mark.Id, mark.PluginId, mark.TypeId, mark.SchemaVersion, mark.Payload);
 
         private static PluginBlock ToDomainBlock(
             string pluginId, string typeId, int schemaVersion, PluginContentValue content)

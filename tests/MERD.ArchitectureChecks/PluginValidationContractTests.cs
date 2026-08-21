@@ -102,6 +102,26 @@ public sealed class PluginValidationContractTests
         Assert.Equal(HyperlinkPayload.CurrentSchemaVersion, contribution.CurrentSchemaVersion);
         Assert.NotNull(contribution.Validate);
         Assert.Contains(registry.Panels, panel => panel.Id == "hyperlinks");
+        var markdown = Assert.Single(registry.Markdown);
+        var pdf = Assert.Single(registry.Pdf);
+        var urlMark = new PluginInlineMarkValue(
+            Guid.NewGuid(),
+            HyperlinksPlugin.PluginId,
+            HyperlinkPayload.TypeId,
+            HyperlinkPayload.CurrentSchemaVersion,
+            HyperlinkPayload.LinkToUrl("https://example.test"));
+        Assert.Equal(
+            "[label](<https://example.test>)",
+            markdown.RenderMark!(urlMark, "label"));
+        Assert.Equal(
+            "label",
+            markdown.RenderMark!(urlMark with
+            {
+                Payload = HyperlinkPayload.LinkToPage(Guid.NewGuid())
+            }, "label"));
+        Assert.Equal(
+            "https://example.test",
+            pdf.RenderMark!(urlMark, "label")!.LinkUri);
     }
 
     [Fact]
@@ -160,6 +180,8 @@ public sealed class PluginValidationContractTests
         public List<PluginContentContribution> Inline { get; } = [];
         public List<PluginInlineMarkContribution> InlineMarks { get; } = [];
         public List<PluginPanelContribution> Panels { get; } = [];
+        public List<PluginMarkdownProjectionContribution> Markdown { get; } = [];
+        public List<PluginPdfProjectionContribution> Pdf { get; } = [];
         public void AddBlock(PluginContentContribution contribution) => Blocks.Add(contribution);
         public void AddInline(PluginContentContribution contribution) => Inline.Add(contribution);
         public void AddInlineMark(PluginInlineMarkContribution contribution) => InlineMarks.Add(contribution);
@@ -169,8 +191,8 @@ public sealed class PluginValidationContractTests
         public void AddPanel(PluginPanelContribution contribution) => Panels.Add(contribution);
         public void AddImporter(PluginImporterContribution contribution) { }
         public void AddExporter(PluginExporterContribution contribution) { }
-        public void AddMarkdownProjection(PluginMarkdownProjectionContribution contribution) { }
-        public void AddPdfProjection(PluginPdfProjectionContribution contribution) { }
+        public void AddMarkdownProjection(PluginMarkdownProjectionContribution contribution) => Markdown.Add(contribution);
+        public void AddPdfProjection(PluginPdfProjectionContribution contribution) => Pdf.Add(contribution);
         public void AddDocumentState(PluginStateContribution contribution) { }
         public void AddEditorExtension(PluginEditorExtensionContribution contribution) { }
         public void AddFileDropHandler(PluginFileDropContribution contribution) { }

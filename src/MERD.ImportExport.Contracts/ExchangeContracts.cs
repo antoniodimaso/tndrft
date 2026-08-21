@@ -179,7 +179,8 @@ public sealed record MerdMarkdownProjection(
     Func<MerdExchangePluginContent, string?>? RenderBlock = null,
     Func<MerdExchangePluginContent, string?>? RenderInline = null,
     Func<string, MerdExchangePluginContent?>? ParseBlock = null,
-    Func<string, MerdExchangePluginContent?>? ParseInline = null);
+    Func<string, MerdExchangePluginContent?>? ParseInline = null,
+    Func<MerdExchangeInlineMark, string, string?>? RenderMark = null);
 
 public enum MerdPdfFragmentKind { Text, Image, Box }
 
@@ -188,10 +189,13 @@ public sealed record MerdPdfRenderFragment(
     string? Text = null,
     Guid? AssetId = null,
     bool Emphasized = false,
-    string? Foreground = null);
+    string? Foreground = null,
+    bool Underlined = false,
+    string? LinkUri = null);
 
 public sealed record MerdPdfProjection(
     string PluginId,
     string TypeId,
     Func<MerdExchangePluginContent, MerdPdfRenderFragment?>? RenderBlock = null,
-    Func<MerdExchangePluginContent, MerdPdfRenderFragment?>? RenderInline = null);
+    Func<MerdExchangePluginContent, MerdPdfRenderFragment?>? RenderInline = null,
+    Func<MerdExchangeInlineMark, string, MerdPdfRenderFragment?>? RenderMark = null);

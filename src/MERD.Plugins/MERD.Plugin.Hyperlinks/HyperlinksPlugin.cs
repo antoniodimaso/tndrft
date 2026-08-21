@@ -1,4 +1,5 @@
 using MERD.Kernel;
+using MERD.ImportExport.Contracts;
 using MERD.Plugin.SDK;
 using MERD.Plugin.UI.Contracts;
 using System.Text.Json.Nodes;
@@ -62,6 +63,12 @@ public sealed class HyperlinksPlugin :
             "Create external hyperlink", 150, Text: "Link"));
         registry.AddPanel(new PluginPanelContribution(
             "hyperlinks", "Hyperlinks", PluginPanelPlacement.Right, 360, 150));
+        registry.AddMarkdownProjection(new PluginMarkdownProjectionContribution(
+            PluginId + ".markdown", HyperlinkPayload.TypeId,
+            RenderMark: RenderMarkdownMark));
+        registry.AddPdfProjection(new PluginPdfProjectionContribution(
+            PluginId + ".pdf", HyperlinkPayload.TypeId,
+            RenderMark: RenderPdfMark));
     }
 
     public void RegisterUiContributions(IPluginUiContributionRegistry registry)
@@ -70,6 +77,28 @@ public sealed class HyperlinksPlugin :
             var panel = new HyperlinksPanel(context);
             return new MerdPluginPanelInstance(panel, null, panel);
         }));
+
+    private static string? RenderMarkdownMark(PluginInlineMarkValue mark, string text)
+    {
+        if (!HyperlinkPayload.TryRead(mark.Payload, out var value)) return text;
+        return value is { Kind: "link", Target: "url" }
+            ? $"[{text}](<{value.Url.Replace(">", "\\>", StringComparison.Ordinal)}>)"
+            : text;
+    }
+
+    private static MerdPdfRenderFragment? RenderPdfMark(PluginInlineMarkValue mark, string text)
+    {
+        if (!HyperlinkPayload.TryRead(mark.Payload, out var value))
+            return new MerdPdfRenderFragment(MerdPdfFragmentKind.Text, text);
+        return value is { Kind: "link", Target: "url" }
+            ? new MerdPdfRenderFragment(
+                MerdPdfFragmentKind.Text,
+                text,
+                Foreground: "#FF315F8F",
+                Underlined: true,
+                LinkUri: value.Url)
+            : new MerdPdfRenderFragment(MerdPdfFragmentKind.Text, text);
+    }
 
     public ValueTask InitializeAsync(
         PluginContext context,
