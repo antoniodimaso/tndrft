@@ -1,0 +1,12 @@
+{
+  "manifestVersion": 1,
+  "id": "antoniodim.merd.hyperlinks",
+  "name": "Hyperlinks",
+  "author": "antoniodim",
+  "version": "0.1.0",
+  "minimumMerdVersion": "0.8.0",
+  "origin": "native",
+  "description": "Persistent links to MERD pages, named anchors and external URLs.",
+  "entryPoint": { "assembly": "MERD.Plugin.Hyperlinks.dll", "type": "MERD.Plugin.Hyperlinks.HyperlinksPlugin" },
+  "capabilities": ["commands", "menus", "toolbar", "editor"]
+}

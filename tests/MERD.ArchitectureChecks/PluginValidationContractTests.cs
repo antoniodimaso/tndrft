@@ -3,6 +3,7 @@ using MERD.Plugin.Code;
 using MERD.Plugin.Dictionary;
 using MERD.Plugin.Math;
 using MERD.Plugin.Media;
+using MERD.Plugin.Hyperlinks;
 using System.Collections.Immutable;
 using System.Text.Json.Nodes;
 using Xunit;
@@ -81,6 +82,28 @@ public sealed class PluginValidationContractTests
     }
 
     [Fact]
+    public void HyperlinkPayloadsAreTypedAndRegisteredAsInlineMarks()
+    {
+        var registry = new CapturingRegistry();
+        new HyperlinksPlugin().RegisterContributions(registry);
+
+        var pageId = Guid.NewGuid();
+        var anchorId = Guid.NewGuid();
+        Assert.True(HyperlinkPayload.Validate(Value(HyperlinkPayload.LinkToPage(pageId).ToJsonObject())).IsValid);
+        Assert.True(HyperlinkPayload.Validate(Value(HyperlinkPayload.LinkToUrl("not-blocked://example" ).ToJsonObject())).IsValid);
+        Assert.True(HyperlinkPayload.Validate(Value(HyperlinkPayload.Anchor(anchorId, "  theorem   one ").ToJsonObject())).IsValid);
+        Assert.False(HyperlinkPayload.Validate(Value(new JsonObject
+        {
+            ["kind"] = "link", ["target"] = "page", ["pageNodeId"] = Guid.Empty.ToString("D")
+        })).IsValid);
+
+        var contribution = Assert.Single(registry.InlineMarks);
+        Assert.Equal(HyperlinkPayload.TypeId, contribution.TypeId);
+        Assert.Equal(HyperlinkPayload.CurrentSchemaVersion, contribution.CurrentSchemaVersion);
+        Assert.NotNull(contribution.Validate);
+    }
+
+    [Fact]
     public void ImageValidatorRequiresOneMatchingAsset()
     {
         var registry = new CapturingRegistry();
@@ -134,9 +157,10 @@ public sealed class PluginValidationContractTests
     {
         public List<PluginContentContribution> Blocks { get; } = [];
         public List<PluginContentContribution> Inline { get; } = [];
+        public List<PluginInlineMarkContribution> InlineMarks { get; } = [];
         public void AddBlock(PluginContentContribution contribution) => Blocks.Add(contribution);
         public void AddInline(PluginContentContribution contribution) => Inline.Add(contribution);
-        public void AddInlineMark(PluginInlineMarkContribution contribution) { }
+        public void AddInlineMark(PluginInlineMarkContribution contribution) => InlineMarks.Add(contribution);
         public void AddCommand(PluginCommandContribution contribution) { }
         public void AddMenuItem(PluginMenuItemContribution contribution) { }
         public void AddToolbarItem(PluginToolbarItemContribution contribution) { }
