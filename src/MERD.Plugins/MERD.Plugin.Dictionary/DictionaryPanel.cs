@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -11,6 +12,7 @@ namespace MERD.Plugin.Dictionary;
 
 internal sealed class DictionaryPanel : UserControl, IDisposable
 {
+    private const string CollapsedGroupsSettingKey = "ui.collapsed-groups.v1";
     private readonly PluginContext _context;
     private readonly TextBox _search = new() { PlaceholderText = "Search dictionary" };
     private readonly TextBlock _summary = new() { TextWrapping = TextWrapping.Wrap };
@@ -26,6 +28,9 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
     private readonly Button _sourceButton = new();
     private readonly ObservableCollection<DictionaryEntryItem> _items = [];
     private readonly HashSet<string> _collapsedGroups = new(StringComparer.Ordinal);
+    private readonly SemaphoreSlim _refreshGate = new(1, 1);
+    private readonly SemaphoreSlim _settingsWriteGate = new(1, 1);
+    private Task _initialization = Task.CompletedTask;
     private DictionaryEntryItem? _selected;
     private bool _disposed;
 
@@ -35,7 +40,7 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
         _search.TextChanged += OnSearchChanged;
         Content = BuildView();
         _context.Documents.Changed += OnChanged;
-        _ = RefreshAsync();
+        _initialization = InitializeAsync();
     }
 
     private Grid BuildView()
@@ -203,6 +208,7 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
         if (expanded) _collapsedGroups.Remove(section.Key);
         else _collapsedGroups.Add(section.Key);
         SetGroupExpanded(section, expanded);
+        _ = PersistCollapsedGroupsAsync(_collapsedGroups.Order(StringComparer.Ordinal).ToArray());
     }
 
     private void OnEntryClick(object? sender, RoutedEventArgs e)
@@ -259,8 +265,38 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
         _sourceButton.IsVisible = false;
     }
 
+    private async Task InitializeAsync()
+    {
+        try
+        {
+            var value = await _context.Settings.GetAsync(
+                CollapsedGroupsSettingKey,
+                _context.ShutdownToken);
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                foreach (var group in JsonSerializer.Deserialize<string[]>(value) ?? [])
+                {
+                    if (!string.IsNullOrWhiteSpace(group)) _collapsedGroups.Add(group);
+                }
+            }
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _context.Logger.LogError(exception, "restore dictionary group state");
+        }
+
+        await RefreshCoreAsync();
+    }
+
     private async Task RefreshAsync()
     {
+        await _initialization;
+        await RefreshCoreAsync();
+    }
+
+    private async Task RefreshCoreAsync()
+    {
+        await _refreshGate.WaitAsync(_context.ShutdownToken);
         try
         {
             var snapshot = await _context.Documents.GetSnapshotAsync(_context.ShutdownToken);
@@ -287,6 +323,30 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             _context.Logger.LogError(exception, "refresh dictionary panel");
+        }
+        finally
+        {
+            _refreshGate.Release();
+        }
+    }
+
+    private async Task PersistCollapsedGroupsAsync(string[] collapsedGroups)
+    {
+        await _settingsWriteGate.WaitAsync(_context.ShutdownToken);
+        try
+        {
+            await _context.Settings.SetAsync(
+                CollapsedGroupsSettingKey,
+                JsonSerializer.Serialize(collapsedGroups),
+                _context.ShutdownToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _context.Logger.LogError(exception, "persist dictionary group state");
+        }
+        finally
+        {
+            _settingsWriteGate.Release();
         }
     }
 
