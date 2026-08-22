@@ -34,6 +34,7 @@ internal sealed class LecternPanel :
     private bool _initializationCompleted;
     private int _documentReloadVersion;
     private int _restoreAfterRecreateScheduled;
+    private int _reparentingDepth;
     private bool _disposed;
 
     public LecternPanel(PluginContext context)
@@ -393,7 +394,11 @@ internal sealed class LecternPanel :
     }
 
     public IDisposable BeginReparenting()
-        => _viewer.BeginReparenting(true);
+    {
+        Interlocked.Increment(ref _reparentingDepth);
+        var nativeScope = _viewer.BeginReparenting(true);
+        return new ReparentingScope(this, nativeScope);
+    }
 
     public void OnPanelHiding()
     {
@@ -410,9 +415,10 @@ internal sealed class LecternPanel :
 
     private async Task RefreshVisibleViewerAsync()
     {
-        if (_disposed || !_adapterReady) return;
+        if (_disposed || !_adapterReady || Volatile.Read(ref _reparentingDepth) != 0) return;
         try
         {
+            RestartViewerNavigation();
             await EnsureViewerReadyAsync(_context.ShutdownToken);
             await _viewer.InvokeScript("window.lecternHost.refreshLayout();");
         }
@@ -420,6 +426,17 @@ internal sealed class LecternPanel :
         {
             _context.Logger.LogError(exception, "refresh Lectern after panel show");
         }
+    }
+
+    private void RestartViewerNavigation()
+    {
+        if (!_adapterReady || _bundleDirectory is null || _disposed) return;
+        var previousReady = _viewerReady;
+        _viewerReady = CreateViewerReadySource();
+        _navigationStarted = false;
+        previousReady.TrySetException(new InvalidOperationException(
+            "The Lectern viewer is reloading after becoming visible."));
+        NavigateViewerIfReady();
     }
 
     private async Task<LecternState?> ReadStateAsync(CancellationToken cancellationToken)
@@ -467,4 +484,22 @@ internal sealed class LecternPanel :
 
     private static TaskCompletionSource<bool> CreateViewerReadySource()
         => new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    private sealed class ReparentingScope(LecternPanel owner, IDisposable nativeScope) : IDisposable
+    {
+        private int _disposed;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+            try
+            {
+                nativeScope.Dispose();
+            }
+            finally
+            {
+                Interlocked.Decrement(ref owner._reparentingDepth);
+            }
+        }
+    }
 }

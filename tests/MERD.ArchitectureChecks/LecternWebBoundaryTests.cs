@@ -76,6 +76,7 @@ public sealed class LecternWebBoundaryTests
         Assert.Contains("IPluginPanelHeaderActionProvider", lectern, StringComparison.Ordinal);
         Assert.Contains("IPluginPanelHeaderActionProvider", navigation, StringComparison.Ordinal);
         Assert.Contains("_viewer.BeginReparenting(true)", lectern, StringComparison.Ordinal);
+        Assert.Contains("RestartViewerNavigation", lectern, StringComparison.Ordinal);
         Assert.DoesNotContain("MERD.Plugin.Lectern", manager, StringComparison.Ordinal);
         Assert.DoesNotContain("MERD.Plugin.Navigation", panelHost, StringComparison.Ordinal);
         Assert.DoesNotContain("MERD.UI.Contracts", lectern, StringComparison.Ordinal);
