@@ -17,6 +17,22 @@ public sealed class NavigationPanelBehaviorTests
         Assert.DoesNotContain("MERD.Application", navigation, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void NavigationDragDropUsesGenericSdkMovePlacements()
+    {
+        var navigation = ReadNavigationPanel();
+
+        Assert.Contains("DragDrop.DoDragDropAsync", navigation, StringComparison.Ordinal);
+        Assert.Contains("new MovePluginNodeRequest", navigation, StringComparison.Ordinal);
+        Assert.Contains("PluginDocumentNodeMovePlacement.Before", navigation, StringComparison.Ordinal);
+        Assert.Contains("PluginDocumentNodeMovePlacement.Inside", navigation, StringComparison.Ordinal);
+        Assert.Contains("PluginDocumentNodeMovePlacement.After", navigation, StringComparison.Ordinal);
+        Assert.Contains("PluginDocumentNodeMovePlacement.Root", navigation, StringComparison.Ordinal);
+        Assert.DoesNotContain("DocumentStructureService", navigation, StringComparison.Ordinal);
+        Assert.DoesNotContain("MERD.Domain", navigation, StringComparison.Ordinal);
+        Assert.DoesNotContain("MERD.Application", navigation, StringComparison.Ordinal);
+    }
+
     private static string ReadNavigationPanel()
     {
         return File.ReadAllText(Path.Combine(

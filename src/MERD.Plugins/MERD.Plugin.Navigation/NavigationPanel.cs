@@ -24,6 +24,9 @@ internal sealed class NavigationPanel :
     IPluginPanelHeaderActionProvider
 {
     private const string ExpandedNodesSettingPrefix = "ui.expanded-nodes.v1.";
+    private const string DragDataPrefix = "merd.navigation.node:";
+    private static readonly IBrush DropHighlightBrush =
+        new SolidColorBrush(Color.FromArgb(36, 30, 144, 255));
     private readonly PluginContext _context;
     private readonly TreeView _tree = new();
     private readonly ObservableCollection<NavigationItem> _roots = [];
@@ -35,6 +38,7 @@ internal sealed class NavigationPanel :
     private readonly SemaphoreSlim _settingsWriteGate = new(1, 1);
     private Guid? _expandedDocumentId;
     private long _selectionGeneration;
+    private Border? _dropTarget;
     private bool _suppressSelection;
     private bool _disposed;
 
@@ -53,6 +57,9 @@ internal sealed class NavigationPanel :
             }
         });
         _tree.ContextMenu = CreateContextMenu(rootContext: true);
+        DragDrop.SetAllowDrop(_tree, true);
+        DragDrop.AddDragOverHandler(_tree, OnRootDragOver);
+        DragDrop.AddDropHandler(_tree, OnRootDrop);
         _tree.SelectionChanged += OnSelectionChanged;
         _tree.PointerPressed += OnTreePointerPressed;
         Content = BuildView();
@@ -77,7 +84,6 @@ internal sealed class NavigationPanel :
                     {
                         row.Children.Add(new Border { Width = item.Depth * 18 });
                     }
-                    row.ContextMenu = CreateContextMenu(item);
                 }
                 Bitmap? icon = item is null
                     ? null
@@ -106,7 +112,22 @@ internal sealed class NavigationPanel :
                     TextTrimming = TextTrimming.CharacterEllipsis,
                     VerticalAlignment = VerticalAlignment.Center
                 });
-                return row;
+                var container = new Border
+                {
+                    Child = row,
+                    Tag = item,
+                    BorderBrush = Brushes.DodgerBlue
+                };
+                if (item is not null)
+                {
+                    container.ContextMenu = CreateContextMenu(item);
+                    container.PointerPressed += OnItemPointerPressed;
+                    DragDrop.SetAllowDrop(container, true);
+                    DragDrop.AddDragOverHandler(container, OnItemDragOver);
+                    DragDrop.AddDropHandler(container, OnItemDrop);
+                }
+
+                return container;
             },
             item => item?.Children ?? []);
 
@@ -179,6 +200,178 @@ internal sealed class NavigationPanel :
         }
 
         return null;
+    }
+
+    private async void OnItemPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is not Border { Tag: NavigationItem item }
+            || !e.GetCurrentPoint((Control)sender).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        SelectContextItem(item);
+        try
+        {
+            var transfer = new DataTransfer();
+            transfer.Add(DataTransferItem.CreateText(DragDataPrefix + item.NodeId.ToString("D")));
+            await DragDrop.DoDragDropAsync(e, transfer, DragDropEffects.Move);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _context.Logger.LogError(exception, "drag navigation node");
+        }
+        finally
+        {
+            ClearDropVisual();
+        }
+    }
+
+    private void OnItemDragOver(object? sender, DragEventArgs e)
+    {
+        if (sender is not Border { Tag: NavigationItem target } container
+            || !TryGetDraggedNode(e, out var source)
+            || !TryGetDropPlacement(source, target, e.GetPosition(container).Y, container.Bounds.Height, out var placement))
+        {
+            e.DragEffects = DragDropEffects.None;
+            e.Handled = true;
+            ClearDropVisual();
+            return;
+        }
+
+        ShowDropVisual(container, placement);
+        e.DragEffects = DragDropEffects.Move;
+        e.Handled = true;
+    }
+
+    private async void OnItemDrop(object? sender, DragEventArgs e)
+    {
+        if (sender is not Border { Tag: NavigationItem target } container
+            || !TryGetDraggedNode(e, out var source)
+            || !TryGetDropPlacement(source, target, e.GetPosition(container).Y, container.Bounds.Height, out var placement))
+        {
+            e.DragEffects = DragDropEffects.None;
+            e.Handled = true;
+            ClearDropVisual();
+            return;
+        }
+
+        e.DragEffects = DragDropEffects.Move;
+        e.Handled = true;
+        ClearDropVisual();
+        await MoveAsync(source.NodeId, target.NodeId, placement);
+    }
+
+    private void OnRootDragOver(object? sender, DragEventArgs e)
+    {
+        if (FindTreeViewItem(e.Source as Visual) is not null) return;
+        if (!TryGetDraggedNode(e, out _))
+        {
+            e.DragEffects = DragDropEffects.None;
+            return;
+        }
+
+        ClearDropVisual();
+        e.DragEffects = DragDropEffects.Move;
+        e.Handled = true;
+    }
+
+    private async void OnRootDrop(object? sender, DragEventArgs e)
+    {
+        if (FindTreeViewItem(e.Source as Visual) is not null) return;
+        if (!TryGetDraggedNode(e, out var source))
+        {
+            e.DragEffects = DragDropEffects.None;
+            return;
+        }
+
+        e.DragEffects = DragDropEffects.Move;
+        e.Handled = true;
+        ClearDropVisual();
+        await MoveAsync(source.NodeId, targetNodeId: null, PluginDocumentNodeMovePlacement.Root);
+    }
+
+    private bool TryGetDraggedNode(DragEventArgs e, out NavigationItem source)
+    {
+        source = null!;
+        var text = e.DataTransfer.TryGetText();
+        if (text is null
+            || !text.StartsWith(DragDataPrefix, StringComparison.Ordinal)
+            || !Guid.TryParse(text[DragDataPrefix.Length..], out var sourceId))
+        {
+            return false;
+        }
+
+        source = Find(sourceId)!;
+        return source is not null;
+    }
+
+    private static bool TryGetDropPlacement(
+        NavigationItem source,
+        NavigationItem target,
+        double pointerY,
+        double targetHeight,
+        out PluginDocumentNodeMovePlacement placement)
+    {
+        placement = PluginDocumentNodeMovePlacement.After;
+        if (source.NodeId == target.NodeId
+            || source.Traverse().Any(item => item.NodeId == target.NodeId))
+        {
+            return false;
+        }
+
+        var ratio = targetHeight <= 0 ? 0.5 : pointerY / targetHeight;
+        if (target.Kind == PluginDocumentNodeKind.Section && ratio is >= 0.25 and <= 0.75)
+        {
+            placement = PluginDocumentNodeMovePlacement.Inside;
+        }
+        else
+        {
+            placement = ratio < 0.5
+                ? PluginDocumentNodeMovePlacement.Before
+                : PluginDocumentNodeMovePlacement.After;
+        }
+
+        return true;
+    }
+
+    private void ShowDropVisual(Border target, PluginDocumentNodeMovePlacement placement)
+    {
+        ClearDropVisual();
+        _dropTarget = target;
+        target.Background = placement == PluginDocumentNodeMovePlacement.Inside
+            ? DropHighlightBrush
+            : Brushes.Transparent;
+        target.BorderThickness = placement switch
+        {
+            PluginDocumentNodeMovePlacement.Before => new Thickness(0, 2, 0, 0),
+            PluginDocumentNodeMovePlacement.After => new Thickness(0, 0, 0, 2),
+            _ => new Thickness(0)
+        };
+    }
+
+    private void ClearDropVisual()
+    {
+        if (_dropTarget is null) return;
+        _dropTarget.Background = Brushes.Transparent;
+        _dropTarget.BorderThickness = new Thickness(0);
+        _dropTarget = null;
+    }
+
+    private async Task MoveAsync(
+        Guid sourceNodeId,
+        Guid? targetNodeId,
+        PluginDocumentNodeMovePlacement placement)
+    {
+        var result = await ExecuteAsync(new MovePluginNodeRequest(sourceNodeId, targetNodeId, placement));
+        if (!result.Succeeded) return;
+
+        if (targetNodeId is { } parentId && placement == PluginDocumentNodeMovePlacement.Inside)
+        {
+            _expandedNodeIds.Add(parentId);
+        }
+
+        await RefreshAsync(sourceNodeId);
     }
 
     private void ClearSelection()
