@@ -52,7 +52,7 @@ internal sealed class NavigationPanel :
                     new Binding(nameof(NavigationItem.IsExpanded)) { Mode = BindingMode.TwoWay })
             }
         });
-        _tree.ContextMenu = CreateContextMenu();
+        _tree.ContextMenu = CreateContextMenu(rootContext: true);
         _tree.SelectionChanged += OnSelectionChanged;
         _tree.PointerPressed += OnTreePointerPressed;
         Content = BuildView();
@@ -210,7 +210,7 @@ internal sealed class NavigationPanel :
             await _context.Interactions.ShowInfoAsync(error, cancellationToken: _context.ShutdownToken);
     }
 
-    private async Task CreateAsync(bool chapter)
+    private async Task CreateAsync(bool chapter, bool createAtRoot = false)
     {
         var title = await _context.Interactions.PromptAsync(new PluginPromptRequest(
             chapter ? "Chapter name" : "Page name",
@@ -220,7 +220,18 @@ internal sealed class NavigationPanel :
             ? (PluginDocumentRequest)new CreatePluginChapterRequest(_selected?.NodeId, title)
             : new CreatePluginPageRequest(_selected?.NodeId, title);
         var result = await ExecuteAsync(request);
-        if (result.NodeId is { } nodeId) await RefreshAsync(nodeId);
+        if (result.NodeId is not { } nodeId) return;
+
+        if (!chapter && createAtRoot)
+        {
+            var moveResult = await ExecuteAsync(new MovePluginNodeRequest(
+                nodeId,
+                TargetNodeId: null,
+                PluginDocumentNodeMovePlacement.Root));
+            if (!moveResult.Succeeded) return;
+        }
+
+        await RefreshAsync(nodeId);
     }
 
     private async Task RenameAsync()
@@ -358,34 +369,34 @@ internal sealed class NavigationPanel :
         return menu;
     }
 
-    private ContextMenu CreateContextMenu(NavigationItem? contextItem = null)
+    private ContextMenu CreateContextMenu(NavigationItem? contextItem = null, bool rootContext = false)
     {
         var menu = new ContextMenu();
-        AddActionItems(menu.Items, contextItem);
+        AddActionItems(menu.Items, contextItem, rootContext);
         return menu;
     }
 
-    private void AddActionItems(IList items, NavigationItem? contextItem = null)
+    private void AddActionItems(IList items, NavigationItem? contextItem = null, bool rootContext = false)
     {
         items.Add(CreateActionItem("New chapter", async () =>
         {
-            SelectContextItem(contextItem);
-            await CreateAsync(chapter: true);
+            SelectContextItem(contextItem, rootContext);
+            await CreateAsync(chapter: true, createAtRoot: rootContext);
         }));
         items.Add(CreateActionItem("New page", async () =>
         {
-            SelectContextItem(contextItem);
-            await CreateAsync(chapter: false);
+            SelectContextItem(contextItem, rootContext);
+            await CreateAsync(chapter: false, createAtRoot: rootContext);
         }));
         items.Add(new Separator());
         items.Add(CreateActionItem("Rename selected", async () =>
         {
-            SelectContextItem(contextItem);
+            SelectContextItem(contextItem, rootContext);
             await RenameAsync();
         }));
         items.Add(CreateActionItem("Delete selected", async () =>
         {
-            SelectContextItem(contextItem);
+            SelectContextItem(contextItem, rootContext);
             await DeleteAsync();
         }));
     }
@@ -397,9 +408,13 @@ internal sealed class NavigationPanel :
         return item;
     }
 
-    private void SelectContextItem(NavigationItem? item)
+    private void SelectContextItem(NavigationItem? item, bool rootContext = false)
     {
-        if (item is null) return;
+        if (item is null)
+        {
+            if (rootContext) ClearSelection();
+            return;
+        }
         _selected = item;
         _suppressSelection = true;
         try

@@ -1,0 +1,45 @@
+using Xunit;
+
+namespace MERD.ArchitectureChecks;
+
+public sealed class NavigationPanelBehaviorTests
+{
+    [Fact]
+    public void EmptyTreeContextCreatesNodesAtDocumentRootThroughSdkRequests()
+    {
+        var navigation = ReadNavigationPanel();
+
+        Assert.Contains("CreateContextMenu(rootContext: true)", navigation, StringComparison.Ordinal);
+        Assert.Contains("if (rootContext) ClearSelection()", navigation, StringComparison.Ordinal);
+        Assert.Contains("PluginDocumentNodeMovePlacement.Root", navigation, StringComparison.Ordinal);
+        Assert.DoesNotContain("DocumentStructureService", navigation, StringComparison.Ordinal);
+        Assert.DoesNotContain("MERD.Domain", navigation, StringComparison.Ordinal);
+        Assert.DoesNotContain("MERD.Application", navigation, StringComparison.Ordinal);
+    }
+
+    private static string ReadNavigationPanel()
+    {
+        return File.ReadAllText(Path.Combine(
+            FindRepositoryRoot(),
+            "src",
+            "MERD.Plugins",
+            "MERD.Plugin.Navigation",
+            "NavigationPanel.cs"));
+    }
+
+    private static string FindRepositoryRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "MERD.sln")))
+            {
+                return directory.FullName;
+            }
+
+            directory = directory.Parent;
+        }
+
+        throw new DirectoryNotFoundException("Could not locate the MERD repository root.");
+    }
+}
