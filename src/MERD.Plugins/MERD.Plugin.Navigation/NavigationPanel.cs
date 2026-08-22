@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
@@ -22,6 +23,7 @@ internal sealed class NavigationPanel :
     IDisposable,
     IPluginPanelHeaderActionProvider
 {
+    private const string ExpandedNodesSettingPrefix = "ui.expanded-nodes.v1.";
     private readonly PluginContext _context;
     private readonly TreeView _tree = new();
     private readonly ObservableCollection<NavigationItem> _roots = [];
@@ -30,6 +32,8 @@ internal sealed class NavigationPanel :
     private NavigationItem? _selected;
     private readonly HashSet<Guid> _expandedNodeIds = [];
     private readonly SemaphoreSlim _refreshGate = new(1, 1);
+    private readonly SemaphoreSlim _settingsWriteGate = new(1, 1);
+    private Guid? _expandedDocumentId;
     private long _selectionGeneration;
     private bool _suppressSelection;
     private bool _disposed;
@@ -250,6 +254,7 @@ internal sealed class NavigationPanel :
         try
         {
             var snapshot = await _context.Documents.GetSnapshotAsync(_context.ShutdownToken);
+            await RestoreExpandedNodesAsync(snapshot.DocumentId);
             _roots.Clear();
             foreach (var node in snapshot.Nodes)
             {
@@ -286,11 +291,61 @@ internal sealed class NavigationPanel :
             node.Title,
             node.Kind,
             depth,
-            _expandedNodeIds);
+            _expandedNodeIds,
+            OnExpansionChanged);
         item.SetChildren(node.Children
             .Select(child => CreateItem(child, depth + 1))
             .ToArray());
         return item;
+    }
+
+    private async Task RestoreExpandedNodesAsync(Guid documentId)
+    {
+        if (_expandedDocumentId == documentId) return;
+        _expandedDocumentId = documentId;
+        _expandedNodeIds.Clear();
+        try
+        {
+            var value = await _context.Settings.GetAsync(
+                ExpandedNodesSettingPrefix + documentId.ToString("N"),
+                _context.ShutdownToken);
+            if (string.IsNullOrWhiteSpace(value)) return;
+            foreach (var nodeId in JsonSerializer.Deserialize<Guid[]>(value) ?? [])
+            {
+                if (nodeId != Guid.Empty) _expandedNodeIds.Add(nodeId);
+            }
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _context.Logger.LogError(exception, "restore navigation expansion state");
+        }
+    }
+
+    private void OnExpansionChanged()
+    {
+        if (_expandedDocumentId is not { } documentId || _disposed) return;
+        var expandedNodeIds = _expandedNodeIds.Order().ToArray();
+        _ = PersistExpandedNodesAsync(documentId, expandedNodeIds);
+    }
+
+    private async Task PersistExpandedNodesAsync(Guid documentId, Guid[] expandedNodeIds)
+    {
+        await _settingsWriteGate.WaitAsync(_context.ShutdownToken);
+        try
+        {
+            await _context.Settings.SetAsync(
+                ExpandedNodesSettingPrefix + documentId.ToString("N"),
+                JsonSerializer.Serialize(expandedNodeIds),
+                _context.ShutdownToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _context.Logger.LogError(exception, "persist navigation expansion state");
+        }
+        finally
+        {
+            _settingsWriteGate.Release();
+        }
     }
 
     private MenuFlyout CreateActionFlyout()
@@ -374,7 +429,8 @@ internal sealed class NavigationPanel :
         string title,
         PluginDocumentNodeKind kind,
         int depth,
-        HashSet<Guid> expandedNodeIds) : INotifyPropertyChanged
+        HashSet<Guid> expandedNodeIds,
+        Action expansionChanged) : INotifyPropertyChanged
     {
         public Guid NodeId { get; } = nodeId;
         public string Title { get; } = title;
@@ -390,6 +446,7 @@ internal sealed class NavigationPanel :
                 if (value) expandedNodeIds.Add(NodeId);
                 else expandedNodeIds.Remove(NodeId);
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsExpanded)));
+                expansionChanged();
             }
         }
 
