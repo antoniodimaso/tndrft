@@ -158,7 +158,10 @@ internal sealed class NavigationPanel :
     }
 
     private void OnChanged(object? sender, PluginDocumentChangedEventArgs e)
-        => _ = RefreshAsync(_selected?.NodeId);
+    {
+        if (e.Changes.AffectsEntireDocument || e.Changes.StructureChanged)
+            _ = RefreshAsync(_selected?.NodeId);
+    }
 
     private void OnTreePointerPressed(object? sender, PointerPressedEventArgs e)
     {

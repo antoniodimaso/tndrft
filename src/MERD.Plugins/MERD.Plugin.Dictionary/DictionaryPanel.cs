@@ -112,7 +112,15 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
         return grid;
     }
 
-    private void OnChanged(object? sender, PluginDocumentChangedEventArgs e) => _ = RefreshAsync();
+    private void OnChanged(object? sender, PluginDocumentChangedEventArgs e)
+    {
+        if (e.Changes.AffectsEntireDocument
+            || e.Changes.StructureChanged
+            || e.Changes.ContentIds.Count != 0)
+        {
+            _ = RefreshAsync();
+        }
+    }
 
     private void OnSearchChanged(object? sender, TextChangedEventArgs e) => _ = RefreshAsync();
 

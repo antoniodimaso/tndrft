@@ -63,7 +63,14 @@ internal sealed class HyperlinksPanel : UserControl, IDisposable
     }
 
     private void OnDocumentChanged(object? sender, PluginDocumentChangedEventArgs e)
-        => _ = RefreshAsync();
+    {
+        if (e.Changes.AffectsEntireDocument
+            || e.Changes.StructureChanged
+            || e.Changes.ContentIds.Count != 0)
+        {
+            _ = RefreshAsync();
+        }
+    }
 
     private void OnSearchChanged(object? sender, TextChangedEventArgs e)
         => ApplyFilter();

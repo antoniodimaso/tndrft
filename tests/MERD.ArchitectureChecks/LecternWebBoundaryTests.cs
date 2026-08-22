@@ -97,6 +97,19 @@ public sealed class LecternWebBoundaryTests
         Assert.Contains("e.Changes.AffectsEntireDocument", lectern, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void LecternPersistsValidatedViewerPositionMessages()
+    {
+        var root = FindRepositoryRoot();
+        var lectern = File.ReadAllText(Path.Combine(
+            root, "src", "MERD.Plugins", "MERD.Plugin.Lectern", "LecternPanel.cs"));
+
+        Assert.Contains("_viewer.WebMessageReceived += OnWebMessageReceived", lectern, StringComparison.Ordinal);
+        Assert.Contains("message.LoadId, _activeLoadId", lectern, StringComparison.Ordinal);
+        Assert.Contains("new UpsertPluginStateRequest", lectern, StringComparison.Ordinal);
+        Assert.Contains("await _stateCaptureTask", lectern, StringComparison.Ordinal);
+    }
+
     private static string FindRepositoryRoot()
     {
         var current = new DirectoryInfo(AppContext.BaseDirectory);

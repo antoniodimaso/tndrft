@@ -16,6 +16,7 @@ internal sealed class LecternPanel :
     IPluginPanelVisibilityAware
 {
     private const int ChunkSize = 128 * 1024;
+    private static readonly JsonSerializerOptions ViewerJson = new(JsonSerializerDefaults.Web);
     private readonly PluginContext _context;
     private readonly NativeWebView _viewer = new();
     private readonly TextBlock _status = new()
@@ -26,6 +27,7 @@ internal sealed class LecternPanel :
         VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
     };
     private readonly SemaphoreSlim _loadGate = new(1, 1);
+    private readonly SemaphoreSlim _stateSaveGate = new(1, 1);
     private TaskCompletionSource<bool> _viewerReady = CreateViewerReadySource();
     private Task? _stageTask;
     private string? _bundleDirectory;
@@ -35,6 +37,15 @@ internal sealed class LecternPanel :
     private int _documentReloadVersion;
     private int _restoreAfterRecreateScheduled;
     private int _reparentingDepth;
+    private Guid? _activeDocumentId;
+    private Guid? _activeAssetId;
+    private string? _activeFileName;
+    private string? _activeLoadId;
+    private PluginPayload? _activeExtensionData;
+    private PendingViewerState? _pendingViewerState;
+    private PendingViewerState? _latestViewerState;
+    private Task _stateCaptureTask = Task.CompletedTask;
+    private int _stateWriterRunning;
     private bool _disposed;
 
     public LecternPanel(PluginContext context)
@@ -45,6 +56,7 @@ internal sealed class LecternPanel :
         _viewer.AdapterCreated += OnAdapterCreated;
         _viewer.AdapterDestroyed += OnAdapterDestroyed;
         _viewer.NavigationCompleted += OnNavigationCompleted;
+        _viewer.WebMessageReceived += OnWebMessageReceived;
         _context.Documents.Changed += OnDocumentChanged;
 
         var header = new Border
@@ -145,7 +157,7 @@ internal sealed class LecternPanel :
                 return;
             }
 
-            await LoadPdfAsync(assetId, fileName, 1, 0, 100, _context.ShutdownToken);
+            await LoadPdfAsync(assetId, fileName, 1, 0, 100, null, _context.ShutdownToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -160,18 +172,26 @@ internal sealed class LecternPanel :
         int pageNumber,
         double pageOffsetRatio,
         double zoomPercent,
+        PluginPayload? extensionData,
         CancellationToken cancellationToken)
     {
         await _loadGate.WaitAsync(cancellationToken);
         try
         {
             await EnsureViewerReadyAsync(cancellationToken);
+            var snapshot = await _context.Documents.GetSnapshotAsync(cancellationToken);
             await using var stream = await _context.Assets.OpenReadAsync(assetId, cancellationToken)
                 ?? throw new InvalidOperationException("The imported PDF could not be read.");
 
+            var loadId = Guid.NewGuid().ToString("D");
+            _activeDocumentId = snapshot.DocumentId;
+            _activeAssetId = assetId;
+            _activeFileName = fileName;
+            _activeLoadId = loadId;
+            _activeExtensionData = extensionData;
             var options = JsonSerializer.Serialize(new
             {
-                loadId = Guid.NewGuid().ToString("D"),
+                loadId,
                 fileName,
                 pageNumber,
                 pageOffsetRatio,
@@ -318,6 +338,90 @@ internal sealed class LecternPanel :
         }
     }
 
+    private void OnWebMessageReceived(object? sender, WebMessageReceivedEventArgs e)
+    {
+        if (_disposed || string.IsNullOrWhiteSpace(e.Body) || e.Body.Length > 16 * 1024) return;
+        try
+        {
+            var message = JsonSerializer.Deserialize<ViewerStateMessage>(e.Body, ViewerJson);
+            if (message is null
+                || !string.Equals(message.Type, "state", StringComparison.Ordinal)
+                || !string.Equals(message.LoadId, _activeLoadId, StringComparison.Ordinal)
+                || _activeDocumentId is not { } documentId
+                || _activeAssetId is not { } assetId
+                || string.IsNullOrWhiteSpace(_activeFileName)
+                || message.PageNumber < 1
+                || !double.IsFinite(message.PageOffsetRatio)
+                || message.PageOffsetRatio is < 0 or > 1
+                || !double.IsFinite(message.ZoomPercent)
+                || message.ZoomPercent is < 25 or > 200)
+            {
+                return;
+            }
+
+            var pending = new PendingViewerState(documentId, new LecternState(
+                assetId,
+                _activeFileName,
+                message.PageNumber,
+                message.PageOffsetRatio,
+                message.ZoomPercent,
+                _activeExtensionData));
+            Volatile.Write(ref _latestViewerState, pending);
+            Interlocked.Exchange(ref _pendingViewerState, pending);
+            StartStateWriter();
+        }
+        catch (JsonException exception)
+        {
+            _context.Logger.LogError(exception, "read Lectern viewer state");
+        }
+    }
+
+    private void StartStateWriter()
+    {
+        if (Interlocked.CompareExchange(ref _stateWriterRunning, 1, 0) == 0)
+        {
+            _ = PersistViewerStateLoopAsync();
+        }
+    }
+
+    private async Task PersistViewerStateLoopAsync()
+    {
+        await _stateSaveGate.WaitAsync(_context.ShutdownToken);
+        try
+        {
+            while (!_disposed && Interlocked.Exchange(ref _pendingViewerState, null) is { } pending)
+            {
+                for (var attempt = 0; attempt < 3; attempt++)
+                {
+                    var snapshot = await _context.Documents.GetSnapshotAsync(_context.ShutdownToken);
+                    if (snapshot.DocumentId != pending.DocumentId) break;
+                    var state = pending.State;
+                    var saved = await _context.Documents.ExecuteAsync(
+                        new UpsertPluginStateRequest(
+                            LecternStateCodec.TypeId,
+                            LecternStateCodec.SchemaVersion,
+                            LecternStateCodec.Encode(state),
+                            state.PdfAssetId is { } assetId ? [assetId] : [],
+                            snapshot.Revision),
+                        _context.ShutdownToken);
+                    if (saved.Succeeded) break;
+                    if (attempt == 2)
+                        _context.Logger.Warn(saved.Error ?? "Lectern viewer state could not be saved.");
+                }
+            }
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _context.Logger.LogError(exception, "persist Lectern viewer state");
+        }
+        finally
+        {
+            _stateSaveGate.Release();
+            Interlocked.Exchange(ref _stateWriterRunning, 0);
+            if (!_disposed && Volatile.Read(ref _pendingViewerState) is not null) StartStateWriter();
+        }
+    }
+
     private void OnDocumentChanged(object? sender, PluginDocumentChangedEventArgs e)
     {
         if (!e.Changes.AffectsEntireDocument || _disposed) return;
@@ -357,6 +461,7 @@ internal sealed class LecternPanel :
                 state.PageNumber,
                 state.PageOffsetRatio,
                 state.ZoomPercent,
+                state.ExtensionData,
                 _context.ShutdownToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -380,6 +485,7 @@ internal sealed class LecternPanel :
                 state.PageNumber,
                 state.PageOffsetRatio,
                 state.ZoomPercent,
+                state.ExtensionData,
                 _context.ShutdownToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -402,7 +508,8 @@ internal sealed class LecternPanel :
 
     public void OnPanelHiding()
     {
-        // The reparenting scope preserves the native WebView while the host parks the panel.
+        if (_disposed || !_adapterReady) return;
+        _stateCaptureTask = CaptureViewerStateAsync();
     }
 
     public void OnPanelShown()
@@ -418,6 +525,7 @@ internal sealed class LecternPanel :
         if (_disposed || !_adapterReady || Volatile.Read(ref _reparentingDepth) != 0) return;
         try
         {
+            await _stateCaptureTask;
             RestartViewerNavigation();
             await EnsureViewerReadyAsync(_context.ShutdownToken);
             await _viewer.InvokeScript("window.lecternHost.refreshLayout();");
@@ -425,6 +533,18 @@ internal sealed class LecternPanel :
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             _context.Logger.LogError(exception, "refresh Lectern after panel show");
+        }
+    }
+
+    private async Task CaptureViewerStateAsync()
+    {
+        try
+        {
+            await _viewer.InvokeScript("window.lecternHost.requestState();");
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _context.Logger.LogError(exception, "capture Lectern state before hiding");
         }
     }
 
@@ -442,6 +562,8 @@ internal sealed class LecternPanel :
     private async Task<LecternState?> ReadStateAsync(CancellationToken cancellationToken)
     {
         var snapshot = await _context.Documents.GetSnapshotAsync(cancellationToken);
+        var latest = Volatile.Read(ref _latestViewerState);
+        if (latest?.DocumentId == snapshot.DocumentId) return latest.State;
         var state = snapshot.States.FirstOrDefault(item =>
             item.PluginId == _context.PluginId && item.TypeId == LecternStateCodec.TypeId);
         if (state is null) return null;
@@ -476,6 +598,7 @@ internal sealed class LecternPanel :
         _viewer.AdapterCreated -= OnAdapterCreated;
         _viewer.AdapterDestroyed -= OnAdapterDestroyed;
         _viewer.NavigationCompleted -= OnNavigationCompleted;
+        _viewer.WebMessageReceived -= OnWebMessageReceived;
         _context.Documents.Changed -= OnDocumentChanged;
         _viewerReady.TrySetCanceled();
         _loadGate.Dispose();
@@ -484,6 +607,15 @@ internal sealed class LecternPanel :
 
     private static TaskCompletionSource<bool> CreateViewerReadySource()
         => new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    private sealed record ViewerStateMessage(
+        string? Type,
+        string? LoadId,
+        int PageNumber,
+        double PageOffsetRatio,
+        double ZoomPercent);
+
+    private sealed record PendingViewerState(Guid DocumentId, LecternState State);
 
     private sealed class ReparentingScope(LecternPanel owner, IDisposable nativeScope) : IDisposable
     {
