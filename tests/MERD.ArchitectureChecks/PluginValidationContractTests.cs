@@ -144,6 +144,19 @@ public sealed class PluginValidationContractTests
         Assert.Equal(HyperlinkPayload.CurrentSchemaVersion, contribution.CurrentSchemaVersion);
         Assert.NotNull(contribution.Validate);
         Assert.Contains(registry.Panels, panel => panel.Id == "hyperlinks");
+        var toolbar = Assert.Single(registry.ToolbarItems);
+        Assert.Equal("Link", toolbar.Text);
+        Assert.Equal(
+            registry.Commands.Single(command => command.Title == "Hyperlinks").Id,
+            toolbar.CommandId);
+        Assert.Equal(
+            ["New External Link", "New Page Link", "New Bookmark Link", "New Bookmark"],
+            registry.Commands.Where(command => command.Title.StartsWith("New ", StringComparison.Ordinal))
+                .OrderBy(command => command.Order)
+                .Select(command => command.Title));
+        Assert.Equal(4, registry.MenuItems.Count);
+        Assert.All(registry.MenuItems, item => Assert.Contains(
+            registry.Commands, command => command.Id == item.CommandId));
         var markdown = Assert.Single(registry.Markdown);
         var pdf = Assert.Single(registry.Pdf);
         var urlMark = new PluginInlineMarkValue(
@@ -221,15 +234,18 @@ public sealed class PluginValidationContractTests
         public List<PluginContentContribution> Blocks { get; } = [];
         public List<PluginContentContribution> Inline { get; } = [];
         public List<PluginInlineMarkContribution> InlineMarks { get; } = [];
+        public List<PluginCommandContribution> Commands { get; } = [];
+        public List<PluginMenuItemContribution> MenuItems { get; } = [];
+        public List<PluginToolbarItemContribution> ToolbarItems { get; } = [];
         public List<PluginPanelContribution> Panels { get; } = [];
         public List<PluginMarkdownProjectionContribution> Markdown { get; } = [];
         public List<PluginPdfProjectionContribution> Pdf { get; } = [];
         public void AddBlock(PluginContentContribution contribution) => Blocks.Add(contribution);
         public void AddInline(PluginContentContribution contribution) => Inline.Add(contribution);
         public void AddInlineMark(PluginInlineMarkContribution contribution) => InlineMarks.Add(contribution);
-        public void AddCommand(PluginCommandContribution contribution) { }
-        public void AddMenuItem(PluginMenuItemContribution contribution) { }
-        public void AddToolbarItem(PluginToolbarItemContribution contribution) { }
+        public void AddCommand(PluginCommandContribution contribution) => Commands.Add(contribution);
+        public void AddMenuItem(PluginMenuItemContribution contribution) => MenuItems.Add(contribution);
+        public void AddToolbarItem(PluginToolbarItemContribution contribution) => ToolbarItems.Add(contribution);
         public void AddPanel(PluginPanelContribution contribution) => Panels.Add(contribution);
         public void AddImporter(PluginImporterContribution contribution) { }
         public void AddExporter(PluginExporterContribution contribution) { }
