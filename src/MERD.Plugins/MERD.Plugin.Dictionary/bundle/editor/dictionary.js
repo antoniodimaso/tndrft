@@ -462,6 +462,7 @@
         }
       })
       window.addEventListener('merd:document-loaded', function () {
+        sdk.send('entriesRequested', { pageId: sdk.getDocumentContext().pageId })
         sendDefinitions()
         if (pendingFocusBlockId) {
           var pending = pendingFocusBlockId

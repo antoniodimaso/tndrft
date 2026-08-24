@@ -5,10 +5,14 @@ using MERD.Plugin.UI.Contracts;
 
 namespace MERD.Plugin.Dictionary;
 
-public sealed class DictionaryPlugin : IPluginContributionProvider, IPluginUiContributionProvider
+public sealed class DictionaryPlugin :
+    IPluginContributionProvider,
+    IPluginLifecycle,
+    IPluginUiContributionProvider
 {
     public const string PluginId = "antoniodim.merd.dictionary";
     private const string CommandId = PluginId + ".insert";
+    private DictionaryRuntime? _runtime;
 
     public void RegisterContributions(IPluginContributionRegistry registry)
     {
@@ -47,9 +51,28 @@ public sealed class DictionaryPlugin : IPluginContributionProvider, IPluginUiCon
     public void RegisterUiContributions(IPluginUiContributionRegistry registry)
         => registry.AddPanel(new PluginPanelProviderContribution("dictionary", context =>
         {
-            var panel = new DictionaryPanel(context);
+            var runtime = _runtime
+                ?? throw new InvalidOperationException("Dictionary has not completed initialization.");
+            var panel = new DictionaryPanel(context, runtime);
             return new MerdPluginPanelInstance(panel, null, new DisposableAction(panel.Dispose));
         }));
+
+    public async ValueTask InitializeAsync(
+        PluginContext context,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var runtime = new DictionaryRuntime(context);
+        await runtime.InitializeAsync(cancellationToken).ConfigureAwait(false);
+        _runtime = runtime;
+    }
+
+    public async ValueTask ShutdownAsync(CancellationToken cancellationToken = default)
+    {
+        var runtime = Interlocked.Exchange(ref _runtime, null);
+        if (runtime is not null)
+            await runtime.DisposeAsync().ConfigureAwait(false);
+    }
 
     private static async ValueTask InsertDefinitionAsync(
         PluginContext context,

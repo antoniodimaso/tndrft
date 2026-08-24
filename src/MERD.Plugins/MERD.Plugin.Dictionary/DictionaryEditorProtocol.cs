@@ -8,6 +8,7 @@ public static class DictionaryEditorProtocol
 {
     public const int ContractVersion = 1;
     public static PluginMessageId EntryActivated { get; } = PluginMessageId.Parse("entryActivated");
+    public static PluginMessageId EntriesRequested { get; } = PluginMessageId.Parse("entriesRequested");
     public static PluginMessageId DefinitionsChanged { get; } = PluginMessageId.Parse("definitionsChanged");
     public static PluginMessageId SetEntries { get; } = PluginMessageId.Parse("setEntries");
     public static PluginMessageId FocusDefinition { get; } = PluginMessageId.Parse("focusDefinition");
@@ -33,6 +34,7 @@ public static class DictionaryEditorProtocol
 }
 
 public sealed record DictionaryEntryActivated(Guid BlockId, Guid PageId);
+public sealed record DictionaryEntriesRequested(Guid PageId);
 public sealed record DictionaryDefinitionChanged(Guid BlockId, string Term, string Content);
 public sealed record DictionaryDefinitionsChanged(
     Guid PageId,

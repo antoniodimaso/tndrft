@@ -14,6 +14,7 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
 {
     private const string CollapsedGroupsSettingKey = "ui.collapsed-groups.v1";
     private readonly PluginContext _context;
+    private readonly DictionaryRuntime _runtime;
     private readonly TextBox _search = new() { PlaceholderText = "Search dictionary" };
     private readonly TextBlock _summary = new() { TextWrapping = TextWrapping.Wrap };
     private readonly StackPanel _groups = new() { Margin = new Thickness(8, 6), Spacing = 1 };
@@ -34,12 +35,14 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
     private DictionaryEntryItem? _selected;
     private bool _disposed;
 
-    public DictionaryPanel(PluginContext context)
+    public DictionaryPanel(PluginContext context, DictionaryRuntime runtime)
     {
         _context = context;
+        _runtime = runtime;
         _search.TextChanged += OnSearchChanged;
         Content = BuildView();
-        _context.Documents.Changed += OnChanged;
+        _runtime.EntriesChanged += OnEntriesChanged;
+        _runtime.EntryActivated += OnEntryActivated;
         _initialization = InitializeAsync();
     }
 
@@ -112,15 +115,15 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
         return grid;
     }
 
-    private void OnChanged(object? sender, PluginDocumentChangedEventArgs e)
-    {
-        if (e.Changes.AffectsEntireDocument
-            || e.Changes.StructureChanged
-            || e.Changes.ContentIds.Count != 0)
+    private void OnEntriesChanged(object? sender, EventArgs e)
+        => Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = RefreshAsync());
+
+    private void OnEntryActivated(object? sender, Guid blockId)
+        => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
-            _ = RefreshAsync();
-        }
-    }
+            var item = _items.FirstOrDefault(candidate => candidate.BlockId == blockId);
+            if (item is not null) SelectEntry(item);
+        });
 
     private void OnSearchChanged(object? sender, TextChangedEventArgs e) => _ = RefreshAsync();
 
@@ -307,10 +310,9 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
         await _refreshGate.WaitAsync(_context.ShutdownToken);
         try
         {
-            var snapshot = await _context.Documents.GetSnapshotAsync(_context.ShutdownToken);
             var search = _search.Text?.Trim() ?? string.Empty;
-            var selectedId = _selected?.BlockId;
-            var entries = DictionaryContentIndex.Build(snapshot)
+            var selectedId = _selected?.BlockId ?? _runtime.SelectedBlockId;
+            var entries = _runtime.Entries
                 .Where(entry => search.Length == 0
                     || entry.Term.Contains(search, StringComparison.CurrentCultureIgnoreCase)
                     || entry.DefinitionText.Contains(search, StringComparison.CurrentCultureIgnoreCase))
@@ -362,7 +364,8 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        _context.Documents.Changed -= OnChanged;
+        _runtime.EntriesChanged -= OnEntriesChanged;
+        _runtime.EntryActivated -= OnEntryActivated;
         _search.TextChanged -= OnSearchChanged;
         _sourceButton.Click -= OnSourceClick;
     }
