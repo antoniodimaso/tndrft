@@ -123,7 +123,8 @@ function blockContext(position: ResolvedPos): {
     if (node.isTextblock && paragraphRole === 'normal') {
       paragraphRole = String(node.attrs.role
         ?? (node.type.name === 'heading' ? `heading${node.attrs.level ?? 1}` : 'normal'))
-      alignment = String(node.attrs.textAlign ?? 'left')
+      alignment = String(node.attrs.textAlign
+        ?? (paragraphRole === 'title' || paragraphRole === 'caption' ? 'center' : 'left'))
     }
   }
   return { paragraphRole, alignment, bulletList, orderedList }

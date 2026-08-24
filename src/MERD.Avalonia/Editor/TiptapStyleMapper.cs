@@ -13,7 +13,6 @@ internal static class TiptapStyleMapper
         {
             ["blockId"] = id.ToString("D"),
             ["role"] = role,
-            ["textAlign"] = ParagraphAlignmentName(style.Alignment),
             ["spaceBeforePt"] = style.SpaceBeforePt,
             ["spaceAfterPt"] = style.SpaceAfterPt,
             ["lineSpacing"] = style.LineSpacing,
@@ -21,6 +20,8 @@ internal static class TiptapStyleMapper
             ["leftIndentMm"] = style.LeftIndentMm,
             ["rightIndentMm"] = style.RightIndentMm
         };
+        if (style.Alignment != ParagraphAlignment.Left)
+            attributes["textAlign"] = ParagraphAlignmentName(style.Alignment);
         if (level is not null) attributes["level"] = level.Value;
         return attributes;
     }
@@ -35,16 +36,23 @@ internal static class TiptapStyleMapper
         if (style.Code) marks.Add(Mark("code"));
         if (style.Superscript) marks.Add(Mark("superscript"));
         if (style.Subscript) marks.Add(Mark("subscript"));
-        marks.Add(new JsonObject
+        var textStyle = new JsonObject();
+        if (!string.Equals(style.FontFamily, TextStyle.DefaultFontFamily,
+                StringComparison.OrdinalIgnoreCase))
+            textStyle["fontFamily"] = style.FontFamily;
+        if (Math.Abs(style.FontSizePt - TextStyle.DefaultFontSizePt) > 0.001)
+            textStyle["fontSize"] = style.FontSizePt;
+        if (!string.Equals(ToArgbColor(ToCssColor(style.ForegroundHex)), "#FF000000",
+                StringComparison.OrdinalIgnoreCase))
+            textStyle["color"] = ToCssColor(style.ForegroundHex);
+        if (textStyle.Count != 0)
         {
-            ["type"] = "textStyle",
-            ["attrs"] = new JsonObject
+            marks.Add(new JsonObject
             {
-                ["fontFamily"] = style.FontFamily,
-                ["fontSize"] = style.FontSizePt,
-                ["color"] = ToCssColor(style.ForegroundHex)
-            }
-        });
+                ["type"] = "textStyle",
+                ["attrs"] = textStyle
+            });
+        }
         if (!string.IsNullOrWhiteSpace(style.HighlightHex))
         {
             marks.Add(new JsonObject

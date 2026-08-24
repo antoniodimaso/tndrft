@@ -62,7 +62,7 @@ test('formatting status reports paragraph presets, lists, and uniform mark toggl
     editor.commands.setContent({
       type: 'doc',
       content: [{
-        type: 'paragraph', attrs: { role: 'caption', textAlign: 'center' },
+        type: 'paragraph', attrs: { role: 'caption' },
         content: [{ type: 'text', text: 'caption' }],
       }],
     })
