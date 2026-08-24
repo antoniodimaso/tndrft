@@ -134,6 +134,8 @@ public sealed class EditorMessageRouterTests
         Assert.Equal(1, contentChanges);
         Assert.Equal(2, statuses.Count);
         Assert.Equal(1.25, statuses[0].ZoomFactor);
+        Assert.True(statuses[0].BulletList);
+        Assert.False(statuses[0].OrderedList);
 
         var mapper = new TiptapDocumentMapper(new MerdPluginRegistry());
         var replacement = PageContent.Create([ParagraphBlock.FromText("snapshot")]);
@@ -215,6 +217,9 @@ public sealed class EditorMessageRouterTests
         ["foreground"] = "#FF000000",
         ["highlight"] = null,
         ["alignment"] = "left",
+        ["bulletList"] = true,
+        ["orderedList"] = false,
+        ["mixedFormatting"] = new JsonArray(),
         ["zoomFactor"] = 1.25
     };
 

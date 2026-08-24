@@ -234,8 +234,14 @@ public sealed partial class MainWindow : Window, IDisposable
     private void OnFontFamilyChanged(object? sender, SelectionChangedEventArgs e)
         => _bindings.HandleFontFamilyChanged(sender, e);
 
+    private void OnFontFamilyLostFocus(object? sender, RoutedEventArgs e)
+        => _bindings.CommitFontFamilyText();
+
     private void OnFontSizeChanged(object? sender, SelectionChangedEventArgs e)
         => _bindings.HandleFontSizeChanged(sender, e);
+
+    private void OnFontSizeLostFocus(object? sender, RoutedEventArgs e)
+        => _bindings.CommitFontSizeText();
 
     private void OnTextColorChanged(object? sender, ColorChangedEventArgs e)
         => _bindings.HandleTextColorChanged(sender, e);

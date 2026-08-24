@@ -86,14 +86,18 @@
               <ComboBox x:Name="FontFamilyBox"
                         Classes="toolbar-combo"
                         Width="154"
+                        IsEditable="True"
                         ItemsSource="{Binding FontFamilies}"
                         SelectionChanged="OnFontFamilyChanged"
+                        LostFocus="OnFontFamilyLostFocus"
                         ToolTip.Tip="Font" />
               <ComboBox x:Name="FontSizeBox"
                         Classes="toolbar-combo"
                         Width="70"
+                        IsEditable="True"
                         ItemsSource="{Binding FontSizes}"
                         SelectionChanged="OnFontSizeChanged"
+                        LostFocus="OnFontSizeLostFocus"
                         ToolTip.Tip="Size" />
             </StackPanel>
           </Border>
@@ -101,6 +105,7 @@
           <Border Classes="toolbar-group">
             <StackPanel Orientation="Horizontal" Spacing="2">
               <ToggleButton Classes="toolbar"
+                            IsThreeState="True"
                             IsChecked="{Binding IsBold, Mode=OneWay}"
                             Command="{Binding EditorCommand}"
                             CommandParameter="toggleBold"
@@ -109,6 +114,7 @@
                 <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/bold.png" />
               </ToggleButton>
               <ToggleButton Classes="toolbar"
+                            IsThreeState="True"
                             IsChecked="{Binding IsItalic, Mode=OneWay}"
                             Command="{Binding EditorCommand}"
                             CommandParameter="toggleItalic"
@@ -117,6 +123,7 @@
                 <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/italic.png" />
               </ToggleButton>
               <ToggleButton Classes="toolbar"
+                            IsThreeState="True"
                             IsChecked="{Binding IsUnderline, Mode=OneWay}"
                             Command="{Binding EditorCommand}"
                             CommandParameter="toggleUnderline"
@@ -125,6 +132,7 @@
                 <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/underline.png" />
               </ToggleButton>
               <ToggleButton Classes="toolbar"
+                            IsThreeState="True"
                             IsChecked="{Binding IsStrike, Mode=OneWay}"
                             Command="{Binding EditorCommand}"
                             CommandParameter="toggleStrike"
@@ -221,46 +229,56 @@
 
           <Border Classes="toolbar-group">
             <StackPanel Orientation="Horizontal" Spacing="2">
-              <Button Classes="toolbar"
+              <ToggleButton Classes="toolbar"
+                      IsThreeState="True"
+                      IsChecked="{Binding IsAlignLeft, Mode=OneWay}"
                       Command="{Binding EditorCommand}"
                       CommandParameter="alignLeft"
                       ToolTip.Tip="Align left"
                       AutomationProperties.Name="Align left">
                 <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/align-left.png" />
-              </Button>
-              <Button Classes="toolbar"
+              </ToggleButton>
+              <ToggleButton Classes="toolbar"
+                      IsThreeState="True"
+                      IsChecked="{Binding IsAlignCenter, Mode=OneWay}"
                       Command="{Binding EditorCommand}"
                       CommandParameter="alignCenter"
                       ToolTip.Tip="Align center"
                       AutomationProperties.Name="Align center">
                 <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/align-center.png" />
-              </Button>
-              <Button Classes="toolbar"
+              </ToggleButton>
+              <ToggleButton Classes="toolbar"
+                      IsThreeState="True"
+                      IsChecked="{Binding IsAlignRight, Mode=OneWay}"
                       Command="{Binding EditorCommand}"
                       CommandParameter="alignRight"
                       ToolTip.Tip="Align right"
                       AutomationProperties.Name="Align right">
                 <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/align-right.png" />
-              </Button>
+              </ToggleButton>
             </StackPanel>
           </Border>
 
           <Border Classes="toolbar-group" BorderThickness="0">
             <StackPanel Orientation="Horizontal" Spacing="2">
-              <Button Classes="toolbar"
+              <ToggleButton Classes="toolbar"
+                      IsThreeState="True"
+                      IsChecked="{Binding IsBulletList, Mode=OneWay}"
                       Command="{Binding EditorCommand}"
                       CommandParameter="toggleBulletList"
                       ToolTip.Tip="Bulleted list"
                       AutomationProperties.Name="Bulleted list">
                 <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/bullets.png" />
-              </Button>
-              <Button Classes="toolbar"
+              </ToggleButton>
+              <ToggleButton Classes="toolbar"
+                      IsThreeState="True"
+                      IsChecked="{Binding IsOrderedList, Mode=OneWay}"
                       Command="{Binding EditorCommand}"
                       CommandParameter="toggleOrderedList"
                       ToolTip.Tip="Numbered list"
                       AutomationProperties.Name="Numbered list">
                 <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/numbering.png" />
-              </Button>
+              </ToggleButton>
             </StackPanel>
           </Border>
 

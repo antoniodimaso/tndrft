@@ -5,7 +5,7 @@ namespace MERD.Editor.Contracts;
 
 public static class EditorProtocol
 {
-    public const int CurrentVersion = 5;
+    public const int CurrentVersion = 6;
     public const int MaxMessageCharacters = 16 * 1024 * 1024;
     public const int MaxDocumentTransferCharacters = 16 * 1024 * 1024;
     public const int MaxAssetBytes = 64 * 1024 * 1024;
@@ -76,16 +76,19 @@ public sealed record EditorStatus(
     int CharacterCount,
     bool CanUndo,
     bool CanRedo,
-    bool Bold,
-    bool Italic,
-    bool Underline,
-    bool Strike,
-    string ParagraphRole,
+    bool? Bold,
+    bool? Italic,
+    bool? Underline,
+    bool? Strike,
+    string? ParagraphRole,
     string? FontFamily,
     double? FontSize,
     string? Foreground,
     string? Highlight,
-    string Alignment);
+    string? Alignment,
+    bool? BulletList = false,
+    bool? OrderedList = false,
+    string[]? MixedFormatting = null);
 
 public sealed record EditorIncrementalUpdatePayload(
     Guid PageId,

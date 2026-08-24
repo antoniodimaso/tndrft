@@ -81,6 +81,26 @@ internal sealed class MainWindowBindingCoordinator : IDisposable
         }
     }
 
+    public void CommitFontFamilyText()
+    {
+        var value = _fontFamilyBox.Text?.Trim();
+        if (_syncingToolbar || string.IsNullOrWhiteSpace(value)
+            || string.Equals(value, _viewModel.SelectedFontFamily, StringComparison.Ordinal)) return;
+        _viewModel.SetFontFamily(value);
+    }
+
+    public void CommitFontSizeText()
+    {
+        if (_syncingToolbar) return;
+        var text = _fontSizeBox.Text?.Trim();
+        if (!double.TryParse(text, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.CurrentCulture, out var value)
+            && !double.TryParse(text, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out value)) return;
+        if (value <= 0 || value >= 10_000 || value == _viewModel.SelectedFontSize) return;
+        _viewModel.SetFontSize(value);
+    }
+
     public void HandleTextColorChanged(object? sender, ColorChangedEventArgs e)
     {
         if (_colorPickersReady && !_syncingToolbar)
@@ -116,19 +136,30 @@ internal sealed class MainWindowBindingCoordinator : IDisposable
         try
         {
             _paragraphRoleBox.SelectedItem = _viewModel.SelectedParagraphRole;
-            _fontFamilyBox.SelectedItem = _viewModel.SelectedFontFamily;
-            _fontSizeBox.SelectedItem = _viewModel.SelectedFontSize;
+            _fontFamilyBox.SelectedItem = _viewModel.SelectedFontFamily is { } fontFamily
+                && _viewModel.FontFamilies.Contains(fontFamily, StringComparer.Ordinal)
+                ? fontFamily
+                : null;
+            _fontFamilyBox.Text = _viewModel.SelectedFontFamily ?? string.Empty;
+            _fontSizeBox.SelectedItem = _viewModel.SelectedFontSize is { } fontSize
+                && _viewModel.FontSizes.Contains(fontSize)
+                ? fontSize
+                : null;
+            _fontSizeBox.Text = _viewModel.SelectedFontSize?.ToString(
+                "0.##", System.Globalization.CultureInfo.CurrentCulture) ?? string.Empty;
             if (TryParseCssColor(_viewModel.SelectedTextColor, out var textColor))
             {
                 _textColorPicker.Color = textColor;
                 _textColorSwatch.Background = new global::Avalonia.Media.SolidColorBrush(textColor);
             }
+            else _textColorSwatch.Background = global::Avalonia.Media.Brushes.Transparent;
 
             if (TryParseCssColor(_viewModel.SelectedHighlightColor, out var highlightColor))
             {
                 _highlightColorPicker.Color = highlightColor;
                 _highlightColorSwatch.Background = new global::Avalonia.Media.SolidColorBrush(highlightColor);
             }
+            else _highlightColorSwatch.Background = global::Avalonia.Media.Brushes.Transparent;
 
             _zoomBox.SelectedItem = _viewModel.ZoomPercent;
         }

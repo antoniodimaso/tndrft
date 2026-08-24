@@ -336,7 +336,9 @@ internal sealed class EditorMessageRouter
                 status.FontFamily,
                 status.FontSize,
                 status.Foreground,
-                status.Highlight));
+                status.Highlight,
+                status.BulletList,
+                status.OrderedList));
         }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException or FormatException)
         {

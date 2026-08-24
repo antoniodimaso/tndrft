@@ -27,7 +27,10 @@ public sealed class PresentationWorkflowTests
         Assert.Equal(12, viewModel.WordCount);
         Assert.Equal(125, viewModel.ZoomPercent);
         Assert.Equal("Heading 2", viewModel.SelectedParagraphRole);
-        Assert.True(viewModel.IsBold && viewModel.IsItalic && viewModel.IsUnderline && viewModel.IsStrike);
+        Assert.True(viewModel.IsBold);
+        Assert.True(viewModel.IsItalic);
+        Assert.True(viewModel.IsUnderline);
+        Assert.True(viewModel.IsStrike);
 
         viewModel.SetZoom(118);
         viewModel.SetFontFamily("Cambria");
@@ -62,6 +65,55 @@ public sealed class PresentationWorkflowTests
         viewModel.Dispose();
         fixture.Editor.RaiseStatus(new EditorStatusChangedEventArgs(99, 99, 1));
         Assert.Equal(0, viewModel.WordCount);
+    }
+
+    [Fact]
+    public void ViewModelClearsMixedFormattingAndProjectsAlignmentAndLists()
+    {
+        var fixture = new PresentationFixture();
+        using var viewModel = fixture.CreateViewModel();
+
+        fixture.Editor.RaiseStatus(new EditorStatusChangedEventArgs(
+            2, 12, 1,
+            bold: null,
+            italic: null,
+            underline: false,
+            strike: false,
+            paragraphRole: null,
+            alignment: null,
+            fontFamily: null,
+            fontSize: null,
+            foreground: null,
+            highlight: null,
+            bulletList: null,
+            orderedList: false));
+
+        Assert.Null(viewModel.IsBold);
+        Assert.Null(viewModel.IsItalic);
+        Assert.Null(viewModel.SelectedParagraphRole);
+        Assert.Null(viewModel.SelectedFontFamily);
+        Assert.Null(viewModel.SelectedFontSize);
+        Assert.Null(viewModel.IsAlignLeft);
+        Assert.Null(viewModel.IsAlignCenter);
+        Assert.Null(viewModel.IsAlignRight);
+        Assert.Null(viewModel.IsBulletList);
+        Assert.False(viewModel.IsOrderedList);
+
+        fixture.Editor.RaiseStatus(new EditorStatusChangedEventArgs(
+            2, 12, 1,
+            paragraphRole: "normal",
+            alignment: "center",
+            fontFamily: "Segoe UI",
+            fontSize: 11,
+            foreground: "#202020",
+            bulletList: true,
+            orderedList: false));
+
+        Assert.False(viewModel.IsAlignLeft);
+        Assert.True(viewModel.IsAlignCenter);
+        Assert.False(viewModel.IsAlignRight);
+        Assert.True(viewModel.IsBulletList);
+        Assert.False(viewModel.IsOrderedList);
     }
 
     [Fact]

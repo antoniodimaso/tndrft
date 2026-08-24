@@ -38,16 +38,18 @@ public sealed class EditorStatusChangedEventArgs : EventArgs
         double zoomFactor,
         bool canUndo = false,
         bool canRedo = false,
-        bool bold = false,
-        bool italic = false,
-        bool underline = false,
-        bool strike = false,
-        string paragraphRole = "normal",
-        string alignment = "left",
+        bool? bold = false,
+        bool? italic = false,
+        bool? underline = false,
+        bool? strike = false,
+        string? paragraphRole = "normal",
+        string? alignment = "left",
         string? fontFamily = null,
         double? fontSize = null,
         string? foreground = null,
-        string? highlight = null)
+        string? highlight = null,
+        bool? bulletList = false,
+        bool? orderedList = false)
     {
         WordCount = wordCount;
         CharacterCount = characterCount;
@@ -64,6 +66,8 @@ public sealed class EditorStatusChangedEventArgs : EventArgs
         FontSize = fontSize;
         Foreground = foreground;
         Highlight = highlight;
+        BulletList = bulletList;
+        OrderedList = orderedList;
     }
 
     public int WordCount { get; }
@@ -71,14 +75,16 @@ public sealed class EditorStatusChangedEventArgs : EventArgs
     public double ZoomFactor { get; }
     public bool CanUndo { get; }
     public bool CanRedo { get; }
-    public bool Bold { get; }
-    public bool Italic { get; }
-    public bool Underline { get; }
-    public bool Strike { get; }
-    public string ParagraphRole { get; }
-    public string Alignment { get; }
+    public bool? Bold { get; }
+    public bool? Italic { get; }
+    public bool? Underline { get; }
+    public bool? Strike { get; }
+    public string? ParagraphRole { get; }
+    public string? Alignment { get; }
     public string? FontFamily { get; }
     public double? FontSize { get; }
     public string? Foreground { get; }
     public string? Highlight { get; }
+    public bool? BulletList { get; }
+    public bool? OrderedList { get; }
 }

@@ -17,10 +17,10 @@ export function executeEditorCommand(
   switch (command) {
     case 'undo': chain.undo().run(); break
     case 'redo': chain.redo().run(); break
-    case 'toggleBold': chain.toggleBold().run(); break
-    case 'toggleItalic': chain.toggleItalic().run(); break
-    case 'toggleUnderline': chain.toggleUnderline().run(); break
-    case 'toggleStrike': chain.toggleStrike().run(); break
+    case 'toggleBold': toggleSelectionMark(editor, chain, 'bold'); break
+    case 'toggleItalic': toggleSelectionMark(editor, chain, 'italic'); break
+    case 'toggleUnderline': toggleSelectionMark(editor, chain, 'underline'); break
+    case 'toggleStrike': toggleSelectionMark(editor, chain, 'strike'); break
     case 'toggleSuperscript': chain.toggleMark('superscript').run(); break
     case 'toggleSubscript': chain.toggleMark('subscript').run(); break
     case 'alignLeft': chain.setTextAlign('left').run(); break
@@ -70,6 +70,32 @@ export function executeEditorCommand(
     case 'revealAnnotation': revealAnnotation(editor, argument); break
   }
   send('statusChanged', status())
+}
+
+function toggleSelectionMark(editor: Editor, chain: any, markName: string): void {
+  const selection = editor.state?.selection
+  if (!selection || selection.empty) {
+    chain.toggleMark(markName).run()
+    return
+  }
+
+  let containsText = false
+  let everySelectedTextHasMark = true
+  editor.state.doc.nodesBetween(selection.from, selection.to, (node, position) => {
+    if (!node.isText) return
+    const from = Math.max(selection.from, position)
+    const to = Math.min(selection.to, position + node.nodeSize)
+    if (to <= from) return
+    containsText = true
+    if (!node.marks.some(mark => mark.type.name === markName)) everySelectedTextHasMark = false
+  })
+  if (!containsText) {
+    chain.toggleMark(markName).run()
+  } else if (everySelectedTextHasMark) {
+    chain.unsetMark(markName).run()
+  } else {
+    chain.setMark(markName).run()
+  }
 }
 
 export function applyPluginMark(editor: Editor, argument: unknown): void {

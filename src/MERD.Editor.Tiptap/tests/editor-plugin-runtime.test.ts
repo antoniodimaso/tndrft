@@ -25,7 +25,7 @@ test('plugin runtime isolates a failing extension factory', () => {
   try {
     const errors: unknown[] = []
     const extensions = loadEditorPluginExtensions(
-      { protocolVersion: 5 },
+      { protocolVersion: 6 },
       (type, payload) => { if (type === 'error') errors.push(payload) },
     )
     assert.deepEqual(extensions, ['direct', 'created'])

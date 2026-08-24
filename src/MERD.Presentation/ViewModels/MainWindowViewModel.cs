@@ -68,15 +68,20 @@ public sealed partial class MainWindowViewModel : ObservableObject, IMerdEditorH
     [ObservableProperty] private int _characterCount;
     [ObservableProperty] private double _zoomPercent = 100;
     [ObservableProperty] private bool _isBusy;
-    [ObservableProperty] private bool _isBold;
-    [ObservableProperty] private bool _isItalic;
-    [ObservableProperty] private bool _isUnderline;
-    [ObservableProperty] private bool _isStrike;
+    [ObservableProperty] private bool? _isBold;
+    [ObservableProperty] private bool? _isItalic;
+    [ObservableProperty] private bool? _isUnderline;
+    [ObservableProperty] private bool? _isStrike;
+    [ObservableProperty] private bool? _isAlignLeft = true;
+    [ObservableProperty] private bool? _isAlignCenter = false;
+    [ObservableProperty] private bool? _isAlignRight = false;
+    [ObservableProperty] private bool? _isBulletList;
+    [ObservableProperty] private bool? _isOrderedList;
     [ObservableProperty] private bool _canUndo;
     [ObservableProperty] private bool _canRedo;
-    [ObservableProperty] private string _selectedParagraphRole = "Normal";
-    [ObservableProperty] private string _selectedFontFamily = "Segoe UI";
-    [ObservableProperty] private double _selectedFontSize = 11;
+    [ObservableProperty] private string? _selectedParagraphRole = "Normal";
+    [ObservableProperty] private string? _selectedFontFamily = "Segoe UI";
+    [ObservableProperty] private double? _selectedFontSize = 11;
     [ObservableProperty] private string? _selectedTextColor = "#202020";
     [ObservableProperty] private string? _selectedHighlightColor;
 
@@ -153,11 +158,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IMerdEditorH
         IsItalic = e.Italic;
         IsUnderline = e.Underline;
         IsStrike = e.Strike;
-        SelectedParagraphRole = DisplayRole(e.ParagraphRole);
-        if (!string.IsNullOrWhiteSpace(e.FontFamily)) SelectedFontFamily = e.FontFamily;
-        if (e.FontSize is > 0) SelectedFontSize = e.FontSize.Value;
-        if (!string.IsNullOrWhiteSpace(e.Foreground)) SelectedTextColor = e.Foreground;
+        SelectedParagraphRole = e.ParagraphRole is null ? null : DisplayRole(e.ParagraphRole);
+        SelectedFontFamily = e.FontFamily;
+        SelectedFontSize = e.FontSize;
+        SelectedTextColor = e.Foreground;
         SelectedHighlightColor = string.IsNullOrWhiteSpace(e.Highlight) ? null : e.Highlight;
+        IsAlignLeft = e.Alignment is null ? null : e.Alignment == "left";
+        IsAlignCenter = e.Alignment is null ? null : e.Alignment == "center";
+        IsAlignRight = e.Alignment is null ? null : e.Alignment == "right";
+        IsBulletList = e.BulletList;
+        IsOrderedList = e.OrderedList;
     }
 
     private void OnNavigationChanged(object? sender, MerdWorkspaceNavigationChangedEventArgs e)
@@ -176,6 +186,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IMerdEditorH
         IsItalic = false;
         IsUnderline = false;
         IsStrike = false;
+        IsAlignLeft = false;
+        IsAlignCenter = false;
+        IsAlignRight = false;
+        IsBulletList = false;
+        IsOrderedList = false;
         StatusText = e.NodeId is null ? "No page" : $"{e.Title} — chapter";
     }
 
