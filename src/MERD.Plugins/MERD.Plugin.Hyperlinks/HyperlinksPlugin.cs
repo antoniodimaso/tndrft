@@ -1,13 +1,13 @@
-using MERD.Kernel;
+using System.Text.Json.Nodes;
 using MERD.ImportExport.Contracts;
+using MERD.Kernel;
 using MERD.Plugin.SDK;
 using MERD.Plugin.UI.Contracts;
-using System.Text.Json.Nodes;
 
 namespace MERD.Plugin.Hyperlinks;
 
 /// <summary>
-/// Native hyperlink provider. All document and editor communication goes through SDK contracts.
+/// Native hyperlink provider. The host only transports generic inline annotations and UI panels.
 /// </summary>
 public sealed class HyperlinksPlugin :
     IPluginContributionProvider,
@@ -16,9 +16,12 @@ public sealed class HyperlinksPlugin :
 {
     public const string PluginId = "antoniodim.merd.hyperlinks";
 
+    private const string OpenPanelCommandId = PluginId + ".open-panel";
     private const string CreateUrlCommandId = PluginId + ".create-url";
     private const string CreatePageCommandId = PluginId + ".create-page";
-    private const string CreateAnchorCommandId = PluginId + ".create-anchor";
+    private const string CreateBookmarkLinkCommandId = PluginId + ".create-bookmark-link";
+    private const string CreateBookmarkCommandId = PluginId + ".create-bookmark";
+    private readonly HyperlinkPanelCoordinator _panelCoordinator = new();
     private PluginContext? _context;
 
     public void RegisterContributions(IPluginContributionRegistry registry)
@@ -30,37 +33,27 @@ public sealed class HyperlinksPlugin :
             Order: 150,
             Validate: HyperlinkPayload.Validate));
 
-        registry.AddCommand(new PluginCommandContribution(
-            CreateUrlCommandId,
-            "External Hyperlink…",
-            CreateUrlAsync,
-            static context => context.Editor.IsPageSelected,
-            150));
-        registry.AddCommand(new PluginCommandContribution(
-            CreatePageCommandId,
-            "Page Hyperlink…",
-            CreatePageAsync,
-            static context => context.Editor.IsPageSelected,
-            151));
-        registry.AddCommand(new PluginCommandContribution(
-            CreateAnchorCommandId,
-            "Named Anchor…",
-            CreateAnchorAsync,
-            static context => context.Editor.IsPageSelected,
-            152));
+        AddPanelCommand(registry, OpenPanelCommandId, "Hyperlinks", null, 149);
+        AddPanelCommand(registry, CreateUrlCommandId, "New External Link", HyperlinkCreationMode.ExternalLink, 150);
+        AddPanelCommand(registry, CreatePageCommandId, "New Page Link", HyperlinkCreationMode.PageLink, 151);
+        AddPanelCommand(registry, CreateBookmarkLinkCommandId, "New Bookmark Link", HyperlinkCreationMode.BookmarkLink, 152);
+        AddPanelCommand(registry, CreateBookmarkCommandId, "New Bookmark", HyperlinkCreationMode.Bookmark, 153);
 
         registry.AddMenuItem(new PluginMenuItemContribution(
             PluginId + ".menu.create-url", PluginMenuSlot.Insert,
-            "External _Hyperlink…", CreateUrlCommandId, 150));
+            "New External _Link…", CreateUrlCommandId, 150));
         registry.AddMenuItem(new PluginMenuItemContribution(
             PluginId + ".menu.create-page", PluginMenuSlot.Insert,
-            "_Page Hyperlink…", CreatePageCommandId, 151));
+            "New _Page Link…", CreatePageCommandId, 151));
         registry.AddMenuItem(new PluginMenuItemContribution(
-            PluginId + ".menu.create-anchor", PluginMenuSlot.Insert,
-            "Named _Anchor…", CreateAnchorCommandId, 152));
+            PluginId + ".menu.create-bookmark-link", PluginMenuSlot.Insert,
+            "New Bookmark L_ink…", CreateBookmarkLinkCommandId, 152));
+        registry.AddMenuItem(new PluginMenuItemContribution(
+            PluginId + ".menu.create-bookmark", PluginMenuSlot.Insert,
+            "New _Bookmark…", CreateBookmarkCommandId, 153));
         registry.AddToolbarItem(new PluginToolbarItemContribution(
-            PluginId + ".toolbar.create-url", "insert", CreateUrlCommandId,
-            "Create external hyperlink", 250, Text: "Link"));
+            PluginId + ".toolbar.open", "insert", OpenPanelCommandId,
+            "Open Hyperlinks", 250, Text: "Link"));
         registry.AddPanel(new PluginPanelContribution(
             "hyperlinks", "Hyperlinks", PluginPanelPlacement.Right, 360, 150));
         registry.AddMarkdownProjection(new PluginMarkdownProjectionContribution(
@@ -74,9 +67,44 @@ public sealed class HyperlinksPlugin :
     public void RegisterUiContributions(IPluginUiContributionRegistry registry)
         => registry.AddPanel(new PluginPanelProviderContribution("hyperlinks", context =>
         {
-            var panel = new HyperlinksPanel(context);
+            var panel = new HyperlinksPanel(context, _panelCoordinator);
             return new MerdPluginPanelInstance(panel, null, panel);
         }));
+
+    public ValueTask InitializeAsync(
+        PluginContext context,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        _context = context;
+        context.Editor.MessageReceived += OnEditorMessageReceived;
+        return ValueTask.CompletedTask;
+    }
+
+    public ValueTask ShutdownAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (_context is not null) _context.Editor.MessageReceived -= OnEditorMessageReceived;
+        _context = null;
+        return ValueTask.CompletedTask;
+    }
+
+    private void AddPanelCommand(
+        IPluginContributionRegistry registry,
+        string commandId,
+        string title,
+        HyperlinkCreationMode? mode,
+        int order)
+        => registry.AddCommand(new PluginCommandContribution(
+            commandId,
+            title,
+            async (context, cancellationToken) =>
+            {
+                if (mode is { } creationMode) _panelCoordinator.Request(creationMode);
+                await context.Interactions.ShowPanelAsync("hyperlinks", cancellationToken);
+            },
+            static context => context.Editor.IsPageSelected,
+            order));
 
     private static string? RenderMarkdownMark(PluginInlineMarkValue mark, string text)
     {
@@ -100,28 +128,10 @@ public sealed class HyperlinksPlugin :
             : new MerdPdfRenderFragment(MerdPdfFragmentKind.Text, text);
     }
 
-    public ValueTask InitializeAsync(
-        PluginContext context,
-        CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        _context = context;
-        context.Editor.MessageReceived += OnEditorMessageReceived;
-        return ValueTask.CompletedTask;
-    }
-
-    public ValueTask ShutdownAsync(CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        if (_context is not null)
-            _context.Editor.MessageReceived -= OnEditorMessageReceived;
-        _context = null;
-        return ValueTask.CompletedTask;
-    }
-
     private void OnEditorMessageReceived(object? sender, PluginEditorMessageReceivedEventArgs message)
     {
-        if (!string.Equals(message.MessageType, "hyperlinkActivated", StringComparison.Ordinal)) return;
+        if (message.ContractVersion != 1
+            || !string.Equals(message.MessageType, "hyperlinkActivated", StringComparison.Ordinal)) return;
         _ = HandleEditorMessageAsync(message);
     }
 
@@ -131,35 +141,33 @@ public sealed class HyperlinksPlugin :
         if (context is null) return;
         try
         {
-            if (message.Payload["data"] is not JsonObject data)
+            if (message.Payload["data"] is not JsonObject data
+                || message.Payload["pageId"]?.GetValue<string>() is not { } pageText
+                || !Guid.TryParse(pageText, out var sourcePageId)
+                || sourcePageId != message.PageId)
             {
-                context.Logger.Warn("Hyperlink activation did not contain a payload.");
+                context.Logger.Warn("Hyperlink activation did not contain a valid page-scoped payload.");
                 return;
             }
-            var annotationId = Guid.TryParse(
-                message.Payload["annotationId"]?.GetValue<string>(), out var parsedId)
-                ? parsedId
-                : Guid.Empty;
             var payload = PluginPayload.FromJsonObject(data);
-            if (!HyperlinkPayload.TryRead(payload, out var hyperlink))
+            if (!HyperlinkPayload.TryRead(payload, out var hyperlink) || hyperlink.Kind != "link")
             {
-                context.Logger.Warn("Hyperlink activation contained an invalid payload.");
+                context.Logger.Warn("Hyperlink activation contained an invalid link payload.");
                 return;
             }
 
-            switch (hyperlink.Kind, hyperlink.Target)
+            switch (hyperlink.Target)
             {
-                case ("link", "url"):
+                case "url":
                     var opened = await context.Interactions.OpenExternalUriAsync(
-                        hyperlink.Url,
-                        context.ShutdownToken);
+                        hyperlink.Url, context.ShutdownToken);
                     if (!opened.Succeeded) context.Logger.Warn(opened.Error ?? "Could not open external URI.");
                     break;
-                case ("link", "page") when hyperlink.PageNodeId is Guid pageNodeId:
-                    await NavigateToPageAsync(context, pageNodeId, annotationId);
+                case "page" when hyperlink.PageNodeId is Guid pageNodeId:
+                    await SelectPageAsync(context, pageNodeId);
                     break;
-                case ("link", "anchor") when hyperlink.AnchorId is Guid anchorId:
-                    await NavigateToAnchorAsync(context, anchorId);
+                case "anchor" when hyperlink.AnchorId is Guid anchorId:
+                    await NavigateToBookmarkAsync(context, anchorId);
                     break;
             }
         }
@@ -169,169 +177,28 @@ public sealed class HyperlinksPlugin :
         }
     }
 
-    private static async ValueTask NavigateToPageAsync(
-        PluginContext context,
-        Guid pageNodeId,
-        Guid annotationId)
+    private static async ValueTask<bool> SelectPageAsync(PluginContext context, Guid pageNodeId)
     {
         var result = await context.Documents.ExecuteAsync(
-            new SelectPluginPageRequest(pageNodeId),
-            context.ShutdownToken);
-        if (!result.Succeeded)
-        {
-            context.Logger.Warn(result.Error ?? "Could not navigate to the target page.");
-            return;
-        }
-        if (annotationId != Guid.Empty)
-        {
-            await context.Editor.ExecuteAsync(
-                new RevealPluginAnnotationRequest(pageNodeId, annotationId),
-                context.ShutdownToken);
-        }
+            new SelectPluginPageRequest(pageNodeId), context.ShutdownToken);
+        if (!result.Succeeded) context.Logger.Warn(result.Error ?? "Could not navigate to the target page.");
+        return result.Succeeded;
     }
 
-    private static async ValueTask NavigateToAnchorAsync(
-        PluginContext context,
-        Guid anchorId)
+    private static async ValueTask NavigateToBookmarkAsync(PluginContext context, Guid bookmarkId)
     {
         var snapshot = await context.Documents.GetSnapshotAsync(context.ShutdownToken);
-        var anchor = snapshot.InlineAnnotations
-            .Where(annotation => annotation.AnnotationId == anchorId)
-            .Select(annotation => new { annotation.PageNodeId, annotation.AnnotationId })
-            .FirstOrDefault();
-        if (anchor is null)
+        var bookmark = HyperlinkWorkflow.Bookmarks(snapshot)
+            .FirstOrDefault(item => item.TargetId == bookmarkId);
+        if (bookmark is null)
         {
-            context.Logger.Warn("The target anchor is no longer present in the document.");
+            context.Logger.Warn("The target bookmark is no longer present in the document.");
             return;
         }
-        await NavigateToPageAsync(context, anchor.PageNodeId, anchor.AnnotationId);
+        if (!await SelectPageAsync(context, bookmark.PageNodeId)) return;
+        var revealed = await context.Editor.ExecuteAsync(new RevealPluginAnnotationRequest(
+            bookmark.PageNodeId, bookmark.AnnotationId), context.ShutdownToken);
+        if (!revealed.Succeeded)
+            context.Logger.Warn(revealed.Error ?? "Could not reveal the target bookmark.");
     }
-
-    private static async ValueTask CreateUrlAsync(
-        PluginContext context,
-        CancellationToken cancellationToken)
-    {
-        var url = await context.Interactions.PromptAsync(
-            new PluginPromptRequest("URL", "https://", "External Hyperlink"), cancellationToken);
-        if (string.IsNullOrWhiteSpace(url)) return;
-
-        var selection = await context.Editor.GetSelectionAsync(cancellationToken);
-        if (!selection.Succeeded || selection.Value is null)
-        {
-            await ReportSelectionFailureAsync(context, selection.Error, cancellationToken);
-            return;
-        }
-        await ApplyOrInsertAsync(context, selection.Value, HyperlinkPayload.LinkToUrl(url.Trim()), cancellationToken);
-    }
-
-    private static async ValueTask CreatePageAsync(
-        PluginContext context,
-        CancellationToken cancellationToken)
-    {
-        var snapshot = await context.Documents.GetSnapshotAsync(cancellationToken);
-        var pages = EnumeratePages(snapshot.Nodes).ToArray();
-        var pageText = string.Join(", ", pages.Select(page => page.Title));
-        var selectedPage = await context.Interactions.PromptAsync(
-            new PluginPromptRequest(
-                $"Page title or identifier (available: {pageText})",
-                snapshot.CurrentPageNodeId?.ToString("D") ?? string.Empty,
-                "Page Hyperlink"), cancellationToken);
-        if (string.IsNullOrWhiteSpace(selectedPage)) return;
-
-        var page = ResolvePage(pages, selectedPage);
-        if (page is null)
-        {
-            await context.Interactions.ShowInfoAsync(
-                "No page matched that title or identifier.",
-                "Page Hyperlink",
-                cancellationToken);
-            return;
-        }
-
-        var selection = await context.Editor.GetSelectionAsync(cancellationToken);
-        if (!selection.Succeeded || selection.Value is null)
-        {
-            await ReportSelectionFailureAsync(context, selection.Error, cancellationToken);
-            return;
-        }
-        await ApplyOrInsertAsync(context, selection.Value, HyperlinkPayload.LinkToPage(page.NodeId), cancellationToken);
-    }
-
-    private static async ValueTask CreateAnchorAsync(
-        PluginContext context,
-        CancellationToken cancellationToken)
-    {
-        var name = await context.Interactions.PromptAsync(
-            new PluginPromptRequest("Anchor name", string.Empty, "Named Anchor"), cancellationToken);
-        name = HyperlinkPayload.NormalizeName(name);
-        if (name.Length == 0) return;
-        if (name.Length > HyperlinkPayload.MaxNameLength)
-        {
-            await context.Interactions.ShowInfoAsync(
-                $"Anchor names are limited to {HyperlinkPayload.MaxNameLength} characters.",
-                "Named Anchor",
-                cancellationToken);
-            return;
-        }
-
-        var selection = await context.Editor.GetSelectionAsync(cancellationToken);
-        if (!selection.Succeeded || selection.Value is null)
-        {
-            await ReportSelectionFailureAsync(context, selection.Error, cancellationToken);
-            return;
-        }
-        await ApplyOrInsertAsync(context, selection.Value, HyperlinkPayload.Anchor(Guid.NewGuid(), name), cancellationToken);
-    }
-
-    private static async ValueTask ApplyOrInsertAsync(
-        PluginContext context,
-        PluginEditorSelectionSnapshot selection,
-        PluginPayload payload,
-        CancellationToken cancellationToken)
-    {
-        var annotationId = Guid.NewGuid();
-        if (!selection.IsCollapsed && selection.Text.Length != 0)
-        {
-            await context.Editor.ExecuteAsync(new ApplyPluginInlineMarkRequest(
-                annotationId, HyperlinkPayload.TypeId, HyperlinkPayload.CurrentSchemaVersion, payload), cancellationToken);
-            return;
-        }
-
-        var text = await context.Interactions.PromptAsync(
-            new PluginPromptRequest("Text to display", Title: "Hyperlink Text"), cancellationToken);
-        if (string.IsNullOrEmpty(text)) return;
-        await context.Editor.ExecuteAsync(new InsertPluginInlineMarkTextRequest(
-            text, annotationId, HyperlinkPayload.TypeId, HyperlinkPayload.CurrentSchemaVersion,
-            payload, PluginEditorInsertionPlacement.Selection), cancellationToken);
-    }
-
-    private static async ValueTask ReportSelectionFailureAsync(
-        PluginContext context,
-        string? error,
-        CancellationToken cancellationToken)
-        => await context.Interactions.ShowInfoAsync(
-            error ?? "The editor selection is unavailable.",
-            "Hyperlinks",
-            cancellationToken);
-
-    private static PageItem? ResolvePage(IEnumerable<PageItem> pages, string value)
-    {
-        if (Guid.TryParse(value.Trim(), out var id))
-            return pages.FirstOrDefault(page => page.NodeId == id);
-        return pages.FirstOrDefault(page => string.Equals(
-            page.Title.Trim(), value.Trim(), StringComparison.OrdinalIgnoreCase));
-    }
-
-    private static IEnumerable<PageItem> EnumeratePages(IEnumerable<PluginDocumentNodeSnapshot> nodes)
-    {
-        foreach (var node in nodes)
-        {
-            if (node.Kind == PluginDocumentNodeKind.Page)
-                yield return new PageItem(node.NodeId, node.Title);
-            foreach (var child in EnumeratePages(node.Children))
-                yield return child;
-        }
-    }
-
-    private sealed record PageItem(Guid NodeId, string Title);
 }

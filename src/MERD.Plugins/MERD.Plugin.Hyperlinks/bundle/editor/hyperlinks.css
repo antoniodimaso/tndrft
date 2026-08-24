@@ -1,4 +1,4 @@
-.tiptap span.merd-plugin-mark[data-plugin-id="antoniodim.merd.hyperlinks"][data-plugin-type="hyperlink"] {
+.tiptap .merd-hyperlink-link {
   color: var(--link);
   text-decoration: underline;
   text-decoration-thickness: 1px;
@@ -6,12 +6,18 @@
   cursor: pointer;
 }
 
-.tiptap span.merd-plugin-mark[data-plugin-id="antoniodim.merd.hyperlinks"][data-plugin-type="hyperlink"]:hover {
+.tiptap .merd-hyperlink-link:hover {
   color: var(--accent);
   text-decoration-thickness: 2px;
 }
 
-.tiptap span.merd-plugin-mark[data-plugin-id="antoniodim.merd.hyperlinks"][data-plugin-type="hyperlink"]:focus-visible {
+.tiptap .merd-hyperlink-link:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
+}
+
+.tiptap .merd-hyperlink-bookmark {
+  border-bottom: 1px dotted var(--accent);
+  background: color-mix(in srgb, var(--accent-subtle) 35%, transparent);
+  border-radius: 2px;
 }

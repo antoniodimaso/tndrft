@@ -35,9 +35,21 @@ test('Hyperlinks editor extension emits opaque activation data for a plugin mark
   }
   class FakePluginKey {
     constructor(public readonly name: string) {}
+    getState(state: any) { return state[this.name] }
   }
   class FakePlugin {
     constructor(public readonly spec: any) {}
+  }
+  const decorationCalls: any[] = []
+  const Decoration = {
+    inline: (from: number, to: number, attrs: unknown) => {
+      const value = { from, to, attrs }
+      decorationCalls.push(value)
+      return value
+    },
+  }
+  const DecorationSet = {
+    create: (_doc: unknown, values: unknown[]) => ({ values }),
   }
   const fakeWindow = { merdEditorPlugins: registered }
   Object.defineProperty(globalThis, 'window', { configurable: true, value: fakeWindow })
@@ -56,10 +68,21 @@ test('Hyperlinks editor extension emits opaque activation data for a plugin mark
       } },
       Plugin: FakePlugin,
       PluginKey: FakePluginKey,
+      Decoration,
+      DecorationSet,
       getDocumentContext: () => ({ pageId: 'page-1' }),
       send: (messageType: string, data: unknown) => messages.push([messageType, data]),
     })[0]
     const proseMirrorPlugin = extension.config.addProseMirrorPlugins()[0]
+    const linkDoc = {
+      descendants: (visit: (node: unknown, position: number) => void) => visit({
+        isText: true,
+        nodeSize: 4,
+        marks: [mark],
+      }, 2),
+    }
+    const decorations = proseMirrorPlugin.spec.state.init(null, { doc: linkDoc })
+    assert.equal(decorations.values[0].attrs.class, 'merd-hyperlink-link')
     const lifecycle = proseMirrorPlugin.spec.view(view)
     const event = {
       button: 0,
@@ -79,6 +102,20 @@ test('Hyperlinks editor extension emits opaque activation data for a plugin mark
         pageId: 'page-1',
       },
     ]])
+
+    mark.attrs.data = { kind: 'anchor', anchorId: 'anchor-1', name: 'Main theorem' }
+    const bookmarkDecorations = proseMirrorPlugin.spec.state.init(null, { doc: linkDoc })
+    assert.equal(bookmarkDecorations.values[0].attrs.class, 'merd-hyperlink-bookmark')
+    listeners.get('click')?.(event)
+    assert.equal(messages.length, 1)
+    assert.equal(decorationCalls.length, 2)
+
+    const css = readFileSync(join(
+      process.cwd(), '..', 'MERD.Plugins', 'MERD.Plugin.Hyperlinks',
+      'bundle', 'editor', 'hyperlinks.css',
+    ), 'utf8')
+    assert.match(css, /\.merd-hyperlink-link/u)
+    assert.match(css, /\.merd-hyperlink-bookmark/u)
     lifecycle.destroy()
     assert.equal(listeners.has('click'), false)
   } finally {

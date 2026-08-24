@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text;
 using MERD.Kernel;
 using MERD.Plugin.SDK;
 
@@ -110,6 +111,9 @@ public static class HyperlinkPayload
         => string.IsNullOrWhiteSpace(value)
             ? string.Empty
             : string.Join(' ', value.Trim().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    public static string NormalizeNameKey(string? value)
+        => NormalizeName(value).Normalize(NormalizationForm.FormKC).ToUpperInvariant();
 
     private static PluginValidationResult ValidateAnchor(JsonElement root)
     {
