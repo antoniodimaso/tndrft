@@ -46,7 +46,98 @@ internal sealed class MerdPluginContextFactory(
             new Logger(pluginId, errors, diagnosticLog),
             new Clock(clock),
             CancellationToken.None,
-            packagePath is null ? null : new PackageAssetHost(packagePath));
+            packagePath is null ? null : new PackageAssetHost(packagePath),
+            new LazyDocumentHost(session));
+
+    private sealed class LazyDocumentHost(DocumentSession session) : IPluginLazyDocumentCapability
+    {
+        public ValueTask<PluginDocumentOutline> GetOutlineAsync(CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var snapshot = session.Snapshot;
+            return ValueTask.FromResult(new PluginDocumentOutline(
+                snapshot.DocumentId,
+                snapshot.Title,
+                snapshot.Revision,
+                session.CurrentPageNodeId,
+                snapshot.Document.Nodes.Select(ToOutline).ToImmutableArray()));
+        }
+
+        public ValueTask<PluginDocumentPageSnapshot?> GetPageAsync(
+            Guid pageNodeId,
+            CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!session.Index.TryGetNode(pageNodeId, out var node) || node?.Page is null)
+                return ValueTask.FromResult<PluginDocumentPageSnapshot?>(null);
+
+            var annotations = ImmutableArray.CreateBuilder<PluginInlineAnnotationSnapshot>();
+            var page = new PluginDocumentPageSnapshot(
+                session.Snapshot.DocumentId,
+                pageNodeId,
+                session.Snapshot.Revision,
+                ToPageSnapshot(node, annotations),
+                annotations.ToImmutable());
+            return ValueTask.FromResult<PluginDocumentPageSnapshot?>(page);
+        }
+
+        private static PluginDocumentOutlineNode ToOutline(DocumentNode node)
+            => new(
+                node.Id,
+                node.Title,
+                node.IsPage ? PluginDocumentNodeKind.Page : PluginDocumentNodeKind.Section,
+                node.Page?.Id,
+                node.Children.Select(ToOutline).ToImmutableArray());
+
+        private static PluginDocumentNodeSnapshot ToPageSnapshot(
+            DocumentNode node,
+            ImmutableArray<PluginInlineAnnotationSnapshot>.Builder annotations)
+            => new(
+                node.Id,
+                node.Title,
+                PluginDocumentNodeKind.Page,
+                node.Page!.Id,
+                CollectPluginContent(node, annotations),
+                []);
+
+        private static ImmutableArray<PluginContentSnapshot> CollectPluginContent(
+            DocumentNode pageNode,
+            ImmutableArray<PluginInlineAnnotationSnapshot>.Builder annotations)
+        {
+            var result = ImmutableArray.CreateBuilder<PluginContentSnapshot>();
+            foreach (var block in pageNode.Page!.Blocks)
+            {
+                if (block is PluginBlock plugin)
+                    result.Add(new PluginContentSnapshot(plugin.Id, plugin.PluginId, plugin.TypeId,
+                        plugin.SchemaVersion, plugin.Data, plugin.AssetIds, Inline: false));
+                else if (block is ParagraphBlock paragraph)
+                    AddInline(paragraph.Runs, pageNode.Id, pageNode.Page.Id, result, annotations);
+                else if (block is ListBlock list)
+                    foreach (var item in list.Items)
+                        AddInline(item.Runs, pageNode.Id, pageNode.Page.Id, result, annotations);
+            }
+            return result.ToImmutable();
+        }
+
+        private static void AddInline(
+            IEnumerable<InlineRun> runs,
+            Guid pageNodeId,
+            Guid pageContentId,
+            ImmutableArray<PluginContentSnapshot>.Builder result,
+            ImmutableArray<PluginInlineAnnotationSnapshot>.Builder annotations)
+        {
+            foreach (var run in runs)
+            {
+                if (run.PluginContent is { } plugin)
+                    result.Add(new PluginContentSnapshot(run.Id, plugin.PluginId, plugin.TypeId,
+                        plugin.SchemaVersion, plugin.Data, plugin.AssetIds, Inline: true));
+                foreach (var mark in run.Marks.IsDefault ? [] : run.Marks)
+                    annotations.Add(new PluginInlineAnnotationSnapshot(
+                        mark.Id, pageNodeId, pageContentId, run.Id, run.Text,
+                        mark.PluginId, mark.TypeId, mark.SchemaVersion, mark.Payload));
+            }
+        }
+    }
 
     private sealed class DocumentHost : IPluginDocumentCapability, IDisposable
     {

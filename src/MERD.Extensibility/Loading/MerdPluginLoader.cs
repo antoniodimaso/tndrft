@@ -508,7 +508,7 @@ public sealed class MerdPluginLoader : IAsyncDisposable
     {
         object[] capabilities =
         [
-            context.Documents, context.Editor, context.Assets, context.Interactions,
+            context.Documents, context.LazyDocuments!, context.Editor, context.Assets, context.Interactions,
             context.Settings, context.Logger, context.Clock
         ];
         foreach (var capability in capabilities.Distinct(ReferenceEqualityComparer.Instance).Reverse())

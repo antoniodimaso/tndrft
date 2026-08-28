@@ -13,7 +13,8 @@ public sealed record PluginContext(
     IPluginLogger Logger,
     IPluginClock Clock,
     CancellationToken ShutdownToken,
-    IPluginPackageAssetCapability? PackageAssets = null);
+    IPluginPackageAssetCapability? PackageAssets = null,
+    IPluginLazyDocumentCapability? LazyDocuments = null);
 
 public interface IPluginDocumentCapability
 {
@@ -64,6 +65,47 @@ public sealed record PluginDocumentSnapshot(
     ImmutableArray<PluginDocumentNodeSnapshot> Nodes,
     ImmutableArray<PluginDocumentStateSnapshot> States,
     ImmutableArray<PluginInlineAnnotationSnapshot> InlineAnnotations = default);
+
+/// <summary>Optional SDK 2.1 access to document metadata and one page at a time.</summary>
+public interface IPluginLazyDocumentCapability
+{
+    ValueTask<PluginDocumentOutline> GetOutlineAsync(CancellationToken cancellationToken = default);
+    ValueTask<PluginDocumentPageSnapshot?> GetPageAsync(Guid pageNodeId, CancellationToken cancellationToken = default);
+}
+
+public sealed record PluginDocumentOutline(
+    Guid DocumentId,
+    string Title,
+    long Revision,
+    Guid? CurrentPageNodeId,
+    ImmutableArray<PluginDocumentOutlineNode> Nodes);
+
+public sealed record PluginDocumentOutlineNode(
+    Guid NodeId,
+    string Title,
+    PluginDocumentNodeKind Kind,
+    Guid? PageContentId,
+    ImmutableArray<PluginDocumentOutlineNode> Children);
+
+public sealed record PluginDocumentPageSnapshot(
+    Guid DocumentId,
+    Guid PageNodeId,
+    long Revision,
+    PluginDocumentNodeSnapshot Page,
+    ImmutableArray<PluginInlineAnnotationSnapshot> InlineAnnotations = default);
+
+public static class PluginDocumentRevision
+{
+    public static bool IsCurrent(long resultRevision, long currentRevision)
+        => resultRevision == currentRevision;
+
+    public static void EnsureCurrent(long resultRevision, long currentRevision)
+    {
+        if (!IsCurrent(resultRevision, currentRevision))
+            throw new InvalidOperationException(
+                $"The plug-in document result belongs to revision {resultRevision}, but revision {currentRevision} is current.");
+    }
+}
 
 public sealed record PluginDocumentNodeSnapshot(
     Guid NodeId,
