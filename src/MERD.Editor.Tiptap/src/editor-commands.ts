@@ -12,6 +12,7 @@ export function executeEditorCommand(
   status: () => JsonRecord,
   refreshMetrics: () => void,
   sendPluginMessage: PluginMessageSender = () => {},
+  publishStatus: () => void = () => send('statusChanged', status()),
 ): void {
   const chain = editor.chain().focus()
   switch (command) {
@@ -69,7 +70,7 @@ export function executeEditorCommand(
     case 'removePluginInlineMark': removePluginMark(editor, argument); break
     case 'revealAnnotation': revealAnnotation(editor, argument); break
   }
-  send('statusChanged', status())
+  publishStatus()
 }
 
 function toggleSelectionMark(editor: Editor, chain: any, markName: string): void {

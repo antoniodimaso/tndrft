@@ -19,37 +19,46 @@ export function collectEditorStatus(
   textMetrics: EditorTextMetrics,
 ): Record<string, unknown> {
   const samples = formattingSamples(editor)
-  const mixedFormatting: string[] = []
-  const common = <T>(name: string, values: T[]): T | null => {
-    const first = values[0]
-    if (values.some(value => !Object.is(value, first))) {
-      mixedFormatting.push(name)
-      return null
+  const first = samples[0]
+  const mixedFormatting = new Set<keyof FormattingSample>()
+  if (first) {
+    for (let index = 1; index < samples.length; index += 1) {
+      const sample = samples[index]
+      if (!sample) continue
+      for (const name of formattingKeys) {
+        if (!Object.is(sample[name], first[name])) mixedFormatting.add(name)
+      }
     }
-    return first ?? null
   }
+  const common = <K extends keyof FormattingSample>(name: K): FormattingSample[K] | null =>
+    first && !mixedFormatting.has(name) ? first[name] : null
   return {
     pageId,
     wordCount: textMetrics.wordCount,
     characterCount: textMetrics.characterCount,
     canUndo: editor.can().undo(),
     canRedo: editor.can().redo(),
-    bold: common('bold', samples.map(sample => sample.bold)),
-    italic: common('italic', samples.map(sample => sample.italic)),
-    underline: common('underline', samples.map(sample => sample.underline)),
-    strike: common('strike', samples.map(sample => sample.strike)),
-    paragraphRole: common('paragraphRole', samples.map(sample => sample.paragraphRole)),
-    fontFamily: common('fontFamily', samples.map(sample => sample.fontFamily)),
-    fontSize: common('fontSize', samples.map(sample => sample.fontSize)),
-    foreground: common('foreground', samples.map(sample => sample.foreground)),
-    highlight: common('highlight', samples.map(sample => sample.highlight)),
-    alignment: common('alignment', samples.map(sample => sample.alignment)),
-    bulletList: common('bulletList', samples.map(sample => sample.bulletList)),
-    orderedList: common('orderedList', samples.map(sample => sample.orderedList)),
-    mixedFormatting,
+    bold: common('bold'),
+    italic: common('italic'),
+    underline: common('underline'),
+    strike: common('strike'),
+    paragraphRole: common('paragraphRole'),
+    fontFamily: common('fontFamily'),
+    fontSize: common('fontSize'),
+    foreground: common('foreground'),
+    highlight: common('highlight'),
+    alignment: common('alignment'),
+    bulletList: common('bulletList'),
+    orderedList: common('orderedList'),
+    mixedFormatting: [...mixedFormatting],
     zoomFactor,
   }
 }
+
+const formattingKeys: (keyof FormattingSample)[] = [
+  'bold', 'italic', 'underline', 'strike', 'paragraphRole', 'fontFamily',
+  'fontSize', 'foreground', 'highlight', 'alignment', 'bulletList', 'orderedList',
+]
 
 type FormattingSample = {
   bold: boolean
@@ -68,8 +77,9 @@ type FormattingSample = {
 
 function formattingSamples(editor: Editor): FormattingSample[] {
   const { doc, selection, storedMarks } = editor.state
+  const styleCache = new WeakMap<Element, ComputedTextStyle>()
   if (selection.empty) {
-    return [sampleAt(editor, selection.$from, storedMarks ?? selection.$from.marks())]
+    return [sampleAt(editor, selection.$from, storedMarks ?? selection.$from.marks(), styleCache)]
   }
 
   const samples: FormattingSample[] = []
@@ -78,18 +88,23 @@ function formattingSamples(editor: Editor): FormattingSample[] {
     const from = Math.max(selection.from, position)
     const to = Math.min(selection.to, position + node.nodeSize)
     if (to <= from) return
-    samples.push(sampleAt(editor, doc.resolve(position), node.marks))
+    samples.push(sampleAt(editor, doc.resolve(position), node.marks, styleCache))
   })
   return samples.length > 0
     ? samples
-    : [sampleAt(editor, selection.$from, storedMarks ?? selection.$from.marks())]
+    : [sampleAt(editor, selection.$from, storedMarks ?? selection.$from.marks(), styleCache)]
 }
 
-function sampleAt(editor: Editor, position: ResolvedPos, marks: readonly Mark[]): FormattingSample {
+function sampleAt(
+  editor: Editor,
+  position: ResolvedPos,
+  marks: readonly Mark[],
+  styleCache: WeakMap<Element, ComputedTextStyle>,
+): FormattingSample {
   const block = blockContext(position)
   const textStyle = marks.find(mark => mark.type.name === 'textStyle')?.attrs ?? {}
   const highlight = marks.find(mark => mark.type.name === 'highlight')?.attrs ?? null
-  const defaults = effectiveTextDefaults(editor, position.pos, block.paragraphRole)
+  const defaults = effectiveTextDefaults(editor, position.pos, block.paragraphRole, styleCache)
   return {
     bold: marks.some(mark => mark.type.name === 'bold'),
     italic: marks.some(mark => mark.type.name === 'italic'),
@@ -134,21 +149,37 @@ function effectiveTextDefaults(
   editor: Editor,
   position: number,
   paragraphRole: string,
+  styleCache: WeakMap<Element, ComputedTextStyle>,
 ): { fontFamily: string, fontSize: number, foreground: string } {
   const fallback = roleDefaults(paragraphRole)
   try {
     const dom = editor.view.domAtPos(Math.max(0, Math.min(position, editor.state.doc.content.size))).node
     const element = dom instanceof HTMLElement ? dom : dom.parentElement
     if (!element) return fallback
-    const style = window.getComputedStyle(element)
+    let style = styleCache.get(element)
+    if (!style) {
+      const computed = window.getComputedStyle(element)
+      style = {
+        fontFamily: normalizedFontFamily(computed.fontFamily),
+        fontSize: cssFontSizeInPoints(computed.fontSize),
+        foreground: normalizedColor(computed.color),
+      }
+      styleCache.set(element, style)
+    }
     return {
-      fontFamily: normalizedFontFamily(style.fontFamily) ?? fallback.fontFamily,
-      fontSize: cssFontSizeInPoints(style.fontSize) ?? fallback.fontSize,
-      foreground: normalizedColor(style.color) ?? fallback.foreground,
+      fontFamily: style.fontFamily ?? fallback.fontFamily,
+      fontSize: style.fontSize ?? fallback.fontSize,
+      foreground: style.foreground ?? fallback.foreground,
     }
   } catch {
     return fallback
   }
+}
+
+type ComputedTextStyle = {
+  fontFamily: string | null
+  fontSize: number | null
+  foreground: string | null
 }
 
 function roleDefaults(role: string): { fontFamily: string, fontSize: number, foreground: string } {

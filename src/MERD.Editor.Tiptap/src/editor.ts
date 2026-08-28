@@ -93,6 +93,7 @@ if (!editorElement) throw new Error('MERD editor host element was not found.')
 
 let textMetrics: EditorTextMetrics = { wordCount: 0, characterCount: 0 }
 let metricsController: EditorMetricsController | null = null
+let statusFrame: number | null = null
 const editorIndent = '  '
 
 function handleEditorTab(view: any, event: KeyboardEvent): boolean {
@@ -153,22 +154,38 @@ const editor = new Editor({
       send('dirty', { pageId: currentPageId, status: status() })
     }
   },
-  onSelectionUpdate: () => send('statusChanged', status()),
-  onFocus: () => send('statusChanged', status()),
-  onBlur: () => send('statusChanged', status()),
+  onSelectionUpdate: () => publishStatus(),
+  onFocus: () => publishStatus(),
+  onBlur: () => publishStatus(),
 })
 
 metricsController = new EditorMetricsController(
   () => collectTextMetrics(editor),
   metrics => {
     textMetrics = metrics
-    send('statusChanged', status())
+    publishStatus()
   },
 )
 metricsController.refreshNow(false)
 
 function status(): JsonRecord {
   return collectEditorStatus(editor, currentPageId, zoomFactor, textMetrics)
+}
+
+function publishStatus(): void {
+  if (statusFrame !== null) return
+  statusFrame = window.requestAnimationFrame(() => {
+    statusFrame = null
+    send('statusChanged', status())
+  })
+}
+
+function publishStatusImmediately(): void {
+  if (statusFrame !== null) {
+    window.cancelAnimationFrame(statusFrame)
+    statusFrame = null
+  }
+  send('statusChanged', status())
 }
 
 function refreshTextMetrics(): void {
@@ -245,7 +262,7 @@ function setDocument(payload: JsonRecord): void {
   }
   refreshTextMetrics()
   refreshEditorAfterDocumentLoad()
-  send('statusChanged', status())
+  publishStatusImmediately()
   window.dispatchEvent(new CustomEvent('merd:document-loaded', { detail: { pageId: currentPageId } }))
 }
 
@@ -310,7 +327,7 @@ function receive(message: EditorEnvelope): void {
           suppressUpdates = false
         }
         refreshTextMetrics()
-        send('statusChanged', status())
+        publishStatusImmediately()
         break
       case 'executeCommand':
         executeEditorCommand(
@@ -321,13 +338,14 @@ function receive(message: EditorEnvelope): void {
           status,
           refreshTextMetrics,
           sendPluginMessage,
+          publishStatusImmediately,
         )
         break
       case 'setTheme': setTheme(payload); break
       case 'setZoom':
         zoomFactor = Math.max(.25, Math.min(2, safeNumber(payload.zoomFactor, 1)))
         document.documentElement.style.setProperty('--zoom', String(zoomFactor))
-        send('statusChanged', status())
+        publishStatusImmediately()
         break
       case 'focus': editor.commands.focus(); break
       case 'insertContent':
