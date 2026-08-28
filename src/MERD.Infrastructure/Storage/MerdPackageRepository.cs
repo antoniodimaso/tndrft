@@ -103,7 +103,7 @@ public sealed class MerdPackageRepository(
                 var temporaryCompaction = Path.Combine(directory, $".{Path.GetFileName(fullPath)}.{Guid.NewGuid():N}.compact.tmp");
                 try
                 {
-                    await MerdV12Container.CompactAsync(temporaryCompaction, temporaryCompaction, project, revision: 0, cancellationToken).ConfigureAwait(false);
+                    await MerdV12Container.CompactAsync(temporaryCompaction, project, revision: 0, cancellationToken).ConfigureAwait(false);
                     ReplaceAtomically(temporaryCompaction, fullPath, backupPath: null);
                 }
                 finally { TryDelete(temporaryCompaction); }
@@ -123,6 +123,23 @@ public sealed class MerdPackageRepository(
             return new ProjectSaveResult(RebindV12PackageAssets(project, fullPath));
         }
         finally { TryDelete(temporaryPackage); }
+    }
+
+    public static async Task CompactAsync(string path, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        var fullPath = Path.GetFullPath(path);
+        if (!MerdV12Container.LooksLikeV12(fullPath))
+            throw new InvalidDataException("Only v12 packages can be compacted.");
+        var project = await MerdV12Container.LoadAsync(fullPath, cancellationToken).ConfigureAwait(false);
+        var directory = Path.GetDirectoryName(fullPath) ?? throw new InvalidOperationException("Invalid package path.");
+        var temporary = Path.Combine(directory, $".{Path.GetFileName(fullPath)}.{Guid.NewGuid():N}.compact.tmp");
+        try
+        {
+            await MerdV12Container.CompactAsync(temporary, project, revision: 0, cancellationToken).ConfigureAwait(false);
+            ReplaceAtomically(temporary, fullPath, backupPath: null);
+        }
+        finally { TryDelete(temporary); }
     }
 
     private async Task<ProjectSaveResult> SaveV11Async(

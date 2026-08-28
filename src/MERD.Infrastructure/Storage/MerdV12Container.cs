@@ -106,7 +106,7 @@ internal static class MerdV12Container
             return;
         }
 
-        await using var stream = new FileStream(fullPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read,
+        await using var stream = new FileStream(fullPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None,
             BufferSize, FileOptions.Asynchronous | FileOptions.RandomAccess | FileOptions.WriteThrough);
         await WriteHeaderAsync(stream, project.Document.Id, cancellationToken).ConfigureAwait(false);
         await AppendCommitAsync(stream, null, project, revision, cancellationToken).ConfigureAwait(false);
@@ -126,7 +126,7 @@ internal static class MerdV12Container
             throw new InvalidDataException("The v12 package belongs to another document.");
         await read.DisposeAsync().ConfigureAwait(false);
 
-        await using var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read,
+        await using var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None,
             BufferSize, FileOptions.Asynchronous | FileOptions.RandomAccess | FileOptions.WriteThrough);
         stream.SetLength(state.ValidEndOffset);
         stream.Position = state.ValidEndOffset;
@@ -134,7 +134,6 @@ internal static class MerdV12Container
     }
 
     public static async Task CompactAsync(
-        string sourcePath,
         string temporaryPath,
         MerdProject project,
         long revision,
