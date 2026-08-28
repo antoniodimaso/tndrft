@@ -13,7 +13,8 @@ public sealed class DocumentService(
     IErrorHandler? errors = null,
     IDocumentRecoveryService? recovery = null,
     DocumentOperationGate? operations = null,
-    IApplicationDispatcher? dispatcher = null)
+    IApplicationDispatcher? dispatcher = null,
+    IProjectPackagePublisher? publisher = null)
 {
     private readonly DocumentOperationGate _operations = operations ?? new DocumentOperationGate();
     private readonly IApplicationDispatcher _dispatcher = dispatcher ?? InlineApplicationDispatcher.Instance;
@@ -33,7 +34,8 @@ public sealed class DocumentService(
         {
             return await _operations.RunAsync(async token =>
             {
-                var project = await repository.LoadAsync(path, token).ConfigureAwait(false);
+                var project = session.TryRecoverWorkingCopy(path)
+                    ?? await repository.LoadAsync(path, token).ConfigureAwait(false);
                 var validationErrors = DomainRules.Validate(project);
                 if (validationErrors.Count != 0)
                 {
@@ -53,7 +55,8 @@ public sealed class DocumentService(
         catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
         {
             errors?.Report(exception, "open a MERD document", notifyUser: false);
-            return OperationResult.Failure<MerdProject>("Could not open the document.");
+            return OperationResult.Failure<MerdProject>(
+                exception is InvalidDataException ? exception.Message : "Could not open the document.");
         }
     }
 
@@ -76,6 +79,7 @@ public sealed class DocumentService(
                     var snapshot = session.CreatePersistenceProjection();
                     snapshot = DocumentAssetReferences.RemoveUnreferenced(snapshot);
                     snapshot = snapshot.WithDocument(snapshot.Document.WithModifiedUtc(modifiedUtc));
+                    session.CommitWorkingCopy(snapshot);
                     return (SavedChangeVersion: savedChangeVersion, Snapshot: snapshot);
                 }, token).ConfigureAwait(false);
 
@@ -85,7 +89,24 @@ public sealed class DocumentService(
                     return OperationResult.Failure(string.Join(Environment.NewLine, validationErrors));
                 }
 
-                var saveResult = await repository.SaveAsync(targetPath, saveState.Snapshot, token).ConfigureAwait(false);
+                await SetPackageStatusAsync(PackagePublicationStatus.Updating, token).ConfigureAwait(false);
+                ProjectSaveResult saveResult;
+                try
+                {
+                    saveResult = publisher is null
+                        ? await repository.SaveAsync(targetPath, saveState.Snapshot, token).ConfigureAwait(false)
+                        : await publisher.PublishAsync(targetPath, saveState.Snapshot, saveState.SavedChangeVersion, token).ConfigureAwait(false);
+                }
+                catch
+                {
+                    await SetPackageStatusAsync(PackagePublicationStatus.Error, token).ConfigureAwait(false);
+                    throw;
+                }
+                await SetPackageStatusAsync(
+                    session.ChangeVersion == saveState.SavedChangeVersion
+                        ? PackagePublicationStatus.Updated
+                        : PackagePublicationStatus.NotUpdated,
+                    token).ConfigureAwait(false);
                 await _dispatcher.InvokeAsync(
                     () => session.MarkSaved(
                         targetPath, modifiedUtc, saveState.SavedChangeVersion, saveResult.Project),
@@ -114,4 +135,9 @@ public sealed class DocumentService(
             return OperationResult.Failure("Could not save the document.");
         }
     }
+
+    private Task SetPackageStatusAsync(
+        PackagePublicationStatus status,
+        CancellationToken cancellationToken)
+        => _dispatcher.InvokeAsync(() => session.SetPackageStatus(status), cancellationToken);
 }

@@ -16,6 +16,7 @@ public sealed class DocumentSession
     private readonly DocumentQueries _queries;
     private readonly DocumentSelectionState _selection = new();
     private readonly DocumentLifecycle _lifecycle;
+    private readonly IProjectWorkspace? _workspace;
 
     public DocumentIndex Index => _queries.Index;
     public DocumentSnapshot Snapshot => _queries.Snapshot;
@@ -24,25 +25,28 @@ public sealed class DocumentSession
     public DateTimeOffset LastChangedUtc => _lifecycle.LastChangedUtc;
     public Guid? CurrentPageNodeId => _selection.CurrentPageNodeId;
     public long ChangeVersion => _store.Revision;
+    public PackagePublicationStatus PackageStatus { get; private set; } = PackagePublicationStatus.WorkingCopySaved;
 
     public event EventHandler? StateChanged;
     public event EventHandler? ProjectChanged;
     public event EventHandler? StructureChanged;
     public event EventHandler<DocumentChangedEventArgs>? DocumentChanged;
 
-    public DocumentSession(IClock? clock = null)
+    public DocumentSession(IClock? clock = null, IProjectWorkspace? workspace = null)
     {
         _clock = clock ?? new UtcClock();
         _store = new DocumentStore(MerdProject.CreateNew());
         _commands = new DocumentCommandDispatcher(_store, _clock);
         _queries = new DocumentQueries(_store);
         _lifecycle = new DocumentLifecycle(_clock);
+        _workspace = workspace;
         _selection.Reset(_store.Project, _store.Index);
     }
 
     public void LoadDocument(MerdProject project, string? path, bool isDirty)
     {
         ArgumentNullException.ThrowIfNull(project);
+        _workspace?.Open(path, project, _store.Revision + 1);
         _store.Replace(project);
         _selection.Reset(project, _store.Index);
         _lifecycle.Replaced(path, isDirty);
@@ -53,6 +57,21 @@ public sealed class DocumentSession
     internal MerdProject CreatePersistenceProjection()
         => DocumentLifecycle.CreatePersistenceProjection(_store.Project, _selection.CurrentPageNodeId);
 
+    internal void CommitWorkingCopy(MerdProject projection)
+    {
+        ArgumentNullException.ThrowIfNull(projection);
+        _workspace?.Commit(projection, _store.Revision);
+    }
+
+    internal MerdProject? TryRecoverWorkingCopy(string path)
+        => _workspace?.TryRecover(path);
+
+    internal void SetPackageStatus(PackagePublicationStatus status)
+    {
+        PackageStatus = status;
+        StateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     public void NotifyPendingEditorChanges()
     {
         _lifecycle.Changed();
@@ -62,14 +81,38 @@ public sealed class DocumentSession
     public OperationResult SelectPage(Guid pageNodeId)
     {
         var result = _selection.Select(_store.Index, pageNodeId, out var changed);
-        if (result.Succeeded && changed) StateChanged?.Invoke(this, EventArgs.Empty);
+        if (result.Succeeded && changed)
+        {
+            _workspace?.SetActivePage(_selection.CurrentPageNodeId);
+            StateChanged?.Invoke(this, EventArgs.Empty);
+        }
         return result;
     }
 
     public OperationResult<T> Execute<T>(IDocumentCommand<T> command, long? expectedRevision = null)
     {
+        var previousProject = _store.Project;
+        var previousRevision = _store.Revision;
+        var previousIndex = _store.Index;
         var result = _commands.Execute(command, expectedRevision, out var change);
         if (!result.Succeeded || change is null) return result;
+
+        try
+        {
+            _workspace?.Commit(_store.Project, _store.Revision);
+        }
+        catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
+        {
+            _store.Restore(previousProject, previousRevision, previousIndex);
+            return OperationResult.Failure<T>(
+                $"Could not commit the document change: {exception.Message}",
+                new OperationError(
+                    "document.workspace-commit-failed",
+                    "The document change could not be committed to the local workspace.",
+                    "commit",
+                    nameof(DocumentSession),
+                    DocumentId: previousProject.Document.Id));
+        }
 
         _lifecycle.Changed();
         if (command.ChangesStructure)
@@ -88,9 +131,10 @@ public sealed class DocumentSession
         long savedChangeVersion,
         MerdProject persistedProject)
     {
-        _store.RebindPersistedAssets(persistedProject);
         var savedCurrentRevision = _store.Revision == savedChangeVersion;
+        _store.RebindPersistedAssets(persistedProject);
         _store.MarkSaved(modifiedUtc, savedChangeVersion);
+        if (savedCurrentRevision) _workspace?.MarkPackagePublished(path, savedChangeVersion);
         _lifecycle.Saved(path, savedCurrentRevision);
         StateChanged?.Invoke(this, EventArgs.Empty);
     }

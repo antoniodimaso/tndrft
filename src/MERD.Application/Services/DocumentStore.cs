@@ -69,4 +69,14 @@ internal sealed class DocumentStore
         _project = _project.WithAssets(assets.ToImmutable());
         _snapshot = null;
     }
+
+    public void Restore(MerdProject project, long revision, DocumentIndex index)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(index);
+        _project = project;
+        Revision = revision;
+        Index = index;
+        _snapshot = null;
+    }
 }
