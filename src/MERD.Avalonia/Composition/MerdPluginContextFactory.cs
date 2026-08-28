@@ -30,13 +30,15 @@ internal sealed class MerdPluginContextFactory(
     IDiagnosticLog diagnosticLog,
     IClock clock)
 {
+    private readonly SnapshotCache _snapshotCache = new();
+
     public PluginContext Create(string pluginId)
         => Create(pluginId, null);
 
     public PluginContext Create(string pluginId, string? packagePath)
         => new(
             pluginId,
-            new DocumentHost(pluginId, session, structure, stateCoordinator, navigator),
+            new DocumentHost(pluginId, session, structure, stateCoordinator, navigator, _snapshotCache),
             new EditorHost(pluginId, session, editor, editorHost),
             new AssetHost(session, assets),
             new InteractionHost(messages, files, toolPanels),
@@ -53,6 +55,7 @@ internal sealed class MerdPluginContextFactory(
         private readonly DocumentStructureService _structure;
         private readonly IDocumentStateCoordinator _stateCoordinator;
         private readonly IMerdWorkspaceNavigator _navigator;
+        private readonly SnapshotCache _snapshotCache;
         private long _observedRevision;
         private bool _disposed;
 
@@ -61,13 +64,15 @@ internal sealed class MerdPluginContextFactory(
             DocumentSession session,
             DocumentStructureService structure,
             IDocumentStateCoordinator stateCoordinator,
-            IMerdWorkspaceNavigator navigator)
+            IMerdWorkspaceNavigator navigator,
+            SnapshotCache snapshotCache)
         {
             _pluginId = pluginId;
             _session = session;
             _structure = structure;
             _stateCoordinator = stateCoordinator;
             _navigator = navigator;
+            _snapshotCache = snapshotCache;
             _observedRevision = session.Snapshot.Revision;
             _session.DocumentChanged += OnDocumentChanged;
             _session.ProjectChanged += OnProjectChanged;
@@ -78,17 +83,25 @@ internal sealed class MerdPluginContextFactory(
         public ValueTask<PluginDocumentSnapshot> GetSnapshotAsync(CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var snapshot = _session.Snapshot;
-            var annotations = ImmutableArray.CreateBuilder<PluginInlineAnnotationSnapshot>();
-            return ValueTask.FromResult(new PluginDocumentSnapshot(
-                snapshot.DocumentId,
-                snapshot.Title,
-                snapshot.Revision,
-                _session.CurrentPageNodeId,
-                snapshot.Document.Nodes.Select(node => ToSnapshot(node, annotations)).ToImmutableArray(),
-                snapshot.Document.PluginStates.Select(state => new PluginDocumentStateSnapshot(
-                    state.PluginId, state.TypeId, state.SchemaVersion, state.Data, state.AssetIds)).ToImmutableArray(),
-                annotations.ToImmutable()));
+            lock (_snapshotCache.Gate)
+            {
+                var snapshot = _session.Snapshot;
+                if (_snapshotCache.Value is not null && _snapshotCache.Revision == snapshot.Revision)
+                    return ValueTask.FromResult(_snapshotCache.Value);
+
+                var annotations = ImmutableArray.CreateBuilder<PluginInlineAnnotationSnapshot>();
+                _snapshotCache.Value = new PluginDocumentSnapshot(
+                    snapshot.DocumentId,
+                    snapshot.Title,
+                    snapshot.Revision,
+                    _session.CurrentPageNodeId,
+                    snapshot.Document.Nodes.Select(node => ToSnapshot(node, annotations)).ToImmutableArray(),
+                    snapshot.Document.PluginStates.Select(state => new PluginDocumentStateSnapshot(
+                        state.PluginId, state.TypeId, state.SchemaVersion, state.Data, state.AssetIds)).ToImmutableArray(),
+                    annotations.ToImmutable());
+                _snapshotCache.Revision = snapshot.Revision;
+                return ValueTask.FromResult(_snapshotCache.Value);
+            }
         }
 
         public ValueTask<PluginOperationResult> ExecuteAsync(
@@ -191,6 +204,7 @@ internal sealed class MerdPluginContextFactory(
 
         private void OnDocumentChanged(object? sender, DocumentChangedEventArgs args)
         {
+            InvalidateSnapshotCache();
             _observedRevision = args.Revision;
             Changed?.Invoke(this, new PluginDocumentChangedEventArgs(new PluginDocumentChangeSet(
                 args.PreviousRevision, args.Revision,
@@ -201,6 +215,7 @@ internal sealed class MerdPluginContextFactory(
 
         private void OnProjectChanged(object? sender, EventArgs args)
         {
+            InvalidateSnapshotCache();
             var revision = _session.Snapshot.Revision;
             var previousRevision = _observedRevision;
             _observedRevision = revision;
@@ -214,6 +229,11 @@ internal sealed class MerdPluginContextFactory(
                 ImmutableHashSet.Create<string>(StringComparer.Ordinal),
                 StructureChanged: true,
                 AffectsEntireDocument: true)));
+        }
+
+        private void InvalidateSnapshotCache()
+        {
+            _snapshotCache.Invalidate();
         }
 
         public void Dispose()
@@ -289,6 +309,22 @@ internal sealed class MerdPluginContextFactory(
                         mark.SchemaVersion,
                         mark.Payload));
                 }
+            }
+        }
+    }
+
+    private sealed class SnapshotCache
+    {
+        public object Gate { get; } = new();
+        public PluginDocumentSnapshot? Value { get; set; }
+        public long Revision { get; set; } = -1;
+
+        public void Invalidate()
+        {
+            lock (Gate)
+            {
+                Value = null;
+                Revision = -1;
             }
         }
     }
