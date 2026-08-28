@@ -101,6 +101,23 @@ internal static class SqliteProjectDatabase
         return MerdProject.Rehydrate(document, assets.Values);
     }
 
+    public static PageContent? LoadPage(string databasePath, Guid pageNodeId)
+    {
+        using var connection = Open(databasePath, readOnly: true);
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT id, settings_json, blocks_json, extension_json FROM pages WHERE node_id = $node;";
+        command.Parameters.AddWithValue("$node", pageNodeId.ToString("D"));
+        using var reader = command.ExecuteReader();
+        if (!reader.Read()) return null;
+        return PersistenceProjectV10Mapper.ToDomain(new PersistencePageV10
+        {
+            Id = Guid.Parse(reader.GetString(0)),
+            Settings = Deserialize<PersistencePageSettingsV10>(reader.GetString(1), "page settings"),
+            Blocks = Deserialize<List<PersistenceBlockV10>>(reader.GetString(2), "page blocks"),
+            ExtensionData = DeserializeExtensionData(reader.IsDBNull(3) ? null : reader.GetString(3))
+        });
+    }
+
     public static void Backup(string sourceDatabasePath, string destinationDatabasePath)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(destinationDatabasePath))!);

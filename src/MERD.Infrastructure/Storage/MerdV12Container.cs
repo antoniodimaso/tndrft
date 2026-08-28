@@ -640,19 +640,82 @@ internal sealed class MerdV12AssetContent(
 
     public async ValueTask<Stream> OpenReadAsync(CancellationToken cancellationToken = default)
     {
-        var bytes = await File.ReadAllBytesAsync(packagePath, cancellationToken).ConfigureAwait(false);
-        using var memory = new MemoryStream(bytes, writable: false);
-        memory.Position = reference.Offset;
+        var file = new FileStream(packagePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite,
+            64 * 1024, FileOptions.Asynchronous | FileOptions.RandomAccess);
+        file.Position = reference.Offset;
         var header = new byte[PersistenceFormatV12.RecordHeaderSize];
-        await memory.ReadExactlyAsync(header, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await file.ReadExactlyAsync(header, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            await file.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
         var compressedLength = BinaryPrimitives.ReadInt64LittleEndian(header.AsSpan(20));
-        var compressed = new byte[checked((int)compressedLength)];
-        await memory.ReadExactlyAsync(compressed, cancellationToken).ConfigureAwait(false);
-        using var compressedStream = new MemoryStream(compressed, writable: false);
-        using var decompressor = new BrotliStream(compressedStream, CompressionMode.Decompress);
-        var output = new MemoryStream();
-        await decompressor.CopyToAsync(output, 64 * 1024, cancellationToken).ConfigureAwait(false);
-        output.Position = 0;
-        return output;
+        if (compressedLength < 0 || compressedLength > PersistenceFormatV12.MaxRecordBytes)
+        {
+            await file.DisposeAsync().ConfigureAwait(false);
+            throw new InvalidDataException("A v12 asset record exceeds the safety limit.");
+        }
+        return new OwnedBrotliStream(new BrotliStream(new LimitedReadStream(file, compressedLength), CompressionMode.Decompress), file, reference.UncompressedLength);
+    }
+
+    private sealed class OwnedBrotliStream(Stream inner, FileStream owner, long length) : Stream
+    {
+        public override bool CanRead => inner.CanRead;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => length;
+        public override long Position { get => inner.Position; set => throw new NotSupportedException(); }
+        public override void Flush() => inner.Flush();
+        public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);
+        public override int Read(Span<byte> buffer) => inner.Read(buffer);
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => inner.ReadAsync(buffer, cancellationToken);
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) { inner.Dispose(); owner.Dispose(); }
+            base.Dispose(disposing);
+        }
+        public override async ValueTask DisposeAsync()
+        {
+            await inner.DisposeAsync().ConfigureAwait(false);
+            await owner.DisposeAsync().ConfigureAwait(false);
+            await base.DisposeAsync().ConfigureAwait(false);
+            GC.SuppressFinalize(this);
+        }
+    }
+
+    private sealed class LimitedReadStream(Stream inner, long remaining) : Stream
+    {
+        private long _remaining = remaining;
+        public override bool CanRead => inner.CanRead;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => _remaining;
+        public override long Position { get => 0; set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+        public override int Read(Span<byte> buffer)
+        {
+            if (_remaining == 0) return 0;
+            var read = inner.Read(buffer[..(int)Math.Min(buffer.Length, _remaining)]);
+            _remaining -= read;
+            return read;
+        }
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (_remaining == 0) return 0;
+            var read = await inner.ReadAsync(buffer[..(int)Math.Min(buffer.Length, _remaining)], cancellationToken).ConfigureAwait(false);
+            _remaining -= read;
+            return read;
+        }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

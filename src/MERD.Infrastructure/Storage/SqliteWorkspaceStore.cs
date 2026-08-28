@@ -174,7 +174,8 @@ public sealed class SqliteWorkspaceStore(
         lock (_gate)
         {
             if (_pageCache.TryGet(pageNodeId, out var cached)) return cached;
-            var page = LoadWorkingCopyCore().Document.FindNode(pageNodeId)?.Page;
+            if (_databasePath is null) return null;
+            var page = SqliteProjectDatabase.LoadPage(_databasePath, pageNodeId);
             if (page is not null) _pageCache.Set(page);
             return page;
         }
