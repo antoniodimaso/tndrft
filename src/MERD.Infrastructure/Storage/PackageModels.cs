@@ -12,7 +12,7 @@ internal sealed class MerdManifest
 
 internal sealed class MerdDocumentEntry
 {
-    public string Entry { get; set; } = MerdPackageRepository.DocumentEntryName;
+    public string Entry { get; set; } = "document.json";
     public string Sha256 { get; set; } = string.Empty;
     public long Length { get; set; }
 }

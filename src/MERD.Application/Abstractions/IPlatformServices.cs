@@ -88,6 +88,18 @@ public interface IAppPaths
     string PluginsDirectory { get; }
     string PluginSettingsPath { get; }
     string RecoveryDirectory { get; }
+    string WorkspacesDirectory => Path.Combine(RecoveryDirectory, "Workspaces");
+}
+
+/// <summary>Durable SQLite source of truth for an open document session.</summary>
+public interface IProjectWorkspace
+{
+    string? WorkspaceDirectory { get; }
+    void Open(string? sourcePath, MerdProject project, long revision);
+    void Commit(MerdProject project, long revision);
+    void SetActivePage(Guid? pageNodeId);
+    MerdProject? TryRecover(string sourcePath) => null;
+    void MarkPackagePublished(string path, long revision) { }
 }
 
 public interface IDocumentStateCoordinator
