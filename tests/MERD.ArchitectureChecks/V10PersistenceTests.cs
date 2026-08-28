@@ -13,7 +13,32 @@ namespace MERD.ArchitectureChecks;
 public sealed class V10PersistenceTests
 {
     [Fact]
-    public async Task SaveCreatesOneCanonicalV10Zip()
+    public async Task ApplicationReaderRejectsV10WithMigrationDiagnostic()
+    {
+        var root = CreateRoot();
+        try
+        {
+            var path = Path.Combine(root, "legacy-v10.merd");
+            using (var archive = ZipFile.Open(path, ZipArchiveMode.Create))
+            {
+                await using (var stream = archive.CreateEntry("manifest.json").Open())
+                    await JsonSerializer.SerializeAsync(stream, new { format = "merd-document", version = 10 });
+                await using (var database = archive.CreateEntry("project_data.db").Open())
+                    await database.WriteAsync(new byte[] { 1 });
+            }
+
+            var exception = await Assert.ThrowsAsync<InvalidDataException>(
+                () => new MerdPackageRepository().LoadAsync(path));
+            Assert.Contains("external v10-to-v11 migration", exception.Message, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task SaveCreatesOneCanonicalV11Zip()
     {
         var root = Path.Combine(Path.GetTempPath(), $"merd-v10-{Guid.NewGuid():N}");
         Directory.CreateDirectory(root);
@@ -24,7 +49,7 @@ public sealed class V10PersistenceTests
             await new MerdPackageRepository().SaveAsync(path, MerdProject.CreateNew("v10"));
 
             using var archive = ZipFile.OpenRead(path);
-            Assert.Equal(["document.json", "manifest.json"],
+            Assert.Equal(["manifest.json", "project_data.db"],
                 archive.Entries.Select(entry => entry.FullName).Order(StringComparer.Ordinal));
 
             var manifestEntry = archive.GetEntry("manifest.json");
@@ -32,7 +57,7 @@ public sealed class V10PersistenceTests
             await using var stream = manifestEntry.Open();
             using var manifest = await JsonDocument.ParseAsync(stream);
             Assert.Equal("merd-document", manifest.RootElement.GetProperty("format").GetString());
-            Assert.Equal(10, manifest.RootElement.GetProperty("version").GetInt32());
+            Assert.Equal(11, manifest.RootElement.GetProperty("version").GetInt32());
         }
         finally
         {
@@ -41,7 +66,7 @@ public sealed class V10PersistenceTests
     }
 
     [Fact]
-    public async Task ReaderRejectsNonV10AndUnsafeZipLayouts()
+    public async Task ReaderRejectsNonV11AndUnsafeZipLayouts()
     {
         var root = CreateRoot();
         try
@@ -58,8 +83,8 @@ public sealed class V10PersistenceTests
             foreach (var (name, update) in new (string, Action<JsonObject>)[]
                      {
                          ("wrong-format", manifest => manifest["format"] = "other"),
-                         ("wrong-document-entry", manifest => manifest["document"]!.AsObject()["entry"] = "other.json"),
-                         ("invalid-document-hash", manifest => manifest["document"]!.AsObject()["sha256"] = "bad"),
+                         ("wrong-database-entry", manifest => manifest["database"]!.AsObject()["entry"] = "other.db"),
+                         ("invalid-database-hash", manifest => manifest["database"]!.AsObject()["sha256"] = "bad"),
                          ("invalid-plugin", manifest => manifest["plugins"]!.AsArray().Add(new JsonObject
                          {
                              ["pluginId"] = "bad id!", ["typeId"] = "type", ["schemaVersion"] = 1, ["scope"] = "state"
@@ -74,8 +99,8 @@ public sealed class V10PersistenceTests
 
             foreach (var (name, update) in new (string, Action<JsonObject>)[]
                      {
-                         ("wrong-document-length", manifest => manifest["document"]!.AsObject()["length"] = 1),
-                         ("missing-document-declaration", manifest => manifest["document"] = null),
+                         ("wrong-database-length", manifest => manifest["database"]!.AsObject()["length"] = 1),
+                         ("missing-database-declaration", manifest => manifest["database"] = null),
                          ("empty-asset-id", manifest => manifest["assets"]!.AsArray().Add(Asset(Guid.Empty))),
                          ("invalid-asset-hash", manifest =>
                          {
@@ -121,13 +146,13 @@ public sealed class V10PersistenceTests
 
             var missing = Path.Combine(root, "missing-document.merd");
             File.Copy(canonical, missing);
-            DeleteEntry(missing, "document.json");
+            DeleteEntry(missing, "project_data.db");
             await Assert.ThrowsAsync<InvalidDataException>(() => repository.LoadAsync(missing));
 
-            var corrupted = Path.Combine(root, "corrupted-document.merd");
+            var corrupted = Path.Combine(root, "corrupted-database.merd");
             File.Copy(canonical, corrupted);
             RewriteManifest(corrupted, manifest =>
-                manifest["document"]!.AsObject()["sha256"] = new string('0', 64));
+                manifest["database"]!.AsObject()["sha256"] = new string('0', 64));
             await Assert.ThrowsAsync<InvalidDataException>(() => repository.LoadAsync(corrupted));
 
             var oversizedAsset = Path.Combine(root, "oversized-asset.merd");
