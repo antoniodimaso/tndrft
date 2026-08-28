@@ -399,7 +399,7 @@ internal static class MerdV12Container
         var documentId = new Guid(header.AsSpan(16, 16));
         var records = new Dictionary<string, MerdV12RecordReference>(StringComparer.OrdinalIgnoreCase);
         MerdV12CommitIndex? latest = null;
-        var validEnd = PersistenceFormatV12.HeaderSize;
+        long validEnd = PersistenceFormatV12.HeaderSize;
         long position = validEnd;
         while (position < stream.Length)
         {

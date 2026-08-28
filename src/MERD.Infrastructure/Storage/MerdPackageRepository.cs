@@ -12,7 +12,7 @@ using MERD.Infrastructure.Platform;
 
 namespace MERD.Infrastructure.Storage;
 
-/// <summary>Application-facing v11 package repository.</summary>
+/// <summary>Application-facing repository for readable v11 and writable v12 packages.</summary>
 public sealed class MerdPackageRepository(
     IClock? clock = null,
     IPluginSearchTextProvider? searchTextProvider = null) : IProjectRepository
@@ -34,6 +34,13 @@ public sealed class MerdPackageRepository(
         var fullPath = Path.GetFullPath(path);
         var info = new FileInfo(fullPath);
         if (!info.Exists) throw new FileNotFoundException("MERD file not found.", fullPath);
+        if (MerdV12Container.LooksLikeV12(fullPath))
+            return await MerdV12Container.LoadAsync(fullPath, cancellationToken).ConfigureAwait(false);
+        return await LoadV11Async(fullPath, info, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<MerdProject> LoadV11Async(string fullPath, FileInfo info, CancellationToken cancellationToken)
+    {
         if (info.Length > MaxPackageBytes)
             throw new InvalidDataException("The MERD package exceeds the 512 MiB physical limit.");
 
@@ -75,6 +82,50 @@ public sealed class MerdPackageRepository(
     }
 
     public async Task<ProjectSaveResult> SaveAsync(
+        string path,
+        MerdProject project,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        ArgumentNullException.ThrowIfNull(project);
+        var errors = DomainRules.Validate(project);
+        if (errors.Count != 0) throw new InvalidDataException(string.Join(Environment.NewLine, errors));
+
+        var fullPath = Path.GetFullPath(path);
+        var directory = Path.GetDirectoryName(fullPath) ?? throw new InvalidOperationException("Invalid save path.");
+        Directory.CreateDirectory(directory);
+
+        if (File.Exists(fullPath) && MerdV12Container.LooksLikeV12(fullPath))
+        {
+            await MerdV12Container.AppendAsync(fullPath, project, revision: 0, cancellationToken).ConfigureAwait(false);
+            if (MerdV12Container.NeedsCompaction(fullPath))
+            {
+                var temporaryCompaction = Path.Combine(directory, $".{Path.GetFileName(fullPath)}.{Guid.NewGuid():N}.compact.tmp");
+                try
+                {
+                    await MerdV12Container.CompactAsync(temporaryCompaction, temporaryCompaction, project, revision: 0, cancellationToken).ConfigureAwait(false);
+                    ReplaceAtomically(temporaryCompaction, fullPath, backupPath: null);
+                }
+                finally { TryDelete(temporaryCompaction); }
+            }
+            return new ProjectSaveResult(RebindV12PackageAssets(project, fullPath));
+        }
+
+        var temporaryPackage = Path.Combine(directory, $".{Path.GetFileName(fullPath)}.{Guid.NewGuid():N}.v12.tmp");
+        try
+        {
+            await MerdV12Container.SaveAsync(temporaryPackage, project, revision: 0, cancellationToken).ConfigureAwait(false);
+            await MerdV12Container.ValidateAsync(temporaryPackage, project, cancellationToken).ConfigureAwait(false);
+            await FlushToDiskAsync(temporaryPackage, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            var backupPath = ShouldCreateBackup(fullPath, project) ? fullPath + ".bak" : null;
+            ReplaceAtomically(temporaryPackage, fullPath, backupPath);
+            return new ProjectSaveResult(RebindV12PackageAssets(project, fullPath));
+        }
+        finally { TryDelete(temporaryPackage); }
+    }
+
+    private async Task<ProjectSaveResult> SaveV11Async(
         string path,
         MerdProject project,
         CancellationToken cancellationToken = default)
@@ -248,6 +299,9 @@ public sealed class MerdPackageRepository(
 
     private static MerdProject RebindPackageAssets(MerdProject project, string packagePath)
         => project.WithAssets(project.Assets.ToImmutableDictionary(pair => pair.Key, pair => ProjectAsset.FromContent(pair.Value.Id, pair.Value.FileName, pair.Value.MediaType, new ZipAssetContent(packagePath, AssetEntryName(pair.Value.Sha256), pair.Value.Length, pair.Value.Hash))));
+
+    private static MerdProject RebindV12PackageAssets(MerdProject project, string packagePath)
+        => project.WithAssets(project.Assets.ToImmutableDictionary(pair => pair.Key, pair => ProjectAsset.FromContent(pair.Value.Id, pair.Value.FileName, pair.Value.MediaType, pair.Value.Content)));
 
     private static async Task<byte[]> ReadEntryAsync(Dictionary<string, ZipArchiveEntry> entries, string name, long maxBytes, CancellationToken cancellationToken)
     {
