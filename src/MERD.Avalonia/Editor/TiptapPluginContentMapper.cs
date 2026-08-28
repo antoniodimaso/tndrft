@@ -18,6 +18,8 @@ internal sealed class TiptapPluginContentMapper
     private readonly IReadOnlyMerdPluginRegistry _plugins;
     private readonly IErrorHandler? _errors;
     private readonly IMerdEditorMappingContext _context;
+    private readonly Dictionary<string, RegisteredContribution<MerdDocumentBlockContribution>> _documentBlocksByEditorNodeType;
+    private readonly Dictionary<string, RegisteredContribution<MerdInlineContentContribution>> _inlineContentsByEditorNodeType;
 
     public TiptapPluginContentMapper(
         IReadOnlyMerdPluginRegistry plugins,
@@ -27,6 +29,14 @@ internal sealed class TiptapPluginContentMapper
         _plugins = plugins;
         _errors = errors;
         _context = context;
+        _documentBlocksByEditorNodeType = plugins.DocumentBlocks
+            .Where(item => !string.IsNullOrWhiteSpace(item.Contribution.EditorNodeType))
+            .GroupBy(item => item.Contribution.EditorNodeType!, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+        _inlineContentsByEditorNodeType = plugins.InlineContents
+            .Where(item => !string.IsNullOrWhiteSpace(item.Contribution.EditorNodeType))
+            .GroupBy(item => item.Contribution.EditorNodeType!, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
     }
 
     private static string RequiredString(JsonNode? node, string name)
@@ -123,9 +133,7 @@ internal sealed class TiptapPluginContentMapper
             return null;
         }
 
-        var registration = _plugins.DocumentBlocks.FirstOrDefault(item =>
-            string.Equals(item.Contribution.EditorNodeType, nodeType, StringComparison.Ordinal));
-        if (registration is null ||
+        if (!_documentBlocksByEditorNodeType.TryGetValue(nodeType, out var registration) ||
             (registration.Contribution.FromEditorNode is null && registration.Contribution.FromEditorNodeWithContext is null))
         {
             return null;
@@ -225,9 +233,7 @@ internal sealed class TiptapPluginContentMapper
             return false;
         }
 
-        var registration = _plugins.InlineContents.FirstOrDefault(item =>
-            string.Equals(item.Contribution.EditorNodeType, nodeType, StringComparison.Ordinal));
-        if (registration is null ||
+        if (!_inlineContentsByEditorNodeType.TryGetValue(nodeType, out var registration) ||
             (registration.Contribution.FromEditorNode is null && registration.Contribution.FromEditorNodeWithContext is null))
         {
             return false;
@@ -388,11 +394,12 @@ internal sealed class TiptapPluginContentMapper
     private static ImmutableArray<Guid> ParseGuidArray(JsonArray? values)
     {
         if (values is null) return [];
+        var seen = new HashSet<Guid>();
         var result = new List<Guid>(values.Count);
         foreach (var value in values)
         {
             var id = ParseGuid(value);
-            if (!result.Contains(id)) result.Add(id);
+            if (seen.Add(id)) result.Add(id);
         }
         return result.ToImmutableArray();
     }

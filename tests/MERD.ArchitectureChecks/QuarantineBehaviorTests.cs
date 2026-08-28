@@ -18,6 +18,24 @@ public sealed class QuarantineBehaviorTests
     private const string PluginId = "test.invalid";
 
     [Fact]
+    public void QuarantineAccumulatorRetainsFirstEntryAndOrdinalOrder()
+    {
+        var contentId = Guid.NewGuid();
+        var first = QuarantineEntry(contentId, "test.plugin", "content");
+        var accumulator = new PluginQuarantineAccumulator([first]);
+        var duplicate = QuarantineEntry(contentId, "test.plugin", "content");
+        var caseVariant = QuarantineEntry(contentId, "TEST.PLUGIN", "content");
+
+        accumulator.Add(duplicate);
+        accumulator.Add(caseVariant);
+
+        var entries = accumulator.ToImmutable();
+        Assert.Equal(2, entries.Length);
+        Assert.Same(first, entries[0]);
+        Assert.Same(caseVariant, entries[1]);
+    }
+
+    [Fact]
     public async Task InvalidRegisteredContentBecomesInactiveWhileUnavailableContentIsPreserved()
     {
         var registry = new MerdPluginRegistry();
@@ -228,6 +246,19 @@ public sealed class QuarantineBehaviorTests
             Directory.Delete(root, recursive: true);
         }
     }
+
+    private static PluginQuarantineEntry QuarantineEntry(Guid contentId, string pluginId, string typeId)
+        => new()
+        {
+            Scope = PluginQuarantineScope.Block,
+            ContentId = contentId,
+            PluginId = pluginId,
+            TypeId = typeId,
+            SchemaVersion = 1,
+            Reason = "test",
+            Data = PluginPayload.EmptyObject,
+            AssetIds = []
+        };
 
     private sealed class InvalidContentProvider : IMerdContributionProvider
     {

@@ -74,9 +74,12 @@ public sealed class TiptapPluginContentMapperCoverageTests
             PluginPayload.FromJsonObject(new JsonObject { ["extension"] = 1 }));
 
         var node = mapper.ToPluginBlockNode(block);
+        var secondAsset = Guid.NewGuid();
+        node["attrs"]!["assetIds"] = new JsonArray(
+            asset.ToString("D"), asset.ToString("D"), secondAsset.ToString("D"));
         var restored = TiptapPluginContentMapper.FromPluginBlockNode(node);
         Assert.False(node["attrs"]!["available"]!.GetValue<bool>());
-        Assert.True(restored.AssetIds.SequenceEqual([asset]));
+        Assert.True(restored.AssetIds.SequenceEqual([asset, secondAsset]));
         Assert.Equal(preview, restored.Fallback!.PreviewAssetId);
         Assert.True(restored.Fallback.ExtensionData!["fallbackOpaque"]!.GetValue<bool>());
         Assert.Equal(1, restored.ExtensionData!["extension"]!.GetValue<int>());
