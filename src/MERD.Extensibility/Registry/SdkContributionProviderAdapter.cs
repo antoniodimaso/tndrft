@@ -106,7 +106,10 @@ internal sealed class SdkContributionProviderAdapter(
                 Migrate: CreateMigration(contribution),
                 ValidateContent: contribution.Validate is null
                     ? null
-                    : block => contribution.Validate(ToSdk(block))));
+                    : block => contribution.Validate(ToSdk(block)),
+                SearchText: contribution.SearchText is null
+                    ? null
+                    : block => contribution.SearchText(ToSdk(block))));
 
         public void AddInline(PluginContentContribution contribution)
             => registry.AddInlineContent(new MerdInlineContentContribution(
@@ -120,7 +123,10 @@ internal sealed class SdkContributionProviderAdapter(
                 Migrate: CreateMigration(contribution),
                 ValidateContent: contribution.Validate is null
                     ? null
-                    : content => contribution.Validate(ToSdk(content))));
+                    : content => contribution.Validate(ToSdk(content)),
+                SearchText: contribution.SearchText is null
+                    ? null
+                    : content => contribution.SearchText(ToSdk(content))));
 
         public void AddInlineMark(PluginInlineMarkContribution contribution)
             => registry.AddInlineMark(new MerdInlineMarkContribution(

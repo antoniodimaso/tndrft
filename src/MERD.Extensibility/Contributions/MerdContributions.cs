@@ -102,7 +102,8 @@ public sealed record MerdDocumentBlockContribution(
     Func<int, JsonObject, JsonObject>? Migrate = null,
     Func<PluginBlock, IMerdEditorMappingContext, JsonObject>? ToEditorNodeWithContext = null,
     Func<JsonObject, IMerdEditorMappingContext, PluginBlock>? FromEditorNodeWithContext = null,
-    Func<PluginBlock, PluginValidationResult>? ValidateContent = null) : MerdContribution(Id, Order);
+    Func<PluginBlock, PluginValidationResult>? ValidateContent = null,
+    Func<PluginBlock, string?>? SearchText = null) : MerdContribution(Id, Order);
 
 
 
@@ -120,7 +121,8 @@ public sealed record MerdInlineContentContribution(
     Func<int, JsonObject, JsonObject>? Migrate = null,
     Func<PluginInlineContent, IMerdEditorMappingContext, JsonObject>? ToEditorNodeWithContext = null,
     Func<JsonObject, IMerdEditorMappingContext, PluginInlineContent>? FromEditorNodeWithContext = null,
-    Func<PluginInlineContent, PluginValidationResult>? ValidateContent = null) : MerdContribution(Id, Order);
+    Func<PluginInlineContent, PluginValidationResult>? ValidateContent = null,
+    Func<PluginInlineContent, string?>? SearchText = null) : MerdContribution(Id, Order);
 
 public sealed record MerdInlineMarkContribution(
     string Id,

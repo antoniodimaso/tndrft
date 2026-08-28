@@ -149,7 +149,8 @@ public sealed record PluginContentContribution(
     int Order = 0,
     int MinimumReadableSchemaVersion = 1,
     ImmutableArray<PluginMigrationStep> Migrations = default,
-    PluginContentValidator? Validate = null) : PluginContribution(Id, Order);
+    PluginContentValidator? Validate = null,
+    Func<PluginContentValue, string?>? SearchText = null) : PluginContribution(Id, Order);
 
 public sealed record PluginMigrationStep(int FromVersion, Func<PluginPayload, PluginPayload> Apply);
 
