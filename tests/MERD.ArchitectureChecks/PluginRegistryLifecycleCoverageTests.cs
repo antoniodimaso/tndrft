@@ -46,6 +46,10 @@ public sealed class PluginRegistryLifecycleCoverageTests
             registry.Plugins.Single(plugin => plugin.Metadata.Id == "test.active").State);
 
         registry.Seal();
+        var commands = registry.Commands;
+        var plugins = registry.Plugins;
+        Assert.Same(commands, registry.Commands);
+        Assert.Same(plugins, registry.Plugins);
         Assert.Throws<InvalidOperationException>(() => registry.RecordDisabled(
             Metadata("test.late"), MerdPluginOrigin.External, "late", [], "late"));
     }

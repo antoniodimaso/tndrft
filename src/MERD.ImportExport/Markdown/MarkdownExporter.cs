@@ -11,10 +11,12 @@ namespace MERD.ImportExport.Markdown;
 
 public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifactProvider, IDocumentExportArtifactCleaner, IDocumentExportAnalyzer
 {
-    private readonly IReadOnlyList<MerdMarkdownProjection> _projections;
+    private readonly Dictionary<(string PluginId, string TypeId), MerdMarkdownProjection> _projections;
 
     public MarkdownExporter(IEnumerable<MerdMarkdownProjection>? projections = null)
-        => _projections = (projections ?? []).ToArray();
+        => _projections = (projections ?? [])
+            .GroupBy(item => (item.PluginId, item.TypeId))
+            .ToDictionary(group => group.Key, group => group.First());
 
     public IReadOnlyCollection<string> SupportedExtensions { get; } = [".md", ".markdown"];
 
@@ -84,7 +86,7 @@ public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifac
         MerdProject project,
         string assetDirectoryName,
         string assetDirectory,
-        IReadOnlyList<MerdMarkdownProjection> projections,
+        IReadOnlyDictionary<(string PluginId, string TypeId), MerdMarkdownProjection> projections,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -115,7 +117,7 @@ public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifac
         MerdProject project,
         string assetDirectoryName,
         string assetDirectory,
-        IReadOnlyList<MerdMarkdownProjection> projections,
+        IReadOnlyDictionary<(string PluginId, string TypeId), MerdMarkdownProjection> projections,
         CancellationToken cancellationToken)
     {
         foreach (var block in page.Blocks)
@@ -165,13 +167,11 @@ public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifac
         MerdProject project,
         string assetDirectoryName,
         string assetDirectory,
-        IReadOnlyList<MerdMarkdownProjection> projections,
+        IReadOnlyDictionary<(string PluginId, string TypeId), MerdMarkdownProjection> projections,
         CancellationToken cancellationToken)
     {
         var exchange = ToExchange(plugin);
-        var projection = projections.FirstOrDefault(item =>
-            string.Equals(item.PluginId, plugin.PluginId, StringComparison.Ordinal)
-            && string.Equals(item.TypeId, plugin.TypeId, StringComparison.Ordinal));
+        projections.TryGetValue((plugin.PluginId, plugin.TypeId), out var projection);
         if (projection?.RenderBlock is { } render && render(exchange) is { } rendered)
         {
             builder.AppendLine(rendered.TrimEnd()).AppendLine();

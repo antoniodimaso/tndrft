@@ -17,10 +17,12 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
     private const string PortableFontFamily = "Lato";
     private static readonly object FontRegistrationLock = new();
     private static bool _fontsRegistered;
-    private readonly IReadOnlyList<MerdPdfProjection> _projections;
+    private readonly Dictionary<(string PluginId, string TypeId), MerdPdfProjection> _projections;
 
     public PdfExporter(IEnumerable<MerdPdfProjection>? projections = null)
-        => _projections = (projections ?? []).ToArray();
+        => _projections = (projections ?? [])
+            .GroupBy(item => (item.PluginId, item.TypeId))
+            .ToDictionary(group => group.Key, group => group.First());
 
     public IReadOnlyCollection<string> SupportedExtensions { get; } = [".pdf"];
 
@@ -88,7 +90,7 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
         IDocumentContainer container,
         DocumentNode node,
         MerdProject project,
-        IReadOnlyList<MerdPdfProjection> projections)
+        IReadOnlyDictionary<(string PluginId, string TypeId), MerdPdfProjection> projections)
     {
         var pageContent = node.Page!;
         container.Page(page =>
@@ -124,7 +126,7 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
         ColumnDescriptor column,
         DocumentBlock block,
         MerdProject project,
-        IReadOnlyList<MerdPdfProjection> projections)
+        IReadOnlyDictionary<(string PluginId, string TypeId), MerdPdfProjection> projections)
     {
         switch (block)
         {
@@ -161,9 +163,7 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
                 break;
 
             case PluginBlock plugin:
-                var projection = projections.FirstOrDefault(item =>
-                    string.Equals(item.PluginId, plugin.PluginId, StringComparison.Ordinal)
-                    && string.Equals(item.TypeId, plugin.TypeId, StringComparison.Ordinal));
+                projections.TryGetValue((plugin.PluginId, plugin.TypeId), out var projection);
                 var fragment = projection?.RenderBlock?.Invoke(ToExchange(plugin));
                 if (fragment is not null)
                 {
@@ -196,15 +196,13 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
     private static void ComposeRuns(
         TextDescriptor text,
         IEnumerable<InlineRun> runs,
-        IReadOnlyList<MerdPdfProjection> projections)
+        IReadOnlyDictionary<(string PluginId, string TypeId), MerdPdfProjection> projections)
     {
         foreach (var run in runs)
         {
             if (run.PluginContent is { } pluginInline)
             {
-                var projection = projections.FirstOrDefault(item =>
-                    string.Equals(item.PluginId, pluginInline.PluginId, StringComparison.Ordinal)
-                    && string.Equals(item.TypeId, pluginInline.TypeId, StringComparison.Ordinal));
+                projections.TryGetValue((pluginInline.PluginId, pluginInline.TypeId), out var projection);
                 var fragment = projection?.RenderInline?.Invoke(ToExchange(pluginInline));
                 if (fragment is { Kind: MerdPdfFragmentKind.Text } inlineText)
                 {
@@ -237,15 +235,13 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
 
     private static MerdPdfRenderFragment? RenderMark(
         InlineRun run,
-        IReadOnlyList<MerdPdfProjection> projections)
+        IReadOnlyDictionary<(string PluginId, string TypeId), MerdPdfProjection> projections)
     {
         if (run.Marks.IsDefaultOrEmpty) return null;
         MerdPdfRenderFragment? rendered = null;
         foreach (var mark in run.Marks)
         {
-            var projection = projections.FirstOrDefault(item =>
-                string.Equals(item.PluginId, mark.PluginId, StringComparison.Ordinal)
-                && string.Equals(item.TypeId, mark.TypeId, StringComparison.Ordinal));
+            projections.TryGetValue((mark.PluginId, mark.TypeId), out var projection);
             var exchange = new MerdExchangeInlineMark(
                 mark.Id, mark.PluginId, mark.TypeId, mark.SchemaVersion, mark.Payload);
             rendered = projection?.RenderMark?.Invoke(exchange, rendered?.Text ?? run.Text) ?? rendered;

@@ -23,23 +23,38 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
     private readonly Dictionary<string, RegisteredContribution<MerdFileDropContribution>> _fileDropHandlers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, MerdPluginStatus> _plugins = new(StringComparer.Ordinal);
     private readonly HashSet<string> _contributionIds = new(StringComparer.Ordinal);
+    private RegisteredContribution<MerdCommandContribution>[]? _orderedCommands;
+    private RegisteredContribution<MerdMenuItemContribution>[]? _orderedMenuItems;
+    private RegisteredContribution<MerdToolbarItemContribution>[]? _orderedToolbarItems;
+    private RegisteredContribution<MerdPanelContribution>[]? _orderedPanels;
+    private RegisteredContribution<MerdImporterContribution>[]? _orderedImporters;
+    private RegisteredContribution<MerdExporterContribution>[]? _orderedExporters;
+    private RegisteredContribution<MerdMarkdownProjectionContribution>[]? _orderedMarkdownProjections;
+    private RegisteredContribution<MerdPdfProjectionContribution>[]? _orderedPdfProjections;
+    private RegisteredContribution<MerdDocumentBlockContribution>[]? _orderedDocumentBlocks;
+    private RegisteredContribution<MerdInlineContentContribution>[]? _orderedInlineContents;
+    private RegisteredContribution<MerdInlineMarkContribution>[]? _orderedInlineMarks;
+    private RegisteredContribution<MerdDocumentStateContribution>[]? _orderedDocumentStates;
+    private RegisteredContribution<MerdEditorExtensionContribution>[]? _orderedEditorExtensions;
+    private RegisteredContribution<MerdFileDropContribution>[]? _orderedFileDropHandlers;
+    private MerdPluginStatus[]? _orderedPlugins;
     private bool _sealed;
 
-    public IReadOnlyList<RegisteredContribution<MerdCommandContribution>> Commands => Ordered(_commands.Values);
-    public IReadOnlyList<RegisteredContribution<MerdMenuItemContribution>> MenuItems => Ordered(_menuItems.Values);
-    public IReadOnlyList<RegisteredContribution<MerdToolbarItemContribution>> ToolbarItems => Ordered(_toolbarItems.Values);
-    public IReadOnlyList<RegisteredContribution<MerdPanelContribution>> Panels => Ordered(_panels.Values);
-    public IReadOnlyList<RegisteredContribution<MerdImporterContribution>> Importers => Ordered(_importers.Values);
-    public IReadOnlyList<RegisteredContribution<MerdExporterContribution>> Exporters => Ordered(_exporters.Values);
-    public IReadOnlyList<RegisteredContribution<MerdMarkdownProjectionContribution>> MarkdownProjections => Ordered(_markdownProjections.Values);
-    public IReadOnlyList<RegisteredContribution<MerdPdfProjectionContribution>> PdfProjections => Ordered(_pdfProjections.Values);
-    public IReadOnlyList<RegisteredContribution<MerdDocumentBlockContribution>> DocumentBlocks => Ordered(_blocks.Values);
-    public IReadOnlyList<RegisteredContribution<MerdInlineContentContribution>> InlineContents => Ordered(_inline.Values);
-    public IReadOnlyList<RegisteredContribution<MerdInlineMarkContribution>> InlineMarks => Ordered(_inlineMarks.Values);
-    public IReadOnlyList<RegisteredContribution<MerdDocumentStateContribution>> DocumentStates => Ordered(_states.Values);
-    public IReadOnlyList<RegisteredContribution<MerdEditorExtensionContribution>> EditorExtensions => Ordered(_editorExtensions.Values);
-    public IReadOnlyList<RegisteredContribution<MerdFileDropContribution>> FileDropHandlers => Ordered(_fileDropHandlers.Values);
-    public IReadOnlyList<MerdPluginStatus> Plugins => _plugins.Values.OrderBy(status => status.Metadata.Id, StringComparer.Ordinal).ToArray();
+    public IReadOnlyList<RegisteredContribution<MerdCommandContribution>> Commands => Ordered(_commands.Values, ref _orderedCommands);
+    public IReadOnlyList<RegisteredContribution<MerdMenuItemContribution>> MenuItems => Ordered(_menuItems.Values, ref _orderedMenuItems);
+    public IReadOnlyList<RegisteredContribution<MerdToolbarItemContribution>> ToolbarItems => Ordered(_toolbarItems.Values, ref _orderedToolbarItems);
+    public IReadOnlyList<RegisteredContribution<MerdPanelContribution>> Panels => Ordered(_panels.Values, ref _orderedPanels);
+    public IReadOnlyList<RegisteredContribution<MerdImporterContribution>> Importers => Ordered(_importers.Values, ref _orderedImporters);
+    public IReadOnlyList<RegisteredContribution<MerdExporterContribution>> Exporters => Ordered(_exporters.Values, ref _orderedExporters);
+    public IReadOnlyList<RegisteredContribution<MerdMarkdownProjectionContribution>> MarkdownProjections => Ordered(_markdownProjections.Values, ref _orderedMarkdownProjections);
+    public IReadOnlyList<RegisteredContribution<MerdPdfProjectionContribution>> PdfProjections => Ordered(_pdfProjections.Values, ref _orderedPdfProjections);
+    public IReadOnlyList<RegisteredContribution<MerdDocumentBlockContribution>> DocumentBlocks => Ordered(_blocks.Values, ref _orderedDocumentBlocks);
+    public IReadOnlyList<RegisteredContribution<MerdInlineContentContribution>> InlineContents => Ordered(_inline.Values, ref _orderedInlineContents);
+    public IReadOnlyList<RegisteredContribution<MerdInlineMarkContribution>> InlineMarks => Ordered(_inlineMarks.Values, ref _orderedInlineMarks);
+    public IReadOnlyList<RegisteredContribution<MerdDocumentStateContribution>> DocumentStates => Ordered(_states.Values, ref _orderedDocumentStates);
+    public IReadOnlyList<RegisteredContribution<MerdEditorExtensionContribution>> EditorExtensions => Ordered(_editorExtensions.Values, ref _orderedEditorExtensions);
+    public IReadOnlyList<RegisteredContribution<MerdFileDropContribution>> FileDropHandlers => Ordered(_fileDropHandlers.Values, ref _orderedFileDropHandlers);
+    public IReadOnlyList<MerdPluginStatus> Plugins => OrderedPlugins();
 
     public void Register(
         MerdPluginMetadata metadata,
@@ -603,13 +618,53 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
         {
             throw new InvalidOperationException("The plug-in registry is sealed.");
         }
+
+        InvalidateOrderedCaches();
     }
 
-    private static RegisteredContribution<T>[] Ordered<T>(IEnumerable<RegisteredContribution<T>> values)
+    private static RegisteredContribution<T>[] Ordered<T>(
+        IEnumerable<RegisteredContribution<T>> values,
+        ref RegisteredContribution<T>[]? cache)
         where T : MerdContribution
-        => values.OrderBy(value => value.Contribution.Order)
+    {
+        if (cache is not null) return cache;
+
+        var ordered = values.OrderBy(value => value.Contribution.Order)
             .ThenBy(value => value.Contribution.Id, StringComparer.Ordinal)
             .ToArray();
+        cache = ordered;
+        return ordered;
+    }
+
+    private MerdPluginStatus[] OrderedPlugins()
+    {
+        if (_orderedPlugins is not null) return _orderedPlugins;
+
+        var ordered = _plugins.Values
+            .OrderBy(status => status.Metadata.Id, StringComparer.Ordinal)
+            .ToArray();
+        _orderedPlugins = ordered;
+        return ordered;
+    }
+
+    private void InvalidateOrderedCaches()
+    {
+        _orderedCommands = null;
+        _orderedMenuItems = null;
+        _orderedToolbarItems = null;
+        _orderedPanels = null;
+        _orderedImporters = null;
+        _orderedExporters = null;
+        _orderedMarkdownProjections = null;
+        _orderedPdfProjections = null;
+        _orderedDocumentBlocks = null;
+        _orderedInlineContents = null;
+        _orderedInlineMarks = null;
+        _orderedDocumentStates = null;
+        _orderedEditorExtensions = null;
+        _orderedFileDropHandlers = null;
+        _orderedPlugins = null;
+    }
 
     private static string ContentKey(string pluginId, string typeId) => $"{pluginId}:{typeId}";
 
