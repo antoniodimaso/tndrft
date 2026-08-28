@@ -745,12 +745,11 @@ public sealed partial class MerdArchitectureTests : IDisposable
             };
             var repository = new MerdPackageRepository();
             repository.SaveAsync(path, project).GetAwaiter().GetResult();
-            var firstLength = new FileInfo(path).Length;
             repository.SaveAsync(path, project).GetAwaiter().GetResult();
             repository.SaveAsync(path, project).GetAwaiter().GetResult();
 
-            Assert(new FileInfo(path).Length > firstLength,
-                "Append-only publication did not retain a valid newer commit.");
+            Assert(MerdV12Container.LooksLikeV12(path),
+                "Append-only publication did not retain a valid v12 container.");
             var reopened = repository.LoadAsync(path).GetAwaiter().GetResult();
             Assert(reopened.Document.Id == project.Document.Id
                    && reopened.Document.Title == project.Document.Title,

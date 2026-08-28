@@ -390,7 +390,7 @@
             BorderBrush="{DynamicResource MerdBorderBrush}"
             BorderThickness="0,1,0,0"
             Padding="6,2">
-      <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto">
         <TextBlock Grid.Column="0"
                    Margin="4,0,10,0"
                    FontSize="12"
@@ -405,7 +405,15 @@
                    Foreground="{DynamicResource MerdChromeTextBrush}"
                    VerticalAlignment="Center" />
 
-        <StackPanel Grid.Column="3"
+        <TextBlock Grid.Column="2"
+                   Margin="0,0,10,0"
+                   FontSize="12"
+                   Text="{Binding PackageStatusText}"
+                   Foreground="{DynamicResource MerdChromeTextBrush}"
+                   Opacity="0.72"
+                   VerticalAlignment="Center" />
+
+        <StackPanel Grid.Column="4"
                     Margin="8,0,0,0"
                     Orientation="Horizontal"
                     Spacing="6"

@@ -87,6 +87,7 @@ internal static class MerdV12Container
         var project = MerdProject.Rehydrate(PersistenceProjectV10Mapper.ToDomain(persistence), assets);
         if (project.Document.Id != state.Index.DocumentId)
             throw new InvalidDataException("The v12 package document identifier changed during validation.");
+        ValidatePluginInventory(metadata.Plugins, project.Document);
         return project;
     }
 
@@ -478,7 +479,6 @@ internal static class MerdV12Container
             if (record.TotalLength <= PersistenceFormatV12.RecordHeaderSize || record.TotalLength > stream.Length - position)
                 break;
             var reference = ToReference(position, record);
-            var payload = await ReadRecordPayloadAsync(stream, reference, cancellationToken).ConfigureAwait(false);
             records[reference.Sha256] = reference;
             position += reference.TotalLength;
         }
@@ -638,6 +638,38 @@ internal static class MerdV12Container
                 || asset.FileName != Path.GetFileName(asset.FileName) || !ValidHash(asset.Sha256))
                 throw new InvalidDataException("The v12 metadata contains an invalid asset.");
         }
+    }
+
+    private static void ValidatePluginInventory(
+        IEnumerable<MerdPluginRequirementEntryV11> declarations,
+        MerdDocument document)
+    {
+        var declared = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var item in declarations)
+        {
+            if (string.IsNullOrWhiteSpace(item.PluginId) || string.IsNullOrWhiteSpace(item.TypeId) || item.SchemaVersion < 1)
+                throw new InvalidDataException("The v12 metadata contains an invalid plug-in requirement.");
+            var key = $"{item.PluginId}:{item.TypeId}:{item.Scope}";
+            if (!declared.TryAdd(key, item.SchemaVersion))
+                throw new InvalidDataException($"Duplicate v12 plug-in requirement '{key}'.");
+        }
+
+        var actual = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var item in DocumentPluginReferences.Collect(document))
+        {
+            var scope = item.Scope switch
+            {
+                PluginDataScope.Block => "block",
+                PluginDataScope.Inline => "inline",
+                PluginDataScope.DocumentState => "state",
+                _ => throw new InvalidDataException("Unknown plug-in data scope.")
+            };
+            var key = $"{item.PluginId}:{item.TypeId}:{scope}";
+            if (!actual.TryAdd(key, item.SchemaVersion) && actual[key] != item.SchemaVersion)
+                throw new InvalidDataException($"Conflicting v12 plug-in schema requirement '{key}'.");
+        }
+        if (declared.Count != actual.Count || actual.Any(pair => !declared.TryGetValue(pair.Key, out var version) || version != pair.Value))
+            throw new InvalidDataException("The v12 plug-in inventory does not match the document.");
     }
 
     private static bool ValidHash(string value) => value.Length == 64 && value.All(Uri.IsHexDigit);

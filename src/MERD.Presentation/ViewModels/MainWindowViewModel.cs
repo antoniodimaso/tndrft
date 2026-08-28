@@ -44,6 +44,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IMerdEditorH
 
         IsBusy = _workflow.IsBusy;
         StatusText = _workflow.StatusText;
+        PackageStatusText = FormatPackageStatus(_session.PackageStatus);
         UpdateWindowState();
     }
 
@@ -64,6 +65,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IMerdEditorH
 
     [ObservableProperty] private string _windowTitle = "MERD";
     [ObservableProperty] private string _statusText = "Ready";
+    [ObservableProperty] private string _packageStatusText = "Working copy saved";
     [ObservableProperty] private int _wordCount;
     [ObservableProperty] private int _characterCount;
     [ObservableProperty] private double _zoomPercent = 100;
@@ -139,7 +141,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IMerdEditorH
     private AsyncRelayCommand Wrap(Func<Task> action, string operation)
         => new(() => _errors.RunAsync(operation, action));
 
-    private void OnSessionStateChanged(object? sender, EventArgs e) => UpdateWindowState();
+    private void OnSessionStateChanged(object? sender, EventArgs e)
+    {
+        PackageStatusText = FormatPackageStatus(_session.PackageStatus);
+        UpdateWindowState();
+    }
 
     private void OnWorkflowVisualStateChanged(object? sender, EventArgs e)
     {
@@ -212,6 +218,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IMerdEditorH
         "quote" => "Quote",
         "caption" => "Caption",
         _ => "Normal"
+    };
+
+    private static string FormatPackageStatus(PackagePublicationStatus status) => status switch
+    {
+        PackagePublicationStatus.WorkingCopySaved => "Working copy saved",
+        PackagePublicationStatus.Updating => "Package updating",
+        PackagePublicationStatus.Updated => "Package updated",
+        PackagePublicationStatus.NotUpdated => "Package not updated",
+        PackagePublicationStatus.Error => "Package publication error",
+        _ => "Working copy saved"
     };
 
     public void Dispose()
