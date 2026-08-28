@@ -33,6 +33,18 @@ public sealed class NavigationPanelBehaviorTests
         Assert.DoesNotContain("MERD.Application", navigation, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void NavigationDragLookupUsesAnIndexAndParentChain()
+    {
+        var navigation = ReadNavigationPanel();
+
+        Assert.Contains("_itemsById", navigation, StringComparison.Ordinal);
+        Assert.Contains("_draggedItem", navigation, StringComparison.Ordinal);
+        Assert.Contains("Parent", navigation, StringComparison.Ordinal);
+        Assert.Contains("IsDescendant", navigation, StringComparison.Ordinal);
+        Assert.DoesNotContain("source.Traverse().Any", navigation, StringComparison.Ordinal);
+    }
+
     private static string ReadNavigationPanel()
     {
         return File.ReadAllText(Path.Combine(

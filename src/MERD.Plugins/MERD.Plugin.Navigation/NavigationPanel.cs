@@ -30,12 +30,18 @@ internal sealed class NavigationPanel :
     private readonly PluginContext _context;
     private readonly TreeView _tree = new();
     private readonly ObservableCollection<NavigationItem> _roots = [];
+    private readonly Dictionary<Guid, NavigationItem> _itemsById = [];
     private Bitmap? _folderIcon;
     private Bitmap? _pageIcon;
     private NavigationItem? _selected;
     private readonly HashSet<Guid> _expandedNodeIds = [];
-    private readonly SemaphoreSlim _refreshGate = new(1, 1);
     private readonly SemaphoreSlim _settingsWriteGate = new(1, 1);
+    private readonly object _refreshRequestGate = new();
+    private Task? _refreshLoop;
+    private Guid? _pendingSelectedId;
+    private long _refreshRequestVersion;
+    private bool _refreshRequested;
+    private NavigationItem? _draggedItem;
     private Guid? _expandedDocumentId;
     private long _selectionGeneration;
     private Border? _dropTarget;
@@ -211,6 +217,7 @@ internal sealed class NavigationPanel :
         }
 
         SelectContextItem(item);
+        _draggedItem = item;
         try
         {
             var transfer = new DataTransfer();
@@ -223,6 +230,7 @@ internal sealed class NavigationPanel :
         }
         finally
         {
+            if (ReferenceEquals(_draggedItem, item)) _draggedItem = null;
             ClearDropVisual();
         }
     }
@@ -302,8 +310,13 @@ internal sealed class NavigationPanel :
             return false;
         }
 
-        source = Find(sourceId)!;
-        return source is not null;
+        if (_draggedItem is { } draggedItem && draggedItem.NodeId == sourceId)
+        {
+            source = draggedItem;
+            return true;
+        }
+
+        return _itemsById.TryGetValue(sourceId, out source!);
     }
 
     private static bool TryGetDropPlacement(
@@ -314,8 +327,7 @@ internal sealed class NavigationPanel :
         out PluginDocumentNodeMovePlacement placement)
     {
         placement = PluginDocumentNodeMovePlacement.After;
-        if (source.NodeId == target.NodeId
-            || source.Traverse().Any(item => item.NodeId == target.NodeId))
+        if (source.NodeId == target.NodeId || IsDescendant(source, target))
         {
             return false;
         }
@@ -333,6 +345,16 @@ internal sealed class NavigationPanel :
         }
 
         return true;
+    }
+
+    private static bool IsDescendant(NavigationItem ancestor, NavigationItem item)
+    {
+        for (var parent = item.Parent; parent is not null; parent = parent.Parent)
+        {
+            if (ReferenceEquals(parent, ancestor)) return true;
+        }
+
+        return false;
     }
 
     private void ShowDropVisual(Border target, PluginDocumentNodeMovePlacement placement)
@@ -455,18 +477,82 @@ internal sealed class NavigationPanel :
 
     private Task RefreshAsync() => RefreshAsync(null);
 
-    private async Task RefreshAsync(Guid? selectedId)
+    private Task RefreshAsync(Guid? selectedId)
     {
-        await _refreshGate.WaitAsync(_context.ShutdownToken);
+        lock (_refreshRequestGate)
+        {
+            if (_disposed) return Task.CompletedTask;
+            _pendingSelectedId = selectedId;
+            _refreshRequested = true;
+            _refreshRequestVersion++;
+            return _refreshLoop ??= ProcessRefreshQueueAsync();
+        }
+    }
+
+    private async Task ProcessRefreshQueueAsync()
+    {
         try
         {
-            var snapshot = await _context.Documents.GetSnapshotAsync(_context.ShutdownToken);
-            await RestoreExpandedNodesAsync(snapshot.DocumentId);
-            _roots.Clear();
-            foreach (var node in snapshot.Nodes)
+            await Task.Yield();
+            while (true)
             {
-                _roots.Add(CreateItem(node, depth: 0));
+                Guid? selectedId;
+                long requestVersion;
+                lock (_refreshRequestGate)
+                {
+                    if (!_refreshRequested) return;
+                    _refreshRequested = false;
+                    selectedId = _pendingSelectedId;
+                    _pendingSelectedId = null;
+                    requestVersion = _refreshRequestVersion;
+                }
+
+                try
+                {
+                    await RefreshCoreAsync(selectedId, requestVersion);
+                }
+                catch (OperationCanceledException) when (_context.ShutdownToken.IsCancellationRequested)
+                {
+                    return;
+                }
+                catch (Exception exception)
+                {
+                    _context.Logger.LogError(exception, "refresh navigation panel");
+                }
             }
+        }
+        finally
+        {
+            lock (_refreshRequestGate)
+            {
+                _refreshLoop = null;
+                if (_refreshRequested && !_disposed)
+                {
+                    _refreshLoop = ProcessRefreshQueueAsync();
+                }
+            }
+        }
+    }
+
+    private async Task RefreshCoreAsync(Guid? selectedId, long requestVersion)
+    {
+        var snapshot = await _context.Documents.GetSnapshotAsync(_context.ShutdownToken);
+        await RestoreExpandedNodesAsync(snapshot.DocumentId);
+
+        var nextItemsById = new Dictionary<Guid, NavigationItem>();
+        var nextRoots = snapshot.Nodes
+            .Select(node => CreateItem(node, depth: 0, nextItemsById))
+            .ToArray();
+
+        lock (_refreshRequestGate)
+        {
+            if (_disposed || _refreshRequested || requestVersion != _refreshRequestVersion) return;
+
+            _roots.Clear();
+            _itemsById.Clear();
+            foreach (var root in nextRoots) _roots.Add(root);
+            foreach (var pair in nextItemsById) _itemsById.Add(pair.Key, pair.Value);
+
             var target = selectedId ?? snapshot.CurrentPageNodeId;
             _suppressSelection = true;
             try
@@ -479,19 +565,12 @@ internal sealed class NavigationPanel :
                 _suppressSelection = false;
             }
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            _context.Logger.LogError(exception, "refresh navigation panel");
-        }
-        finally
-        {
-            _refreshGate.Release();
-        }
     }
 
     private NavigationItem CreateItem(
         PluginDocumentNodeSnapshot node,
-        int depth)
+        int depth,
+        Dictionary<Guid, NavigationItem> itemsById)
     {
         var item = new NavigationItem(
             node.NodeId,
@@ -500,8 +579,9 @@ internal sealed class NavigationPanel :
             depth,
             _expandedNodeIds,
             OnExpansionChanged);
+        itemsById[item.NodeId] = item;
         item.SetChildren(node.Children
-            .Select(child => CreateItem(child, depth + 1))
+            .Select(child => CreateItem(child, depth + 1, itemsById))
             .ToArray());
         return item;
     }
@@ -621,7 +701,7 @@ internal sealed class NavigationPanel :
     }
 
     private NavigationItem? Find(Guid? nodeId)
-        => nodeId is null ? null : _roots.SelectMany(item => item.Traverse()).FirstOrDefault(item => item.NodeId == nodeId.Value);
+        => nodeId is { } id && _itemsById.TryGetValue(id, out var item) ? item : null;
 
     public void Dispose()
     {
@@ -630,7 +710,6 @@ internal sealed class NavigationPanel :
         _context.Documents.Changed -= OnChanged;
         _tree.SelectionChanged -= OnSelectionChanged;
         _tree.PointerPressed -= OnTreePointerPressed;
-        _refreshGate.Dispose();
         _folderIcon?.Dispose();
         _pageIcon?.Dispose();
     }
@@ -647,6 +726,7 @@ internal sealed class NavigationPanel :
         public string Title { get; } = title;
         public PluginDocumentNodeKind Kind { get; } = kind;
         public int Depth { get; } = depth;
+        public NavigationItem? Parent { get; private set; }
         public IReadOnlyList<NavigationItem> Children { get; private set; } = [];
         public bool IsExpanded
         {
@@ -663,7 +743,11 @@ internal sealed class NavigationPanel :
 
         public event PropertyChangedEventHandler? PropertyChanged;
 
-        public void SetChildren(IReadOnlyList<NavigationItem> children) => Children = children;
+        public void SetChildren(IReadOnlyList<NavigationItem> children)
+        {
+            Children = children;
+            foreach (var child in children) child.Parent = this;
+        }
 
         public IEnumerable<NavigationItem> Traverse()
         {
