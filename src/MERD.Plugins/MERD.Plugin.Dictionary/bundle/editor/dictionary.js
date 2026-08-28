@@ -201,11 +201,16 @@
       function collectTextblocks(doc, ranges) {
         var result = []
         var seen = new Set()
+        var rangeIndex = 0
         var add = function (node, position) {
           if (!node.isTextblock || seen.has(position)) return
           var from = position + 1
           var to = from + node.content.size
-          if (ranges && !ranges.some(function (range) { return range.from <= to && range.to >= from })) return
+          if (ranges) {
+            while (rangeIndex < ranges.length && ranges[rangeIndex].to < from) rangeIndex++
+            var range = ranges[rangeIndex]
+            if (!range || range.from > to) return
+          }
           seen.add(position)
           result.push({ node: node, position: position, from: from, to: to })
         }
@@ -215,11 +220,10 @@
             return !node.isTextblock
           })
         } else {
-          ranges.forEach(function (range) {
-            doc.nodesBetween(range.from, range.to, function (node, position) {
-              add(node, position)
-              return !node.isTextblock
-            })
+          if (!ranges.length) return result
+          doc.nodesBetween(ranges[0].from, ranges[ranges.length - 1].to, function (node, position) {
+            add(node, position)
+            return !node.isTextblock
           })
         }
         return result
@@ -303,7 +307,29 @@
             })
           })
         })
-        return ranges
+        return mergeRanges(ranges)
+      }
+
+      function mergeRanges(ranges) {
+        if (!ranges.length) return []
+        var sorted = ranges
+          .map(function (range) {
+            var from = Math.min(range.from, range.to)
+            var to = Math.max(range.from, range.to)
+            return { from: from, to: to }
+          })
+          .sort(function (left, right) { return left.from - right.from || left.to - right.to })
+        var merged = [sorted[0]]
+        for (var index = 1; index < sorted.length; index++) {
+          var current = sorted[index]
+          var previous = merged[merged.length - 1]
+          if (current.from <= previous.to + 1) {
+            previous.to = Math.max(previous.to, current.to)
+          } else {
+            merged.push(current)
+          }
+        }
+        return merged
       }
 
       function updateChangedDecorations(transaction, current) {

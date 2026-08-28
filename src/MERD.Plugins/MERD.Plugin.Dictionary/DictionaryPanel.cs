@@ -31,6 +31,7 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
     private readonly HashSet<string> _collapsedGroups = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _refreshGate = new(1, 1);
     private readonly SemaphoreSlim _settingsWriteGate = new(1, 1);
+    private CancellationTokenSource? _searchDebounceCancellation;
     private Task _initialization = Task.CompletedTask;
     private DictionaryEntryItem? _selected;
     private bool _disposed;
@@ -125,7 +126,27 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
             if (item is not null) SelectEntry(item);
         });
 
-    private void OnSearchChanged(object? sender, TextChangedEventArgs e) => _ = RefreshAsync();
+    private void OnSearchChanged(object? sender, TextChangedEventArgs e)
+    {
+        var cancellation = new CancellationTokenSource();
+        Interlocked.Exchange(ref _searchDebounceCancellation, cancellation)?.Cancel();
+        _ = RefreshAfterSearchDebounceAsync(cancellation);
+    }
+
+    private async Task RefreshAfterSearchDebounceAsync(CancellationTokenSource cancellation)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(120), cancellation.Token);
+            await RefreshAsync();
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+        finally
+        {
+            Interlocked.CompareExchange(ref _searchDebounceCancellation, null, cancellation);
+            cancellation.Dispose();
+        }
+    }
 
     private void RebuildGroups(IReadOnlyList<DictionaryEntryItem> entries)
     {
@@ -316,8 +337,6 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
                 .Where(entry => search.Length == 0
                     || entry.Term.Contains(search, StringComparison.CurrentCultureIgnoreCase)
                     || entry.DefinitionText.Contains(search, StringComparison.CurrentCultureIgnoreCase))
-                .OrderBy(entry => entry.Term, StringComparer.CurrentCultureIgnoreCase)
-                .ThenBy(entry => entry.DocumentOrder)
                 .Select(entry => new DictionaryEntryItem(entry))
                 .ToArray();
             _items.Clear();
@@ -368,6 +387,7 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
         _runtime.EntryActivated -= OnEntryActivated;
         _search.TextChanged -= OnSearchChanged;
         _sourceButton.Click -= OnSourceClick;
+        Interlocked.Exchange(ref _searchDebounceCancellation, null)?.Cancel();
     }
 
     private sealed record GroupSection(string Key, TextBlock Arrow, StackPanel Entries);

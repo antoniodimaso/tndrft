@@ -9,9 +9,14 @@ namespace MERD.Plugin.Dictionary;
 internal sealed class DictionaryRuntime(PluginContext context) : IAsyncDisposable
 {
     private readonly object _stateGate = new();
-    private readonly SemaphoreSlim _refreshGate = new(1, 1);
+    private readonly object _refreshRequestGate = new();
     private readonly Dictionary<Guid, IReadOnlyList<LiveDefinition>> _liveDefinitions = [];
     private IReadOnlyList<DictionaryEntryReference> _entries = [];
+    private Task? _refreshLoop;
+    private CancellationToken _pendingRefreshCancellation;
+    private bool _refreshRequested;
+    private bool _pendingForcePublish;
+    private long _refreshRequestVersion;
     private Guid _documentId;
     private Guid? _selectedBlockId;
     private string? _lastPublishedSignature;
@@ -126,11 +131,59 @@ internal sealed class DictionaryRuntime(PluginContext context) : IAsyncDisposabl
         }
     }
 
-    private async Task RefreshAsync(bool forcePublish, CancellationToken cancellationToken)
+    private Task RefreshAsync(bool forcePublish, CancellationToken cancellationToken)
     {
-        await _refreshGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_refreshRequestGate)
+        {
+            if (_disposed) return Task.CompletedTask;
+            _refreshRequested = true;
+            _pendingForcePublish |= forcePublish;
+            _pendingRefreshCancellation = cancellationToken;
+            _refreshRequestVersion++;
+            return _refreshLoop ??= ProcessRefreshQueueAsync();
+        }
+    }
+
+    private async Task ProcessRefreshQueueAsync()
+    {
         try
         {
+            await Task.Yield();
+            while (true)
+            {
+                bool forcePublish;
+                CancellationToken cancellationToken;
+                long requestVersion;
+                lock (_refreshRequestGate)
+                {
+                    if (!_refreshRequested) return;
+                    _refreshRequested = false;
+                    forcePublish = _pendingForcePublish;
+                    _pendingForcePublish = false;
+                    cancellationToken = _pendingRefreshCancellation;
+                    requestVersion = _refreshRequestVersion;
+                }
+
+                    await RefreshCoreAsync(forcePublish, requestVersion, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            lock (_refreshRequestGate)
+            {
+                _refreshLoop = null;
+                if (_refreshRequested && !_disposed)
+                    _refreshLoop = ProcessRefreshQueueAsync();
+            }
+        }
+    }
+
+    private async Task RefreshCoreAsync(
+        bool forcePublish,
+        long requestVersion,
+        CancellationToken cancellationToken)
+    {
             if (_disposed) return;
             var snapshot = await context.Documents.GetSnapshotAsync(cancellationToken).ConfigureAwait(false);
             var persisted = DictionaryContentIndex.Build(snapshot);
@@ -180,6 +233,7 @@ internal sealed class DictionaryRuntime(PluginContext context) : IAsyncDisposabl
                 .OrderBy(entry => entry.Term, StringComparer.CurrentCultureIgnoreCase)
                 .ThenBy(entry => entry.DocumentOrder)
                 .ToArray();
+            if (!IsCurrentRefresh(requestVersion)) return;
             lock (_stateGate)
             {
                 _entries = entries;
@@ -187,15 +241,19 @@ internal sealed class DictionaryRuntime(PluginContext context) : IAsyncDisposabl
                     _selectedBlockId = null;
             }
             EntriesChanged?.Invoke(this, EventArgs.Empty);
-            await PublishEditorEntriesAsync(forcePublish, cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            _refreshGate.Release();
-        }
+            await PublishEditorEntriesAsync(forcePublish, cancellationToken, requestVersion).ConfigureAwait(false);
     }
 
-    private async Task PublishEditorEntriesAsync(bool force, CancellationToken cancellationToken)
+    private bool IsCurrentRefresh(long requestVersion)
+    {
+        lock (_refreshRequestGate)
+            return !_disposed && !_refreshRequested && requestVersion == _refreshRequestVersion;
+    }
+
+    private async Task PublishEditorEntriesAsync(
+        bool force,
+        CancellationToken cancellationToken,
+        long? requestVersion = null)
     {
         DictionaryEditorEntry[] unique;
         lock (_stateGate)
@@ -210,12 +268,16 @@ internal sealed class DictionaryRuntime(PluginContext context) : IAsyncDisposabl
         lock (_stateGate)
         {
             if (!force && signature == _lastPublishedSignature) return;
-            _lastPublishedSignature = signature;
         }
+        if (requestVersion is { } version && !IsCurrentRefresh(version)) return;
         var result = await context.Editor.ExecuteAsync(new SendPluginEditorMessageRequest(
             DictionaryEditorProtocol.SetEntries.Value,
             DictionaryEditorProtocol.Encode(new DictionarySetEntries(unique.ToImmutableArray())),
             DictionaryEditorProtocol.ContractVersion), cancellationToken).ConfigureAwait(false);
+        if (result.Succeeded)
+        {
+            lock (_stateGate) _lastPublishedSignature = signature;
+        }
         if (!result.Succeeded)
             context.Logger.Warn(result.Error ?? "Dictionary entries could not be sent to the editor.");
     }
@@ -233,11 +295,20 @@ internal sealed class DictionaryRuntime(PluginContext context) : IAsyncDisposabl
     public async ValueTask DisposeAsync()
     {
         if (_disposed) return;
-        _disposed = true;
+        Task? refreshLoop;
+        lock (_refreshRequestGate)
+        {
+            _disposed = true;
+            _refreshRequested = false;
+            refreshLoop = _refreshLoop;
+        }
         context.Documents.Changed -= OnDocumentChanged;
         context.Editor.MessageReceived -= OnEditorMessageReceived;
-        await _refreshGate.WaitAsync().ConfigureAwait(false);
-        _refreshGate.Release();
+        if (refreshLoop is not null)
+        {
+            try { await refreshLoop.ConfigureAwait(false); }
+            catch (OperationCanceledException) { }
+        }
     }
 
     private sealed record LiveDefinition(Guid BlockId, string Term, string Content);

@@ -29,6 +29,21 @@ public sealed partial class MerdArchitectureTests
     [Fact] public void EditorSnapshotTransfersAreBounded() => CheckEditorSnapshotTransfers();
     [Fact] public void EquivalentTiptapRoundTripKeepsPageClean() => CheckEquivalentTiptapRoundTripKeepsPageInstance();
 
+    [Fact]
+    public void DictionaryDecorationsMergeChangedRangesBeforeTraversing()
+    {
+        var root = FindRepositoryRoot();
+        var script = File.ReadAllText(Path.Combine(
+            root, "src", "MERD.Plugins", "MERD.Plugin.Dictionary", "bundle", "editor", "dictionary.js"));
+
+        Xunit.Assert.Contains("function mergeRanges(ranges)", script, StringComparison.Ordinal);
+        Xunit.Assert.Contains("return mergeRanges(ranges)", script, StringComparison.Ordinal);
+        Xunit.Assert.Contains(
+            "doc.nodesBetween(ranges[0].from, ranges[ranges.length - 1].to",
+            script,
+            StringComparison.Ordinal);
+    }
+
     private static void AssertToolbarStyleDoesNotCaptureFocus(string markup, string selector)
     {
         var start = markup.IndexOf($"<Style Selector=\"{selector}\">", StringComparison.Ordinal);
