@@ -6,5 +6,10 @@
   { "name": "load-asset-64mib", "elapsedMilliseconds": 1000.0, "allocatedBytes": 350000 },
   { "name": "markdown-import-medium", "elapsedMilliseconds": 250.0, "allocatedBytes": 12500000 },
   { "name": "markdown-export-medium", "elapsedMilliseconds": 100.0, "allocatedBytes": 7700000 },
+  { "name": "parse-asset-ids-1000", "elapsedMilliseconds": 1.0, "allocatedBytes": 250000 },
+  { "name": "parse-asset-ids-10000", "elapsedMilliseconds": 5.0, "allocatedBytes": 2200000 },
+  { "name": "quarantine-dedupe-10000", "elapsedMilliseconds": 4.0, "allocatedBytes": 1200000 },
+  { "name": "markdown-export-plugin-blocks", "elapsedMilliseconds": 25.0, "allocatedBytes": 3500000 },
+  { "name": "hyperlinks-deep-pages", "elapsedMilliseconds": 0.001, "allocatedBytes": 100 },
   { "name": "editor-envelope", "elapsedMilliseconds": 0.1, "allocatedBytes": 1600 }
 ]

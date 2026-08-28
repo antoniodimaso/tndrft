@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using MERD.Avalonia.Editor;
 using MERD.Application.Results;
 using MERD.Application.Services;
 using MERD.Domain;
@@ -13,6 +14,9 @@ using MERD.Editor.Contracts;
 using MERD.ImportExport.Markdown;
 using MERD.Infrastructure.Storage;
 using MERD.Kernel;
+using MERD.Extensibility.Services;
+using MERD.Plugin.Hyperlinks;
+using MERD.Plugin.SDK;
 
 const double allowedTimeRegression = 1.15;
 const double allowedAllocationRegression = 1.10;
@@ -25,6 +29,7 @@ Directory.CreateDirectory(root);
 try
 {
     var project = CreateProject(pageCount: 200, paragraphsPerPage: 24);
+    var pluginProject = CreateProject(pageCount: 100, paragraphsPerPage: 12, pluginBlocksPerPage: 8);
     var repository = new MerdPackageRepository();
     var mediumPackage = Path.Combine(root, "medium.merd");
     var largeAssetPath = Path.Combine(root, "large-asset.bin");
@@ -49,6 +54,18 @@ try
         ["canRedo"] = false
     });
     var editorJson = JsonSerializer.Serialize(envelope, JsonOptions());
+    var assetIdNodes = new Dictionary<int, JsonObject>
+    {
+        [1_000] = CreateAssetIdNode(1_000),
+        [10_000] = CreateAssetIdNode(10_000)
+    };
+    var quarantineContentIds = Enumerable.Range(0, 5_000)
+        .Select(_ => Guid.NewGuid())
+        .ToArray();
+    var quarantineEntries = Enumerable.Range(0, 10_000)
+        .Select(index => CreateQuarantineEntry(quarantineContentIds[index % quarantineContentIds.Length]))
+        .ToImmutableArray();
+    var deepHyperlinkSnapshot = CreateDeepHyperlinkSnapshot(depth: 256);
 
     _ = DocumentSnapshot.Create(project);
     _ = DocumentIndex.Build(project);
@@ -66,6 +83,21 @@ try
             markdownImporter.ImportAsync(markdownPath).GetAwaiter().GetResult()),
         Measure("markdown-export-medium", 5, () =>
             markdownExporter.ExportAsync(project, Path.Combine(root, "export.md")).GetAwaiter().GetResult()),
+        Measure("parse-asset-ids-1000", 5, () =>
+            _ = TiptapPluginContentMapper.FromPluginBlockNode(assetIdNodes[1_000].DeepClone().AsObject())),
+        Measure("parse-asset-ids-10000", 2, () =>
+            _ = TiptapPluginContentMapper.FromPluginBlockNode(assetIdNodes[10_000].DeepClone().AsObject())),
+        Measure("quarantine-dedupe-10000", 3, () =>
+        {
+            var accumulator = new PluginQuarantineAccumulator([]);
+            foreach (var entry in quarantineEntries) accumulator.Add(entry);
+            _ = accumulator.ToImmutable();
+        }),
+        Measure("markdown-export-plugin-blocks", 3, () =>
+            markdownExporter.ExportAsync(pluginProject, Path.Combine(root, "plugin-export.md"))
+                .GetAwaiter().GetResult()),
+        Measure("hyperlinks-deep-pages", 10, () =>
+            _ = HyperlinkWorkflow.Pages(deepHyperlinkSnapshot)),
         Measure("editor-envelope", 10_000, () =>
         {
             _ = JsonSerializer.Serialize(envelope, JsonOptions());
@@ -116,26 +148,76 @@ static Metric Measure(string name, int iterations, Action action)
         (GC.GetTotalAllocatedBytes(precise: true) - allocatedBefore) / iterations);
 }
 
-static MerdProject CreateProject(int pageCount, int paragraphsPerPage)
+static MerdProject CreateProject(int pageCount, int paragraphsPerPage, int pluginBlocksPerPage = 0)
 {
     var pages = ImmutableArray.CreateBuilder<DocumentNode>(pageCount);
     for (var pageIndex = 0; pageIndex < pageCount; pageIndex++)
     {
         var page = DocumentNode.PageNode($"Page {pageIndex + 1}");
+        var blocks = Enumerable.Range(0, paragraphsPerPage)
+            .Select(paragraph => (DocumentBlock)ParagraphBlock.FromText(
+                $"Paragraph {paragraph + 1} on page {pageIndex + 1}: deterministic benchmark content."))
+            .Concat(Enumerable.Range(0, pluginBlocksPerPage)
+                .Select(pluginIndex => (DocumentBlock)PluginBlock.Create(
+                    "benchmark.plugin", $"content-{pluginIndex}", 1, PluginPayload.EmptyObject)))
+            .ToImmutableArray();
         page = page with
         {
             Page = page.Page! with
             {
-                Blocks = Enumerable.Range(0, paragraphsPerPage)
-                    .Select(paragraph => (DocumentBlock)ParagraphBlock.FromText(
-                        $"Paragraph {paragraph + 1} on page {pageIndex + 1}: deterministic benchmark content."))
-                    .ToImmutableArray()
+                Blocks = blocks
             }
         };
         pages.Add(page);
     }
     var chapter = DocumentNode.Chapter("Benchmark") with { Children = pages.ToImmutable() };
     return MerdProject.Rehydrate(new MerdDocument { Title = "Benchmark", Nodes = [chapter] }, []);
+}
+
+static JsonObject CreateAssetIdNode(int count)
+{
+    var assetIds = new JsonArray();
+    for (var index = 0; index < count; index++)
+        assetIds.Add(Guid.NewGuid().ToString("D"));
+    return new JsonObject
+    {
+        ["type"] = "pluginBlock",
+        ["attrs"] = new JsonObject
+        {
+            ["blockId"] = Guid.NewGuid().ToString("D"),
+            ["pluginId"] = "benchmark.plugin",
+            ["typeId"] = "content",
+            ["schemaVersion"] = 1,
+            ["data"] = new JsonObject(),
+            ["assetIds"] = assetIds
+        }
+    };
+}
+
+static PluginQuarantineEntry CreateQuarantineEntry(Guid contentId)
+    => new()
+    {
+        Scope = PluginQuarantineScope.Block,
+        ContentId = contentId,
+        PluginId = "benchmark.plugin",
+        TypeId = "content",
+        SchemaVersion = 1,
+        Reason = "benchmark",
+        Data = PluginPayload.EmptyObject,
+        AssetIds = []
+    };
+
+static PluginDocumentSnapshot CreateDeepHyperlinkSnapshot(int depth)
+{
+    var page = new PluginDocumentNodeSnapshot(
+        Guid.NewGuid(), "Deep page", PluginDocumentNodeKind.Page, Guid.NewGuid(), [], []);
+    for (var index = depth; index >= 1; index--)
+    {
+        page = new PluginDocumentNodeSnapshot(
+            Guid.NewGuid(), $"Section {index}", PluginDocumentNodeKind.Section, null, [], [page]);
+    }
+    return new PluginDocumentSnapshot(
+        Guid.NewGuid(), "Deep benchmark", 1, null, [page], []);
 }
 
 static async Task<ContentHash> CreateZeroFileAsync(string path, long length)
