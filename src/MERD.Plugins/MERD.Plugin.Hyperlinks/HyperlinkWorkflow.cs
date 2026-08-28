@@ -1,5 +1,6 @@
 using MERD.Kernel;
 using MERD.Plugin.SDK;
+using System.Runtime.CompilerServices;
 
 namespace MERD.Plugin.Hyperlinks;
 
@@ -34,41 +35,13 @@ internal sealed class HyperlinkPanelCoordinator
 
 internal static class HyperlinkWorkflow
 {
+    private static readonly ConditionalWeakTable<PluginDocumentSnapshot, HyperlinkSnapshotCatalog> Catalogs = new();
+
     public static IReadOnlyList<HyperlinkPageTarget> Pages(PluginDocumentSnapshot snapshot)
-    {
-        var result = new List<HyperlinkPageTarget>();
-        AddPages(snapshot.Nodes, [], result);
-        return result;
-    }
+        => GetCatalog(snapshot).Pages;
 
     public static IReadOnlyList<HyperlinkBookmarkTarget> Bookmarks(PluginDocumentSnapshot snapshot)
-    {
-        var pages = Pages(snapshot).ToDictionary(page => page.NodeId);
-        return snapshot.InlineAnnotations
-            .Where(annotation => string.Equals(annotation.PluginId, HyperlinksPlugin.PluginId, StringComparison.Ordinal)
-                && string.Equals(annotation.TypeId, HyperlinkPayload.TypeId, StringComparison.Ordinal)
-                && HyperlinkPayload.TryRead(annotation.Payload, out var value)
-                && value.Kind == "anchor")
-            .GroupBy(annotation =>
-            {
-                HyperlinkPayload.TryRead(annotation.Payload, out var value);
-                return value.AnchorId ?? annotation.AnnotationId;
-            })
-            .Select(group =>
-            {
-                var annotation = group.First();
-                HyperlinkPayload.TryRead(annotation.Payload, out var value);
-                var name = value.Name;
-                var path = pages.TryGetValue(annotation.PageNodeId, out var page)
-                    ? page.Path
-                    : "Unknown page";
-                return new HyperlinkBookmarkTarget(
-                    group.Key, annotation.AnnotationId, annotation.PageNodeId, name, path);
-            })
-            .OrderBy(bookmark => bookmark.Name, StringComparer.CurrentCultureIgnoreCase)
-            .ThenBy(bookmark => bookmark.PagePath, StringComparer.CurrentCultureIgnoreCase)
-            .ToArray();
-    }
+        => GetCatalog(snapshot).Bookmarks;
 
     public static bool IsBookmarkNameAvailable(
         PluginDocumentSnapshot snapshot,
@@ -106,16 +79,18 @@ internal static class HyperlinkWorkflow
                 payload = HyperlinkPayload.LinkToUrl(value);
                 break;
             case HyperlinkCreationMode.PageLink:
+                var pages = GetCatalog(snapshot).Pages;
                 if (!Guid.TryParse(value, out var pageNodeId)
-                    || Pages(snapshot).All(page => page.NodeId != pageNodeId))
+                    || pages.All(page => page.NodeId != pageNodeId))
                     return HyperlinkCreationResult.Failure("Select a page target.");
                 annotationId = Guid.NewGuid();
                 payload = HyperlinkPayload.LinkToPage(pageNodeId);
                 break;
             case HyperlinkCreationMode.BookmarkLink:
+                var bookmarks = GetCatalog(snapshot).Bookmarks;
                 if (!Guid.TryParse(value, out var bookmarkId))
                     return HyperlinkCreationResult.Failure("Select a bookmark target.");
-                var bookmark = Bookmarks(snapshot).FirstOrDefault(item => item.TargetId == bookmarkId);
+                var bookmark = bookmarks.FirstOrDefault(item => item.TargetId == bookmarkId);
                 if (bookmark is null)
                     return HyperlinkCreationResult.Failure("The selected bookmark is no longer present.");
                 annotationId = Guid.NewGuid();
@@ -163,19 +138,58 @@ internal static class HyperlinkWorkflow
             : HyperlinkCreationResult.Failure(result.Error ?? "The editor rejected the hyperlink operation.");
     }
 
+    private static HyperlinkSnapshotCatalog GetCatalog(PluginDocumentSnapshot snapshot)
+        => Catalogs.GetValue(snapshot, BuildCatalog);
+
+    private static HyperlinkSnapshotCatalog BuildCatalog(PluginDocumentSnapshot snapshot)
+    {
+        var pages = new List<HyperlinkPageTarget>();
+        AddPages(snapshot.Nodes, [], pages);
+        var pagesByNodeId = pages.ToDictionary(page => page.NodeId);
+        var bookmarks = (snapshot.InlineAnnotations.IsDefault ? [] : snapshot.InlineAnnotations)
+            .Where(annotation => string.Equals(annotation.PluginId, HyperlinksPlugin.PluginId, StringComparison.Ordinal)
+                && string.Equals(annotation.TypeId, HyperlinkPayload.TypeId, StringComparison.Ordinal)
+                && HyperlinkPayload.TryRead(annotation.Payload, out var value)
+                && value.Kind == "anchor")
+            .GroupBy(annotation =>
+            {
+                HyperlinkPayload.TryRead(annotation.Payload, out var value);
+                return value.AnchorId ?? annotation.AnnotationId;
+            })
+            .Select(group =>
+            {
+                var annotation = group.First();
+                HyperlinkPayload.TryRead(annotation.Payload, out var value);
+                var path = pagesByNodeId.TryGetValue(annotation.PageNodeId, out var page)
+                    ? page.Path
+                    : "Unknown page";
+                return new HyperlinkBookmarkTarget(
+                    group.Key, annotation.AnnotationId, annotation.PageNodeId, value.Name, path);
+            })
+            .OrderBy(bookmark => bookmark.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(bookmark => bookmark.PagePath, StringComparer.CurrentCultureIgnoreCase)
+            .ToArray();
+        return new HyperlinkSnapshotCatalog(pages.ToArray(), bookmarks);
+    }
+
     private static void AddPages(
         IEnumerable<PluginDocumentNodeSnapshot> nodes,
-        IReadOnlyList<string> ancestors,
+        List<string> path,
         List<HyperlinkPageTarget> result)
     {
         foreach (var node in nodes)
         {
-            var path = ancestors.Append(node.Title).ToArray();
+            path.Add(node.Title);
             if (node.Kind == PluginDocumentNodeKind.Page)
                 result.Add(new HyperlinkPageTarget(node.NodeId, node.Title, string.Join(" / ", path)));
             AddPages(node.Children, path, result);
+            path.RemoveAt(path.Count - 1);
         }
     }
+
+    private sealed record HyperlinkSnapshotCatalog(
+        IReadOnlyList<HyperlinkPageTarget> Pages,
+        IReadOnlyList<HyperlinkBookmarkTarget> Bookmarks);
 }
 
 internal sealed record HyperlinkPageTarget(Guid NodeId, string Title, string Path)

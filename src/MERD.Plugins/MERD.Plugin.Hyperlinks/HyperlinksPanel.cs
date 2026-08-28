@@ -36,6 +36,10 @@ internal sealed class HyperlinksPanel :
     private PluginDocumentSnapshot? _creationSnapshot;
     private PluginEditorSelectionSnapshot? _creationSelection;
     private HyperlinkCreationMode? _creationMode;
+    private readonly object _refreshRequestGate = new();
+    private Task? _refreshLoop;
+    private long _refreshRequestVersion;
+    private bool _refreshRequested;
     private bool _disposed;
 
     public HyperlinksPanel(PluginContext context, HyperlinkPanelCoordinator coordinator)
@@ -321,17 +325,65 @@ internal sealed class HyperlinksPanel :
 
     private async Task RefreshAsync()
     {
+        Task refreshLoop;
+        lock (_refreshRequestGate)
+        {
+            if (_disposed) return;
+            _refreshRequested = true;
+            _refreshRequestVersion++;
+            refreshLoop = _refreshLoop ??= ProcessRefreshQueueAsync();
+        }
+        await refreshLoop.ConfigureAwait(true);
+    }
+
+    private async Task ProcessRefreshQueueAsync()
+    {
         try
         {
-            var snapshot = await _context.Documents.GetSnapshotAsync(_context.ShutdownToken);
-            _allItems = BuildItems(snapshot);
-            ApplyFilter();
-            if (_allItems.Length == 0) _status.Text = "No hyperlinks or bookmarks in this document.";
+            await Task.Yield();
+            while (true)
+            {
+                long requestVersion;
+                lock (_refreshRequestGate)
+                {
+                    if (!_refreshRequested) return;
+                    _refreshRequested = false;
+                    requestVersion = _refreshRequestVersion;
+                }
+
+                try
+                {
+                    var snapshot = await _context.Documents.GetSnapshotAsync(_context.ShutdownToken);
+                    var items = BuildItems(snapshot);
+                    lock (_refreshRequestGate)
+                    {
+                        if (_disposed || _refreshRequested || requestVersion != _refreshRequestVersion)
+                            continue;
+                        _allItems = items;
+                        ApplyFilter();
+                        if (_allItems.Length == 0)
+                            _status.Text = "No hyperlinks or bookmarks in this document.";
+                    }
+                }
+                catch (OperationCanceledException) when (_context.ShutdownToken.IsCancellationRequested)
+                {
+                    return;
+                }
+                catch (Exception exception)
+                {
+                    _context.Logger.LogError(exception, "refresh hyperlinks panel");
+                    _status.Text = "The hyperlink list could not be refreshed.";
+                }
+            }
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        finally
         {
-            _context.Logger.LogError(exception, "refresh hyperlinks panel");
-            _status.Text = "The hyperlink list could not be refreshed.";
+            lock (_refreshRequestGate)
+            {
+                _refreshLoop = null;
+                if (_refreshRequested && !_disposed)
+                    _refreshLoop = ProcessRefreshQueueAsync();
+            }
         }
     }
 
@@ -567,8 +619,12 @@ internal sealed class HyperlinksPanel :
 
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
+        lock (_refreshRequestGate)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            _refreshRequested = false;
+        }
         _context.Documents.Changed -= OnDocumentChanged;
         _coordinator.CreationRequested -= OnCreationRequested;
         _list.SelectionChanged -= OnSelectionChanged;

@@ -10,6 +10,29 @@ namespace MERD.ArchitectureChecks;
 public sealed class HyperlinksWorkflowTests
 {
     [Fact]
+    public void DeepPagePathUsesTheSameStableTextAndSnapshotCatalog()
+    {
+        var page = new PluginDocumentNodeSnapshot(
+            Guid.NewGuid(), "Deep page", PluginDocumentNodeKind.Page, Guid.NewGuid(), [], []);
+        var titles = new List<string>();
+        for (var index = 8; index >= 1; index--)
+        {
+            var title = $"Section {index}";
+            titles.Add(title);
+            page = new PluginDocumentNodeSnapshot(
+                Guid.NewGuid(), title, PluginDocumentNodeKind.Section, null, [], [page]);
+        }
+        titles.Reverse();
+        titles.Add("Deep page");
+        var snapshot = new PluginDocumentSnapshot(
+            Guid.NewGuid(), "Deep document", 1, page.Children[0].NodeId, [page], []);
+
+        var pages = HyperlinkWorkflow.Pages(snapshot);
+        Assert.Equal(string.Join(" / ", titles), Assert.Single(pages).Path);
+        Assert.Same(pages, HyperlinkWorkflow.Pages(snapshot));
+    }
+
+    [Fact]
     public async Task WorkflowCreatesEveryDestinationAndPreservesStableBookmarkIds()
     {
         var fixture = new HyperlinkFixture();
