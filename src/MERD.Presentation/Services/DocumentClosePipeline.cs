@@ -7,7 +7,8 @@ public sealed class DocumentClosePipeline(
     DocumentSession session,
     IDocumentStateCoordinator stateCoordinator,
     IMessageService messages,
-    IDocumentRecoveryService recovery)
+    IDocumentRecoveryService recovery,
+    IProjectPackagePublisher? publisher = null)
 {
     public async Task<bool> PrepareAsync(
         Func<CancellationToken, Task<bool>> save,
@@ -15,6 +16,8 @@ public sealed class DocumentClosePipeline(
     {
         ArgumentNullException.ThrowIfNull(save);
         await stateCoordinator.FlushAsync(cancellationToken).ConfigureAwait(true);
+        if (publisher is not null)
+            await publisher.WaitForIdleAsync(cancellationToken).ConfigureAwait(true);
         if (!session.IsDirty) return true;
 
         var choice = await messages.AskSaveChangesAsync().ConfigureAwait(true);

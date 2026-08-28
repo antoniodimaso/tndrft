@@ -106,7 +106,7 @@ public static class MerdApplicationComposition
             errors);
         var fileDrops = new MerdFileDropRouter(plugins, errors);
         var closePipeline = new DocumentClosePipeline(
-            session, stateCoordinator, dialogs, recovery);
+            session, stateCoordinator, dialogs, recovery, documentComposition.PackagePublisher);
         var documentWorkflow = new MainWindowDocumentWorkflow(
             session,
             documents,
