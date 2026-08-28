@@ -139,6 +139,13 @@ public sealed class DocumentSession
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    internal void MarkWorkingCopySaved(string path, DateTimeOffset modifiedUtc, long savedChangeVersion)
+    {
+        _store.MarkSaved(modifiedUtc, savedChangeVersion);
+        _lifecycle.Saved(path, _store.Revision == savedChangeVersion);
+        StateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     private sealed class UtcClock : IClock
     {
         public DateTimeOffset UtcNow => DateTimeOffset.UtcNow;

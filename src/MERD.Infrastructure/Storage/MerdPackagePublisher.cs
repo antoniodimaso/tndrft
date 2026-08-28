@@ -21,10 +21,17 @@ public sealed class MerdPackagePublisher(IProjectRepository repository) : IProje
         ArgumentNullException.ThrowIfNull(project);
         cancellationToken.ThrowIfCancellationRequested();
         var request = new PendingRequest(path, project, revision);
+        PendingRequest? superseded;
         lock (_gate)
         {
+            superseded = _pending;
             _pending = request;
             if (_worker.IsCompleted) _worker = Task.Run(ProcessAsync, CancellationToken.None);
+        }
+        if (superseded is not null)
+        {
+            superseded.Completion.TrySetResult(new ProjectSaveResult(superseded.Project));
+            RaiseStatus(PackagePublicationStatus.NotUpdated, superseded.Revision);
         }
         RaiseStatus(PackagePublicationStatus.Updating, revision);
         return request.Completion.Task.WaitAsync(cancellationToken);

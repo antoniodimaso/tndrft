@@ -22,7 +22,12 @@ public sealed class DocumentClosePipeline(
 
         var choice = await messages.AskSaveChangesAsync().ConfigureAwait(true);
         if (choice == UnsavedChangesChoice.Save)
-            return await save(cancellationToken).ConfigureAwait(true);
+        {
+            var saved = await save(cancellationToken).ConfigureAwait(true);
+            if (saved && publisher is not null)
+                await publisher.WaitForIdleAsync(cancellationToken).ConfigureAwait(true);
+            return saved;
+        }
         if (choice == UnsavedChangesChoice.Discard)
         {
             await recovery.DeleteAsync(session.Snapshot.DocumentId, cancellationToken).ConfigureAwait(true);

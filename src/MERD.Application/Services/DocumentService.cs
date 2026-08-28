@@ -89,6 +89,21 @@ public sealed class DocumentService(
                     return OperationResult.Failure(string.Join(Environment.NewLine, validationErrors));
                 }
 
+                if (publisher is not null)
+                {
+                    await SetPackageStatusAsync(PackagePublicationStatus.Updating, token).ConfigureAwait(false);
+                    await _dispatcher.InvokeAsync(
+                        () => session.MarkWorkingCopySaved(targetPath, modifiedUtc, saveState.SavedChangeVersion),
+                        token).ConfigureAwait(false);
+                    _ = ObservePublicationAsync(
+                        publisher.PublishAsync(targetPath, saveState.Snapshot, saveState.SavedChangeVersion, CancellationToken.None),
+                        targetPath,
+                        modifiedUtc,
+                        saveState.SavedChangeVersion,
+                        saveState.Snapshot.Document.Id);
+                    return OperationResult.Success();
+                }
+
                 await SetPackageStatusAsync(PackagePublicationStatus.Updating, token).ConfigureAwait(false);
                 ProjectSaveResult saveResult;
                 try
@@ -140,4 +155,44 @@ public sealed class DocumentService(
         PackagePublicationStatus status,
         CancellationToken cancellationToken)
         => _dispatcher.InvokeAsync(() => session.SetPackageStatus(status), cancellationToken);
+
+    private async Task ObservePublicationAsync(
+        Task<ProjectSaveResult> publication,
+        string targetPath,
+        DateTimeOffset modifiedUtc,
+        long savedChangeVersion,
+        Guid documentId)
+    {
+        try
+        {
+            var result = await publication.ConfigureAwait(false);
+            var isCurrent = await _dispatcher.InvokeAsync(() =>
+            {
+                var current = session.ChangeVersion == savedChangeVersion;
+                session.SetPackageStatus(current ? PackagePublicationStatus.Updated : PackagePublicationStatus.NotUpdated);
+                session.MarkSaved(targetPath, modifiedUtc, savedChangeVersion, result.Project);
+                return current;
+            }).ConfigureAwait(false);
+            if (isCurrent && recovery is not null)
+            {
+                try { await recovery.DeleteAsync(documentId).ConfigureAwait(false); }
+                catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
+                {
+                    errors?.Report(exception, "delete a completed recovery snapshot", notifyUser: false);
+                }
+            }
+        }
+        catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
+        {
+            try
+            {
+                await _dispatcher.InvokeAsync(() => session.SetPackageStatus(PackagePublicationStatus.Error)).ConfigureAwait(false);
+            }
+            catch (Exception dispatchException) when (ExceptionPolicy.IsOperational(dispatchException))
+            {
+                errors?.Report(dispatchException, "update package publication status", notifyUser: false);
+            }
+            errors?.Report(exception, "publish a MERD document package", notifyUser: false);
+        }
+    }
 }
