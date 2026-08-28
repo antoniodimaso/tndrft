@@ -90,6 +90,28 @@ internal static class MerdV12Container
         return project;
     }
 
+    public static async Task<MerdProject> RebindAssetsAsync(
+        string path,
+        MerdProject project,
+        CancellationToken cancellationToken = default)
+    {
+        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
+            BufferSize, FileOptions.Asynchronous | FileOptions.RandomAccess);
+        var state = await ReadStateAsync(stream, cancellationToken).ConfigureAwait(false);
+        return project.WithAssets(project.Assets.ToImmutableDictionary(
+            pair => pair.Key,
+            pair =>
+            {
+                if (!state.Index.Assets.TryGetValue(pair.Value.Sha256.ToLowerInvariant(), out var reference))
+                    throw new InvalidDataException($"The v12 package is missing asset '{pair.Value.Sha256}'.");
+                return ProjectAsset.FromContent(
+                    pair.Value.Id,
+                    pair.Value.FileName,
+                    pair.Value.MediaType,
+                    new MerdV12AssetContent(path, reference, pair.Value.Hash));
+            }));
+    }
+
     public static async Task SaveAsync(
         string path,
         MerdProject project,
@@ -130,7 +152,17 @@ internal static class MerdV12Container
             BufferSize, FileOptions.Asynchronous | FileOptions.RandomAccess | FileOptions.WriteThrough);
         stream.SetLength(state.ValidEndOffset);
         stream.Position = state.ValidEndOffset;
-        await AppendCommitAsync(stream, state, project, Math.Max(revision, state.Index.Revision + 1), cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await AppendCommitAsync(stream, state, project, Math.Max(revision, state.Index.Revision + 1), cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            stream.SetLength(state.ValidEndOffset);
+            stream.Position = state.ValidEndOffset;
+            await stream.FlushAsync(CancellationToken.None).ConfigureAwait(false);
+            throw;
+        }
     }
 
     public static async Task CompactAsync(
@@ -209,7 +241,7 @@ internal static class MerdV12Container
                 ValidateHash(bytes, asset.Sha256, asset.FileName);
                 assetReference = await AppendOrReuseAsync(stream, references, MerdV12RecordType.Asset, bytes, revision, cancellationToken).ConfigureAwait(false);
             }
-            assetReferences[asset.Sha256] = assetReference;
+            assetReferences[asset.Sha256.ToLowerInvariant()] = assetReference;
         }
 
         var index = new MerdV12CommitIndex

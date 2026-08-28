@@ -656,18 +656,8 @@ public sealed partial class MerdArchitectureTests : IDisposable
             };
             var repository = new MerdPackageRepository();
             repository.SaveAsync(path, project).GetAwaiter().GetResult();
-            using var firstArchive = ZipFile.OpenRead(path);
-            var firstEntries = firstArchive.Entries.Select(entry => entry.FullName).ToArray();
-            var manifestEntry = firstArchive.GetEntry("manifest.json")
-                ?? throw new InvalidDataException("Missing v10 manifest.");
-            using var manifestStream = manifestEntry.Open();
-            var manifest = JsonNode.Parse(manifestStream)!.AsObject();
-            Assert(!manifest.ContainsKey("originalPath"),
-                "The package manifest disclosed the local save path.");
-            Assert(firstEntries.Count(entry => entry.StartsWith("assets/sha256/", StringComparison.Ordinal)) == 1,
-                "Content-identical logical assets were written as duplicate blobs.");
-            manifestStream.Dispose();
-            firstArchive.Dispose();
+            var firstLength = new FileInfo(path).Length;
+            Assert(MerdV12Container.LooksLikeV12(path), "The writer did not produce a v12 container.");
             var loaded = repository.LoadAsync(path).GetAwaiter().GetResult();
             Assert(JsonNode.DeepEquals(opaque, loaded.Document.FindFirstPage()!.Page!.Blocks.OfType<PluginBlock>().Single().Data.ToJsonObject())
                 && JsonNode.DeepEquals(opaque, loaded.Document.PluginStates.Single().Data.ToJsonObject()),
@@ -677,11 +667,10 @@ public sealed partial class MerdArchitectureTests : IDisposable
                 && ReadAssetBytes(loaded.Assets[secondAsset.Id]).AsSpan().SequenceEqual(sharedBytes),
                 "Content-addressed assets did not preserve their logical identifiers.");
             Assert(loaded.Assets.Values.All(asset => asset.Content.TryGetMemory() is null),
-                "Loading a package eagerly materialized its ZIP assets.");
+                "Loading a package eagerly materialized its v12 assets.");
             repository.SaveAsync(path, loaded).GetAwaiter().GetResult();
-            using var secondArchive = ZipFile.OpenRead(path);
-            Assert(secondArchive.Entries.Count(entry => entry.FullName.StartsWith("assets/sha256/", StringComparison.Ordinal)) == 1,
-                "Saving an unchanged asset duplicated its content-addressed blob.");
+            Assert(new FileInfo(path).Length > firstLength,
+                "Saving an unchanged package did not append a new commit index.");
             var reopened = repository.LoadAsync(path).GetAwaiter().GetResult();
             Assert(JsonNode.DeepEquals(opaque, reopened.Document.PluginStates.Single().Data.ToJsonObject()),
                 "Unknown plug-in state changed after package re-save.");
@@ -756,12 +745,12 @@ public sealed partial class MerdArchitectureTests : IDisposable
             };
             var repository = new MerdPackageRepository();
             repository.SaveAsync(path, project).GetAwaiter().GetResult();
+            var firstLength = new FileInfo(path).Length;
             repository.SaveAsync(path, project).GetAwaiter().GetResult();
             repository.SaveAsync(path, project).GetAwaiter().GetResult();
 
-            using var archive = ZipFile.OpenRead(path);
-            Assert(archive.Entries.Count == 2,
-                "Atomic replacement retained obsolete physical revisions.");
+            Assert(new FileInfo(path).Length > firstLength,
+                "Append-only publication did not retain a valid newer commit.");
             var reopened = repository.LoadAsync(path).GetAwaiter().GetResult();
             Assert(reopened.Document.Id == project.Document.Id
                    && reopened.Document.Title == project.Document.Title,

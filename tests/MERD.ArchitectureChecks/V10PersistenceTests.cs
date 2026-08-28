@@ -38,7 +38,7 @@ public sealed class V10PersistenceTests
     }
 
     [Fact]
-    public async Task SaveCreatesOneCanonicalV11Zip()
+    public async Task SaveCreatesOneCanonicalV12Container()
     {
         var root = Path.Combine(Path.GetTempPath(), $"merd-v10-{Guid.NewGuid():N}");
         Directory.CreateDirectory(root);
@@ -48,16 +48,9 @@ public sealed class V10PersistenceTests
         {
             await new MerdPackageRepository().SaveAsync(path, MerdProject.CreateNew("v10"));
 
-            using var archive = ZipFile.OpenRead(path);
-            Assert.Equal(["manifest.json", "project_data.db"],
-                archive.Entries.Select(entry => entry.FullName).Order(StringComparer.Ordinal));
-
-            var manifestEntry = archive.GetEntry("manifest.json");
-            Assert.NotNull(manifestEntry);
-            await using var stream = manifestEntry.Open();
-            using var manifest = await JsonDocument.ParseAsync(stream);
-            Assert.Equal("merd-document", manifest.RootElement.GetProperty("format").GetString());
-            Assert.Equal(11, manifest.RootElement.GetProperty("version").GetInt32());
+            Assert.True(MerdV12Container.LooksLikeV12(path));
+            var loaded = await new MerdPackageRepository().LoadAsync(path);
+            Assert.Equal("v10", loaded.Document.Title);
         }
         finally
         {
@@ -73,7 +66,7 @@ public sealed class V10PersistenceTests
         {
             var repository = new MerdPackageRepository();
             var canonical = Path.Combine(root, "canonical.merd");
-            await repository.SaveAsync(canonical, MerdProject.CreateNew("strict reader"));
+            await repository.SaveV11CompatibilityAsync(canonical, MerdProject.CreateNew("strict reader"));
 
             var oldVersion = Path.Combine(root, "v9.merd");
             File.Copy(canonical, oldVersion);
@@ -202,7 +195,7 @@ public sealed class V10PersistenceTests
         try
         {
             var path = Path.Combine(root, "zip-bomb.merd");
-            await new MerdPackageRepository().SaveAsync(path, MerdProject.CreateNew("bomb"));
+            await new MerdPackageRepository().SaveV11CompatibilityAsync(path, MerdProject.CreateNew("bomb"));
             using (var archive = ZipFile.Open(path, ZipArchiveMode.Update))
             {
                 var entry = archive.CreateEntry("bomb.bin", CompressionLevel.Optimal);
