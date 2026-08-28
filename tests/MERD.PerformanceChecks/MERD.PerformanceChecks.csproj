@@ -6,6 +6,7 @@
     <AssemblyName>MERD.PerformanceChecks</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" />
     <ProjectReference Include="..\..\src\MERD.Application\MERD.Application.csproj" />
     <ProjectReference Include="..\..\src\MERD.Infrastructure\MERD.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\MERD.ImportExport\MERD.ImportExport.csproj" />

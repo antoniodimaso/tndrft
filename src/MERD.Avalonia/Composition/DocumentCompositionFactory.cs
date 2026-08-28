@@ -13,6 +13,7 @@ internal sealed record DocumentComposition(
     DocumentOperationGate Operations,
     IProjectRepository Repository,
     DocumentRecoveryService Recovery,
+    IProjectPackagePublisher PackagePublisher,
     DocumentService Documents,
     DocumentStructureService Structure,
     AssetService Assets);
@@ -26,10 +27,21 @@ internal static class DocumentCompositionFactory
         IApplicationDispatcher dispatcher,
         IReadOnlyMerdPluginRegistry plugins)
     {
-        var session = new DocumentSession(clock);
+        var searchText = new MerdPluginSearchTextProvider(plugins, errors);
+        var workspace = new SqliteWorkspaceStore(paths, clock, searchText);
+        var session = new DocumentSession(clock, workspace);
         var operations = new DocumentOperationGate();
         IProjectRepository repository = new PluginAwareProjectRepository(
-            new MerdPackageRepository(clock), plugins, errors);
+            new MerdPackageRepository(clock, searchText), plugins, errors);
+        var publisher = new MerdPackagePublisher(repository);
+        publisher.StatusChanged += (_, status) => workspace.MarkPackageStatus(
+            status.Status switch
+            {
+                PackagePublicationStatus.Updating => "publishing",
+                PackagePublicationStatus.Updated => "updated",
+                PackagePublicationStatus.Error => "error",
+                _ => "working-copy-saved"
+            }, status.Revision);
         var recovery = new DocumentRecoveryService(repository, paths, errors, clock);
         var documents = new DocumentService(
             session,
@@ -38,9 +50,10 @@ internal static class DocumentCompositionFactory
             errors,
             recovery,
             operations,
-            dispatcher);
+            dispatcher,
+            publisher);
         var structure = new DocumentStructureService(session);
         var assets = new AssetService(session, new LocalAssetFileReader(), dispatcher);
-        return new DocumentComposition(session, operations, repository, recovery, documents, structure, assets);
+        return new DocumentComposition(session, operations, repository, recovery, publisher, documents, structure, assets);
     }
 }

@@ -11,6 +11,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" />
     <ProjectReference Include="..\MERD.Domain\MERD.Domain.csproj" />
     <ProjectReference Include="..\MERD.Application\MERD.Application.csproj" />
     <ProjectReference Include="..\MERD.Infrastructure\MERD.Infrastructure.csproj" />

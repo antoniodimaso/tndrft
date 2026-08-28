@@ -47,7 +47,7 @@ internal static class PersistenceProjectV10Mapper
         ExtensionData = ToExtensionData(source.ExtensionData)
     };
 
-    private static DocumentNode ToDomain(PersistenceNodeV10 source)
+    internal static DocumentNode ToDomain(PersistenceNodeV10 source)
         => DocumentNode.Rehydrate(
             source.Id,
             source.Kind,
@@ -56,7 +56,7 @@ internal static class PersistenceProjectV10Mapper
             source.Page is null ? null : ToDomain(source.Page),
             ToPayload(source.ExtensionData));
 
-    private static PersistenceNodeV10 FromDomain(DocumentNode source) => new()
+    internal static PersistenceNodeV10 FromDomain(DocumentNode source) => new()
     {
         Id = source.Id,
         Kind = source.Kind,
@@ -66,7 +66,7 @@ internal static class PersistenceProjectV10Mapper
         ExtensionData = ToExtensionData(source.ExtensionData)
     };
 
-    private static PageContent ToDomain(PersistencePageV10 source)
+    internal static PageContent ToDomain(PersistencePageV10 source)
         => PageContent.Rehydrate(
             source.Id,
             PageSettings.Create(
@@ -81,7 +81,7 @@ internal static class PersistenceProjectV10Mapper
             source.Blocks.Select(ToDomain),
             ToPayload(source.ExtensionData));
 
-    private static PersistencePageV10 FromDomain(PageContent source) => new()
+    internal static PersistencePageV10 FromDomain(PageContent source) => new()
     {
         Id = source.Id,
         Settings = new PersistencePageSettingsV10
