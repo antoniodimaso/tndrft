@@ -76,6 +76,14 @@ public sealed partial class MainWindow : Window, IDisposable
             WorkspaceGrid.RowDefinitions[3],
             WorkspaceGrid.RowDefinitions[4],
             _errors);
+        (ToolbarPanel.Parent as Panel)?.Children.Remove(ToolbarPanel);
+        _toolPanels.Register(
+            "merd.core.toolbar",
+            "Toolbar",
+            ToolbarPanel,
+            new EmptyPanelLifetime(),
+            ToolPanelPlacement.Top,
+            54);
         _lifecycle = new MainWindowLifecycleCoordinator(
             _errors,
             new EmergencyRecoveryWriter(

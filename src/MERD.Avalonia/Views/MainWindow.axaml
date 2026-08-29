@@ -68,7 +68,8 @@
     </Menu>
 
 
-    <Border Grid.Row="1"
+    <Border x:Name="ToolbarPanel"
+            Grid.Row="1"
             Background="{DynamicResource MerdChromeBrush}"
             BorderBrush="{DynamicResource MerdBorderBrush}"
             BorderThickness="0,0,0,1">
