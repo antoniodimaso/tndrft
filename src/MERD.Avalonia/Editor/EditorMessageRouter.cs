@@ -165,9 +165,21 @@ internal sealed class EditorMessageRouter
                     var source = errorPayload?["source"]?.GetValue<string>();
                     var line = errorPayload?["line"]?.GetValue<int?>();
                     var column = errorPayload?["column"]?.GetValue<int?>();
+                    var pageId = errorPayload?["pageId"]?.GetValue<string>();
+                    var generation = errorPayload?["generation"]?.GetValue<long?>();
+                    var lastMessageType = errorPayload?["lastMessageType"]?.GetValue<string>();
+                    var lastMessageId = errorPayload?["lastMessageId"]?.GetValue<string>();
                     var context = string.IsNullOrWhiteSpace(source)
                         ? string.Empty
                         : $" ({source}:{line ?? 0}:{column ?? 0})";
+                    var runtimeContext = new List<string>(capacity: 4);
+                    if (!string.IsNullOrWhiteSpace(pageId)) runtimeContext.Add($"pageId={pageId}");
+                    if (generation is not null) runtimeContext.Add($"generation={generation.Value}");
+                    if (!string.IsNullOrWhiteSpace(lastMessageType))
+                        runtimeContext.Add($"lastMessage={lastMessageType}");
+                    if (!string.IsNullOrWhiteSpace(lastMessageId))
+                        runtimeContext.Add($"lastMessageId={lastMessageId}");
+                    if (runtimeContext.Count > 0) context += $" [{string.Join(", ", runtimeContext)}]";
                     var diagnostic = string.IsNullOrWhiteSpace(stack)
                         ? $"{message}{context}"
                         : $"{message}{context}{Environment.NewLine}{stack}";

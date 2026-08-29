@@ -44,7 +44,10 @@ public sealed class WorkspaceNavigator : IMerdWorkspaceNavigator, IDisposable
                 return;
             }
 
-            await _stateCoordinator.FlushAsync(cancellationToken).ConfigureAwait(true);
+            if (_editor.SynchronizationState != EditorSynchronizationState.Clean)
+            {
+                await _stateCoordinator.FlushAsync(cancellationToken).ConfigureAwait(true);
+            }
             if (request != Volatile.Read(ref _latestRequest))
             {
                 return;
@@ -55,9 +58,13 @@ public sealed class WorkspaceNavigator : IMerdWorkspaceNavigator, IDisposable
             SelectedNodeId = node?.Id;
             IsPageSelected = node?.IsPage == true;
 
-            if (node?.Page is { } page)
+            var pageNodeId = node is { IsPage: true } ? node.Id : (Guid?)null;
+            var page = pageNodeId is { } selectedPageNodeId
+                ? _session.LoadPageContent(selectedPageNodeId)
+                : null;
+            if (page is not null)
             {
-                _session.SelectPage(node.Id);
+                _session.SelectPage(pageNodeId!.Value);
                 _editor.ShowPage(page, snapshot);
                 _editor.Focus();
             }

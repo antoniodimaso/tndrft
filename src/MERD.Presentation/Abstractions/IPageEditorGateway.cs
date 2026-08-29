@@ -11,10 +11,12 @@ public interface IPageEditorGateway : IMerdEditorPluginChannel
     event EventHandler? ContentChanged;
     event EventHandler<EditorPageSnapshotEventArgs>? SnapshotCommitted;
     event EventHandler<EditorStatusChangedEventArgs>? StatusChanged;
+    EditorSynchronizationState SynchronizationState => EditorSynchronizationState.Unknown;
 
     void ShowPage(PageContent page, DocumentSnapshot snapshot);
     void Clear();
     Task FlushAsync(CancellationToken cancellationToken = default);
+    void CompleteSnapshotPersistence(Guid pageContentId, bool succeeded) { }
     void Focus();
     void InsertContent(
         JsonObject node,
@@ -22,6 +24,13 @@ public interface IPageEditorGateway : IMerdEditorPluginChannel
         MerdEditorInsertionPlacement placement = MerdEditorInsertionPlacement.Selection);
     void ExecuteCommand(string command, object? argument = null);
     void SetZoom(double zoomFactor);
+}
+
+public enum EditorSynchronizationState
+{
+    Unknown,
+    Clean,
+    Pending
 }
 
 public sealed class EditorPageSnapshotEventArgs(Guid pageContentId, PageContent content) : EventArgs

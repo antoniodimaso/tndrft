@@ -6,6 +6,7 @@ using MERD.Domain.Assets;
 using MERD.Domain.Documents;
 using MERD.Editor.Contracts;
 using MERD.Extensibility.Contracts;
+using MERD.Kernel;
 
 namespace MERD.Avalonia.Editor;
 
@@ -19,7 +20,8 @@ internal sealed class EditorTransferCoordinator(
     Func<Task> flushPending,
     Func<EditorPendingInsertion?> takeDeferredInsertion,
     Func<PageContent?> currentPage,
-    Func<DocumentSnapshot?> currentSnapshot)
+    Func<DocumentSnapshot?> currentSnapshot,
+    Action<int> markPageClean)
 {
     private const int TransferChunkCharacters = EditorProtocol.TransferChunkCharacters;
     private const int MaxTransferCharacters = EditorProtocol.MaxDocumentTransferCharacters;
@@ -28,6 +30,14 @@ internal sealed class EditorTransferCoordinator(
     {
         PropertyNameCaseInsensitive = true
     };
+    private readonly PagePayloadCache _pagePayloadCache = new(8);
+    private readonly HashSet<(Guid AssetId, ContentHash Hash)> _transferredAssets = [];
+
+    public void InvalidateRuntimeCaches()
+    {
+        _pagePayloadCache.Clear();
+        _transferredAssets.Clear();
+    }
 
     public void StartPageLoad(PageContent page, DocumentSnapshot snapshot, int generation)
     {
@@ -92,7 +102,7 @@ internal sealed class EditorTransferCoordinator(
                     && Guid.TryParse(assetReference["projectAssetId"]?.GetValue<string>(), out var projectAssetId)
                     && currentSnapshot()?.FindAsset(projectAssetId) is { } projectAsset)
                 {
-                    await SendAssetBytesAsync(
+                    await SendProjectAssetIfNeededAsync(
                         projectAsset,
                         insertion.Generation,
                         pageSession.TransferCancellation?.Token ?? CancellationToken.None).ConfigureAwait(true);
@@ -157,6 +167,10 @@ internal sealed class EditorTransferCoordinator(
 
         pageSession.IsDocumentReady = true;
         await flushPending().ConfigureAwait(true);
+        if (generation == pageSession.Generation && !cancellationToken.IsCancellationRequested)
+        {
+            markPageClean(generation);
+        }
     }
 
     private async Task SendPageLoadAsync(
@@ -179,13 +193,20 @@ internal sealed class EditorTransferCoordinator(
             cancellationToken.ThrowIfCancellationRequested();
             if (snapshot.Assets.TryGetValue(assetId, out var asset))
             {
-                await SendAssetBytesAsync(asset, generation, cancellationToken).ConfigureAwait(true);
+                await SendProjectAssetIfNeededAsync(asset, generation, cancellationToken).ConfigureAwait(true);
             }
         }
 
-        var loadPayload = mapper.CreateLoadPayload(page);
-        loadPayload["generation"] = generation;
-        var documentJson = JsonSerializer.Serialize(loadPayload, JsonOptions);
+        var documentJson = _pagePayloadCache.GetSerializedPayload(
+            page,
+            mapper.MappingVersion,
+            generation,
+            () =>
+            {
+                var loadPayload = mapper.CreateLoadPayload(page);
+                loadPayload["generation"] = 0;
+                return JsonSerializer.Serialize(loadPayload, JsonOptions);
+            });
         if (documentJson.Length > MaxTransferCharacters)
         {
             throw new InvalidDataException("The selected page exceeds the editor-transfer limit.");
@@ -237,6 +258,23 @@ internal sealed class EditorTransferCoordinator(
         await CommitAssetTransferAsync(transferId, generation, cancellationToken).ConfigureAwait(true);
     }
 
+    private async Task SendProjectAssetIfNeededAsync(
+        ProjectAsset asset,
+        int generation,
+        CancellationToken cancellationToken)
+    {
+        if (!_transferredAssets.Add((asset.Id, asset.Hash))) return;
+        try
+        {
+            await SendAssetBytesAsync(asset, generation, cancellationToken).ConfigureAwait(true);
+        }
+        catch
+        {
+            _transferredAssets.Remove((asset.Id, asset.Hash));
+            throw;
+        }
+    }
+
     private Task BeginAssetTransferAsync(string transferId, string assetId, string prefix, int generation, CancellationToken cancellationToken)
         => sendCore(new EditorEnvelope(
             EditorMessageTypes.BeginAssetTransfer,
@@ -261,5 +299,61 @@ internal sealed class EditorTransferCoordinator(
         {
             yield return value.Substring(offset, Math.Min(TransferChunkCharacters, value.Length - offset));
         }
+    }
+
+    private sealed class PagePayloadCache(int capacity)
+    {
+        private readonly int _capacity = capacity > 0
+            ? capacity
+            : throw new ArgumentOutOfRangeException(nameof(capacity));
+        private readonly Dictionary<Guid, Entry> _entries = [];
+        private readonly LinkedList<Guid> _order = [];
+
+        public string GetSerializedPayload(
+            PageContent page,
+            long mappingVersion,
+            int generation,
+            Func<string> factory)
+        {
+            if (!_entries.TryGetValue(page.Id, out var entry)
+                || !ReferenceEquals(entry.Page, page)
+                || entry.MappingVersion != mappingVersion)
+            {
+                var serialized = factory();
+                var marker = "\"generation\":0";
+                var markerIndex = serialized.LastIndexOf(marker, StringComparison.Ordinal);
+                if (markerIndex < 0)
+                    throw new InvalidDataException("The editor payload has no generation marker.");
+                entry = new Entry(
+                    page,
+                    mappingVersion,
+                    serialized[..markerIndex],
+                    serialized[(markerIndex + marker.Length)..]);
+                _entries[page.Id] = entry;
+            }
+
+            _order.Remove(page.Id);
+            _order.AddFirst(page.Id);
+            while (_order.Count > _capacity)
+            {
+                var last = _order.Last!;
+                _order.RemoveLast();
+                _entries.Remove(last.Value);
+            }
+
+            return $"{entry.Prefix}\"generation\":{generation}{entry.Suffix}";
+        }
+
+        public void Clear()
+        {
+            _entries.Clear();
+            _order.Clear();
+        }
+
+        private sealed record Entry(
+            PageContent Page,
+            long MappingVersion,
+            string Prefix,
+            string Suffix);
     }
 }

@@ -51,6 +51,8 @@ public sealed class TiptapDocumentMapper : IMerdEditorMappingContext
         };
     }
 
+    internal long MappingVersion => _pluginContent.LookupVersion;
+
     public JsonObject ToTiptapDocument(PageContent page) => _structure.ToDocument(page);
 
     public PageContent ApplyTiptapDocument(JsonNode? document, PageContent target)

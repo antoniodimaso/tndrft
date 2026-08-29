@@ -55,9 +55,14 @@ public sealed class MainWindowEditorBinding : IDisposable
             new ReplacePageContentCommand(snapshot.PageContentId, snapshot.Content));
         if (!result.Succeeded)
         {
+            _editor.CompleteSnapshotPersistence(snapshot.PageContentId, succeeded: false);
             _errors.Report(
                 new InvalidDataException(result.Error ?? "The editor snapshot could not be committed."),
                 "commit editor snapshot");
+        }
+        else
+        {
+            _editor.CompleteSnapshotPersistence(snapshot.PageContentId, succeeded: true);
         }
     }
 

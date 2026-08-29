@@ -33,6 +33,7 @@ public sealed class NativeWebEditorGateway : IPageEditorGateway, IEditorTranspor
     private readonly TiptapDocumentMapper _mapper;
     private readonly EditorWebViewLifecycle _webViewLifecycle;
     private long _editorRevision;
+    private EditorSynchronizationState _synchronizationState = EditorSynchronizationState.Unknown;
     private bool _disposed;
     private readonly EditorUiTaskRunner _tasks;
     private readonly EditorRecoveryCoordinator _recovery;
@@ -58,7 +59,14 @@ public sealed class NativeWebEditorGateway : IPageEditorGateway, IEditorTranspor
             FlushPendingAsync,
             () => commands?.TryDequeueDeferred(out var insertion) == true ? insertion : null,
             () => _currentPage,
-            () => _currentSnapshot);
+            () => _currentSnapshot,
+            generation =>
+            {
+                if (generation == _generation)
+                {
+                    _synchronizationState = EditorSynchronizationState.Clean;
+                }
+            });
         commands = new EditorCommandCoordinator(
             errors,
             _webViewLifecycle,
@@ -99,7 +107,11 @@ public sealed class NativeWebEditorGateway : IPageEditorGateway, IEditorTranspor
             _snapshotTransfers,
             () => _transfer.InitializeReadyEditorAsync(),
             Track);
-        _messageRouter.ContentChanged += (_, args) => ContentChanged?.Invoke(this, args);
+        _messageRouter.ContentChanged += (_, args) =>
+        {
+            _synchronizationState = EditorSynchronizationState.Pending;
+            ContentChanged?.Invoke(this, args);
+        };
         _messageRouter.SnapshotCommitted += (_, args) => SnapshotCommitted?.Invoke(this, args);
         _messageRouter.StatusChanged += (_, args) => StatusChanged?.Invoke(this, args);
         _messageRouter.MessageReceived += (_, args) => MessageReceived?.Invoke(this, args);
@@ -116,6 +128,7 @@ public sealed class NativeWebEditorGateway : IPageEditorGateway, IEditorTranspor
     public event EventHandler<EditorPageSnapshotEventArgs>? SnapshotCommitted;
     public event EventHandler<EditorStatusChangedEventArgs>? StatusChanged;
     public event EventHandler<MerdEditorPluginMessageEventArgs>? MessageReceived;
+    public EditorSynchronizationState SynchronizationState => _synchronizationState;
 
     public void Attach(NativeWebView webView, Uri editorUri)
     {
@@ -129,8 +142,10 @@ public sealed class NativeWebEditorGateway : IPageEditorGateway, IEditorTranspor
         ArgumentNullException.ThrowIfNull(editorUri);
 
         _webViewLifecycle.Attach(webView, editorUri);
+        _transfer.InvalidateRuntimeCaches();
         _generation++;
         _pageSession.IsDocumentReady = false;
+        _synchronizationState = EditorSynchronizationState.Unknown;
         _commands.Clear();
         _snapshotTransfers.Clear();
     }
@@ -146,12 +161,12 @@ public sealed class NativeWebEditorGateway : IPageEditorGateway, IEditorTranspor
         ArgumentNullException.ThrowIfNull(snapshot);
         _generation++;
         _pageSession.IsDocumentReady = false;
+        _synchronizationState = EditorSynchronizationState.Unknown;
         _commands.Clear();
         _snapshotTransfers.Clear();
-        _currentPage = snapshot.Document.Traverse()
-            .Select(node => node.Page)
-            .FirstOrDefault(candidate => candidate?.Id == page.Id)
-            ?? throw new InvalidOperationException("The selected page is not part of the supplied project.");
+        if (!snapshot.Document.Traverse().Any(node => node.Page?.Id == page.Id))
+            throw new InvalidOperationException("The selected page is not part of the supplied project.");
+        _currentPage = page;
         _currentSnapshot = snapshot;
         _editorRevision = 0;
         _pageSession.CancelTransfer();
@@ -174,6 +189,7 @@ public sealed class NativeWebEditorGateway : IPageEditorGateway, IEditorTranspor
         }
         _generation++;
         _pageSession.IsDocumentReady = false;
+        _synchronizationState = EditorSynchronizationState.Unknown;
         _pageSession.CancelTransfer();
         _commands.Clear();
         _snapshotTransfers.Clear();
@@ -184,6 +200,10 @@ public sealed class NativeWebEditorGateway : IPageEditorGateway, IEditorTranspor
 
     public async Task FlushAsync(CancellationToken cancellationToken = default)
     {
+        if (_synchronizationState == EditorSynchronizationState.Clean)
+        {
+            return;
+        }
         if (_disposed || !_webViewLifecycle.IsReady || _webView is null || _currentPage is null)
         {
             return;
@@ -209,6 +229,14 @@ public sealed class NativeWebEditorGateway : IPageEditorGateway, IEditorTranspor
         {
             _operations.RemoveSnapshot(requestId);
         }
+    }
+
+    public void CompleteSnapshotPersistence(Guid pageContentId, bool succeeded)
+    {
+        if (_currentPage?.Id != pageContentId) return;
+        _synchronizationState = succeeded
+            ? EditorSynchronizationState.Clean
+            : EditorSynchronizationState.Pending;
     }
 
     public void Focus()
@@ -329,6 +357,7 @@ public sealed class NativeWebEditorGateway : IPageEditorGateway, IEditorTranspor
     {
         _webViewLifecycle.WebMessageReceived -= _messageRouter.OnWebMessageReceived;
         _webViewLifecycle.Detach();
+        _synchronizationState = EditorSynchronizationState.Unknown;
     }
 
     public void Dispose()

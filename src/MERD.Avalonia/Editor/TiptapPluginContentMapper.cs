@@ -18,8 +18,12 @@ internal sealed class TiptapPluginContentMapper
     private readonly IReadOnlyMerdPluginRegistry _plugins;
     private readonly IErrorHandler? _errors;
     private readonly IMerdEditorMappingContext _context;
-    private readonly Dictionary<string, RegisteredContribution<MerdDocumentBlockContribution>> _documentBlocksByEditorNodeType;
-    private readonly Dictionary<string, RegisteredContribution<MerdInlineContentContribution>> _inlineContentsByEditorNodeType;
+    private readonly object _lookupCacheGate = new();
+    private Dictionary<string, RegisteredContribution<MerdDocumentBlockContribution>> _documentBlocksByEditorNodeType = [];
+    private Dictionary<string, RegisteredContribution<MerdInlineContentContribution>> _inlineContentsByEditorNodeType = [];
+    private long _lookupVersion;
+
+    internal long LookupVersion => Volatile.Read(ref _lookupVersion);
 
     public TiptapPluginContentMapper(
         IReadOnlyMerdPluginRegistry plugins,
@@ -29,14 +33,7 @@ internal sealed class TiptapPluginContentMapper
         _plugins = plugins;
         _errors = errors;
         _context = context;
-        _documentBlocksByEditorNodeType = plugins.DocumentBlocks
-            .Where(item => !string.IsNullOrWhiteSpace(item.Contribution.EditorNodeType))
-            .GroupBy(item => item.Contribution.EditorNodeType!, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
-        _inlineContentsByEditorNodeType = plugins.InlineContents
-            .Where(item => !string.IsNullOrWhiteSpace(item.Contribution.EditorNodeType))
-            .GroupBy(item => item.Contribution.EditorNodeType!, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+        RefreshLookupCaches();
     }
 
     private static string RequiredString(JsonNode? node, string name)
@@ -133,7 +130,7 @@ internal sealed class TiptapPluginContentMapper
             return null;
         }
 
-        if (!_documentBlocksByEditorNodeType.TryGetValue(nodeType, out var registration) ||
+        if (!TryGetDocumentBlockRegistration(nodeType, out var registration) ||
             (registration.Contribution.FromEditorNode is null && registration.Contribution.FromEditorNodeWithContext is null))
         {
             return null;
@@ -233,7 +230,7 @@ internal sealed class TiptapPluginContentMapper
             return false;
         }
 
-        if (!_inlineContentsByEditorNodeType.TryGetValue(nodeType, out var registration) ||
+        if (!TryGetInlineContentRegistration(nodeType, out var registration) ||
             (registration.Contribution.FromEditorNode is null && registration.Contribution.FromEditorNodeWithContext is null))
         {
             return false;
@@ -282,6 +279,55 @@ internal sealed class TiptapPluginContentMapper
             ["fallback"] = ToFallback(block.Fallback),
             ["extensionData"] = ToExtensionData(block.ExtensionData)
         };
+
+    private bool TryGetDocumentBlockRegistration(
+        string nodeType,
+        out RegisteredContribution<MerdDocumentBlockContribution> registration)
+    {
+        lock (_lookupCacheGate)
+        {
+            if (_documentBlocksByEditorNodeType.TryGetValue(nodeType, out registration!))
+            {
+                return true;
+            }
+
+            // The native editor is created before external plug-ins finish
+            // registering their contributions. Refresh only on a miss so the
+            // normal mapping path remains O(1), while late registrations are
+            // visible without requiring a second editor instance.
+            RefreshLookupCaches();
+            return _documentBlocksByEditorNodeType.TryGetValue(nodeType, out registration!);
+        }
+    }
+
+    private bool TryGetInlineContentRegistration(
+        string nodeType,
+        out RegisteredContribution<MerdInlineContentContribution> registration)
+    {
+        lock (_lookupCacheGate)
+        {
+            if (_inlineContentsByEditorNodeType.TryGetValue(nodeType, out registration!))
+            {
+                return true;
+            }
+
+            RefreshLookupCaches();
+            return _inlineContentsByEditorNodeType.TryGetValue(nodeType, out registration!);
+        }
+    }
+
+    private void RefreshLookupCaches()
+    {
+        _documentBlocksByEditorNodeType = _plugins.DocumentBlocks
+            .Where(item => !string.IsNullOrWhiteSpace(item.Contribution.EditorNodeType))
+            .GroupBy(item => item.Contribution.EditorNodeType!, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+        _inlineContentsByEditorNodeType = _plugins.InlineContents
+            .Where(item => !string.IsNullOrWhiteSpace(item.Contribution.EditorNodeType))
+            .GroupBy(item => item.Contribution.EditorNodeType!, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+        Interlocked.Increment(ref _lookupVersion);
+    }
 
     private static JsonObject CreatePluginInlineState(PluginInlineContent content)
         => new()
