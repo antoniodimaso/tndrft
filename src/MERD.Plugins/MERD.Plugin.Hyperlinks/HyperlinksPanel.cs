@@ -39,6 +39,7 @@ internal sealed class HyperlinksPanel :
     private readonly object _refreshRequestGate = new();
     private Task? _refreshLoop;
     private long _refreshRequestVersion;
+    private long _builtRevision = -1;
     private bool _refreshRequested;
     private bool _disposed;
 
@@ -354,12 +355,19 @@ internal sealed class HyperlinksPanel :
                 try
                 {
                     var snapshot = await _context.Documents.GetSnapshotAsync(_context.ShutdownToken);
-                    var items = BuildItems(snapshot);
+                    HyperlinkItem[] items;
+                    lock (_refreshRequestGate)
+                    {
+                        items = snapshot.Revision == _builtRevision
+                            ? _allItems
+                            : BuildItems(snapshot);
+                    }
                     lock (_refreshRequestGate)
                     {
                         if (_disposed || _refreshRequested || requestVersion != _refreshRequestVersion)
                             continue;
                         _allItems = items;
+                        _builtRevision = snapshot.Revision;
                         ApplyFilter();
                         if (_allItems.Length == 0)
                             _status.Text = "No hyperlinks or bookmarks in this document.";

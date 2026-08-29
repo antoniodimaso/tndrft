@@ -54,7 +54,7 @@ internal sealed class DictionaryRuntime(PluginContext context) : IAsyncDisposabl
     private void OnDocumentChanged(object? sender, PluginDocumentChangedEventArgs eventArgs)
     {
         if (eventArgs.Changes.AffectsEntireDocument
-            || eventArgs.Changes.StructureChanged
+            || eventArgs.Changes.AffectsStructure()
             || eventArgs.Changes.ContentIds.Count != 0
             || eventArgs.Changes.PageIds.Count != 0)
         {

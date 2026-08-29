@@ -144,6 +144,29 @@ public sealed record PluginDocumentChangeSet(
     bool StructureChanged,
     bool AffectsEntireDocument);
 
+public static class PluginDocumentChangeSetExtensions
+{
+    public static bool AffectsPage(this PluginDocumentChangeSet changes, Guid pageId)
+        => changes.AffectsEntireDocument
+            || changes.StructureChanged
+            || changes.PageIds.Contains(pageId);
+
+    public static bool AffectsContent(this PluginDocumentChangeSet changes, Guid contentId)
+        => changes.AffectsEntireDocument
+            || changes.ContentIds.Contains(contentId);
+
+    public static bool AffectsAsset(this PluginDocumentChangeSet changes, Guid assetId)
+        => changes.AffectsEntireDocument
+            || changes.AssetIds.Contains(assetId);
+
+    public static bool AffectsPluginState(this PluginDocumentChangeSet changes, string pluginId, string typeId)
+        => changes.AffectsEntireDocument
+            || changes.PluginStateKeys.Contains($"{pluginId}:{typeId}");
+
+    public static bool AffectsStructure(this PluginDocumentChangeSet changes)
+        => changes.AffectsEntireDocument || changes.StructureChanged;
+}
+
 public sealed class PluginDocumentChangedEventArgs(PluginDocumentChangeSet changes) : EventArgs
 {
     public PluginDocumentChangeSet Changes { get; } = changes;
