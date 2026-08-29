@@ -1,6 +1,11 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:dockTheme="using:Dock.Avalonia.Themes.Fluent"
+             xmlns:dock="using:Dock.Avalonia.Controls"
+             xmlns:dockSettings="using:Dock.Settings"
+             xmlns:dockConverters="using:Dock.Avalonia.Converters"
+             xmlns:deferred="using:Dock.Controls.DeferredContentControl"
+             xmlns:docking="using:MERD.Avalonia.Docking"
              x:Class="MERD.Avalonia.App"
              RequestedThemeVariant="Light">
   <Application.Resources>
@@ -70,6 +75,135 @@
     <Thickness x:Key="DockToolChromeHeaderMargin">4,0</Thickness>
     <Thickness x:Key="DockToolChromeTitleMargin">0,1,4,1</Thickness>
     <Thickness x:Key="DockHeaderContentPadding">4,0</Thickness>
+
+    <ControlTheme x:Key="MerdWorkspacePanelActionButtonTheme"
+                  TargetType="docking:WorkspacePanelActionButton"
+                  BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Width" Value="20" />
+      <Setter Property="Height" Value="20" />
+      <Setter Property="MinWidth" Value="20" />
+      <Setter Property="MinHeight" Value="20" />
+      <Setter Property="Padding" Value="2" />
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="2" />
+      <Setter Property="Focusable" Value="False" />
+      <Style Selector="^:pointerover">
+        <Setter Property="Background" Value="{DynamicResource DockChromeButtonHoverBackgroundBrush}" />
+      </Style>
+      <Style Selector="^:pressed">
+        <Setter Property="Background" Value="{DynamicResource DockChromeButtonPressedBackgroundBrush}" />
+      </Style>
+      <Style Selector="^ /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Padding" Value="0" />
+      </Style>
+      <Style Selector="^ Image">
+        <Setter Property="Width" Value="14" />
+        <Setter Property="Height" Value="14" />
+        <Setter Property="Stretch" Value="Uniform" />
+      </Style>
+    </ControlTheme>
+
+    <ControlTheme x:Key="{x:Type docking:WorkspacePanelActionButton}"
+                  TargetType="docking:WorkspacePanelActionButton"
+                  BasedOn="{StaticResource MerdWorkspacePanelActionButtonTheme}" />
+
+    <ControlTheme x:Key="{x:Type docking:WorkspacePanelHeader}"
+                  TargetType="docking:WorkspacePanelHeader">
+      <Setter Property="Height" Value="22" />
+      <Setter Property="MinHeight" Value="22" />
+      <Setter Property="Background" Value="{DynamicResource DockSurfaceHeaderBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource DockBorderSubtleBrush}" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border x:Name="PART_HeaderBorder"
+                  Background="{TemplateBinding Background}"
+                  BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}">
+            <Grid ColumnDefinitions="*,Auto" Margin="6,0,1,0">
+              <TextBlock Text="{TemplateBinding Title}"
+                         FontSize="11"
+                         TextTrimming="CharacterEllipsis"
+                         VerticalAlignment="Center"
+                         Foreground="{DynamicResource DockThemeForegroundBrush}" />
+              <ContentPresenter Grid.Column="1"
+                                Content="{TemplateBinding Content}"
+                                VerticalAlignment="Center"
+                                HorizontalAlignment="Right" />
+            </Grid>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:pointerover /template/ Border#PART_HeaderBorder">
+        <Setter Property="Background" Value="{DynamicResource DockTabHoverBackgroundBrush}" />
+      </Style>
+      <Style Selector="^:pressed /template/ Border#PART_HeaderBorder">
+        <Setter Property="Background" Value="{DynamicResource DockChromeButtonPressedBackgroundBrush}" />
+      </Style>
+      <Style Selector="^:dragging /template/ Border#PART_HeaderBorder">
+        <Setter Property="Background" Value="{DynamicResource DockChromeButtonPressedBackgroundBrush}" />
+      </Style>
+    </ControlTheme>
+
+    <ControlTheme x:Key="{x:Type docking:WorkspacePanelChrome}"
+                  TargetType="docking:WorkspacePanelChrome">
+      <Setter Property="Background" Value="{DynamicResource DockSurfacePanelBrush}" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Grid RowDefinitions="Auto,*" Background="{TemplateBinding Background}">
+            <docking:WorkspacePanelHeader Title="{TemplateBinding Title}"
+                                          IsMovable="{TemplateBinding IsMovable}"
+                                          Content="{TemplateBinding HeaderActions}" />
+            <ContentPresenter Grid.Row="1"
+                              Content="{TemplateBinding Content}"
+                              ContentTemplate="{TemplateBinding ContentTemplate}" />
+          </Grid>
+        </ControlTemplate>
+      </Setter>
+    </ControlTheme>
+
+    <ControlTheme x:Key="MerdWorkspaceToolChromeTheme" TargetType="dock:ToolChromeControl">
+      <Setter Property="(dockSettings:DockProperties.IsDragEnabled)" Value="{Binding CanDrag}" />
+      <Setter Property="(dockSettings:DockProperties.IsDropEnabled)" Value="{Binding CanDrop}" />
+      <Setter Property="Background" Value="{DynamicResource DockSurfacePanelBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource DockBorderSubtleBrush}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="ToolFlyout" Value="{x:Null}" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Grid RowDefinitions="Auto,*">
+            <docking:WorkspacePanelHeader x:Name="PART_Grip"
+                                          Title="{Binding ActiveDockable.Title, FallbackValue=Panel}"
+                                          IsMovable="{Binding CanDrag}"
+                                          dockSettings:DockProperties.IsDragArea="True">
+              <StackPanel Orientation="Horizontal">
+                <docking:WorkspacePanelActionButton x:Name="PART_MenuButton"
+                                                    Theme="{StaticResource MerdWorkspacePanelActionButtonTheme}"
+                                                    Flyout="{TemplateBinding ToolFlyout}"
+                                                    IsVisible="{Binding ActiveDockable.CanClose}">
+                  <Image Source="avares://MERD/Assets/Workspace/menu.png" />
+                </docking:WorkspacePanelActionButton>
+                <docking:WorkspacePanelActionButton x:Name="PART_CloseButton"
+                                                    Theme="{StaticResource MerdWorkspacePanelActionButtonTheme}"
+                                                    Command="{Binding Owner.Factory.CloseDockable}"
+                                                    CommandParameter="{Binding ActiveDockable}"
+                                                    IsVisible="{Binding ActiveDockable.CanClose}">
+                  <Image Source="avares://MERD/Assets/Workspace/close.png" />
+                </docking:WorkspacePanelActionButton>
+              </StackPanel>
+            </docking:WorkspacePanelHeader>
+            <deferred:DeferredContentPresenter x:Name="PART_ContentPresenter"
+                                               Grid.Row="1"
+                                               Content="{TemplateBinding Content}"
+                                               ContentTemplate="{TemplateBinding ContentTemplate}"
+                                               Padding="{TemplateBinding Padding}" />
+          </Grid>
+        </ControlTemplate>
+      </Setter>
+    </ControlTheme>
   </Application.Resources>
 
   <Application.Styles>
@@ -81,6 +215,7 @@
          Constraining its Height collapses the complete Editor/plugin surface. -->
     <Style Selector="ToolChromeControl">
       <Setter Property="FontSize" Value="11" />
+      <Setter Property="Theme" Value="{StaticResource MerdWorkspaceToolChromeTheme}" />
     </Style>
     <Style Selector="ToolTabStrip">
       <Setter Property="MinHeight" Value="22" />

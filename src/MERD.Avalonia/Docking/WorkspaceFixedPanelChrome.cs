@@ -1,8 +1,5 @@
-using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
-using Avalonia.Layout;
-using Avalonia.Media;
 
 namespace MERD.Avalonia.Docking;
 
@@ -10,61 +7,41 @@ namespace MERD.Avalonia.Docking;
 /// Host chrome for required, non-movable workspace panels. It intentionally uses
 /// only generic descriptor capabilities and keeps Dock.Avalonia out of panel code.
 /// </summary>
-internal sealed class WorkspaceFixedPanelChrome : Grid
+internal sealed class WorkspaceFixedPanelChrome : WorkspacePanelChrome
 {
     private readonly Control _content;
-    private readonly Button _menuButton;
+    private readonly WorkspacePanelActionButton _menuButton;
 
     public WorkspaceFixedPanelChrome(string title, Control content)
     {
         _content = content ?? throw new ArgumentNullException(nameof(content));
-        RowDefinitions = new RowDefinitions("22,Auto");
-
-        var header = new Border
+        Title = title;
+        IsMovable = false;
+        _menuButton = new WorkspacePanelActionButton
         {
-            Height = 22,
-            Background = GetBrush("DockSurfaceHeaderBrush", "#FFFFFF"),
-            BorderBrush = GetBrush("DockBorderSubtleBrush", "#D1D1D1"),
-            BorderThickness = new Thickness(0, 0, 0, 1),
-            Child = new Grid
+            Content = new Image
             {
-                ColumnDefinitions = new ColumnDefinitions("*,Auto"),
-                Children =
-                {
-                    new TextBlock
-                    {
-                        Text = title,
-                        FontSize = 11,
-                        Margin = new Thickness(6, 0),
-                        VerticalAlignment = VerticalAlignment.Center,
-                        Foreground = GetBrush("DockThemeForegroundBrush", "#202020")
-                    },
-                    (_menuButton = new Button
-                    {
-                        Content = "⌄",
-                        Width = 24,
-                        Height = 21,
-                        Padding = new Thickness(0),
-                        FontSize = 11,
-                        HorizontalAlignment = HorizontalAlignment.Right,
-                        VerticalAlignment = VerticalAlignment.Center
-                    })
-                }
+                Source = new global::Avalonia.Media.Imaging.Bitmap(
+                    global::Avalonia.Platform.AssetLoader.Open(
+                        new Uri("avares://MERD/Assets/Workspace/collapse.png")))
             }
         };
-        Grid.SetColumn(_menuButton, 1);
-        Children.Add(header);
-        Grid.SetRow(_content, 1);
-        Children.Add(_content);
+        HeaderActions = _menuButton;
+        Content = _content;
     }
 
     public void SetFlyout(FlyoutBase? flyout) => _menuButton.Flyout = flyout;
 
-    public void SetContentCollapsed(bool collapsed) => _content.IsVisible = !collapsed;
-
-    private static IBrush GetBrush(string resourceKey, string fallback)
-        => global::Avalonia.Application.Current?.TryFindResource(resourceKey, out var value) == true
-            && value is IBrush brush
-                ? brush
-                : Brush.Parse(fallback);
+    public void SetContentCollapsed(bool collapsed)
+    {
+        _content.IsVisible = !collapsed;
+        _menuButton.Content = new Image
+        {
+            Source = new global::Avalonia.Media.Imaging.Bitmap(
+                global::Avalonia.Platform.AssetLoader.Open(new Uri(
+                    collapsed
+                        ? "avares://MERD/Assets/Workspace/expand.png"
+                        : "avares://MERD/Assets/Workspace/collapse.png")))
+        };
+    }
 }
