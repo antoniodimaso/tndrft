@@ -172,7 +172,11 @@ public sealed class EditorMessageRouterTests
             ["kind"] = "initialization",
             ["source"] = "plugin.js",
             ["line"] = 4,
-            ["column"] = 2
+            ["column"] = 2,
+            ["pageId"] = fixture.Session.Page.Id.ToString("D"),
+            ["generation"] = fixture.Session.Generation,
+            ["lastMessageType"] = "loadDocument",
+            ["lastMessageId"] = "message-1"
         });
         fixture.Send(EditorMessageTypes.Error, new JsonObject
         {
@@ -182,6 +186,8 @@ public sealed class EditorMessageRouterTests
         fixture.Send(EditorMessageTypes.IncrementalUpdateApplied, null);
         fixture.Send("unknown-message", null);
         Assert.Contains(fixture.Errors.Exceptions, exception => exception.Message.Contains("plugin.js:4:2"));
+        Assert.Contains(fixture.Errors.Exceptions, exception =>
+            exception.Message.Contains("lastMessage=loadDocument", StringComparison.Ordinal));
     }
 
     [Fact]

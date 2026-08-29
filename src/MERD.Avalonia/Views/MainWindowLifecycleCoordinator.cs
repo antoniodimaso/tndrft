@@ -39,8 +39,12 @@ internal sealed class MainWindowLifecycleCoordinator(
             _closeAllowed = true;
             return true;
         }
-        catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
+        catch (Exception exception) when (!ExceptionPolicy.IsFatal(exception))
         {
+            // Closing is an application boundary. A recoverable failure while
+            // flushing the editor or disposing a plug-in must cancel closing
+            // and remain visible, rather than escaping an async-void window
+            // event and terminating the process.
             errors.Report(exception, "close MERD");
             return false;
         }

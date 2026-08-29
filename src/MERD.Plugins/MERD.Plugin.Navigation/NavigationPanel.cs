@@ -224,7 +224,12 @@ internal sealed class NavigationPanel :
             transfer.Add(DataTransferItem.CreateText(DragDataPrefix + item.NodeId.ToString("D")));
             await DragDrop.DoDragDropAsync(e, transfer, DragDropEffects.Move);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (OperationCanceledException)
+        {
+            // Drag cancellation is a normal UI outcome, including when the
+            // pointer leaves the window or the panel is being disposed.
+        }
+        catch (Exception exception)
         {
             _context.Logger.LogError(exception, "drag navigation node");
         }
@@ -267,7 +272,9 @@ internal sealed class NavigationPanel :
         e.DragEffects = DragDropEffects.Move;
         e.Handled = true;
         ClearDropVisual();
-        await MoveAsync(source.NodeId, target.NodeId, placement);
+        await ObserveUiOperationAsync(
+            "drop navigation node",
+            () => MoveAsync(source.NodeId, target.NodeId, placement));
     }
 
     private void OnRootDragOver(object? sender, DragEventArgs e)
@@ -296,7 +303,9 @@ internal sealed class NavigationPanel :
         e.DragEffects = DragDropEffects.Move;
         e.Handled = true;
         ClearDropVisual();
-        await MoveAsync(source.NodeId, targetNodeId: null, PluginDocumentNodeMovePlacement.Root);
+        await ObserveUiOperationAsync(
+            "move navigation node to root",
+            () => MoveAsync(source.NodeId, targetNodeId: null, PluginDocumentNodeMovePlacement.Root));
     }
 
     private bool TryGetDraggedNode(DragEventArgs e, out NavigationItem source)
@@ -413,16 +422,27 @@ internal sealed class NavigationPanel :
 
     private async void OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        _selected = _tree.SelectedItem as NavigationItem;
-        if (_suppressSelection || _selected?.Kind != PluginDocumentNodeKind.Page) return;
+        try
+        {
+            _selected = _tree.SelectedItem as NavigationItem;
+            if (_suppressSelection || _selected?.Kind != PluginDocumentNodeKind.Page) return;
 
-        var generation = Interlocked.Increment(ref _selectionGeneration);
-        var result = await ExecuteAsync(
-            new SelectPluginPageRequest(_selected.NodeId),
-            showError: false);
-        if (generation != Volatile.Read(ref _selectionGeneration)) return;
-        if (!result.Succeeded && result.Error is { } error)
-            await _context.Interactions.ShowInfoAsync(error, cancellationToken: _context.ShutdownToken);
+            var generation = Interlocked.Increment(ref _selectionGeneration);
+            var result = await ExecuteAsync(
+                new SelectPluginPageRequest(_selected.NodeId),
+                showError: false);
+            if (generation != Volatile.Read(ref _selectionGeneration)) return;
+            if (!result.Succeeded && result.Error is { } error)
+                await _context.Interactions.ShowInfoAsync(error, cancellationToken: _context.ShutdownToken);
+        }
+        catch (OperationCanceledException)
+        {
+            // Selection changes can race with panel disposal during shutdown.
+        }
+        catch (Exception exception)
+        {
+            _context.Logger.LogError(exception, "select navigation page");
+        }
     }
 
     private async Task CreateAsync(bool chapter, bool createAtRoot = false)
@@ -469,10 +489,38 @@ internal sealed class NavigationPanel :
         PluginDocumentRequest request,
         bool showError = true)
     {
-        var result = await _context.Documents.ExecuteAsync(request, _context.ShutdownToken);
-        if (showError && !result.Succeeded && result.Error is { } error)
-            await _context.Interactions.ShowInfoAsync(error, cancellationToken: _context.ShutdownToken);
-        return result;
+        try
+        {
+            var result = await _context.Documents.ExecuteAsync(request, _context.ShutdownToken);
+            if (showError && !result.Succeeded && result.Error is { } error)
+                await _context.Interactions.ShowInfoAsync(error, cancellationToken: _context.ShutdownToken);
+            return result;
+        }
+        catch (OperationCanceledException)
+        {
+            return PluginOperationResult.Failure("The navigation operation was cancelled.");
+        }
+        catch (Exception exception)
+        {
+            _context.Logger.LogError(exception, "execute navigation operation");
+            return PluginOperationResult.Failure("The navigation operation could not be completed.");
+        }
+    }
+
+    private async Task ObserveUiOperationAsync(string operation, Func<Task> action)
+    {
+        try
+        {
+            await action();
+        }
+        catch (OperationCanceledException)
+        {
+            // UI operations may be cancelled by drag cancellation or shutdown.
+        }
+        catch (Exception exception)
+        {
+            _context.Logger.LogError(exception, operation);
+        }
     }
 
     private Task RefreshAsync() => RefreshAsync(null);
@@ -617,21 +665,27 @@ internal sealed class NavigationPanel :
 
     private async Task PersistExpandedNodesAsync(Guid documentId, Guid[] expandedNodeIds)
     {
-        await _settingsWriteGate.WaitAsync(_context.ShutdownToken);
+        var entered = false;
         try
         {
+            await _settingsWriteGate.WaitAsync(_context.ShutdownToken);
+            entered = true;
             await _context.Settings.SetAsync(
                 ExpandedNodesSettingPrefix + documentId.ToString("N"),
                 JsonSerializer.Serialize(expandedNodeIds),
                 _context.ShutdownToken);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (OperationCanceledException)
+        {
+            // A queued preference write is disposable work during shutdown.
+        }
+        catch (Exception exception)
         {
             _context.Logger.LogError(exception, "persist navigation expansion state");
         }
         finally
         {
-            _settingsWriteGate.Release();
+            if (entered) _settingsWriteGate.Release();
         }
     }
 
@@ -674,10 +728,10 @@ internal sealed class NavigationPanel :
         }));
     }
 
-    private static MenuItem CreateActionItem(string header, Func<Task> action)
+    private MenuItem CreateActionItem(string header, Func<Task> action)
     {
         var item = new MenuItem { Header = header };
-        item.Click += async (_, _) => await action();
+        item.Click += (_, _) => _ = ObserveUiOperationAsync($"navigation action '{header}'", action);
         return item;
     }
 
