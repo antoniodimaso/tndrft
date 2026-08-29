@@ -97,6 +97,10 @@ public interface IProjectWorkspace
     string? WorkspaceDirectory { get; }
     void Open(string? sourcePath, MerdProject project, long revision);
     void Commit(MerdProject project, long revision);
+    void Commit(MerdProject project, long revision, MERD.Application.Results.DocumentChangeSet changes)
+        => Commit(project, revision);
+    /// <summary>Loads one page by its stable document-node identifier when a lazy workspace supports it.</summary>
+    MERD.Domain.Documents.PageContent? LoadPage(Guid pageNodeId) => null;
     void SetActivePage(Guid? pageNodeId);
     MerdProject? TryRecover(string sourcePath) => null;
     void MarkPackagePublished(string path, long revision) { }

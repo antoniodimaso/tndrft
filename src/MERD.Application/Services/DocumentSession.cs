@@ -1,6 +1,7 @@
 using MERD.Application.Abstractions;
 using MERD.Application.Results;
 using MERD.Domain;
+using MERD.Domain.Documents;
 
 namespace MERD.Application.Services;
 
@@ -41,6 +42,12 @@ public sealed class DocumentSession
         _lifecycle = new DocumentLifecycle(_clock);
         _workspace = workspace;
         _selection.Reset(_store.Project, _store.Index);
+
+        // The editor is attached before the first user document is opened.  Keep
+        // the initial in-memory document backed by a real workspace as well, so
+        // its first snapshot can be committed while an Open operation is in
+        // flight (or while a stale editor message is being drained).
+        _workspace?.Open(null, _store.Project, _store.Revision);
     }
 
     public void LoadDocument(MerdProject project, string? path, bool isDirty)
@@ -56,6 +63,13 @@ public sealed class DocumentSession
 
     internal MerdProject CreatePersistenceProjection()
         => DocumentLifecycle.CreatePersistenceProjection(_store.Project, _selection.CurrentPageNodeId);
+
+    public PageContent? LoadPageContent(Guid pageNodeId)
+    {
+        var loaded = _workspace?.LoadPage(pageNodeId);
+        if (loaded is not null) return loaded;
+        return _store.Index.TryGetNode(pageNodeId, out var node) ? node!.Page : null;
+    }
 
     internal void CommitWorkingCopy(MerdProject projection)
     {
@@ -99,9 +113,10 @@ public sealed class DocumentSession
 
         try
         {
-            _workspace?.Commit(_store.Project, _store.Revision);
+            _workspace?.Commit(_store.Project, _store.Revision, change.Changes);
         }
-        catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
+        catch (Exception exception) when (exception is InvalidOperationException
+            || ExceptionPolicy.IsOperational(exception))
         {
             _store.Restore(previousProject, previousRevision, previousIndex);
             return OperationResult.Failure<T>(

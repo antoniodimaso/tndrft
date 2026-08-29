@@ -16,6 +16,16 @@ public sealed record DocumentChangeSet(
     bool StructureChanged = false,
     bool AffectsEntireDocument = false)
 {
+    public bool AffectsPage(Guid pageId)
+        => AffectsEntireDocument
+            || AffectsStructure
+            || PageIds.Contains(pageId)
+            || (PageIds.Count == 0 && BlockIds.Count == 0 && AssetIds.Count == 0 && PluginStateKeys.Count == 0);
+
+    public bool AffectsStructure => AffectsEntireDocument || StructureChanged || NodeIds.Count != 0;
+
+    public bool AffectsAssets => AffectsEntireDocument || AssetIds.Count != 0;
+
     public static DocumentChangeSet Document { get; } = new(
         [], [], [], [], ImmutableHashSet.Create<string>(StringComparer.Ordinal),
         AffectsEntireDocument: true);

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using MERD.Application.Abstractions;
+using MERD.Application.Results;
 using MERD.Domain;
 using MERD.Domain.Documents;
 using MERD.Infrastructure.Platform;
@@ -59,14 +60,29 @@ public sealed class SqliteWorkspaceStore(
     public void Commit(MerdProject project, long revision)
     {
         ArgumentNullException.ThrowIfNull(project);
-        lock (_gate) CommitCore(project, revision);
+        lock (_gate) CommitCore(project, revision, changes: null);
     }
 
-    private void CommitCore(MerdProject project, long revision)
+    public void Commit(MerdProject project, long revision, DocumentChangeSet changes)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(changes);
+        lock (_gate) CommitCore(project, revision, changes);
+    }
+
+    private void CommitCore(MerdProject project, long revision, DocumentChangeSet? changes)
     {
         EnsureOpen(project.Document.Id);
-        SqliteProjectDatabase.ReplaceProject(_databasePath!, project, revision, _assetsDirectory!, _searchTextProvider);
-        _pageCache.Clear();
+        if (TryGetSinglePageChange(changes, project, out var pageContentId))
+        {
+            SqliteProjectDatabase.UpdatePage(
+                _databasePath!, project, revision, pageContentId, _searchTextProvider);
+        }
+        else
+        {
+            SqliteProjectDatabase.ReplaceProject(_databasePath!, project, revision, _assetsDirectory!, _searchTextProvider);
+        }
+        InvalidatePageCache(changes);
         _metadata = (_metadata ?? throw new InvalidOperationException("The workspace metadata is not initialized.")) with
         {
             Revision = revision,
@@ -191,6 +207,42 @@ public sealed class SqliteWorkspaceStore(
     {
         if (_metadata?.DocumentId != documentId || _databasePath is null || _assetsDirectory is null)
             throw new InvalidOperationException("The requested document is not the active SQLite workspace.");
+    }
+
+    private void InvalidatePageCache(DocumentChangeSet? changes)
+    {
+        if (changes is null || changes.AffectsEntireDocument || changes.AffectsStructure)
+        {
+            _pageCache.Clear();
+            return;
+        }
+
+        _pageCache.RemoveWhere(page =>
+            changes.PageIds.Contains(page.Id)
+            || page.Blocks.Any(block => changes.BlockIds.Contains(block.Id))
+            || changes.AssetIds.Count != 0
+                && DocumentAssetReferences.Collect(page).Overlaps(changes.AssetIds));
+    }
+
+    private static bool TryGetSinglePageChange(
+        DocumentChangeSet? changes,
+        MerdProject project,
+        out Guid pageContentId)
+    {
+        pageContentId = Guid.Empty;
+        if (changes is null
+            || changes.AffectsEntireDocument
+            || changes.StructureChanged
+            || changes.NodeIds.Count != 0
+            || changes.BlockIds.Count != 0
+            || changes.AssetIds.Count != 0
+            || changes.PluginStateKeys.Count != 0
+            || changes.PageIds.Count != 1)
+            return false;
+        pageContentId = changes.PageIds.Single();
+        var candidate = pageContentId;
+        return candidate != Guid.Empty
+            && project.Document.Traverse().Any(node => node.Page?.Id == candidate);
     }
 
     private void WriteMetadata()

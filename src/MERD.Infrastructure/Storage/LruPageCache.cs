@@ -42,5 +42,16 @@ internal sealed class LruPageCache(int capacity)
         _items.Remove(last.Value.Id);
     }
 
+    public void RemoveWhere(Func<PageContent, bool> predicate)
+    {
+        ArgumentNullException.ThrowIfNull(predicate);
+        foreach (var item in _items.Values.ToArray())
+        {
+            if (!predicate(item.Value.Page)) continue;
+            _items.Remove(item.Value.Id);
+            _order.Remove(item);
+        }
+    }
+
     public void Clear() { _items.Clear(); _order.Clear(); }
 }

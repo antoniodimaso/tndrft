@@ -62,6 +62,65 @@ internal static class SqliteProjectDatabase
         Checkpoint(connection);
     }
 
+    public static void UpdatePage(
+        string databasePath,
+        MerdProject project,
+        long revision,
+        Guid pageContentId,
+        IPluginSearchTextProvider? searchTextProvider = null)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        var page = project.Document.Traverse()
+            .Select(node => node.Page)
+            .FirstOrDefault(candidate => candidate?.Id == pageContentId)
+            ?? throw new InvalidDataException($"The changed page '{pageContentId:D}' is not present in the project.");
+
+        using var connection = Open(databasePath, readOnly: false);
+        EnsureSchema(connection);
+        using var transaction = connection.BeginTransaction();
+        var persistence = PersistenceProjectV10Mapper.FromDomain(page);
+        Execute(connection, transaction,
+            "UPDATE pages SET settings_json = $settings, blocks_json = $blocks, extension_json = $extension WHERE id = $id;",
+            ("$id", page.Id.ToString("D")), ("$settings", Serialize(persistence.Settings)),
+            ("$blocks", Serialize(persistence.Blocks)),
+            ("$extension", (object?)SerializeExtensionData(persistence.ExtensionData) ?? DBNull.Value));
+
+        Execute(connection, transaction, "DELETE FROM blocks WHERE page_id = $page;",
+            ("$page", page.Id.ToString("D")));
+        for (var index = 0; index < page.Blocks.Length; index++)
+        {
+            var block = page.Blocks[index];
+            Execute(connection, transaction,
+                "INSERT INTO blocks(id, page_id, position, kind, plain_text) VALUES ($id, $page, $position, $kind, $text);",
+                ("$id", block.Id.ToString("D")), ("$page", page.Id.ToString("D")), ("$position", index),
+                ("$kind", block switch
+                {
+                    ParagraphBlock => 0,
+                    ListBlock => 1,
+                    HorizontalRuleBlock => 2,
+                    PluginBlock => 3,
+                    _ => -1
+                }), ("$text", GetPlainText(block, searchTextProvider)));
+        }
+
+        Execute(connection, transaction,
+            "DELETE FROM search_index WHERE kind = 'page' AND entity_id = $id;",
+            ("$id", page.Id.ToString("D")));
+        var text = string.Join(Environment.NewLine, page.Blocks.Select(block => GetPlainText(block, searchTextProvider)));
+        if (!string.IsNullOrWhiteSpace(text))
+        {
+            Execute(connection, transaction,
+                "INSERT INTO search_index(kind, entity_id, text) VALUES ('page', $id, $text);",
+                ("$id", page.Id.ToString("D")), ("$text", text));
+        }
+
+        Execute(connection, transaction,
+            "UPDATE project_metadata SET modified_utc = $modified, revision = $revision WHERE singleton = 1;",
+            ("$modified", project.Document.ModifiedUtc.ToString("O")), ("$revision", revision));
+        transaction.Commit();
+        Checkpoint(connection);
+    }
+
     public static MerdProject Load(
         string databasePath,
         string assetsDirectory,
