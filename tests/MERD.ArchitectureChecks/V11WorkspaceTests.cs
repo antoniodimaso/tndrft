@@ -28,7 +28,8 @@ public sealed class V11WorkspaceTests
             session.LoadDocument(project, "workspace.merd", false);
             var replacement = PageContent.Create([MERD.Domain.Blocks.ParagraphBlock.FromText("committed")]);
 
-            Assert.True(session.Execute(new ReplacePageContentCommand(page.Page!.Id, replacement)).Succeeded);
+            var result = session.Execute(new ReplacePageContentCommand(page.Page!.Id, replacement));
+            Assert.True(result.Succeeded, result.Error);
             var restored = workspace.LoadWorkingCopy();
             Assert.Equal("committed", restored.Document.FindNode(page.Id)!.Page!.Blocks[0] switch
             {
@@ -62,6 +63,36 @@ public sealed class V11WorkspaceTests
     }
 
     [Fact]
+    public void InitialDocumentIsBackedBeforeTheEditorCanFlushIt()
+    {
+        var workspace = new RecordingWorkspace();
+        var session = new DocumentSession(workspace: workspace);
+        var page = session.Snapshot.FindFirstPage()!;
+
+        Assert.NotNull(workspace.OpenedDocumentId);
+        Assert.Equal(session.Snapshot.DocumentId, workspace.OpenedDocumentId);
+        Assert.True(session.Execute(new ReplacePageContentCommand(
+            page.Page!.Id, PageContent.Create([ParagraphBlock.FromText("initial")]))).Succeeded);
+        Assert.Equal(1, workspace.CommitCount);
+    }
+
+    [Fact]
+    public void WorkspaceInvariantFailureIsReturnedInsteadOfEscapingTheEditorEvent()
+    {
+        var workspace = new InvalidStateWorkspace();
+        var session = new DocumentSession(workspace: workspace);
+        var page = session.Snapshot.FindFirstPage()!;
+
+        var result = session.Execute(new ReplacePageContentCommand(
+            page.Page!.Id, PageContent.Create([ParagraphBlock.FromText("must not escape")])));
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("workspace", result.Error ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(string.Empty, Assert.IsType<ParagraphBlock>(
+            session.Snapshot.FindNode(page.Id)!.Page!.Blocks[0]).PlainText);
+    }
+
+    [Fact]
     public void WorkspaceCreatesRelationalTablesFtsAndBoundedPageCache()
     {
         var root = CreateRoot();
@@ -83,6 +114,37 @@ public sealed class V11WorkspaceTests
                 command.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE name IN ('nodes', 'pages', 'asset_catalog', 'search_index');";
                 Assert.Equal(4L, command.ExecuteScalar());
             }
+        }
+        finally { DeleteRoot(root); }
+    }
+
+    [Fact]
+    public void WorkspaceInvalidatesOnlyTheChangedPageInTheLruCache()
+    {
+        var root = CreateRoot();
+        try
+        {
+            var first = DocumentNode.PageNode("First");
+            var second = DocumentNode.PageNode("Second");
+            var project = MerdProject.Rehydrate(
+                new MerdDocument { Title = "Cache", Nodes = [first, second] }, []);
+            var workspace = new SqliteWorkspaceStore(new TestPaths(root));
+            var session = new DocumentSession(workspace: workspace);
+            session.LoadDocument(project, "cache.merd", false);
+
+            Assert.NotNull(workspace.LoadPage(first.Id));
+            Assert.NotNull(workspace.LoadPage(second.Id));
+            Assert.Equal(2, workspace.CachedPageCount);
+
+            var replacement = first.Page!.WithBlocks([ParagraphBlock.FromText("changed")]);
+            var result = session.Execute(new ReplacePageContentCommand(first.Page!.Id, replacement));
+            Assert.True(result.Succeeded, result.Error);
+
+            Assert.Equal(1, workspace.CachedPageCount);
+            Assert.NotNull(workspace.LoadPage(second.Id));
+            Assert.Equal(1, workspace.CachedPageCount);
+            Assert.NotNull(workspace.LoadPage(first.Id));
+            Assert.Equal(2, workspace.CachedPageCount);
         }
         finally { DeleteRoot(root); }
     }
@@ -184,6 +246,26 @@ public sealed class V11WorkspaceTests
         public string? WorkspaceDirectory => null;
         public void Open(string? sourcePath, MerdProject project, long revision) { }
         public void Commit(MerdProject project, long revision) => throw new IOException("test failure");
+        public void SetActivePage(Guid? pageNodeId) { }
+    }
+
+    private sealed class InvalidStateWorkspace : IProjectWorkspace
+    {
+        public string? WorkspaceDirectory => null;
+        public void Open(string? sourcePath, MerdProject project, long revision) { }
+        public void Commit(MerdProject project, long revision)
+            => throw new InvalidOperationException("workspace is not active");
+        public void SetActivePage(Guid? pageNodeId) { }
+    }
+
+    private sealed class RecordingWorkspace : IProjectWorkspace
+    {
+        public string? WorkspaceDirectory => null;
+        public Guid? OpenedDocumentId { get; private set; }
+        public int CommitCount { get; private set; }
+        public void Open(string? sourcePath, MerdProject project, long revision)
+            => OpenedDocumentId = project.Document.Id;
+        public void Commit(MerdProject project, long revision) => CommitCount++;
         public void SetActivePage(Guid? pageNodeId) { }
     }
 

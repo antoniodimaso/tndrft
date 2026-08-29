@@ -58,6 +58,34 @@ public sealed class TiptapPluginContentMapperCoverageTests
     }
 
     [Fact]
+    public void MapperSeesContributionsRegisteredAfterEditorConstruction()
+    {
+        var registry = new MerdPluginRegistry();
+        var documentMapper = new TiptapDocumentMapper(registry);
+        var mapper = new TiptapPluginContentMapper(registry, null, documentMapper);
+
+        registry.Register(
+            new MerdPluginMetadata("test.late-mapping", "Late mapping", "tests", new Version(1, 0)),
+            MerdPluginOrigin.Native,
+            "tests",
+            ["document-content"],
+            new LateMappingProvider());
+
+        var node = new JsonObject
+        {
+            ["type"] = "lateMappedBlock",
+            ["attrs"] = new JsonObject { ["value"] = "loaded after construction" }
+        };
+
+        var block = mapper.FromRegisteredPluginNode("lateMappedBlock", node);
+
+        Assert.NotNull(block);
+        Assert.Equal("test.late-mapping", block!.PluginId);
+        Assert.Equal("late-block", block.TypeId);
+        Assert.Equal("loaded after construction", block.Data["value"]!.GetValue<string>());
+    }
+
+    [Fact]
     public void GenericPluginNodesRoundTripFallbackAssetsAndExtensions()
     {
         var registry = Registry(new EmptyProvider());
@@ -175,6 +203,24 @@ public sealed class TiptapPluginContentMapperCoverageTests
                 ToEditorNode: _ => new JsonObject { ["type"] = "wrong" },
                 FromEditorNode: _ => PluginBlock.Create(
                     "placeholder", "placeholder", 1, PluginPayload.EmptyObject)));
+    }
+
+    private sealed class LateMappingProvider : IMerdContributionProvider
+    {
+        public void RegisterContributions(IMerdPluginRegistry registry)
+            => registry.AddDocumentBlock(new MerdDocumentBlockContribution(
+                "test.late-mapping.block", "late-block", 1, "lateMappedBlock",
+                ToEditorNode: block => new JsonObject
+                {
+                    ["type"] = "lateMappedBlock",
+                    ["attrs"] = new JsonObject { ["value"] = block.Data["value"]?.DeepClone() }
+                },
+                FromEditorNode: node => PluginBlock.Create(
+                    "placeholder", "placeholder", 1,
+                    PluginPayload.FromJsonObject(new JsonObject
+                    {
+                        ["value"] = node["attrs"]?["value"]?.DeepClone()
+                    }))));
     }
 
     private sealed class Errors : IErrorHandler

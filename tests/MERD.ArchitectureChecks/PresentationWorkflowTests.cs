@@ -244,6 +244,25 @@ public sealed class PresentationWorkflowTests
         Assert.True(changes >= 3);
     }
 
+    [Fact]
+    public async Task WorkspaceNavigatorSkipsFlushForCleanEditorButFlushesPendingEditor()
+    {
+        var session = new DocumentSession();
+        var editor = new EditorFake { SynchronizationState = EditorSynchronizationState.Clean };
+        var state = new RecordingStateCoordinator();
+        using var navigator = new WorkspaceNavigator(session, editor, state);
+        var first = session.Snapshot.FindFirstPage()!;
+        var structure = new DocumentStructureService(session);
+        var second = structure.AddPage(structure.FindParent(first), "Second");
+
+        await navigator.NavigateAsync(first.Id);
+        Assert.Equal(0, state.FlushCount);
+
+        editor.SynchronizationState = EditorSynchronizationState.Pending;
+        await navigator.NavigateAsync(second.Id);
+        Assert.Equal(1, state.FlushCount);
+    }
+
     private sealed class PresentationFixture
     {
         public PresentationFixture()
@@ -365,6 +384,7 @@ public sealed class PresentationWorkflowTests
     }
     private sealed class EditorFake : IPageEditorGateway
     {
+        public EditorSynchronizationState SynchronizationState { get; set; } = EditorSynchronizationState.Unknown;
         public bool IsAttached => true;
         public double Zoom { get; private set; }
         public int ShowCount { get; private set; }
@@ -378,13 +398,26 @@ public sealed class PresentationWorkflowTests
         public event EventHandler<MerdEditorPluginMessageEventArgs>? MessageReceived { add { } remove { } }
         public void ShowPage(PageContent page, DocumentSnapshot snapshot) => ShowCount++;
         public void Clear() => ClearCount++;
-        public Task FlushAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task FlushAsync(CancellationToken cancellationToken = default)
+        {
+            FlushCount++;
+            return Task.CompletedTask;
+        }
+        public int FlushCount { get; private set; }
+        public void CompleteSnapshotPersistence(Guid pageContentId, bool succeeded)
+            => SynchronizationState = succeeded
+                ? EditorSynchronizationState.Clean
+                : EditorSynchronizationState.Pending;
         public void Focus() => FocusCount++;
         public void InsertContent(JsonObject node, JsonObject? assets = null, MerdEditorInsertionPlacement placement = MerdEditorInsertionPlacement.Selection) => Insertions.Add(node);
         public void ExecuteCommand(string command, object? argument = null) => Commands.Add((command, argument));
         public void SetZoom(double zoomFactor) => Zoom = zoomFactor;
         public void Send(string pluginId, string messageType, JsonNode? payload = null, int contractVersion = 1) { }
-        public void RaiseContentChanged() => ContentChanged?.Invoke(this, EventArgs.Empty);
+        public void RaiseContentChanged()
+        {
+            SynchronizationState = EditorSynchronizationState.Pending;
+            ContentChanged?.Invoke(this, EventArgs.Empty);
+        }
         public void RaiseSnapshot(EditorPageSnapshotEventArgs value) => SnapshotCommitted?.Invoke(this, value);
         public void RaiseStatus(EditorStatusChangedEventArgs value) => StatusChanged?.Invoke(this, value);
     }
