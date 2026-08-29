@@ -29,10 +29,20 @@ public sealed class WorkspaceLayoutSerializer
             using var document = JsonDocument.Parse(json);
             if (ContainsLegacyWorkspaceProperty(document.RootElement)) return false;
             var candidate = JsonSerializer.Deserialize<WorkspaceLayoutState>(json, JsonOptions);
-            if (candidate is null || candidate.SchemaVersion != WorkspaceLayoutState.CurrentSchemaVersion)
+            if (candidate is null)
             {
                 return false;
             }
+
+            candidate = candidate.SchemaVersion switch
+            {
+                // Schema 7 adds latent restore slots. Schema 6 already used the
+                // generic split/group tree, so absent slots migrate losslessly.
+                6 => candidate with { SchemaVersion = WorkspaceLayoutState.CurrentSchemaVersion },
+                WorkspaceLayoutState.CurrentSchemaVersion => candidate,
+                _ => null
+            };
+            if (candidate is null) return false;
 
             Validate(candidate);
             state = candidate;
@@ -91,6 +101,29 @@ public sealed class WorkspaceLayoutSerializer
         }
 
         var knownPanels = panels.ToHashSet(StringComparer.Ordinal);
+        foreach (var panel in state.Panels)
+        {
+            if (panel.RestoreSlot is not { } slot) continue;
+            if (string.IsNullOrWhiteSpace(slot.GroupId)
+                || slot.TabIndex < 0
+                || slot.Placement is not (WorkspaceDockPlacement.Left
+                    or WorkspaceDockPlacement.Right
+                    or WorkspaceDockPlacement.Top
+                    or WorkspaceDockPlacement.Bottom
+                    or WorkspaceDockPlacement.Center)
+                || !double.IsFinite(slot.Proportion)
+                || slot.Proportion <= 0
+                || !double.IsFinite(slot.Width)
+                || slot.Width <= 0
+                || !double.IsFinite(slot.Height)
+                || slot.Height <= 0
+                || (slot.SiblingPanelId is { } sibling
+                    && (!knownPanels.Contains(sibling)
+                        || string.Equals(sibling, panel.PanelId, StringComparison.Ordinal))))
+            {
+                throw new InvalidDataException("Workspace panel restore slot is invalid.");
+            }
+        }
         var referencedPanels = new HashSet<string>(StringComparer.Ordinal);
         ValidateNode(state.Root, knownPanels, referencedPanels);
     }

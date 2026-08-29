@@ -76,7 +76,8 @@ public sealed partial class MainWindow : Window, IDisposable
             ToolPanelPlacement.Top,
             42,
             WorkspacePanelCapabilities.IsRequired
-                | WorkspacePanelCapabilities.CanCollapseContent,
+                | WorkspacePanelCapabilities.CanCollapseContent
+                | WorkspacePanelCapabilities.CanMoveBetweenWorkspaceEdges,
             proportion: 0.08);
         _toolPanels.Register(
             "merd.core.editor",
@@ -85,7 +86,9 @@ public sealed partial class MainWindow : Window, IDisposable
             new EmptyPanelLifetime(),
             ToolPanelPlacement.Center,
             160,
-            WorkspacePanelCapabilities.IsRequired);
+            WorkspacePanelCapabilities.IsRequired
+                | WorkspacePanelCapabilities.CanMove
+                | WorkspacePanelCapabilities.CanJoinTabGroup);
         _lifecycle = new MainWindowLifecycleCoordinator(
             _errors,
             new EmergencyRecoveryWriter(

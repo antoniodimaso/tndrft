@@ -47,19 +47,24 @@ public sealed class WorkspaceDockManager
         ArgumentNullException.ThrowIfNull(persistedLayout);
         var defaults = WorkspaceLayoutState.CreateDefault(_registeredPanels.Values);
 
-        var knownPanels = _registeredPanels.Keys.ToHashSet(StringComparer.Ordinal);
         var compatible = persistedLayout with
         {
-            Panels = persistedLayout.Panels
-                .Where(panel => knownPanels.Contains(panel.PanelId))
-                .Select(panel => panel with
+            Panels = _registeredPanels.Values
+                .Select(descriptor =>
                 {
-                    IsVisible = panel.IsVisible,
-                    LastDockedPlacement = panel.LastDockedPlacement == WorkspaceDockPlacement.Hidden
-                        ? panel.DefaultPlacement
-                        : panel.LastDockedPlacement
+                    var saved = persistedLayout.Panels.FirstOrDefault(panel =>
+                        string.Equals(panel.PanelId, descriptor.PanelId, StringComparison.Ordinal));
+                    if (saved is null) return descriptor;
+                    return descriptor with
+                    {
+                        IsVisible = saved.IsVisible,
+                        LastDockedPlacement = saved.LastDockedPlacement == WorkspaceDockPlacement.Hidden
+                            ? descriptor.DefaultPlacement
+                            : saved.LastDockedPlacement,
+                        IsContentCollapsed = saved.IsContentCollapsed,
+                        RestoreSlot = saved.RestoreSlot
+                    };
                 })
-                .ToArray()
                 .ToImmutableArray()
         };
         _layout = EnsureRequiredPanels(compatible, defaults);
@@ -147,6 +152,21 @@ public sealed class WorkspaceDockManager
             Panels = _layout.Panels
                 .Select(panel => panel.PanelId == panelId
                     ? panel with { LastDockedPlacement = placement }
+                    : panel)
+                .ToImmutableArray()
+        };
+    }
+
+    public void SetPanelRestoreSlot(string panelId, WorkspacePanelRestoreSlot slot)
+    {
+        EnsureKnownPanel(panelId);
+        ArgumentNullException.ThrowIfNull(slot);
+        if (_layout is null) throw new InvalidOperationException("Workspace has not been initialized.");
+        _layout = _layout with
+        {
+            Panels = _layout.Panels
+                .Select(panel => panel.PanelId == panelId
+                    ? panel with { RestoreSlot = slot }
                     : panel)
                 .ToImmutableArray()
         };

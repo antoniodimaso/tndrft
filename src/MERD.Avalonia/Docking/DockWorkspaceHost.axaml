@@ -1,13 +1,132 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:dock="using:Dock.Avalonia.Controls"
+             xmlns:dockSettings="using:Dock.Settings"
+             xmlns:docking="using:MERD.Avalonia.Docking"
              x:Class="MERD.Avalonia.Docking.DockWorkspaceHost">
   <UserControl.Resources>
     <x:Double x:Key="DockHeaderHeight">22</x:Double>
     <x:Double x:Key="DockFontSizeNormal">11</x:Double>
     <Thickness x:Key="DockToolChromeHeaderMargin">6,0</Thickness>
     <Thickness x:Key="DockToolChromeTitleMargin">0,2,6,2</Thickness>
+    <ControlTheme x:Key="WorkspaceHostActionButtonTheme"
+                  TargetType="docking:WorkspacePanelActionButton"
+                  BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Width" Value="20" />
+      <Setter Property="Height" Value="20" />
+      <Setter Property="Padding" Value="2" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="2" />
+      <Setter Property="Focusable" Value="False" />
+      <Style Selector="^:pointerover">
+        <Setter Property="Background" Value="#E8EEF5" />
+      </Style>
+      <Style Selector="^:pressed">
+        <Setter Property="Background" Value="#D6E2F0" />
+      </Style>
+    </ControlTheme>
+    <ControlTheme x:Key="WorkspaceHostHeaderTheme"
+                  TargetType="docking:WorkspacePanelHeader">
+      <Setter Property="Height" Value="22" />
+      <Setter Property="MinHeight" Value="22" />
+      <Setter Property="Background" Value="#FFFFFF" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border x:Name="PART_HeaderBorder"
+                  Background="{TemplateBinding Background}"
+                  BorderBrush="#D1D1D1"
+                  BorderThickness="0,0,0,1">
+            <Grid ColumnDefinitions="*,Auto" Margin="6,0,1,0">
+              <TextBlock Text="{TemplateBinding Title}"
+                         FontSize="11"
+                         TextTrimming="CharacterEllipsis"
+                         VerticalAlignment="Center" />
+              <ContentPresenter Grid.Column="1"
+                                Content="{TemplateBinding Content}"
+                                VerticalAlignment="Center" />
+            </Grid>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:pointerover /template/ Border#PART_HeaderBorder">
+        <Setter Property="Background" Value="#E8EEF5" />
+      </Style>
+      <Style Selector="^:pressed /template/ Border#PART_HeaderBorder">
+        <Setter Property="Background" Value="#D6E2F0" />
+      </Style>
+      <Style Selector="^:dragging /template/ Border#PART_HeaderBorder">
+        <Setter Property="Background" Value="#D6E2F0" />
+      </Style>
+    </ControlTheme>
+    <ControlTheme x:Key="{x:Type docking:WorkspacePanelActionButton}"
+                  TargetType="docking:WorkspacePanelActionButton"
+                  BasedOn="{StaticResource WorkspaceHostActionButtonTheme}" />
+    <ControlTheme x:Key="{x:Type docking:WorkspacePanelHeader}"
+                  TargetType="docking:WorkspacePanelHeader"
+                  BasedOn="{StaticResource WorkspaceHostHeaderTheme}" />
+    <ControlTheme x:Key="{x:Type docking:WorkspacePanelChrome}"
+                  TargetType="docking:WorkspacePanelChrome">
+      <Setter Property="Background" Value="#FFFFFF" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Grid RowDefinitions="Auto,*" Background="{TemplateBinding Background}">
+            <docking:WorkspacePanelHeader x:Name="PART_Header"
+                                          Theme="{StaticResource WorkspaceHostHeaderTheme}"
+                                          Title="{TemplateBinding Title}"
+                                          IsMovable="{TemplateBinding IsMovable}"
+                                          Content="{TemplateBinding HeaderActions}" />
+            <ContentPresenter Grid.Row="1"
+                              Content="{TemplateBinding Content}"
+                              ContentTemplate="{TemplateBinding ContentTemplate}" />
+          </Grid>
+        </ControlTemplate>
+      </Setter>
+    </ControlTheme>
+    <ControlTheme x:Key="WorkspaceHostToolChromeTheme" TargetType="dock:ToolChromeControl">
+      <Setter Property="(dockSettings:DockProperties.IsDragEnabled)" Value="{Binding CanDrag}" />
+      <Setter Property="(dockSettings:DockProperties.IsDropEnabled)" Value="{Binding CanDrop}" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="ToolFlyout" Value="{x:Null}" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Grid RowDefinitions="Auto,*" Background="#FFFFFF">
+            <docking:WorkspacePanelHeader x:Name="PART_Grip"
+                                          Theme="{StaticResource WorkspaceHostHeaderTheme}"
+                                          Title="{Binding ActiveDockable.Title, FallbackValue=Panel}"
+                                          IsMovable="{Binding CanDrag}"
+                                          dockSettings:DockProperties.IsDragArea="True">
+              <StackPanel Orientation="Horizontal">
+                <docking:WorkspacePanelActionButton x:Name="PART_MenuButton"
+                                                    Theme="{StaticResource WorkspaceHostActionButtonTheme}"
+                                                    Flyout="{TemplateBinding ToolFlyout}"
+                                                    IsVisible="{Binding ActiveDockable.CanClose}">
+                  <Image Width="14" Height="14" Source="avares://MERD/Assets/Workspace/menu.png" />
+                </docking:WorkspacePanelActionButton>
+                <docking:WorkspacePanelActionButton x:Name="PART_CloseButton"
+                                                    Theme="{StaticResource WorkspaceHostActionButtonTheme}"
+                                                    IsVisible="{Binding ActiveDockable.CanClose}">
+                  <Image Width="14" Height="14" Source="avares://MERD/Assets/Workspace/close.png" />
+                </docking:WorkspacePanelActionButton>
+              </StackPanel>
+            </docking:WorkspacePanelHeader>
+            <!-- A single immediate presenter is essential for NativeWebView.
+                 The panel view has one owner and survives Dock tree changes. -->
+            <ContentPresenter x:Name="PART_ContentPresenter"
+                              Grid.Row="1"
+                              Content="{TemplateBinding Content}"
+                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                              Padding="{TemplateBinding Padding}" />
+          </Grid>
+        </ControlTemplate>
+      </Setter>
+    </ControlTheme>
   </UserControl.Resources>
+  <UserControl.Styles>
+    <Style Selector="dock|ToolChromeControl">
+      <Setter Property="Theme" Value="{StaticResource WorkspaceHostToolChromeTheme}" />
+    </Style>
+  </UserControl.Styles>
   <Grid RowDefinitions="Auto,*,Auto">
     <StackPanel x:Name="FixedTopPanels" Grid.Row="0" />
     <dock:DockControl x:Name="DockSurface"
@@ -18,5 +137,23 @@
                       EnableManagedWindowLayer="False"
                       AutoCreateDataTemplates="False" />
     <StackPanel x:Name="FixedBottomPanels" Grid.Row="2" />
+    <Border x:Name="TopEdgeDropZone"
+            Grid.RowSpan="3"
+            Height="52"
+            VerticalAlignment="Top"
+            Background="#55315F8F"
+            BorderBrush="#FF315F8F"
+            BorderThickness="0,0,0,2"
+            IsHitTestVisible="False"
+            IsVisible="False" />
+    <Border x:Name="BottomEdgeDropZone"
+            Grid.RowSpan="3"
+            Height="52"
+            VerticalAlignment="Bottom"
+            Background="#55315F8F"
+            BorderBrush="#FF315F8F"
+            BorderThickness="0,2,0,0"
+            IsHitTestVisible="False"
+            IsVisible="False" />
   </Grid>
 </UserControl>

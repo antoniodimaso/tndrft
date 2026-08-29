@@ -28,7 +28,8 @@ public enum WorkspacePanelCapabilities
     CanClose = 1 << 2,
     CanJoinTabGroup = 1 << 3,
     CanCollapseContent = 1 << 4,
-    IsRequired = 1 << 5
+    IsRequired = 1 << 5,
+    CanMoveBetweenWorkspaceEdges = 1 << 6
 }
 
 public sealed record WorkspacePanelDescriptor(
@@ -41,7 +42,8 @@ public sealed record WorkspacePanelDescriptor(
     double MinWidth = 160,
     double MinHeight = 120,
     WorkspacePanelCapabilities Capabilities = WorkspacePanelCapabilities.None,
-    bool IsContentCollapsed = false)
+    bool IsContentCollapsed = false,
+    WorkspacePanelRestoreSlot? RestoreSlot = null)
 {
     [JsonIgnore]
     public bool IsFixedHostPanel
@@ -57,6 +59,20 @@ public sealed record WorkspacePanelDescriptor(
             && !Capabilities.HasFlag(WorkspacePanelCapabilities.CanHide)
             && !Capabilities.HasFlag(WorkspacePanelCapabilities.CanClose);
 }
+
+/// <summary>
+/// Stable latent position retained while a panel is hidden. It is expressed in
+/// MERD workspace terms and never exposes Dock.Avalonia model objects.
+/// </summary>
+public sealed record WorkspacePanelRestoreSlot(
+    string GroupId,
+    int TabIndex,
+    WorkspaceDockPlacement Placement,
+    double Proportion,
+    double Width,
+    double Height,
+    string? SiblingPanelId = null,
+    bool InsertAfterSibling = true);
 
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "$type")]
 [JsonDerivedType(typeof(WorkspaceSplitNode), "split")]
@@ -81,7 +97,7 @@ public sealed record WorkspaceLayoutState(
     ImmutableArray<WorkspacePanelDescriptor> Panels,
     string? ActivePanelId)
 {
-    public const int CurrentSchemaVersion = 6;
+    public const int CurrentSchemaVersion = 7;
 
     public static WorkspaceLayoutState CreateDefault(
         IEnumerable<WorkspacePanelDescriptor> panels)
