@@ -1030,8 +1030,25 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
             {
                 menu.Content = CreateWorkspaceIcon("menu.png");
                 menu.Flyout = CreatePanelFlyout(panel.Descriptor.PanelId, actions ?? []);
+                menu.Click -= OnPanelMenuClicked;
+                menu.Click += OnPanelMenuClicked;
             }
         }
+    }
+
+    private static void OnPanelMenuClicked(
+        object? sender,
+        global::Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (sender is not WorkspacePanelActionButton { Flyout: { } flyout }) return;
+        // Button.Flyout is normally opened by Avalonia's button behavior. The
+        // explicit fallback keeps the action functional when Dock re-applies
+        // its chrome template and intercepts that default gesture.
+        if (!flyout.IsOpen && sender is Control button)
+        {
+            flyout.ShowAt(button);
+        }
+        e.Handled = true;
     }
 
     private void OnToolbarCollapseClicked(
