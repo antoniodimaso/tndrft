@@ -19,6 +19,7 @@
         CanMinimize="True"
         CanMaximize="True"
         Background="{DynamicResource MerdWindowBackgroundBrush}"
+        KeyDown="OnWorkspaceKeyDown"
         Closing="OnClosing">
 
   <Grid RowDefinitions="Auto,Auto,*,Auto">
@@ -293,106 +294,45 @@
 
     <docking:DockWorkspaceHost x:Name="WorkspaceHost" Grid.Row="2" />
 
-    <Grid x:Name="WorkspaceGrid" Grid.Row="2">
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="0" MinWidth="0" />
-        <ColumnDefinition Width="0" />
-        <ColumnDefinition Width="*" MinWidth="80" />
-        <ColumnDefinition Width="0" />
-        <ColumnDefinition Width="0" MinWidth="0" />
-      </Grid.ColumnDefinitions>
-      <Grid.RowDefinitions>
-        <RowDefinition Height="0" MinHeight="0" />
-        <RowDefinition Height="0" />
-        <RowDefinition Height="*" MinHeight="80" />
-        <RowDefinition Height="0" />
-        <RowDefinition Height="0" MinHeight="0" />
-      </Grid.RowDefinitions>
-
-      <docking:ToolPanelHost x:Name="TopToolHost" Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="5" />
-      <GridSplitter Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="5"
-                    Background="Transparent"
-                    ResizeDirection="Rows"
-                    ResizeBehavior="PreviousAndNext"
-                    DragIncrement="4"
-                    KeyboardIncrement="8"
-                    ShowsPreview="True" />
-
-      <docking:ToolPanelHost x:Name="LeftToolHost" Grid.Row="2" Grid.Column="0" />
-      <GridSplitter Grid.Row="2" Grid.Column="1"
-                    Background="Transparent"
-                    ResizeDirection="Columns"
-                    ResizeBehavior="PreviousAndNext"
-                    DragIncrement="4"
-                    KeyboardIncrement="8"
-                    ShowsPreview="True" />
-
-      <Grid x:Name="EditorSurface"
-            Grid.Row="2"
-            Grid.Column="2"
-            RowDefinitions="Auto,*"
-            Background="{DynamicResource MerdWorkspaceBrush}">
-        <docking:PageTabWorkspace x:Name="PageTabs" Grid.Row="0" />
-        <NativeWebView x:Name="EditorWebView"
-                       Grid.Row="1"
-                       IsVisible="{Binding IsPageSelected}"
-                       HorizontalAlignment="Stretch"
-                       VerticalAlignment="Stretch" />
-        <Border Grid.Row="1" IsVisible="{Binding !IsPageSelected}" Background="{DynamicResource MerdWorkspaceBrush}">
-          <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6">
-            <TextBlock Text="Select a page."
-                       Foreground="{DynamicResource MerdMutedTextBrush}"
-                       FontSize="16"
-                       FontWeight="SemiBold"
-                       HorizontalAlignment="Center" />
-            <TextBlock Text="Chapters contain pages."
-                       Foreground="{DynamicResource MerdMutedTextBrush}"
+    <Grid x:Name="EditorSurface"
+          Grid.Row="2"
+          RowDefinitions="Auto,*"
+          Background="{DynamicResource MerdWorkspaceBrush}">
+      <docking:PageTabWorkspace x:Name="PageTabs" Grid.Row="0" />
+      <NativeWebView x:Name="EditorWebView"
+                     Grid.Row="1"
+                     IsVisible="{Binding IsPageSelected}"
+                     HorizontalAlignment="Stretch"
+                     VerticalAlignment="Stretch" />
+      <Border Grid.Row="1" IsVisible="{Binding !IsPageSelected}" Background="{DynamicResource MerdWorkspaceBrush}">
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6">
+          <TextBlock Text="Select a page."
+                     Foreground="{DynamicResource MerdMutedTextBrush}"
+                     FontSize="16"
+                     FontWeight="SemiBold"
+                     HorizontalAlignment="Center" />
+          <TextBlock Text="Chapters contain pages."
+                     Foreground="{DynamicResource MerdMutedTextBrush}"
+                     HorizontalAlignment="Center" />
+        </StackPanel>
+      </Border>
+      <Border Grid.Row="1" IsVisible="{Binding IsBusy}" Background="{DynamicResource MerdBusyOverlayBrush}" Opacity="0.38">
+        <Border HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Padding="24,18"
+                CornerRadius="8"
+                Background="{DynamicResource MerdSurfaceBrush}"
+                BorderBrush="{DynamicResource MerdBorderBrush}"
+                BorderThickness="1">
+          <StackPanel Spacing="10">
+            <ProgressBar Width="220" IsIndeterminate="True" />
+            <TextBlock Text="Working…"
+                       Foreground="{DynamicResource MerdTextBrush}"
                        HorizontalAlignment="Center" />
           </StackPanel>
         </Border>
-        <Border Grid.Row="1" IsVisible="{Binding IsBusy}" Background="{DynamicResource MerdBusyOverlayBrush}" Opacity="0.38">
-          <Border HorizontalAlignment="Center"
-                  VerticalAlignment="Center"
-                  Padding="24,18"
-                  CornerRadius="8"
-                  Background="{DynamicResource MerdSurfaceBrush}"
-                  BorderBrush="{DynamicResource MerdBorderBrush}"
-                  BorderThickness="1">
-            <StackPanel Spacing="10">
-              <ProgressBar Width="220" IsIndeterminate="True" />
-              <TextBlock Text="Working…"
-                         Foreground="{DynamicResource MerdTextBrush}"
-                         HorizontalAlignment="Center" />
-            </StackPanel>
-          </Border>
-        </Border>
-      </Grid>
-
-      <GridSplitter Grid.Row="2" Grid.Column="3"
-                    Background="Transparent"
-                    ResizeDirection="Columns"
-                    ResizeBehavior="PreviousAndNext"
-                    DragIncrement="4"
-                    KeyboardIncrement="8"
-                    ShowsPreview="True" />
-      <docking:ToolPanelHost x:Name="RightToolHost" Grid.Row="2" Grid.Column="4" />
-
-      <GridSplitter Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="5"
-                    Background="Transparent"
-                    ResizeDirection="Rows"
-                    ResizeBehavior="PreviousAndNext"
-                    DragIncrement="4"
-                    KeyboardIncrement="8"
-                    ShowsPreview="True" />
-      <docking:ToolPanelHost x:Name="BottomToolHost" Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="5" />
+      </Border>
     </Grid>
-
-    <Grid x:Name="HiddenToolPanelParking"
-          Grid.Row="2"
-          Width="0"
-          Height="0"
-          IsVisible="False"
-          IsHitTestVisible="False" />
 
     <Border Grid.Row="3"
             Background="{DynamicResource MerdStatusBarBrush}"

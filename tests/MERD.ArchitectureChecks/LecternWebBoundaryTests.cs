@@ -54,12 +54,8 @@ public sealed class LecternWebBoundaryTests
         var root = FindRepositoryRoot();
         var contracts = File.ReadAllText(Path.Combine(
             root, "src", "MERD.Plugin.UI.Contracts", "PluginUiContributions.cs"));
-        var manager = File.ReadAllText(Path.Combine(
-            root, "src", "MERD.Avalonia", "Docking", "ToolPanelManager.cs"));
-        var panelHost = File.ReadAllText(Path.Combine(
-            root, "src", "MERD.Avalonia", "Docking", "ToolPanelHost.axaml.cs"));
-        var floatingHost = File.ReadAllText(Path.Combine(
-            root, "src", "MERD.Avalonia", "Docking", "FloatingToolPanelWindow.axaml.cs"));
+        var workspaceHost = File.ReadAllText(Path.Combine(
+            root, "src", "MERD.Avalonia", "Docking", "DockWorkspaceHost.axaml.cs"));
         var lectern = File.ReadAllText(Path.Combine(
             root, "src", "MERD.Plugins", "MERD.Plugin.Lectern", "LecternPanel.cs"));
         var navigation = File.ReadAllText(Path.Combine(
@@ -68,17 +64,16 @@ public sealed class LecternWebBoundaryTests
         Assert.Contains("IPluginPanelHeaderActionProvider", contracts, StringComparison.Ordinal);
         Assert.Contains("IPluginPanelReparentingAware", contracts, StringComparison.Ordinal);
         Assert.Contains("IPluginPanelVisibilityAware", contracts, StringComparison.Ordinal);
-        Assert.Contains("IPluginPanelHeaderActionProvider", panelHost, StringComparison.Ordinal);
-        Assert.Contains("IPluginPanelReparentingAware", manager, StringComparison.Ordinal);
-        Assert.Contains("IPluginPanelVisibilityAware", panelHost, StringComparison.Ordinal);
-        Assert.Contains("IPluginPanelVisibilityAware", floatingHost, StringComparison.Ordinal);
-        Assert.Contains("placement != ToolPanelPlacement.Hidden", manager, StringComparison.Ordinal);
+        Assert.Contains("IPluginPanelReparentingAware", workspaceHost, StringComparison.Ordinal);
+        Assert.Contains("IPluginPanelVisibilityAware", workspaceHost, StringComparison.Ordinal);
+        Assert.Contains("BeginReparenting", workspaceHost, StringComparison.Ordinal);
+        Assert.Contains("NotifyPanelHiding", workspaceHost, StringComparison.Ordinal);
         Assert.Contains("IPluginPanelHeaderActionProvider", lectern, StringComparison.Ordinal);
         Assert.Contains("IPluginPanelHeaderActionProvider", navigation, StringComparison.Ordinal);
         Assert.Contains("_viewer.BeginReparenting(true)", lectern, StringComparison.Ordinal);
         Assert.Contains("RestartViewerNavigation", lectern, StringComparison.Ordinal);
-        Assert.DoesNotContain("MERD.Plugin.Lectern", manager, StringComparison.Ordinal);
-        Assert.DoesNotContain("MERD.Plugin.Navigation", panelHost, StringComparison.Ordinal);
+        Assert.DoesNotContain("MERD.Plugin.Lectern", workspaceHost, StringComparison.Ordinal);
+        Assert.DoesNotContain("MERD.Plugin.Navigation", workspaceHost, StringComparison.Ordinal);
         Assert.DoesNotContain("MERD.UI.Contracts", lectern, StringComparison.Ordinal);
     }
 

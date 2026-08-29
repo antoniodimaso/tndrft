@@ -3,6 +3,16 @@ using MERD.Application.Abstractions;
 
 namespace MERD.Avalonia.Docking;
 
+public enum ToolPanelPlacement
+{
+    Left = 0,
+    Right = 1,
+    Bottom = 2,
+    Floating = 3,
+    Hidden = 4,
+    Top = 5
+}
+
 /// <summary>
 /// MERD-facing panel registry. This preserves the host's stable panel operations
 /// while keeping the Dock.Avalonia object graph inside <see cref="DockWorkspaceHost"/>.

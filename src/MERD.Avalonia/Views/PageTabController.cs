@@ -142,6 +142,24 @@ internal sealed class PageTabController : IDisposable
             _navigator.IsPageSelected ? _navigator.SelectedNodeId : null);
     }
 
+    public async Task ActivateRelativeAsync(int offset)
+    {
+        var navigable = _tabs.Where(tab => !tab.IsEmpty && tab.PageNodeId is not null).ToList();
+        if (navigable.Count < 2) return;
+        var currentIndex = navigable.FindIndex(tab => tab.PageNodeId == _navigator.SelectedNodeId);
+        if (currentIndex < 0) currentIndex = 0;
+        var targetIndex = (currentIndex + offset) % navigable.Count;
+        if (targetIndex < 0) targetIndex += navigable.Count;
+        await _navigator.NavigateAsync(navigable[targetIndex].PageNodeId).ConfigureAwait(true);
+    }
+
+    public async Task CloseActiveAsync()
+    {
+        if (_navigator.SelectedNodeId is not { } activePageId) return;
+        OnTabClosed(this, new PageTabClosedEventArgs(activePageId));
+        await Task.CompletedTask;
+    }
+
     private void EnsureTab(Guid pageNodeId)
     {
         if (_session.Index.TryGetNode(pageNodeId, out var node) && node?.IsPage == true)

@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using MERD.Application.Abstractions;
@@ -66,8 +67,6 @@ public sealed partial class MainWindow : Window, IDisposable
 
         (ToolbarPanel.Parent as Panel)?.Children.Remove(ToolbarPanel);
         (EditorSurface.Parent as Panel)?.Children.Remove(EditorSurface);
-        (WorkspaceGrid.Parent as Panel)?.Children.Remove(WorkspaceGrid);
-        (HiddenToolPanelParking.Parent as Panel)?.Children.Remove(HiddenToolPanelParking);
         _toolPanels = new WorkspacePanelManager(WorkspaceHost, _errors);
         _toolPanels.RegisterToolbar(ToolbarPanel, new EmptyPanelLifetime());
         _toolPanels.RegisterEditor(EditorSurface, new EmptyPanelLifetime());
@@ -253,6 +252,22 @@ public sealed partial class MainWindow : Window, IDisposable
         => _bindings.HandleZoomSelectionChanged(sender, e);
 
     private void OnZoom100Click(object? sender, RoutedEventArgs e) => _viewModel.SetZoom(100);
+
+    private async void OnWorkspaceKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.KeyModifiers != KeyModifiers.Control) return;
+        if (e.Key == Key.Tab)
+        {
+            await _pageTabs.ActivateRelativeAsync(
+                (e.KeyModifiers & KeyModifiers.Shift) != 0 ? -1 : 1);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.W)
+        {
+            await _pageTabs.CloseActiveAsync();
+            e.Handled = true;
+        }
+    }
 
     private void OnResetPanelLayoutClick(object? sender, RoutedEventArgs e)
         => _commandCoordinator.ResetPanelLayout();

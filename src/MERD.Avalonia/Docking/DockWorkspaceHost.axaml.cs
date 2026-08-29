@@ -23,6 +23,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
     private readonly Factory _factory = new();
     private readonly WorkspaceDockManager _layoutManager = new();
     private readonly WorkspaceLayoutStore _layoutStore = new();
+    private readonly Dictionary<string, IDisposable> _reparentingScopes = new(StringComparer.Ordinal);
     private IErrorHandler? _errors;
     private IRootDock? _root;
     private IDocumentDock? _documentDock;
@@ -123,6 +124,11 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         DockSurface.Layout = _root;
         SubscribeToDockEvents();
         RestoreFloatingWindows(layout, dockedPanelIds);
+        foreach (var panel in _panels.Values.Where(panel => IsPanelVisible(panel.Descriptor.PanelId)))
+        {
+            ApplyPanelPlacement(panel, DeterminePlacement(panel, panel.Descriptor.DefaultPlacement));
+            NotifyPanelShown(panel);
+        }
         _restoring = false;
         PersistLayout();
     }
@@ -167,6 +173,8 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
                 panel.Dockable,
                 ToDockOperation(placement));
         }
+        ApplyPanelPlacement(panel, placement);
+        NotifyPanelShown(panel);
         NotifyLayoutChanged();
     }
 
@@ -178,6 +186,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         }
         EnsureInitialized();
         if (!IsPanelVisible(panelId)) return;
+        NotifyPanelHiding(panel);
         _factory.HideDockable(panel.Dockable);
         NotifyLayoutChanged();
     }
@@ -199,7 +208,8 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
             }
         }
         var toolbar = _panels.Values.Single(panel => panel.Descriptor.Kind == WorkspacePanelKind.Toolbar);
-        if (!IsPanelVisible(toolbar.Descriptor.PanelId))
+        if (!IsPanelVisible(toolbar.Descriptor.PanelId)
+            || DeterminePlacement(toolbar, WorkspaceDockPlacement.Top) != WorkspaceDockPlacement.Top)
         {
             RestorePanel(toolbar, WorkspaceDockPlacement.Top);
         }
@@ -477,8 +487,11 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
 
     private void OnDockableDocked(object? sender, DockableDockedEventArgs e)
     {
-        if (e.Dockable is { Id: { } panelId } && _panels.ContainsKey(panelId))
+        if (e.Dockable is { Id: { } panelId }
+            && _panels.TryGetValue(panelId, out var panel))
         {
+            EndReparenting(panel);
+            NotifyPanelShown(panel);
             var placement = e.Operation switch
             {
                 DockOperation.Left => WorkspaceDockPlacement.Left,
@@ -491,12 +504,23 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
             if (placement is { } dockedPlacement)
             {
                 _layoutManager.SetPanelDockedPlacement(panelId, dockedPlacement);
+                ApplyPanelPlacement(panel, dockedPlacement);
             }
         }
         NotifyLayoutChanged();
     }
 
-    private void OnDockModelChanged(object? sender, EventArgs e) => NotifyLayoutChanged();
+    private void OnDockModelChanged(object? sender, EventArgs e)
+    {
+        if (e is DockableUndockedEventArgs undocked
+            && undocked.Dockable is { Id: { } panelId }
+            && _panels.TryGetValue(panelId, out var panel))
+        {
+            BeginReparenting(panel);
+            ApplyPanelPlacement(panel, DeterminePlacement(panel, panel.Descriptor.DefaultPlacement));
+        }
+        NotifyLayoutChanged();
+    }
 
     private void OnDockWindowChanged(object? sender, EventArgs e) => NotifyLayoutChanged();
 
@@ -609,6 +633,88 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
             _ => fallback
         };
 
+    private void BeginReparenting(WorkspacePanelRegistration panel)
+    {
+        if (panel.Content is not IPluginPanelReparentingAware reparentingAware
+            || _reparentingScopes.ContainsKey(panel.Descriptor.PanelId))
+        {
+            return;
+        }
+        try
+        {
+            _reparentingScopes[panel.Descriptor.PanelId] = reparentingAware.BeginReparenting();
+        }
+        catch (Exception exception) when (PluginBoundaryExceptionPolicy.IsIsolatedFailure(exception))
+        {
+            _errors?.Report(
+                exception,
+                $"begin reparenting workspace panel '{panel.Descriptor.PanelId}'",
+                notifyUser: false);
+        }
+    }
+
+    private static void ApplyPanelPlacement(
+        WorkspacePanelRegistration panel,
+        WorkspaceDockPlacement placement)
+    {
+        if (panel.Descriptor.Kind == WorkspacePanelKind.Toolbar)
+        {
+            WorkspaceToolbarLayout.Apply(panel.Content, placement);
+        }
+    }
+
+    private void EndReparenting(WorkspacePanelRegistration panel)
+    {
+        if (!_reparentingScopes.Remove(panel.Descriptor.PanelId, out var scope)) return;
+        try
+        {
+            scope.Dispose();
+        }
+        catch (Exception exception) when (PluginBoundaryExceptionPolicy.IsIsolatedFailure(exception))
+        {
+            _errors?.Report(
+                exception,
+                $"finish reparenting workspace panel '{panel.Descriptor.PanelId}'",
+                notifyUser: false);
+        }
+    }
+
+    private void NotifyPanelShown(WorkspacePanelRegistration panel)
+    {
+        if (panel.Content is IPluginPanelVisibilityAware visibilityAware)
+        {
+            try
+            {
+                visibilityAware.OnPanelShown();
+            }
+            catch (Exception exception) when (PluginBoundaryExceptionPolicy.IsIsolatedFailure(exception))
+            {
+                _errors?.Report(
+                    exception,
+                    $"show workspace panel '{panel.Descriptor.PanelId}'",
+                    notifyUser: false);
+            }
+        }
+    }
+
+    private void NotifyPanelHiding(WorkspacePanelRegistration panel)
+    {
+        if (panel.Content is IPluginPanelVisibilityAware visibilityAware)
+        {
+            try
+            {
+                visibilityAware.OnPanelHiding();
+            }
+            catch (Exception exception) when (PluginBoundaryExceptionPolicy.IsIsolatedFailure(exception))
+            {
+                _errors?.Report(
+                    exception,
+                    $"hide workspace panel '{panel.Descriptor.PanelId}'",
+                    notifyUser: false);
+            }
+        }
+    }
+
     private IDocument CreateDocument(WorkspacePanelRegistration panel)
     {
         var document = _factory.CreateDocument();
@@ -662,6 +768,18 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        foreach (var scope in _reparentingScopes.Values)
+        {
+            try
+            {
+                scope.Dispose();
+            }
+            catch (Exception exception) when (PluginBoundaryExceptionPolicy.IsIsolatedFailure(exception))
+            {
+                _errors?.Report(exception, "dispose workspace reparenting scope", notifyUser: false);
+            }
+        }
+        _reparentingScopes.Clear();
         foreach (var panel in _panels.Values)
         {
             try
