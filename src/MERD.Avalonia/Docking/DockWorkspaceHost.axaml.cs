@@ -119,6 +119,12 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
                 .Select(panel => panel.Dockable)
                 .ToArray());
 
+        // A closed panel must remain registered in the workspace. Dock's default
+        // behavior removes tools/documents from the model, which makes the next
+        // View > Panels activation operate on an orphaned dockable and can also
+        // make a floating panel disappear permanently.
+        _factory.HideToolsOnClose = true;
+        _factory.HideDocumentsOnClose = true;
         _factory.InitLayout(_root);
         DockSurface.Factory = _factory;
         DockSurface.Layout = _root;
@@ -735,7 +741,21 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
     {
         dockable.Id = panel.Descriptor.PanelId;
         dockable.Title = panel.Descriptor.Title;
+        // Dock.Avalonia renders IDocumentContent/IToolContent through their
+        // Content property. Context is a view-model/context slot and leaving the
+        // actual Avalonia control there produces a blank model surface (often
+        // displayed as Dock.Model.Mvvm.Controls.Tool/Document). Keep the control
+        // in the Dock content contract while retaining Context for generic
+        // consumers of the model.
         dockable.Context = panel.Content;
+        if (dockable is IDocumentContent documentContent)
+        {
+            documentContent.Content = panel.Content;
+        }
+        else if (dockable is IToolContent toolContent)
+        {
+            toolContent.Content = panel.Content;
+        }
         dockable.CanClose = panel.Descriptor.Kind != WorkspacePanelKind.Editor;
         dockable.CanFloat = true;
         dockable.CanDrag = true;

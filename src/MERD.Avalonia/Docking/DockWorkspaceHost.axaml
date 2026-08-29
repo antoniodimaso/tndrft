@@ -4,7 +4,7 @@
              x:Class="MERD.Avalonia.Docking.DockWorkspaceHost">
   <dock:DockControl x:Name="DockSurface"
                     InitializeLayout="False"
-                    InitializeFactory="False"
+                    InitializeFactory="True"
                     IsDockingEnabled="True"
                     EnableManagedWindowLayer="True"
                     AutoCreateDataTemplates="True" />

@@ -43,6 +43,12 @@ public sealed class IdeWorkspaceBoundaryTests
         Assert.DoesNotContain("WorkspaceGrid", mainWindow, StringComparison.Ordinal);
         Assert.Contains("IsDockingEnabled=\"True\"", File.ReadAllText(Path.Combine(
             root, "src", "MERD.Avalonia", "Docking", "DockWorkspaceHost.axaml")), StringComparison.Ordinal);
+        Assert.Contains("InitializeFactory=\"True\"", File.ReadAllText(Path.Combine(
+            root, "src", "MERD.Avalonia", "Docking", "DockWorkspaceHost.axaml")), StringComparison.Ordinal);
+        Assert.Contains("documentContent.Content = panel.Content", host, StringComparison.Ordinal);
+        Assert.Contains("toolContent.Content = panel.Content", host, StringComparison.Ordinal);
+        Assert.Contains("HideToolsOnClose = true", host, StringComparison.Ordinal);
+        Assert.Contains("HideDocumentsOnClose = true", host, StringComparison.Ordinal);
         Assert.DoesNotContain("MERD.Plugin.Dictionary", host, StringComparison.Ordinal);
         Assert.DoesNotContain("MERD.Plugin.Hyperlinks", host, StringComparison.Ordinal);
         Assert.DoesNotContain("MERD.Plugin.Navigation", host, StringComparison.Ordinal);
