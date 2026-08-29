@@ -78,11 +78,6 @@
     <dockTheme:DockFluentTheme />
     <StyleInclude Source="avares://Avalonia.Controls.ColorPicker/Themes/Fluent/Fluent.xaml" />
 
-    <Style Selector="ToolTabStrip">
-      <Setter Property="MinHeight" Value="22" />
-      <Setter Property="Height" Value="22" />
-    </Style>
-
     <Style Selector="Window">
       <Setter Property="FontFamily" Value="{DynamicResource MerdUiFontFamily}" />
       <Setter Property="FontSize" Value="13" />
@@ -259,6 +254,17 @@
       <Setter Property="Background" Value="{DynamicResource MerdInputBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource MerdTextBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource MerdBorderBrush}" />
+    </Style>
+    <Style Selector="ComboBox.toolbar-combo.numeric">
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Padding" Value="4,0,24,0" />
+    </Style>
+    <Style Selector="ComboBox.toolbar-combo.numeric /template/ TextBox#PART_EditableTextBox">
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="TextAlignment" Value="Center" />
+      <Setter Property="Padding" Value="0" />
     </Style>
 
     <Style Selector="Border.toolbar-group">

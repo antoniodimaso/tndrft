@@ -37,12 +37,19 @@
           <Border x:Name="PART_HeaderBorder"
                   Background="{TemplateBinding Background}"
                   BorderBrush="#D1D1D1"
-                  BorderThickness="0,0,0,1">
+                  BorderThickness="0,0,0,1"
+                  dockSettings:DockProperties.IsDragArea="{TemplateBinding IsMovable}"
+                  dockSettings:DockProperties.IsDragEnabled="{TemplateBinding IsMovable}">
             <Grid ColumnDefinitions="*,Auto" Margin="6,0,1,0">
-              <TextBlock Text="{TemplateBinding Title}"
-                         FontSize="11"
-                         TextTrimming="CharacterEllipsis"
-                         VerticalAlignment="Center" />
+              <Grid>
+                <TextBlock Text="{TemplateBinding Title}"
+                           IsVisible="{TemplateBinding ShowTitle}"
+                           FontSize="11"
+                           TextTrimming="CharacterEllipsis"
+                           VerticalAlignment="Center" />
+                <ContentPresenter Content="{TemplateBinding HeaderContent}"
+                                  VerticalAlignment="Stretch" />
+              </Grid>
               <ContentPresenter Grid.Column="1"
                                 Content="{TemplateBinding Content}"
                                 VerticalAlignment="Center" />
@@ -87,6 +94,11 @@
     <ControlTheme x:Key="WorkspaceHostToolChromeTheme" TargetType="dock:ToolChromeControl">
       <Setter Property="(dockSettings:DockProperties.IsDragEnabled)" Value="{Binding CanDrag}" />
       <Setter Property="(dockSettings:DockProperties.IsDropEnabled)" Value="{Binding CanDrop}" />
+      <Setter Property="(dockSettings:DockProperties.DockGroup)" Value="{Binding DockGroup}" />
+      <Setter Property="MinWidth" Value="{Binding MinWidth}" />
+      <Setter Property="MaxWidth" Value="{Binding MaxWidth}" />
+      <Setter Property="MinHeight" Value="{Binding MinHeight}" />
+      <Setter Property="MaxHeight" Value="{Binding MaxHeight}" />
       <Setter Property="Padding" Value="0" />
       <Setter Property="Template">
         <ControlTemplate>
@@ -94,8 +106,36 @@
             <docking:WorkspacePanelHeader x:Name="PART_Grip"
                                           Theme="{StaticResource WorkspaceHostHeaderTheme}"
                                           Title="{Binding ActiveDockable.Title, FallbackValue=Panel}"
+                                          ShowTitle="False"
                                           IsMovable="{Binding CanDrag}"
-                                          dockSettings:DockProperties.IsDragArea="True">
+                                          dockSettings:DockProperties.IsDragArea="True"
+                                          dockSettings:DockProperties.IsDragEnabled="{Binding CanDrag}">
+              <docking:WorkspacePanelHeader.HeaderContent>
+                <dock:ToolTabStrip Classes="workspace-header-tabs"
+                                   Height="21"
+                                   MinHeight="21"
+                                   Background="Transparent"
+                                   ItemsSource="{Binding VisibleDockables}"
+                                   SelectedItem="{Binding ActiveDockable, Mode=TwoWay}">
+                  <dock:ToolTabStrip.IconTemplate>
+                    <DataTemplate>
+                      <Panel />
+                    </DataTemplate>
+                  </dock:ToolTabStrip.IconTemplate>
+                  <dock:ToolTabStrip.HeaderTemplate>
+                    <DataTemplate>
+                      <TextBlock Text="{Binding Title}"
+                                 FontSize="11"
+                                 VerticalAlignment="Center" />
+                    </DataTemplate>
+                  </dock:ToolTabStrip.HeaderTemplate>
+                  <dock:ToolTabStrip.ModifiedTemplate>
+                    <DataTemplate>
+                      <TextBlock Text="*" FontSize="11" />
+                    </DataTemplate>
+                  </dock:ToolTabStrip.ModifiedTemplate>
+                </dock:ToolTabStrip>
+              </docking:WorkspacePanelHeader.HeaderContent>
               <StackPanel Orientation="Horizontal">
                 <docking:WorkspacePanelActionButton x:Name="PART_MenuButton"
                                                     Theme="{StaticResource WorkspaceHostActionButtonTheme}"
@@ -120,10 +160,51 @@
         </ControlTemplate>
       </Setter>
     </ControlTheme>
+    <ControlTheme x:Key="WorkspaceHostToolControlTheme" TargetType="dock:ToolControl">
+      <Setter Property="(dockSettings:DockProperties.IsDragEnabled)" Value="{Binding CanDrag}" />
+      <Setter Property="(dockSettings:DockProperties.IsDropEnabled)" Value="{Binding CanDrop}" />
+      <Setter Property="(dockSettings:DockProperties.DockGroup)" Value="{Binding DockGroup}" />
+      <Setter Property="MinWidth" Value="{Binding MinWidth}" />
+      <Setter Property="MaxWidth" Value="{Binding MaxWidth}" />
+      <Setter Property="MinHeight" Value="{Binding MinHeight}" />
+      <Setter Property="MaxHeight" Value="{Binding MaxHeight}" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <!-- Tabs live in WorkspacePanelHeader. A second ToolTabStrip here
+               would create blank bands around every workspace panel. -->
+          <Border Background="#FFFFFF"
+                  BorderBrush="#D1D1D1"
+                  BorderThickness="1,0,1,0"
+                  dockSettings:DockProperties.IsDropArea="True"
+                  dockSettings:DockProperties.IsDockTarget="True">
+            <ContentControl Content="{Binding ActiveDockable}"
+                            HorizontalContentAlignment="Stretch"
+                            VerticalContentAlignment="Stretch" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </ControlTheme>
   </UserControl.Resources>
   <UserControl.Styles>
     <Style Selector="dock|ToolChromeControl">
       <Setter Property="Theme" Value="{StaticResource WorkspaceHostToolChromeTheme}" />
+    </Style>
+    <Style Selector="dock|ToolControl">
+      <Setter Property="Theme" Value="{StaticResource WorkspaceHostToolControlTheme}" />
+    </Style>
+    <Style Selector="dock|ToolTabStrip.workspace-header-tabs:singleitem /template/ ItemsPresenter#PART_ItemsPresenter">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="dock|ToolTabStrip.workspace-header-tabs dock|ToolTabStripItem">
+      <Setter Property="MinHeight" Value="21" />
+      <Setter Property="Padding" Value="4,0" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="dock|ToolTabStrip.workspace-header-tabs dock|ToolTabStripItem:selected">
+      <Setter Property="Background" Value="#FFFFFF" />
+      <Setter Property="BorderThickness" Value="0,0,0,2" />
+      <Setter Property="BorderBrush" Value="#315F8F" />
     </Style>
   </UserControl.Styles>
   <Grid>

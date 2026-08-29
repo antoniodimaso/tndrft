@@ -57,6 +57,12 @@ public sealed class WorkspacePanelHeader : ContentControl
     public static readonly StyledProperty<bool> IsMovableProperty =
         AvaloniaProperty.Register<WorkspacePanelHeader, bool>(nameof(IsMovable));
 
+    public static readonly StyledProperty<object?> HeaderContentProperty =
+        AvaloniaProperty.Register<WorkspacePanelHeader, object?>(nameof(HeaderContent));
+
+    public static readonly StyledProperty<bool> ShowTitleProperty =
+        AvaloniaProperty.Register<WorkspacePanelHeader, bool>(nameof(ShowTitle), true);
+
     public static readonly StyledProperty<bool> IsHostManagedDragProperty =
         AvaloniaProperty.Register<WorkspacePanelHeader, bool>(nameof(IsHostManagedDrag));
 
@@ -73,6 +79,18 @@ public sealed class WorkspacePanelHeader : ContentControl
     {
         get => GetValue(IsMovableProperty);
         set => SetValue(IsMovableProperty, value);
+    }
+
+    public object? HeaderContent
+    {
+        get => GetValue(HeaderContentProperty);
+        set => SetValue(HeaderContentProperty, value);
+    }
+
+    public bool ShowTitle
+    {
+        get => GetValue(ShowTitleProperty);
+        set => SetValue(ShowTitleProperty, value);
     }
 
     public bool IsHostManagedDrag
