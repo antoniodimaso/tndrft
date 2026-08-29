@@ -30,6 +30,21 @@ public sealed class WorkspaceNavigator : IMerdWorkspaceNavigator, IDisposable
     public bool IsPageSelected { get; private set; }
 
     public event EventHandler<MerdWorkspaceNavigationChangedEventArgs>? NavigationChanged;
+    public event EventHandler<MerdWorkspacePageOpenRequestedEventArgs>? PageOpenRequested;
+
+    public async Task OpenPageAsync(
+        Guid? nodeId,
+        bool openInNewTab,
+        CancellationToken cancellationToken = default)
+    {
+        if (openInNewTab && nodeId is { } pageNodeId)
+        {
+            PageOpenRequested?.Invoke(
+                this,
+                new MerdWorkspacePageOpenRequestedEventArgs(pageNodeId, true));
+        }
+        await NavigateAsync(nodeId, cancellationToken).ConfigureAwait(true);
+    }
 
     public async Task NavigateAsync(Guid? nodeId, CancellationToken cancellationToken = default)
     {

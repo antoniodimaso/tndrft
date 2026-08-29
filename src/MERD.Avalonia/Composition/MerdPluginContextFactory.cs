@@ -203,6 +203,7 @@ internal sealed class MerdPluginContextFactory(
             return request switch
             {
                 SelectPluginPageRequest select => SelectPage(select),
+                OpenPluginPageRequest open => OpenPage(open),
                 CreatePluginChapterRequest create => CreateChapter(create),
                 CreatePluginPageRequest create => CreatePage(create),
                 RenamePluginNodeRequest rename => RenameNode(rename),
@@ -216,6 +217,16 @@ internal sealed class MerdPluginContextFactory(
 
         private ValueTask<PluginOperationResult> SelectPage(SelectPluginPageRequest request)
             => NavigateAsync(request);
+
+        private async ValueTask<PluginOperationResult> OpenPage(OpenPluginPageRequest request)
+        {
+            await _navigator.OpenPageAsync(
+                request.PageNodeId,
+                request.Mode == PluginPageOpenMode.NewTab).ConfigureAwait(true);
+            return _navigator.SelectedNodeId == request.PageNodeId
+                ? PluginOperationResult.Success()
+                : PluginOperationResult.Failure("The requested page could not be opened.");
+        }
 
         private async ValueTask<PluginOperationResult> CreateChapter(CreatePluginChapterRequest request)
         {

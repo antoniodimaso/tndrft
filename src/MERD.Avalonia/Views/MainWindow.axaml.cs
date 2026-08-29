@@ -34,6 +34,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private readonly DocumentOperationGate _documentOperations;
     private readonly IDocumentStateCoordinator _stateCoordinator;
     private readonly MERD.Presentation.Services.WorkspaceNavigator _navigator;
+    private readonly PageTabController _pageTabs;
     private bool _started;
     private bool _disposed;
 
@@ -61,6 +62,7 @@ public sealed partial class MainWindow : Window, IDisposable
         DataContext = _viewModel;
         ToolbarPanel.DataContext = _viewModel;
         EditorSurface.DataContext = _viewModel;
+        _pageTabs = new PageTabController(dependencies.Session, _navigator, PageTabs);
 
         (ToolbarPanel.Parent as Panel)?.Children.Remove(ToolbarPanel);
         (EditorSurface.Parent as Panel)?.Children.Remove(EditorSurface);
@@ -196,6 +198,7 @@ public sealed partial class MainWindow : Window, IDisposable
         Closed -= OnClosed;
         Dispatcher.UIThread.UnhandledException -= OnUnhandledUiException;
         _bindings.Dispose();
+        _pageTabs.Dispose();
         _toolPanels.Dispose();
         _pluginUi.Dispose();
         _editorGateway.Dispose();

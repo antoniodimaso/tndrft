@@ -327,12 +327,18 @@
                     KeyboardIncrement="8"
                     ShowsPreview="True" />
 
-      <Grid x:Name="EditorSurface" Grid.Row="2" Grid.Column="2" Background="{DynamicResource MerdWorkspaceBrush}">
+      <Grid x:Name="EditorSurface"
+            Grid.Row="2"
+            Grid.Column="2"
+            RowDefinitions="Auto,*"
+            Background="{DynamicResource MerdWorkspaceBrush}">
+        <docking:PageTabWorkspace x:Name="PageTabs" Grid.Row="0" />
         <NativeWebView x:Name="EditorWebView"
+                       Grid.Row="1"
                        IsVisible="{Binding IsPageSelected}"
                        HorizontalAlignment="Stretch"
                        VerticalAlignment="Stretch" />
-        <Border IsVisible="{Binding !IsPageSelected}" Background="{DynamicResource MerdWorkspaceBrush}">
+        <Border Grid.Row="1" IsVisible="{Binding !IsPageSelected}" Background="{DynamicResource MerdWorkspaceBrush}">
           <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6">
             <TextBlock Text="Select a page."
                        Foreground="{DynamicResource MerdMutedTextBrush}"
@@ -344,7 +350,7 @@
                        HorizontalAlignment="Center" />
           </StackPanel>
         </Border>
-        <Border IsVisible="{Binding IsBusy}" Background="{DynamicResource MerdBusyOverlayBrush}" Opacity="0.38">
+        <Border Grid.Row="1" IsVisible="{Binding IsBusy}" Background="{DynamicResource MerdBusyOverlayBrush}" Opacity="0.38">
           <Border HorizontalAlignment="Center"
                   VerticalAlignment="Center"
                   Padding="24,18"

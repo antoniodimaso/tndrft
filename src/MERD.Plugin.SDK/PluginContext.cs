@@ -28,6 +28,17 @@ public interface IPluginDocumentCapability
 public abstract record PluginDocumentRequest(int ContractVersion = 1);
 public sealed record SelectPluginPageRequest(Guid PageNodeId, int ContractVersion = 1)
     : PluginDocumentRequest(ContractVersion);
+public enum PluginPageOpenMode
+{
+    ActivateExisting,
+    NewTab
+}
+
+/// <summary>Opens a page in the workspace, optionally requesting a new page tab.</summary>
+public sealed record OpenPluginPageRequest(
+    Guid PageNodeId,
+    PluginPageOpenMode Mode = PluginPageOpenMode.NewTab,
+    int ContractVersion = 1) : PluginDocumentRequest(ContractVersion);
 public sealed record CreatePluginChapterRequest(
     Guid? ParentNodeId,
     string Title,
