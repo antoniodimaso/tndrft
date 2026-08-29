@@ -72,7 +72,7 @@ public sealed record WorkspaceLayoutState(
     ImmutableArray<WorkspaceFloatingWindowState> FloatingWindows,
     string? ActivePanelId)
 {
-    public const int CurrentSchemaVersion = 3;
+    public const int CurrentSchemaVersion = 4;
 
     public static WorkspaceLayoutState CreateDefault(
         IEnumerable<WorkspacePanelDescriptor> panels)

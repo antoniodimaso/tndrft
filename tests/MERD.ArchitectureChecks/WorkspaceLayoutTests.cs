@@ -88,12 +88,15 @@ public sealed class WorkspaceLayoutTests
                 "merd.core.editor", "Editor", WorkspacePanelKind.Editor, WorkspaceDockPlacement.Center)
         ]);
         var previousWorkspaceSchema = WorkspaceLayoutSerializer.Serialize(currentWorkspace)
-            .Replace("\"schemaVersion\": 3", "\"schemaVersion\": 2", StringComparison.Ordinal);
+            .Replace(
+                $"\"schemaVersion\": {WorkspaceLayoutState.CurrentSchemaVersion}",
+                $"\"schemaVersion\": {WorkspaceLayoutState.CurrentSchemaVersion - 1}",
+                StringComparison.Ordinal);
         Assert.False(WorkspaceLayoutSerializer.TryDeserialize(previousWorkspaceSchema, out _));
 
         var invalid = """
         {
-          "schemaVersion": 3,
+          "schemaVersion": 4,
           "root": { "$type": "tabs", "nodeId": "root", "panelIds": ["missing"], "activePanelId": "missing" },
           "panels": [],
           "floatingWindows": [],

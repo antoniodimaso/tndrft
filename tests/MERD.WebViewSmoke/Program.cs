@@ -40,6 +40,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
     private NativeWebView? _webView;
     private DockWorkspaceHost? _workspace;
     private Control? _toolContent;
+    private Control? _rightContent;
     private Control? _floatingContent;
     private IClassicDesktopStyleApplicationLifetime? _desktop;
     private string? _layoutPath;
@@ -74,6 +75,11 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         {
             Background = Brushes.White,
             Child = new TextBlock { Text = "Docked tool content" }
+        };
+        _rightContent = new Border
+        {
+            Background = Brushes.White,
+            Child = new TextBlock { Text = "Right tool content" }
         };
         _floatingContent = new Border
         {
@@ -115,13 +121,26 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
                 "test.tool",
                 "Test tool",
                 WorkspacePanelKind.Tool,
-                WorkspaceDockPlacement.Center,
+                WorkspaceDockPlacement.Left,
                 false,
                 0.3,
-                WorkspaceDockPlacement.Center,
+                WorkspaceDockPlacement.Left,
                 160,
                 120),
             _toolContent,
+            new NoopLifetime());
+        _workspace.Register(
+            new WorkspacePanelDescriptor(
+                "test.right",
+                "Right test tool",
+                WorkspacePanelKind.Tool,
+                WorkspaceDockPlacement.Right,
+                false,
+                0.3,
+                WorkspaceDockPlacement.Right,
+                160,
+                120),
+            _rightContent,
             new NoopLifetime());
         _workspace.Register(
             new WorkspacePanelDescriptor(
@@ -159,15 +178,40 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
     {
         try
         {
+            if (!_workspace!.IsPanelVisible("merd.core.toolbar"))
+            {
+                Finish("The default workspace did not show the toolbar panel.");
+                return;
+            }
+
             _workspace!.Show("test.tool");
             if (!_workspace.IsPanelVisible("test.tool"))
             {
-                Finish("The workspace did not show a center-docked tool panel.");
+                Finish("The workspace did not show a left-docked tool panel.");
+                return;
+            }
+
+            _workspace.Show("test.right");
+            if (!_workspace.IsPanelVisible("test.right"))
+            {
+                Finish("The workspace did not show a second side-docked tool panel.");
                 return;
             }
 
             _workspace.Hide("test.tool");
             _workspace.Show("test.tool");
+            _workspace.Hide("merd.core.toolbar");
+            if (_workspace.IsPanelVisible("merd.core.toolbar"))
+            {
+                Finish("The workspace could not hide the toolbar panel.");
+                return;
+            }
+            _workspace.Show("merd.core.toolbar");
+            if (!_workspace.IsPanelVisible("merd.core.toolbar"))
+            {
+                Finish("The workspace could not reopen the toolbar panel.");
+                return;
+            }
             _workspace.Show("test.floating");
             Dispatcher.UIThread.Post(CheckWorkspaceContent, DispatcherPriority.Loaded);
         }
@@ -180,8 +224,9 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
     private async void CheckWorkspaceContent()
     {
         var toolTopLevel = TopLevel.GetTopLevel(_toolContent);
+        var rightTopLevel = TopLevel.GetTopLevel(_rightContent);
         var floatingTopLevel = TopLevel.GetTopLevel(_floatingContent);
-        if (toolTopLevel is null || floatingTopLevel is null)
+        if (toolTopLevel is null || rightTopLevel is null || floatingTopLevel is null)
         {
             if (_workspaceContentChecks++ < 20)
             {
@@ -205,7 +250,8 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
                     .Take(20));
             Finish(
                 "The workspace created a tool tab but did not attach its actual Avalonia content. "
-                + $"dockedAttached={toolTopLevel is not null}, floatingAttached={floatingTopLevel is not null}. "
+                + $"leftAttached={toolTopLevel is not null}, rightAttached={rightTopLevel is not null}, "
+                + $"floatingAttached={floatingTopLevel is not null}. "
                 + $"Visual tree: {visualTypes}. Content controls: {contentTypes}");
             return;
         }
@@ -220,21 +266,13 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
             return;
         }
 
-        var fixedEditor = _workspace!
-            .GetVisualDescendants()
-            .OfType<DocumentControl>()
-            .FirstOrDefault(control => control.Classes.Contains("merd-fixed-editor"));
-        var editorTabStrip = fixedEditor?
+        var editorTabStrip = _workspace!
             .GetVisualDescendants()
             .OfType<DocumentTabStrip>()
             .FirstOrDefault();
-        if (fixedEditor is null || editorTabStrip is null || editorTabStrip.IsVisible)
+        if (editorTabStrip is null || !editorTabStrip.IsVisible)
         {
-            Finish(
-                "The fixed editor still exposes Dock's redundant document title bar. "
-                + $"editorFound={fixedEditor is not null}, "
-                + $"tabStripFound={editorTabStrip is not null}, "
-                + $"tabStripVisible={editorTabStrip?.IsVisible}.");
+            Finish("The default editor panel did not expose its document bar.");
             return;
         }
 
@@ -250,6 +288,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         }
         _workspace.Hide("test.floating");
         _workspace!.Hide("test.tool");
+        _workspace.Hide("test.right");
         FinishIfComplete();
     }
 

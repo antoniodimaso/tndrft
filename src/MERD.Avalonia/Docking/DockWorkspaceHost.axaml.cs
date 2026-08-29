@@ -1,9 +1,6 @@
 using System.Collections.Immutable;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
-using Avalonia.Threading;
-using Avalonia.VisualTree;
-using Dock.Avalonia.Controls;
 using Dock.Model.Controls;
 using Dock.Model.Core;
 using Dock.Model.Mvvm;
@@ -154,9 +151,6 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         _factory.InitLayout(_root);
         DockSurface.Factory = _factory;
         DockSurface.Layout = _root;
-        DockSurface.LayoutUpdated -= OnDockSurfaceLayoutUpdated;
-        DockSurface.LayoutUpdated += OnDockSurfaceLayoutUpdated;
-        Dispatcher.UIThread.Post(() => ConfigureFixedEditorChrome(), DispatcherPriority.Loaded);
         SubscribeToDockEvents();
         RestoreFloatingWindows(layout, dockedPanelIds);
         foreach (var panel in _panels.Values.Where(panel => IsPanelVisible(panel.Descriptor.PanelId)))
@@ -166,45 +160,6 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         }
         _restoring = false;
         PersistLayout();
-    }
-
-    private void OnDockSurfaceLayoutUpdated(object? sender, EventArgs args)
-    {
-        if (ConfigureFixedEditorChrome())
-        {
-            DockSurface.LayoutUpdated -= OnDockSurfaceLayoutUpdated;
-        }
-    }
-
-    private bool ConfigureFixedEditorChrome()
-    {
-        if (_documentDock is null)
-        {
-            return false;
-        }
-
-        var editorControl = DockSurface
-            .GetVisualDescendants()
-            .OfType<DocumentControl>()
-            .FirstOrDefault(control =>
-                control.DataContext is IDocumentDock dock
-                && string.Equals(dock.Id, _documentDock.Id, StringComparison.Ordinal));
-        if (editorControl is null)
-        {
-            return false;
-        }
-
-        editorControl.Classes.Add("merd-fixed-editor");
-        editorControl.Resources["DockDocumentControlTabStripVisible"] = false;
-        var tabStrip = editorControl
-            .GetVisualDescendants()
-            .OfType<DocumentTabStrip>()
-            .FirstOrDefault();
-        if (tabStrip is not null)
-        {
-            tabStrip.IsVisible = false;
-        }
-        return tabStrip is not null;
     }
 
     public bool IsPanelVisible(string panelId)
@@ -350,6 +305,11 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
             return panel.Dockable;
         }).ToArray();
         var hasEditor = registrations.Any(panel => panel.Descriptor.Kind == WorkspacePanelKind.Editor);
+        if (!hasEditor && dockables.Length == 1)
+        {
+            return dockables[0];
+        }
+
         IDock dock = hasEditor
             ? _factory.CreateDocumentDock()
             : _factory.CreateToolDock();
@@ -437,6 +397,18 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         IDockable dockable,
         ISet<string> capturedPanelIds)
     {
+        if (dockable.Id is { } registeredPanelId
+            && _panels.TryGetValue(registeredPanelId, out var registeredPanel)
+            && ReferenceEquals(registeredPanel.Dockable, dockable))
+        {
+            return capturedPanelIds.Add(registeredPanelId)
+                ? new WorkspaceTabGroupNode(
+                    $"merd.workspace.tabs.{registeredPanelId}",
+                    [registeredPanelId],
+                    registeredPanelId)
+                : null;
+        }
+
         if (dockable is IProportionalDock proportional)
         {
             var children = proportional.VisibleDockables?
@@ -570,8 +542,12 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
             return;
         }
 
-        _factory.SplitToDock(documentDock, panel.Dockable, ToDockOperation(placement));
+        _factory.SplitToDock(GetWorkspaceDock(), panel.Dockable, ToDockOperation(placement));
     }
+
+    private IDock GetWorkspaceDock()
+        => _root?.VisibleDockables?.OfType<IDock>().FirstOrDefault()
+            ?? throw new InvalidOperationException("The workspace content dock is unavailable.");
 
     private void SubscribeToDockEvents()
     {
@@ -656,6 +632,10 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         WorkspaceDockPlacement fallback)
     {
         if (!IsPanelVisible(panel.Descriptor.PanelId)) return fallback;
+        if (IsInFloatingWindow(panel.Dockable))
+        {
+            return WorkspaceDockPlacement.Floating;
+        }
         if (panel.Dockable.DockingState == DockingWindowState.Floating)
         {
             return WorkspaceDockPlacement.Floating;
@@ -668,6 +648,14 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         {
             return WorkspaceDockPlacement.Center;
         }
+        if (panel.Dockable.Owner is IProportionalDock)
+        {
+            // Edge-docked tools are hosted by a proportional split and expose
+            // DockMode.Center on the leaf. Preserve the last explicit edge
+            // placement instead of mistaking that implementation detail for a
+            // request to reopen the panel in the editor.
+            return fallback;
+        }
         return panel.Dockable.Dock switch
         {
             DockMode.Left => WorkspaceDockPlacement.Left,
@@ -678,6 +666,10 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
             _ => fallback
         };
     }
+
+    private bool IsInFloatingWindow(IDockable target)
+        => _root?.Windows?.Any(window => window.Layout is { } layout
+            && ContainsVisibleDockable(layout, target)) == true;
 
     private bool FindVisibleDockable(IDockable target)
     {
@@ -845,12 +837,30 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         return document;
     }
 
-    private ITool CreateTool(WorkspacePanelRegistration panel)
+    private IDockable CreateTool(WorkspacePanelRegistration panel)
     {
         var tool = _factory.CreateTool();
         ConfigureDockable(tool, panel);
-        panel.Dockable = tool;
-        return tool;
+        tool.Id = $"{panel.Descriptor.PanelId}.content";
+
+        var toolDock = _factory.CreateToolDock();
+        toolDock.Id = panel.Descriptor.PanelId;
+        toolDock.Title = panel.Descriptor.Title;
+        toolDock.VisibleDockables = _factory.CreateList<IDockable>(tool);
+        toolDock.ActiveDockable = tool;
+        toolDock.DefaultDockable = tool;
+        toolDock.Alignment = ToDockAlignment(panel.Descriptor.LastDockedPlacement);
+        toolDock.CanClose = true;
+        toolDock.CanFloat = true;
+        toolDock.CanDrag = true;
+        toolDock.CanDrop = true;
+        toolDock.CanDockAsDocument = true;
+        toolDock.Proportion = Math.Max(panel.Descriptor.Proportion, 0.1);
+        toolDock.MinWidth = panel.Descriptor.MinWidth;
+        toolDock.MinHeight = panel.Descriptor.MinHeight;
+
+        panel.Dockable = toolDock;
+        return toolDock;
     }
 
     private static void ConfigureDockable(IDockable dockable, WorkspacePanelRegistration panel)
@@ -906,7 +916,6 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        DockSurface.LayoutUpdated -= OnDockSurfaceLayoutUpdated;
         foreach (var scope in _reparentingScopes.Values)
         {
             try
