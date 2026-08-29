@@ -115,8 +115,7 @@ public sealed class WorkspaceDockManager
             .ToArray()
             .ToImmutableArray();
         var requiredPanelIds = _registeredPanels.Values
-            .Where(panel => panel.Capabilities.HasFlag(WorkspacePanelCapabilities.IsRequired)
-                && !panel.IsFixedHostPanel)
+            .Where(panel => panel.Capabilities.HasFlag(WorkspacePanelCapabilities.IsRequired))
             .Select(panel => panel.PanelId)
             .ToHashSet(StringComparer.Ordinal);
         var candidatePanelIds = EnumeratePanelIds(candidate.Root).ToHashSet(StringComparer.Ordinal);

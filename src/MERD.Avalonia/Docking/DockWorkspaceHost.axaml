@@ -19,6 +19,7 @@
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="CornerRadius" Value="2" />
       <Setter Property="Focusable" Value="False" />
+      <Setter Property="IsTabStop" Value="False" />
       <Style Selector="^:pointerover">
         <Setter Property="Background" Value="#E8EEF5" />
       </Style>
@@ -87,7 +88,6 @@
       <Setter Property="(dockSettings:DockProperties.IsDragEnabled)" Value="{Binding CanDrag}" />
       <Setter Property="(dockSettings:DockProperties.IsDropEnabled)" Value="{Binding CanDrop}" />
       <Setter Property="Padding" Value="0" />
-      <Setter Property="ToolFlyout" Value="{x:Null}" />
       <Setter Property="Template">
         <ControlTemplate>
           <Grid RowDefinitions="Auto,*" Background="#FFFFFF">
@@ -99,13 +99,12 @@
               <StackPanel Orientation="Horizontal">
                 <docking:WorkspacePanelActionButton x:Name="PART_MenuButton"
                                                     Theme="{StaticResource WorkspaceHostActionButtonTheme}"
-                                                    Flyout="{TemplateBinding ToolFlyout}"
-                                                    IsVisible="{Binding ActiveDockable.CanClose}">
+                                                    IsVisible="False">
                   <Image Width="14" Height="14" Source="avares://MERD/Assets/Workspace/menu.png" />
                 </docking:WorkspacePanelActionButton>
                 <docking:WorkspacePanelActionButton x:Name="PART_CloseButton"
                                                     Theme="{StaticResource WorkspaceHostActionButtonTheme}"
-                                                    IsVisible="{Binding ActiveDockable.CanClose}">
+                                                    IsVisible="False">
                   <Image Width="14" Height="14" Source="avares://MERD/Assets/Workspace/close.png" />
                 </docking:WorkspacePanelActionButton>
               </StackPanel>
@@ -127,33 +126,12 @@
       <Setter Property="Theme" Value="{StaticResource WorkspaceHostToolChromeTheme}" />
     </Style>
   </UserControl.Styles>
-  <Grid RowDefinitions="Auto,*,Auto">
-    <StackPanel x:Name="FixedTopPanels" Grid.Row="0" />
+  <Grid>
     <dock:DockControl x:Name="DockSurface"
-                      Grid.Row="1"
                       InitializeLayout="False"
                       InitializeFactory="True"
                       IsDockingEnabled="True"
                       EnableManagedWindowLayer="False"
                       AutoCreateDataTemplates="False" />
-    <StackPanel x:Name="FixedBottomPanels" Grid.Row="2" />
-    <Border x:Name="TopEdgeDropZone"
-            Grid.RowSpan="3"
-            Height="52"
-            VerticalAlignment="Top"
-            Background="#55315F8F"
-            BorderBrush="#FF315F8F"
-            BorderThickness="0,0,0,2"
-            IsHitTestVisible="False"
-            IsVisible="False" />
-    <Border x:Name="BottomEdgeDropZone"
-            Grid.RowSpan="3"
-            Height="52"
-            VerticalAlignment="Bottom"
-            Background="#55315F8F"
-            BorderBrush="#FF315F8F"
-            BorderThickness="0,2,0,0"
-            IsHitTestVisible="False"
-            IsVisible="False" />
   </Grid>
 </UserControl>

@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.Themes.Fluent;
@@ -106,7 +107,9 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
                 160,
                 42,
                 WorkspacePanelCapabilities.IsRequired
-                    | WorkspacePanelCapabilities.CanCollapseContent),
+                    | WorkspacePanelCapabilities.CanCollapseContent
+                    | WorkspacePanelCapabilities.CanMove
+                    | WorkspacePanelCapabilities.CanMoveBetweenWorkspaceEdges),
             _toolbarContent,
             new NoopLifetime());
         _workspace.Register(
@@ -172,6 +175,13 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
                     | WorkspacePanelCapabilities.CanJoinTabGroup),
             _rightContent,
             new NoopLifetime());
+        _workspace.RegisterAction(
+            "test.tool",
+            new WorkspacePanelActionDescriptor(
+                "test.action",
+                "Test action",
+                "test.action",
+                ExecuteAsync: () => ValueTask.CompletedTask));
         _workspace.Initialize();
 
         var window = new Window
@@ -246,6 +256,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
                 Finish("The workspace did not show a left-docked tool panel.");
                 return;
             }
+            if (!await VerifyPanelActionsAsync()) return;
 
             _workspace.Show("test.right");
             if (!_workspace.IsPanelVisible("test.right"))
@@ -272,6 +283,66 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         {
             Finish($"The workspace could not show, hide and reopen a tool panel: {exception.Message}");
         }
+    }
+
+    private async Task<bool> VerifyPanelActionsAsync()
+    {
+        await Task.Delay(150).ConfigureAwait(true);
+        var actionButtons = _workspace!.GetVisualDescendants()
+            .OfType<WorkspacePanelActionButton>()
+            .ToArray();
+        var menu = actionButtons.FirstOrDefault(button =>
+            button.Name == "PART_MenuButton"
+            && string.Equals(button.Tag as string, "test.tool", StringComparison.Ordinal));
+        if (menu?.Flyout is not MenuFlyout)
+        {
+            Finish("A visible tool panel did not receive its functional menu flyout.");
+            return false;
+        }
+
+        var close = actionButtons.FirstOrDefault(button =>
+            button.Name == "PART_CloseButton"
+            && string.Equals(button.Tag as string, "test.tool", StringComparison.Ordinal));
+        if (close is null)
+        {
+            Finish("A visible tool panel did not receive its functional close action.");
+            return false;
+        }
+        close.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Task.Delay(150).ConfigureAwait(true);
+        if (_workspace!.IsPanelVisible("test.tool"))
+        {
+            Finish("The panel close action did not hide the panel.");
+            return false;
+        }
+        _workspace.Show("test.tool");
+        await Task.Delay(150).ConfigureAwait(true);
+
+        var toolbarMenu = _workspace.GetVisualDescendants()
+            .OfType<WorkspacePanelActionButton>()
+            .FirstOrDefault(button =>
+                button.Name == "PART_MenuButton"
+                && string.Equals(button.Tag as string, "merd.core.toolbar", StringComparison.Ordinal));
+        if (toolbarMenu is null)
+        {
+            Finish("The Ribbon did not receive its functional collapse action.");
+            return false;
+        }
+        toolbarMenu.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Task.Delay(150).ConfigureAwait(true);
+        if (_toolbarContent!.IsVisible)
+        {
+            Finish("The Ribbon collapse action did not collapse its content.");
+            return false;
+        }
+        toolbarMenu.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Task.Delay(150).ConfigureAwait(true);
+        if (!_toolbarContent.IsVisible)
+        {
+            Finish("The Ribbon collapse action did not restore its content.");
+            return false;
+        }
+        return true;
     }
 
     private async void CheckWorkspaceContent()

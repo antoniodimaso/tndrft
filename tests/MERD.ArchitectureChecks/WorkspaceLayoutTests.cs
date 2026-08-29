@@ -15,6 +15,7 @@ public sealed class WorkspaceLayoutTests
                 "merd.core.toolbar", "Toolbar", WorkspaceDockPlacement.Top, true,
                 Capabilities: WorkspacePanelCapabilities.IsRequired
                     | WorkspacePanelCapabilities.CanCollapseContent
+                    | WorkspacePanelCapabilities.CanMove
                     | WorkspacePanelCapabilities.CanMoveBetweenWorkspaceEdges),
             new WorkspacePanelDescriptor(
                 "merd.core.editor", "Editor", WorkspaceDockPlacement.Center, true,
@@ -33,20 +34,22 @@ public sealed class WorkspaceLayoutTests
         var toolbar = layout.Panels.Single(panel => panel.PanelId == "merd.core.toolbar");
         Assert.True(toolbar.Capabilities.HasFlag(WorkspacePanelCapabilities.IsRequired));
         Assert.True(toolbar.Capabilities.HasFlag(WorkspacePanelCapabilities.CanCollapseContent));
-        Assert.False(toolbar.Capabilities.HasFlag(WorkspacePanelCapabilities.CanMove));
+        Assert.True(toolbar.Capabilities.HasFlag(WorkspacePanelCapabilities.CanMove));
         Assert.True(toolbar.Capabilities.HasFlag(
             WorkspacePanelCapabilities.CanMoveBetweenWorkspaceEdges));
         Assert.False(toolbar.Capabilities.HasFlag(WorkspacePanelCapabilities.CanHide));
 
-        Assert.True(toolbar.IsFixedHostPanel);
         var editor = layout.Panels.Single(panel => panel.PanelId == "merd.core.editor");
-        Assert.False(editor.IsCentralAnchorPanel);
         Assert.True(editor.Capabilities.HasFlag(WorkspacePanelCapabilities.CanMove));
         Assert.True(editor.Capabilities.HasFlag(WorkspacePanelCapabilities.CanJoinTabGroup));
 
-        var root = Assert.IsType<WorkspacePanelGroupNode>(layout.Root);
-        Assert.Equal("merd.core.editor", Assert.Single(root.PanelIds));
-        Assert.Equal("merd.core.editor", root.ActivePanelId);
+        var root = Assert.IsType<WorkspaceSplitNode>(layout.Root);
+        Assert.Equal(WorkspaceDockOrientation.Vertical, root.Orientation);
+        Assert.Equal(2, root.Children.Length);
+        Assert.Equal("merd.core.toolbar", Assert.Single(
+            Assert.IsType<WorkspacePanelGroupNode>(root.Children[0]).PanelIds));
+        Assert.Equal("merd.core.editor", Assert.Single(
+            Assert.IsType<WorkspacePanelGroupNode>(root.Children[1]).PanelIds));
     }
 
     [Fact]

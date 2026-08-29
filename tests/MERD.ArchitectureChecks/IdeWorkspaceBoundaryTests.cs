@@ -47,7 +47,6 @@ public sealed class IdeWorkspaceBoundaryTests
         Assert.Contains("InitializeFactory=\"True\"", hostView, StringComparison.Ordinal);
         Assert.Contains("EnableManagedWindowLayer=\"False\"", hostView, StringComparison.Ordinal);
         Assert.Contains("AutoCreateDataTemplates=\"False\"", hostView, StringComparison.Ordinal);
-        Assert.Contains("x:Name=\"FixedTopPanels\"", hostView, StringComparison.Ordinal);
         Assert.Contains("WorkspaceHostToolChromeTheme", hostView, StringComparison.Ordinal);
         Assert.Contains("WorkspacePanelHeader", hostView, StringComparison.Ordinal);
         Assert.Contains("WorkspacePanelActionButton", hostView, StringComparison.Ordinal);
@@ -56,7 +55,8 @@ public sealed class IdeWorkspaceBoundaryTests
         Assert.Contains("DockSurface.DataTemplates.Add(new WorkspaceDockableViewTemplate())", host, StringComparison.Ordinal);
         Assert.Contains("tool.Context = panel.Content", host, StringComparison.Ordinal);
         Assert.DoesNotContain("Content = panel.Content", host, StringComparison.Ordinal);
-        Assert.Contains("FixedTopPanels.Children.Add(chrome)", host, StringComparison.Ordinal);
+        Assert.Contains("CreatePanel(panel)", host, StringComparison.Ordinal);
+        Assert.DoesNotContain("WorkspaceFixedPanelChrome", host, StringComparison.Ordinal);
         Assert.DoesNotContain("WorkspaceDockPlacement.Center => DockOperation.Fill", host, StringComparison.Ordinal);
         Assert.Contains("HideToolsOnClose = true", host, StringComparison.Ordinal);
         Assert.Contains("CanPin = false", host, StringComparison.Ordinal);
@@ -65,7 +65,7 @@ public sealed class IdeWorkspaceBoundaryTests
         Assert.DoesNotContain("WorkspaceDocument", host, StringComparison.Ordinal);
         Assert.DoesNotContain("IDocumentDock", host, StringComparison.Ordinal);
         Assert.DoesNotContain("DocumentDockControl", host, StringComparison.Ordinal);
-        Assert.DoesNotContain("CanDockAsDocument", host, StringComparison.Ordinal);
+        Assert.Contains("CanDockAsDocument", host, StringComparison.Ordinal);
         Assert.DoesNotContain("SplitToWindow", host, StringComparison.Ordinal);
         Assert.DoesNotContain("WorkspaceFloatingWindowState", host, StringComparison.Ordinal);
         Assert.DoesNotContain("WorkspaceDockPlacement.Floating", host, StringComparison.Ordinal);

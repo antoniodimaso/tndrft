@@ -41,7 +41,6 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
     private bool _dockMutationInProgress;
     private WorkspaceLayoutState? _dragSnapshot;
     private string? _dragPanelId;
-    private WorkspacePanelRegistration? _fixedDragPanel;
     private bool _disposed;
 
     public DockWorkspaceHost()
@@ -56,6 +55,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         RegisterDockControlTemplates();
         RegisterWorkspaceContentTemplate();
         AddHandler(KeyDownEvent, OnWorkspaceKeyDown, handledEventsToo: true);
+        AttachedToVisualTree += OnAttachedToVisualTree;
     }
 
     private void RegisterDockControlTemplates()
@@ -150,14 +150,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
                 .FirstOrDefault(candidate => candidate.PanelId == panel.Descriptor.PanelId)
                 ?.IsContentCollapsed
                 ?? panel.Descriptor.IsContentCollapsed;
-            if (panel.Descriptor.IsFixedHostPanel)
-            {
-                CreateFixedPanel(panel);
-            }
-            else
-            {
             CreatePanel(panel);
-            }
         }
 
         var dockedPanelIds = new HashSet<string>(StringComparer.Ordinal);
@@ -184,8 +177,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         _root.DefaultDockable = contentRoot;
         _root.HiddenDockables = _factory.CreateList<IDockable>(
             _panels.Values
-                .Where(panel => !panel.Descriptor.IsFixedHostPanel
-                    && !dockedPanelIds.Contains(panel.Descriptor.PanelId))
+                .Where(panel => !dockedPanelIds.Contains(panel.Descriptor.PanelId))
                 .Select(panel => panel.Dockable)
                 .ToArray());
 
@@ -195,7 +187,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         // make a panel disappear permanently.
         _factory.HideToolsOnClose = true;
         _factory.InitLayout(_root);
-        foreach (var panel in _panels.Values.Where(panel => !panel.Descriptor.IsFixedHostPanel))
+        foreach (var panel in _panels.Values)
         {
             if (panel.Dockable.Owner is IDock owner)
             {
@@ -218,9 +210,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
 
     public bool IsPanelVisible(string panelId)
         => _panels.TryGetValue(panelId, out var panel)
-            && (panel.Descriptor.IsFixedHostPanel
-                ? panel.FixedChrome?.IsVisible == true
-                : panel.Dockable is { } dockable && FindVisibleDockable(dockable));
+            && panel.Dockable is { } dockable && FindVisibleDockable(dockable);
 
     public void Show(string panelId)
     {
@@ -306,11 +296,6 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
                      ))
         {
             panel.IsContentCollapsed = panel.Descriptor.IsContentCollapsed;
-            if (panel.Descriptor.IsFixedHostPanel)
-            {
-                ApplyPanelPlacement(panel, panel.Descriptor.DefaultPlacement);
-                continue;
-            }
             if (!IsPanelVisible(panel.Descriptor.PanelId))
             {
                 RestorePanel(panel, panel.Descriptor.DefaultPlacement);
@@ -384,7 +369,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
     {
         var registrations = tabs.PanelIds
             .Select(panelId => _panels.TryGetValue(panelId, out var panel) ? panel : null)
-            .Where(panel => panel is not null && !panel.Descriptor.IsFixedHostPanel)
+            .Where(panel => panel is not null)
             .Cast<WorkspacePanelRegistration>()
             .ToArray();
         if (registrations.Length == 0) return null;
@@ -796,15 +781,6 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
     private void OnWorkspaceKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Key != Key.Escape) return;
-        if (_fixedDragPanel is { } fixedPanel)
-        {
-            fixedPanel.FixedChrome?.CancelDrag();
-            _fixedDragPanel = null;
-            TopEdgeDropZone.IsVisible = false;
-            BottomEdgeDropZone.IsVisible = false;
-            e.Handled = true;
-            return;
-        }
         if (_dragPanelId is null) return;
         e.Handled = true;
         RollbackActiveDrag();
@@ -902,6 +878,14 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         _dragPanelId = null;
     }
 
+    private void OnAttachedToVisualTree(
+        object? sender,
+        VisualTreeAttachmentEventArgs e)
+    {
+        if (!_initialized) return;
+        Dispatcher.UIThread.Post(RefreshPanelActionFlyouts, DispatcherPriority.Loaded);
+    }
+
     private void NotifyLayoutChanged()
     {
         if (_restoring) return;
@@ -968,10 +952,6 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
     private void RefreshPanelActionFlyouts()
     {
         if (_disposed) return;
-        foreach (var panel in _panels.Values.Where(panel => panel.FixedChrome is not null))
-        {
-            panel.FixedChrome!.SetContentCollapsed(panel.IsContentCollapsed);
-        }
         foreach (var chrome in this.GetVisualDescendants().OfType<ToolChromeControl>())
         {
             var panelId = FindPanelId(chrome);
@@ -979,13 +959,11 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
             _panelActions.TryGetValue(panelId, out var actions);
             ConfigureChromeActions(chrome, panel);
             ConfigureChromeDrag(chrome, panel);
-            if ((actions is null || actions.Count == 0)
-                && !panel.Descriptor.Capabilities.HasFlag(WorkspacePanelCapabilities.CanHide)
-                && !panel.Descriptor.Capabilities.HasFlag(WorkspacePanelCapabilities.CanCollapseContent))
-            {
-                continue;
-            }
-            chrome.ToolFlyout = CreatePanelFlyout(panelId, actions ?? []);
+            var hasFlyout = (actions is not null && actions.Count > 0)
+                || panel.Descriptor.Capabilities.HasFlag(WorkspacePanelCapabilities.CanHide);
+            chrome.ToolFlyout = hasFlyout
+                ? CreatePanelFlyout(panelId, actions ?? [])
+                : null;
         }
     }
 
@@ -1019,6 +997,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
             // it records the canonical slot and delegates to the same Hide path
             // used by View > Panels.
             close.Command = null;
+            close.CommandParameter = null;
             close.Tag = panel.Descriptor.PanelId;
             close.IsVisible = panel.Descriptor.Capabilities.HasFlag(
                 WorkspacePanelCapabilities.CanHide);
@@ -1029,13 +1008,52 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         var menu = buttons.FirstOrDefault(button => button.Name == "PART_MenuButton");
         if (menu is not null)
         {
-            menu.IsVisible = panel.Descriptor.Capabilities.HasFlag(
-                    WorkspacePanelCapabilities.CanHide)
-                || panel.Descriptor.Capabilities.HasFlag(
-                    WorkspacePanelCapabilities.CanCollapseContent)
-                || _panelActions.ContainsKey(panel.Descriptor.PanelId);
+            var canHide = panel.Descriptor.Capabilities.HasFlag(
+                WorkspacePanelCapabilities.CanHide);
+            var canCollapse = panel.Descriptor.Capabilities.HasFlag(
+                WorkspacePanelCapabilities.CanCollapseContent);
+            var hasActions = _panelActions.TryGetValue(panel.Descriptor.PanelId, out var actions)
+                && actions.Count > 0;
+            menu.Command = null;
+            menu.CommandParameter = null;
+            menu.Tag = panel.Descriptor.PanelId;
+            menu.IsVisible = canHide || canCollapse || hasActions;
+            menu.Click -= OnToolbarCollapseClicked;
+            if (canCollapse && !canHide && !hasActions)
+            {
+                menu.Content = CreateWorkspaceIcon(
+                    panel.IsContentCollapsed ? "expand.png" : "collapse.png");
+                menu.Flyout = null;
+                menu.Click += OnToolbarCollapseClicked;
+            }
+            else
+            {
+                menu.Content = CreateWorkspaceIcon("menu.png");
+                menu.Flyout = CreatePanelFlyout(panel.Descriptor.PanelId, actions ?? []);
+            }
         }
     }
+
+    private void OnToolbarCollapseClicked(
+        object? sender,
+        global::Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (sender is WorkspacePanelActionButton { Tag: string panelId })
+        {
+            ToggleContentCollapsed(panelId);
+            e.Handled = true;
+        }
+    }
+
+    private static Image CreateWorkspaceIcon(string assetName)
+        => new()
+        {
+            Width = 14,
+            Height = 14,
+            Source = new global::Avalonia.Media.Imaging.Bitmap(
+                global::Avalonia.Platform.AssetLoader.Open(
+                    new Uri($"avares://MERD/Assets/Workspace/{assetName}")))
+        };
 
     private void OnPanelCloseClicked(object? sender, global::Avalonia.Interactivity.RoutedEventArgs e)
     {
@@ -1194,13 +1212,6 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         WorkspacePanelRegistration panel,
         WorkspaceDockPlacement fallback)
     {
-        if (panel.Descriptor.IsFixedHostPanel)
-        {
-            var fixedPlacement = GetLastDockedPlacement(panel);
-            return fixedPlacement is WorkspaceDockPlacement.Top or WorkspaceDockPlacement.Bottom
-                ? fixedPlacement
-                : panel.Descriptor.DefaultPlacement;
-        }
         if (!IsPanelVisible(panel.Descriptor.PanelId)) return fallback;
         if (panel.Dockable.Owner is IToolDock toolDock)
         {
@@ -1318,13 +1329,11 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         WorkspacePanelRegistration panel,
         WorkspaceDockPlacement placement)
     {
-        if (panel.Descriptor.Capabilities.HasFlag(WorkspacePanelCapabilities.CanCollapseContent)
-            && !panel.Descriptor.IsFixedHostPanel)
+        if (panel.Descriptor.Capabilities.HasFlag(WorkspacePanelCapabilities.CanCollapseContent))
         {
             WorkspaceToolbarLayout.Apply(panel.Content, placement);
         }
         panel.Content.IsVisible = !panel.IsContentCollapsed;
-        panel.FixedChrome?.SetContentCollapsed(panel.IsContentCollapsed);
     }
 
     private void EndReparenting(WorkspacePanelRegistration panel)
@@ -1408,7 +1417,16 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
             panel.Descriptor.Capabilities.HasFlag(WorkspacePanelCapabilities.CanMove));
         group.CanDrop = panels.Any(panel =>
             panel.Descriptor.Capabilities.HasFlag(WorkspacePanelCapabilities.CanJoinTabGroup));
+        group.CanDockAsDocument = panels.Any(panel =>
+            panel.Descriptor.Capabilities.HasFlag(WorkspacePanelCapabilities.CanJoinTabGroup));
         group.CanPin = false;
+        if (group is IDockableDockingRestrictions groupRestrictions)
+        {
+            groupRestrictions.AllowedDockOperations = GetAllowedDockOperations(panels);
+            groupRestrictions.AllowedDropOperations = group.CanDrop
+                ? DockOperationMask.All
+                : DockOperationMask.None;
+        }
         group.IsCollapsable = panels.All(panel =>
             !panel.Descriptor.Capabilities.HasFlag(WorkspacePanelCapabilities.IsRequired));
         group.Proportion = SanitizeProportion(proportion);
@@ -1437,82 +1455,6 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         target.CollapsedProportion = target.Proportion;
     }
 
-    private void CreateFixedPanel(WorkspacePanelRegistration panel)
-    {
-        var chrome = new WorkspaceFixedPanelChrome(panel.Descriptor.Title, panel.Content);
-        panel.FixedChrome = chrome;
-        chrome.IsMovable = panel.Descriptor.Capabilities.HasFlag(
-            WorkspacePanelCapabilities.CanMoveBetweenWorkspaceEdges);
-        chrome.ToggleContentRequested += (_, _) =>
-            ToggleContentCollapsed(panel.Descriptor.PanelId);
-        chrome.DragStarted += (_, _) => BeginFixedPanelDrag(panel);
-        chrome.DragCompleted += (_, e) => CompleteFixedPanelDrag(panel, e.ScreenPosition);
-        chrome.SetContentCollapsed(panel.IsContentCollapsed);
-        if (GetLastDockedPlacement(panel) == WorkspaceDockPlacement.Bottom)
-        {
-            FixedBottomPanels.Children.Add(chrome);
-        }
-        else
-        {
-            FixedTopPanels.Children.Add(chrome);
-        }
-    }
-
-    private void BeginFixedPanelDrag(WorkspacePanelRegistration panel)
-    {
-        if (!panel.Descriptor.Capabilities.HasFlag(
-                WorkspacePanelCapabilities.CanMoveBetweenWorkspaceEdges)) return;
-        _fixedDragPanel = panel;
-        TopEdgeDropZone.IsVisible = true;
-        BottomEdgeDropZone.IsVisible = true;
-    }
-
-    private void CompleteFixedPanelDrag(
-        WorkspacePanelRegistration panel,
-        PixelPoint screenPosition)
-    {
-        TopEdgeDropZone.IsVisible = false;
-        BottomEdgeDropZone.IsVisible = false;
-        _fixedDragPanel = null;
-        if (!panel.Descriptor.Capabilities.HasFlag(
-                WorkspacePanelCapabilities.CanMoveBetweenWorkspaceEdges)
-            || TopLevel.GetTopLevel(this) is not { } topLevel)
-        {
-            return;
-        }
-
-        var local = topLevel.TranslatePoint(topLevel.PointToClient(screenPosition), this);
-        if (local is not { } point) return;
-        var dropZoneHeight = Math.Max(TopEdgeDropZone.Bounds.Height, 52);
-        var placement = point.Y <= dropZoneHeight
-            ? WorkspaceDockPlacement.Top
-            : point.Y >= Bounds.Height - dropZoneHeight
-                ? WorkspaceDockPlacement.Bottom
-                : (WorkspaceDockPlacement?)null;
-        if (placement is null) return;
-        MoveFixedPanel(panel, placement.Value);
-    }
-
-    private void MoveFixedPanel(
-        WorkspacePanelRegistration panel,
-        WorkspaceDockPlacement placement)
-    {
-        if (panel.FixedChrome is not { } chrome
-            || placement is not (WorkspaceDockPlacement.Top or WorkspaceDockPlacement.Bottom))
-        {
-            return;
-        }
-        FixedTopPanels.Children.Remove(chrome);
-        FixedBottomPanels.Children.Remove(chrome);
-        var destination = placement == WorkspaceDockPlacement.Top
-            ? FixedTopPanels
-            : FixedBottomPanels;
-        destination.Children.Add(chrome);
-        _layoutManager.SetPanelDockedPlacement(panel.Descriptor.PanelId, placement);
-        ApplyPanelPlacement(panel, placement);
-        NotifyLayoutChanged();
-    }
-
     private static void ConfigureTool(ITool tool, WorkspacePanelRegistration panel)
     {
         tool.Id = panel.Descriptor.PanelId;
@@ -1525,12 +1467,40 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         tool.CanFloat = false;
         tool.CanDrag = panel.Descriptor.Capabilities.HasFlag(WorkspacePanelCapabilities.CanMove);
         tool.CanDrop = panel.Descriptor.Capabilities.HasFlag(WorkspacePanelCapabilities.CanJoinTabGroup);
+        tool.CanDockAsDocument = panel.Descriptor.Capabilities.HasFlag(
+            WorkspacePanelCapabilities.CanJoinTabGroup);
         tool.CanPin = false;
+        if (tool is IDockableDockingRestrictions toolRestrictions)
+        {
+            toolRestrictions.AllowedDockOperations = GetAllowedDockOperations([panel]);
+            toolRestrictions.AllowedDropOperations = tool.CanDrop
+                ? DockOperationMask.All
+                : DockOperationMask.None;
+        }
         tool.IsCollapsable = !panel.Descriptor.Capabilities.HasFlag(
             WorkspacePanelCapabilities.IsRequired);
         tool.Proportion = Math.Max(panel.Descriptor.Proportion, 0.1);
         tool.MinWidth = panel.Descriptor.MinWidth;
         tool.MinHeight = panel.Descriptor.MinHeight;
+    }
+
+    private static DockOperationMask GetAllowedDockOperations(
+        IReadOnlyCollection<WorkspacePanelRegistration> panels)
+    {
+        if (panels.Any(panel => panel.Descriptor.Capabilities.HasFlag(
+                WorkspacePanelCapabilities.CanMoveBetweenWorkspaceEdges)))
+        {
+            return DockOperationMask.Top | DockOperationMask.Bottom;
+        }
+
+        // Native windows are disabled independently through CanFloat. Keeping
+        // the operation mask explicit also prevents Dock from interpreting an
+        // unrestricted tool as a document/floating source during a drag.
+        return DockOperationMask.Fill
+            | DockOperationMask.Left
+            | DockOperationMask.Right
+            | DockOperationMask.Top
+            | DockOperationMask.Bottom;
     }
 
     private void EnsureInitialized()
@@ -1583,6 +1553,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         }
         _panels.Clear();
         _panelActions.Clear();
+        AttachedToVisualTree -= OnAttachedToVisualTree;
     }
 
     private sealed class WorkspacePanelRegistration(
@@ -1594,7 +1565,6 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         public Control Content { get; } = content;
         public IDisposable Lifetime { get; } = lifetime;
         public WorkspaceTool Dockable { get; set; } = null!;
-        public WorkspaceFixedPanelChrome? FixedChrome { get; set; }
         public bool IsContentCollapsed { get; set; }
     }
 

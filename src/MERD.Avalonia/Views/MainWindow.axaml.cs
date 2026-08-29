@@ -77,6 +77,7 @@ public sealed partial class MainWindow : Window, IDisposable
             42,
             WorkspacePanelCapabilities.IsRequired
                 | WorkspacePanelCapabilities.CanCollapseContent
+                | WorkspacePanelCapabilities.CanMove
                 | WorkspacePanelCapabilities.CanMoveBetweenWorkspaceEdges,
             proportion: 0.08);
         _toolPanels.Register(

@@ -45,19 +45,6 @@ public sealed record WorkspacePanelDescriptor(
     bool IsContentCollapsed = false,
     WorkspacePanelRestoreSlot? RestoreSlot = null)
 {
-    [JsonIgnore]
-    public bool IsFixedHostPanel
-        => Capabilities.HasFlag(WorkspacePanelCapabilities.IsRequired)
-            && Capabilities.HasFlag(WorkspacePanelCapabilities.CanCollapseContent)
-            && !Capabilities.HasFlag(WorkspacePanelCapabilities.CanMove);
-
-    [JsonIgnore]
-    public bool IsCentralAnchorPanel
-        => DefaultPlacement == WorkspaceDockPlacement.Center
-            && Capabilities.HasFlag(WorkspacePanelCapabilities.IsRequired)
-            && !Capabilities.HasFlag(WorkspacePanelCapabilities.CanMove)
-            && !Capabilities.HasFlag(WorkspacePanelCapabilities.CanHide)
-            && !Capabilities.HasFlag(WorkspacePanelCapabilities.CanClose);
 }
 
 /// <summary>
@@ -118,7 +105,7 @@ public sealed record WorkspaceLayoutState(
                 "The default workspace requires at least one visible panel.");
         }
 
-        var docked = visible.Where(panel => !panel.IsFixedHostPanel).ToArray();
+        var docked = visible.ToArray();
         if (docked.Length == 0)
         {
             throw new InvalidOperationException(
