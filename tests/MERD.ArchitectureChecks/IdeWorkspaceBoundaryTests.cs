@@ -45,8 +45,17 @@ public sealed class IdeWorkspaceBoundaryTests
             root, "src", "MERD.Avalonia", "Docking", "DockWorkspaceHost.axaml")), StringComparison.Ordinal);
         Assert.Contains("InitializeFactory=\"True\"", File.ReadAllText(Path.Combine(
             root, "src", "MERD.Avalonia", "Docking", "DockWorkspaceHost.axaml")), StringComparison.Ordinal);
-        Assert.Contains("documentContent.Content = panel.Content", host, StringComparison.Ordinal);
-        Assert.Contains("toolContent.Content = panel.Content", host, StringComparison.Ordinal);
+        Assert.Contains("EnableManagedWindowLayer=\"False\"", File.ReadAllText(Path.Combine(
+            root, "src", "MERD.Avalonia", "Docking", "DockWorkspaceHost.axaml")), StringComparison.Ordinal);
+        Assert.Contains("DataType=\"dockModels:Document\"", File.ReadAllText(Path.Combine(
+            root, "src", "MERD.Avalonia", "Docking", "DockWorkspaceHost.axaml")), StringComparison.Ordinal);
+        Assert.Contains("DataType=\"dockModels:Tool\"", File.ReadAllText(Path.Combine(
+            root, "src", "MERD.Avalonia", "Docking", "DockWorkspaceHost.axaml")), StringComparison.Ordinal);
+        Assert.Contains("new Func<IServiceProvider, object>(_ => panel.Content)", host, StringComparison.Ordinal);
+        Assert.Contains("documentContent.Content = contentFactory", host, StringComparison.Ordinal);
+        Assert.Contains("toolContent.Content = contentFactory", host, StringComparison.Ordinal);
+        Assert.Contains("application.DataTemplates.Add(new WorkspaceDockableViewTemplate())", host, StringComparison.Ordinal);
+        Assert.DoesNotContain("WorkspaceDockPlacement.Center => DockOperation.Fill", host, StringComparison.Ordinal);
         Assert.Contains("HideToolsOnClose = true", host, StringComparison.Ordinal);
         Assert.Contains("HideDocumentsOnClose = true", host, StringComparison.Ordinal);
         Assert.DoesNotContain("MERD.Plugin.Dictionary", host, StringComparison.Ordinal);

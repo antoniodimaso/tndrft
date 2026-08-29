@@ -80,9 +80,20 @@ public sealed class WorkspaceLayoutTests
     {
         Assert.False(WorkspaceLayoutSerializer.TryDeserialize("{\"merd.core.editor\":{}}", out _));
 
+        var currentWorkspace = WorkspaceLayoutState.CreateDefault(
+        [
+            new WorkspacePanelDescriptor(
+                "merd.core.toolbar", "Toolbar", WorkspacePanelKind.Toolbar, WorkspaceDockPlacement.Top),
+            new WorkspacePanelDescriptor(
+                "merd.core.editor", "Editor", WorkspacePanelKind.Editor, WorkspaceDockPlacement.Center)
+        ]);
+        var previousWorkspaceSchema = WorkspaceLayoutSerializer.Serialize(currentWorkspace)
+            .Replace("\"schemaVersion\": 3", "\"schemaVersion\": 2", StringComparison.Ordinal);
+        Assert.False(WorkspaceLayoutSerializer.TryDeserialize(previousWorkspaceSchema, out _));
+
         var invalid = """
         {
-          "schemaVersion": 2,
+          "schemaVersion": 3,
           "root": { "$type": "tabs", "nodeId": "root", "panelIds": ["missing"], "activePanelId": "missing" },
           "panels": [],
           "floatingWindows": [],

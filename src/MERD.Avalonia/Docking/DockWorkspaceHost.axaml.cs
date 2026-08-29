@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Avalonia.Controls;
+using Avalonia.Controls.Templates;
 using Dock.Model.Controls;
 using Dock.Model.Core;
 using Dock.Model.Mvvm;
@@ -22,7 +23,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
     private readonly Dictionary<string, WorkspacePanelRegistration> _panels = new(StringComparer.Ordinal);
     private readonly Factory _factory = new();
     private readonly WorkspaceDockManager _layoutManager = new();
-    private readonly WorkspaceLayoutStore _layoutStore = new();
+    private readonly WorkspaceLayoutStore _layoutStore;
     private readonly Dictionary<string, IDisposable> _reparentingScopes = new(StringComparer.Ordinal);
     private IErrorHandler? _errors;
     private IRootDock? _root;
@@ -32,8 +33,30 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
     private bool _disposed;
 
     public DockWorkspaceHost()
+        : this(new WorkspaceLayoutStore())
     {
+    }
+
+    public DockWorkspaceHost(WorkspaceLayoutStore layoutStore)
+    {
+        _layoutStore = layoutStore ?? throw new ArgumentNullException(nameof(layoutStore));
         InitializeComponent();
+        RegisterWorkspaceContentTemplate();
+    }
+
+    private static void RegisterWorkspaceContentTemplate()
+    {
+        if (global::Avalonia.Application.Current is not { } application
+            || application.DataTemplates.Any(template => template is WorkspaceDockableViewTemplate))
+        {
+            return;
+        }
+
+        // Floating host windows have a separate visual tree and cannot inherit
+        // DataTemplates declared on DockWorkspaceHost. Register the generic leaf
+        // template application-wide so the same panel view is resolved in docked,
+        // tabbed and native floating hosts.
+        application.DataTemplates.Add(new WorkspaceDockableViewTemplate());
     }
 
     public IErrorHandler? ErrorHandler
@@ -157,31 +180,25 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
             return;
         }
 
-        var root = _root ?? throw new InvalidOperationException("The workspace root is unavailable.");
-        root.HiddenDockables?.Remove(panel.Dockable);
         var placement = _layoutManager.Layout?.Panels
             .FirstOrDefault(candidate => candidate.PanelId == panelId)?.LastDockedPlacement
             ?? panel.Descriptor.DefaultPlacement;
-        if (placement == WorkspaceDockPlacement.Floating)
+        try
         {
-            _factory.SplitToWindow(
-                _documentDock!,
-                panel.Dockable,
-                120,
-                120,
-                Math.Max(panel.Descriptor.MinWidth, 480),
-                Math.Max(panel.Descriptor.MinHeight, 360));
+            PlacePanel(panel, placement);
+            ApplyPanelPlacement(panel, placement);
+            NotifyPanelShown(panel);
+            NotifyLayoutChanged();
         }
-        else
+        catch (Exception exception) when (PluginBoundaryExceptionPolicy.IsIsolatedFailure(exception))
         {
-            _factory.SplitToDock(
-                _documentDock!,
-                panel.Dockable,
-                ToDockOperation(placement));
+            if (!FindVisibleDockable(panel.Dockable)
+                && _root?.HiddenDockables?.Contains(panel.Dockable) != true)
+            {
+                _root?.HiddenDockables?.Add(panel.Dockable);
+            }
+            _errors?.Report(exception, $"show workspace panel '{panelId}'");
         }
-        ApplyPanelPlacement(panel, placement);
-        NotifyPanelShown(panel);
-        NotifyLayoutChanged();
     }
 
     public void Hide(string panelId)
@@ -387,7 +404,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
                 : children.Length == 1
                     ? children[0]
                     : new WorkspaceSplitNode(
-                        dockable.Id ?? "merd.workspace.split",
+                        SanitizeNodeId(dockable.Id, "merd.workspace.split"),
                         proportional.Orientation == Orientation.Horizontal
                             ? WorkspaceDockOrientation.Horizontal
                             : WorkspaceDockOrientation.Vertical,
@@ -406,7 +423,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
             {
                 var active = dock.ActiveDockable?.Id;
                 return new WorkspaceTabGroupNode(
-                    dockable.Id ?? "merd.workspace.tabs",
+                    SanitizeNodeId(dockable.Id, "merd.workspace.tabs"),
                     directPanels,
                     directPanels.Contains(active ?? string.Empty) ? active : directPanels[0],
                     SanitizeProportion(dockable.Proportion));
@@ -422,7 +439,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
                 : nested.Length == 1
                     ? nested[0]
                     : new WorkspaceSplitNode(
-                        dockable.Id ?? "merd.workspace.root",
+                        SanitizeNodeId(dockable.Id, "merd.workspace.root"),
                         WorkspaceDockOrientation.Horizontal,
                         nested,
                         SanitizeProportion(dockable.Proportion));
@@ -453,12 +470,12 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
                 return node is null
                     ? null
                     : new WorkspaceFloatingWindowState(
-                        window.Id ?? $"merd.workspace.window.{Guid.NewGuid():N}",
+                        SanitizeNodeId(window.Id, $"merd.workspace.window.{Guid.NewGuid():N}"),
                         node,
-                        window.X,
-                        window.Y,
-                        window.Width,
-                        window.Height,
+                        SanitizeWindowCoordinate(window.X, 120),
+                        SanitizeWindowCoordinate(window.Y, 120),
+                        SanitizeWindowDimension(window.Width, 80, 640),
+                        SanitizeWindowDimension(window.Height, 80, 420),
                         null,
                         window.WindowState == DockWindowState.Maximized);
             })
@@ -475,8 +492,40 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         {
             _factory.HideDockable(panel.Dockable);
         }
-        _root?.HiddenDockables?.Remove(panel.Dockable);
-        _factory.SplitToDock(_documentDock!, panel.Dockable, ToDockOperation(placement));
+        PlacePanel(panel, placement);
+        ApplyPanelPlacement(panel, placement);
+    }
+
+    private void PlacePanel(
+        WorkspacePanelRegistration panel,
+        WorkspaceDockPlacement placement)
+    {
+        var root = _root ?? throw new InvalidOperationException("The workspace root is unavailable.");
+        var documentDock = _documentDock
+            ?? throw new InvalidOperationException("The editor dock is unavailable.");
+        root.HiddenDockables?.Remove(panel.Dockable);
+
+        if (placement == WorkspaceDockPlacement.Floating)
+        {
+            _factory.SplitToWindow(
+                documentDock,
+                panel.Dockable,
+                120,
+                120,
+                Math.Max(panel.Descriptor.MinWidth, 480),
+                Math.Max(panel.Descriptor.MinHeight, 360));
+            return;
+        }
+
+        if (placement == WorkspaceDockPlacement.Center)
+        {
+            _factory.AddDockable(documentDock, panel.Dockable);
+            _factory.SetActiveDockable(panel.Dockable);
+            _factory.SetFocusedDockable(documentDock, panel.Dockable);
+            return;
+        }
+
+        _factory.SplitToDock(documentDock, panel.Dockable, ToDockOperation(placement));
     }
 
     private void SubscribeToDockEvents()
@@ -586,8 +635,27 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
     }
 
     private bool FindVisibleDockable(IDockable target)
-        => _root?.HiddenDockables?.Contains(target) != true
-            && target.DockingState != DockingWindowState.Hidden;
+    {
+        if (_root is null || _root.HiddenDockables?.Contains(target) == true)
+        {
+            return false;
+        }
+
+        if (ContainsVisibleDockable(_root, target))
+        {
+            return true;
+        }
+
+        return _root.Windows?.Any(window => window.Layout is { } layout
+            && ContainsVisibleDockable(layout, target)) == true;
+    }
+
+    private static bool ContainsVisibleDockable(IDockable current, IDockable target)
+    {
+        if (ReferenceEquals(current, target)) return true;
+        return current is IDock dock
+            && dock.VisibleDockables?.Any(child => ContainsVisibleDockable(child, target)) == true;
+    }
 
     private static IEnumerable<string> EnumeratePanelIds(WorkspaceLayoutNode node)
         => node switch
@@ -609,6 +677,9 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
 
     private static double SanitizeProportion(double proportion)
         => double.IsFinite(proportion) && proportion > 0 ? proportion : 1;
+
+    private static string SanitizeNodeId(string? nodeId, string fallback)
+        => string.IsNullOrWhiteSpace(nodeId) ? fallback : nodeId;
 
     private static double SanitizeWindowCoordinate(double value, double fallback)
         => double.IsFinite(value) && value >= -10000 && value <= 100000 ? value : fallback;
@@ -741,20 +812,19 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
     {
         dockable.Id = panel.Descriptor.PanelId;
         dockable.Title = panel.Descriptor.Title;
-        // Dock.Avalonia renders IDocumentContent/IToolContent through their
-        // Content property. Context is a view-model/context slot and leaving the
-        // actual Avalonia control there produces a blank model surface (often
-        // displayed as Dock.Model.Mvvm.Controls.Tool/Document). Keep the control
-        // in the Dock content contract while retaining Context for generic
-        // consumers of the model.
+        // The host-level DataTemplates render Context as the existing panel view.
+        // Keep the supported content factory as a fallback for Dock content hosts;
+        // assigning a UserControl instance directly to the model's Content property
+        // is not supported by Dock.Avalonia.
         dockable.Context = panel.Content;
+        var contentFactory = new Func<IServiceProvider, object>(_ => panel.Content);
         if (dockable is IDocumentContent documentContent)
         {
-            documentContent.Content = panel.Content;
+            documentContent.Content = contentFactory;
         }
         else if (dockable is IToolContent toolContent)
         {
-            toolContent.Content = panel.Content;
+            toolContent.Content = contentFactory;
         }
         dockable.CanClose = panel.Descriptor.Kind != WorkspacePanelKind.Editor;
         dockable.CanFloat = true;
@@ -779,9 +849,12 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         {
             WorkspaceDockPlacement.Left => DockOperation.Left,
             WorkspaceDockPlacement.Top => DockOperation.Top,
+            WorkspaceDockPlacement.Right => DockOperation.Right,
             WorkspaceDockPlacement.Bottom => DockOperation.Bottom,
-            WorkspaceDockPlacement.Center => DockOperation.Fill,
-            _ => DockOperation.Right
+            _ => throw new ArgumentOutOfRangeException(
+                nameof(placement),
+                placement,
+                "Only edge placements can be translated to a split operation.")
         };
 
     public void Dispose()
@@ -823,5 +896,14 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         public Control Content { get; } = content;
         public IDisposable Lifetime { get; } = lifetime;
         public IDockable Dockable { get; set; } = null!;
+    }
+
+    private sealed class WorkspaceDockableViewTemplate : IDataTemplate
+    {
+        public Control? Build(object? parameter)
+            => parameter is IDockable { Context: Control content } ? content : null;
+
+        public bool Match(object? data)
+            => data is (IDocument or ITool) and IDockable { Context: Control };
     }
 }
