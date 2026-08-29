@@ -9,6 +9,7 @@ public interface IMerdPluginRegistry
     void AddMenuItem(MerdMenuItemContribution contribution);
     void AddToolbarItem(MerdToolbarItemContribution contribution);
     void AddPanel(MerdPanelContribution contribution);
+    void AddPanelAction(MerdPanelActionContribution contribution);
     void AddImporter(MerdImporterContribution contribution);
     void AddExporter(MerdExporterContribution contribution);
     void AddMarkdownProjection(MerdMarkdownProjectionContribution contribution);
@@ -27,6 +28,7 @@ public interface IReadOnlyMerdPluginRegistry
     IReadOnlyList<RegisteredContribution<MerdMenuItemContribution>> MenuItems { get; }
     IReadOnlyList<RegisteredContribution<MerdToolbarItemContribution>> ToolbarItems { get; }
     IReadOnlyList<RegisteredContribution<MerdPanelContribution>> Panels { get; }
+    IReadOnlyList<RegisteredContribution<MerdPanelActionContribution>> PanelActions { get; }
     IReadOnlyList<RegisteredContribution<MerdImporterContribution>> Importers { get; }
     IReadOnlyList<RegisteredContribution<MerdExporterContribution>> Exporters { get; }
     IReadOnlyList<RegisteredContribution<MerdMarkdownProjectionContribution>> MarkdownProjections { get; }

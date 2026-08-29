@@ -11,7 +11,6 @@ namespace MERD.Plugin.Lectern;
 internal sealed class LecternPanel :
     UserControl,
     IDisposable,
-    IPluginPanelHeaderActionProvider,
     IPluginPanelReparentingAware,
     IPluginPanelVisibilityAware
 {
@@ -80,28 +79,6 @@ internal sealed class LecternPanel :
         _ = InitializeAsync();
     }
 
-    public Control CreateHeaderAction()
-    {
-        var open = new Button
-        {
-            Content = new TextBlock
-            {
-                Text = "Open PDF…",
-                FontSize = 12,
-                Foreground = Brushes.DodgerBlue,
-                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
-            },
-            Padding = new Thickness(4, 0),
-            MinHeight = 20,
-            Background = Brushes.Transparent,
-            BorderBrush = Brushes.Transparent,
-            BorderThickness = new Thickness(0)
-        };
-        open.Click += OnOpenClick;
-        ToolTip.SetTip(open, "Open PDF");
-        return open;
-    }
-
     private async Task InitializeAsync()
     {
         try
@@ -121,13 +98,13 @@ internal sealed class LecternPanel :
         }
     }
 
-    private async void OnOpenClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    internal async Task OpenPdfAsync(CancellationToken cancellationToken = default)
     {
         try
         {
             var path = await _context.Interactions.PickFileAsync(
                 new PluginFilePickerRequest("Open PDF", [new PluginFileFilter("PDF", [".pdf"])]),
-                _context.ShutdownToken);
+                cancellationToken);
             if (string.IsNullOrWhiteSpace(path)) return;
 
             var imported = await _context.Assets.ImportAsync(
@@ -142,7 +119,7 @@ internal sealed class LecternPanel :
             var assetId = imported.Value;
             var fileName = Path.GetFileName(path);
             var state = new LecternState(assetId, fileName);
-            var snapshot = await _context.Documents.GetSnapshotAsync(_context.ShutdownToken);
+            var snapshot = await _context.Documents.GetSnapshotAsync(cancellationToken);
             var saved = await _context.Documents.ExecuteAsync(
                 new UpsertPluginStateRequest(
                     LecternStateCodec.TypeId,
@@ -157,7 +134,7 @@ internal sealed class LecternPanel :
                 return;
             }
 
-            await LoadPdfAsync(assetId, fileName, 1, 0, 100, null, _context.ShutdownToken);
+            await LoadPdfAsync(assetId, fileName, 1, 0, 100, null, cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

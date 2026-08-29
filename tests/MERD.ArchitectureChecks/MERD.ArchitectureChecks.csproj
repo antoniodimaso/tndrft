@@ -24,6 +24,7 @@
     <ProjectReference Include="..\..\src\MERD.Plugins\MERD.Plugin.Code\MERD.Plugin.Code.csproj" />
     <ProjectReference Include="..\..\src\MERD.Plugins\MERD.Plugin.Docx\MERD.Plugin.Docx.csproj" />
     <ProjectReference Include="..\..\src\MERD.Plugins\MERD.Plugin.Hyperlinks\MERD.Plugin.Hyperlinks.csproj" />
+    <ProjectReference Include="..\..\src\MERD.Plugins\MERD.Plugin.Navigation\MERD.Plugin.Navigation.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />

@@ -12,8 +12,7 @@ namespace MERD.Plugin.Hyperlinks;
 
 internal sealed class HyperlinksPanel :
     UserControl,
-    IDisposable,
-    IPluginPanelHeaderActionProvider
+    IDisposable
 {
     private readonly PluginContext _context;
     private readonly HyperlinkPanelCoordinator _coordinator;
@@ -57,21 +56,6 @@ internal sealed class HyperlinksPanel :
         _coordinator.CreationRequested += OnCreationRequested;
         _ = RefreshAsync();
         if (_coordinator.ConsumePendingMode() is { } pending) _ = StartCreationAsync(pending);
-    }
-
-    public Control CreateHeaderAction()
-    {
-        var flyout = new MenuFlyout();
-        AddCreationMenuItem(flyout, "New external link", HyperlinkCreationMode.ExternalLink);
-        AddCreationMenuItem(flyout, "New page link", HyperlinkCreationMode.PageLink);
-        AddCreationMenuItem(flyout, "New bookmark link", HyperlinkCreationMode.BookmarkLink);
-        flyout.Items.Add(new Separator());
-        AddCreationMenuItem(flyout, "New bookmark", HyperlinkCreationMode.Bookmark);
-        var button = LinkButton("+", "Hyperlink actions");
-        button.FontSize = 16;
-        button.MinWidth = 20;
-        button.Flyout = flyout;
-        return button;
     }
 
     private Grid BuildView()

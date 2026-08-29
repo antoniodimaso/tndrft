@@ -56,6 +56,14 @@ public sealed class HyperlinksPlugin :
             "Open Hyperlinks", 250, Text: "Link"));
         registry.AddPanel(new PluginPanelContribution(
             "hyperlinks", "Hyperlinks", PluginPanelPlacement.Right, 360, 150));
+        registry.AddPanelAction(new PluginPanelActionContribution(
+            PluginId + ".panel-action.external", "hyperlinks", "New external link", CreateUrlCommandId, 150));
+        registry.AddPanelAction(new PluginPanelActionContribution(
+            PluginId + ".panel-action.page", "hyperlinks", "New page link", CreatePageCommandId, 151));
+        registry.AddPanelAction(new PluginPanelActionContribution(
+            PluginId + ".panel-action.bookmark-link", "hyperlinks", "New bookmark link", CreateBookmarkLinkCommandId, 152));
+        registry.AddPanelAction(new PluginPanelActionContribution(
+            PluginId + ".panel-action.bookmark", "hyperlinks", "New bookmark", CreateBookmarkCommandId, 153, BeginGroup: true));
         registry.AddMarkdownProjection(new PluginMarkdownProjectionContribution(
             PluginId + ".markdown", HyperlinkPayload.TypeId,
             RenderMark: RenderMarkdownMark));

@@ -54,6 +54,11 @@ internal sealed class SdkContributionProviderAdapter(
                 (MerdPanelPlacement)contribution.DefaultPlacement,
                 contribution.DefaultSize, contribution.Order));
 
+        public void AddPanelAction(PluginPanelActionContribution contribution)
+            => registry.AddPanelAction(new MerdPanelActionContribution(
+                contribution.Id, contribution.PanelId, contribution.Label,
+                contribution.CommandId, contribution.Order, contribution.BeginGroup));
+
         public void AddImporter(PluginImporterContribution contribution)
             => registry.AddImporter(new MerdImporterContribution(
                 contribution.Id, contribution.Title,

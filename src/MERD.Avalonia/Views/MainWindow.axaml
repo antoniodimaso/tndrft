@@ -78,76 +78,83 @@
         <StackPanel Orientation="Horizontal" Margin="8,4" Spacing="0">
           <StackPanel Orientation="Horizontal" Spacing="0" IsEnabled="{Binding IsPageSelected}">
           <Border Classes="toolbar-group">
-            <StackPanel Orientation="Horizontal" Spacing="4">
-              <ComboBox x:Name="ParagraphRoleBox"
-                        Classes="toolbar-combo"
-                        Width="118"
-                        ItemsSource="{Binding ParagraphRoles}"
-                        SelectionChanged="OnParagraphRoleChanged"
-                        ToolTip.Tip="Style" />
-              <ComboBox x:Name="FontFamilyBox"
-                        Classes="toolbar-combo"
-                        Width="154"
-                        IsEditable="True"
-                        ItemsSource="{Binding FontFamilies}"
-                        SelectionChanged="OnFontFamilyChanged"
-                        LostFocus="OnFontFamilyLostFocus"
-                        ToolTip.Tip="Font" />
-              <ComboBox x:Name="FontSizeBox"
-                        Classes="toolbar-combo"
-                        Width="70"
-                        IsEditable="True"
-                        ItemsSource="{Binding FontSizes}"
-                        SelectionChanged="OnFontSizeChanged"
-                        LostFocus="OnFontSizeLostFocus"
-                        ToolTip.Tip="Size" />
+            <StackPanel Orientation="Vertical" Spacing="1">
+              <StackPanel Orientation="Horizontal" Spacing="4">
+                <ComboBox x:Name="ParagraphRoleBox"
+                          Classes="toolbar-combo"
+                          Width="118"
+                          ItemsSource="{Binding ParagraphRoles}"
+                          SelectionChanged="OnParagraphRoleChanged"
+                          ToolTip.Tip="Style" />
+                <ComboBox x:Name="FontFamilyBox"
+                          Classes="toolbar-combo"
+                          Width="154"
+                          IsEditable="True"
+                          ItemsSource="{Binding FontFamilies}"
+                          SelectionChanged="OnFontFamilyChanged"
+                          LostFocus="OnFontFamilyLostFocus"
+                          ToolTip.Tip="Font" />
+                <ComboBox x:Name="FontSizeBox"
+                          Classes="toolbar-combo"
+                          Width="70"
+                          IsEditable="True"
+                          ItemsSource="{Binding FontSizes}"
+                          SelectionChanged="OnFontSizeChanged"
+                          LostFocus="OnFontSizeLostFocus"
+                          ToolTip.Tip="Size" />
+              </StackPanel>
+              <TextBlock Classes="toolbar-group-label" Text="Paragraphs" />
             </StackPanel>
           </Border>
 
           <Border Classes="toolbar-group">
-            <StackPanel Orientation="Horizontal" Spacing="2">
-              <ToggleButton Classes="toolbar"
-                            IsThreeState="True"
-                            IsChecked="{Binding IsBold, Mode=OneWay}"
-                            Command="{Binding EditorCommand}"
-                            CommandParameter="toggleBold"
-                            ToolTip.Tip="Bold (Ctrl+B)"
-                            AutomationProperties.Name="Bold">
-                <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/bold.png" />
-              </ToggleButton>
-              <ToggleButton Classes="toolbar"
-                            IsThreeState="True"
-                            IsChecked="{Binding IsItalic, Mode=OneWay}"
-                            Command="{Binding EditorCommand}"
-                            CommandParameter="toggleItalic"
-                            ToolTip.Tip="Italic (Ctrl+I)"
-                            AutomationProperties.Name="Italic">
-                <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/italic.png" />
-              </ToggleButton>
-              <ToggleButton Classes="toolbar"
-                            IsThreeState="True"
-                            IsChecked="{Binding IsUnderline, Mode=OneWay}"
-                            Command="{Binding EditorCommand}"
-                            CommandParameter="toggleUnderline"
-                            ToolTip.Tip="Underline (Ctrl+U)"
-                            AutomationProperties.Name="Underline">
-                <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/underline.png" />
-              </ToggleButton>
-              <ToggleButton Classes="toolbar"
-                            IsThreeState="True"
-                            IsChecked="{Binding IsStrike, Mode=OneWay}"
-                            Command="{Binding EditorCommand}"
-                            CommandParameter="toggleStrike"
-                            ToolTip.Tip="Strikethrough"
-                            AutomationProperties.Name="Strikethrough">
-                <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/strike.png" />
-              </ToggleButton>
+            <StackPanel Orientation="Vertical" Spacing="1">
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <ToggleButton Classes="toolbar"
+                              IsThreeState="True"
+                              IsChecked="{Binding IsBold, Mode=OneWay}"
+                              Command="{Binding EditorCommand}"
+                              CommandParameter="toggleBold"
+                              ToolTip.Tip="Bold (Ctrl+B)"
+                              AutomationProperties.Name="Bold">
+                  <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/bold.png" />
+                </ToggleButton>
+                <ToggleButton Classes="toolbar"
+                              IsThreeState="True"
+                              IsChecked="{Binding IsItalic, Mode=OneWay}"
+                              Command="{Binding EditorCommand}"
+                              CommandParameter="toggleItalic"
+                              ToolTip.Tip="Italic (Ctrl+I)"
+                              AutomationProperties.Name="Italic">
+                  <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/italic.png" />
+                </ToggleButton>
+                <ToggleButton Classes="toolbar"
+                              IsThreeState="True"
+                              IsChecked="{Binding IsUnderline, Mode=OneWay}"
+                              Command="{Binding EditorCommand}"
+                              CommandParameter="toggleUnderline"
+                              ToolTip.Tip="Underline (Ctrl+U)"
+                              AutomationProperties.Name="Underline">
+                  <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/underline.png" />
+                </ToggleButton>
+                <ToggleButton Classes="toolbar"
+                              IsThreeState="True"
+                              IsChecked="{Binding IsStrike, Mode=OneWay}"
+                              Command="{Binding EditorCommand}"
+                              CommandParameter="toggleStrike"
+                              ToolTip.Tip="Strikethrough"
+                              AutomationProperties.Name="Strikethrough">
+                  <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/strike.png" />
+                </ToggleButton>
+              </StackPanel>
+              <TextBlock Classes="toolbar-group-label" Text="Text" />
             </StackPanel>
           </Border>
 
           <Border Classes="toolbar-group">
-            <StackPanel Orientation="Horizontal" Spacing="2">
-              <Button Classes="toolbar color-command"
+            <StackPanel Orientation="Vertical" Spacing="1">
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <Button Classes="toolbar color-command"
                       ToolTip.Tip="Text color"
                       AutomationProperties.Name="Text color">
                 <Button.Content>
@@ -180,9 +187,9 @@
                     </Border>
                   </Flyout>
                 </Button.Flyout>
-              </Button>
+                </Button>
 
-              <Button Classes="toolbar color-command"
+                <Button Classes="toolbar color-command"
                       ToolTip.Tip="Highlight"
                       AutomationProperties.Name="Highlight color">
                 <Button.Content>
@@ -225,11 +232,14 @@
                     </Border>
                   </Flyout>
                 </Button.Flyout>
-              </Button>
+                </Button>
+              </StackPanel>
+              <TextBlock Classes="toolbar-group-label" Text="Colors" />
             </StackPanel>
           </Border>
 
           <Border Classes="toolbar-group">
+            <StackPanel Orientation="Vertical" Spacing="1">
             <StackPanel Orientation="Horizontal" Spacing="2">
               <ToggleButton Classes="toolbar"
                       IsThreeState="True"
@@ -259,9 +269,12 @@
                 <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/align-right.png" />
               </ToggleButton>
             </StackPanel>
+            <TextBlock Classes="toolbar-group-label" Text="Alignment" />
+            </StackPanel>
           </Border>
 
           <Border Classes="toolbar-group" BorderThickness="0">
+            <StackPanel Orientation="Vertical" Spacing="1">
             <StackPanel Orientation="Horizontal" Spacing="2">
               <ToggleButton Classes="toolbar"
                       IsThreeState="True"
@@ -282,10 +295,15 @@
                 <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/numbering.png" />
               </ToggleButton>
             </StackPanel>
+            <TextBlock Classes="toolbar-group-label" Text="Lists" />
+            </StackPanel>
           </Border>
 
           <Border Classes="toolbar-group" BorderThickness="0">
-            <StackPanel x:Name="PluginToolbarGroups" Orientation="Horizontal" Spacing="0" />
+            <StackPanel Orientation="Vertical" Spacing="1">
+              <StackPanel x:Name="PluginToolbarGroups" Orientation="Horizontal" Spacing="0" />
+              <TextBlock Classes="toolbar-group-label" Text="Plug-ins" />
+            </StackPanel>
           </Border>
           </StackPanel>
         </StackPanel>

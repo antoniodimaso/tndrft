@@ -35,12 +35,57 @@
     <SolidColorBrush x:Key="MerdBusyOverlayBrush">#000000</SolidColorBrush>
     <SolidColorBrush x:Key="MerdShadowBrush">#000000</SolidColorBrush>
     <SolidColorBrush x:Key="MerdDefaultHighlightBrush">#FFF59D</SolidColorBrush>
+
+    <!--
+      All workspace leaves use Dock's Tool chrome. These host-owned tokens keep
+      the chrome identical for core and plugin panels without exposing Dock to
+      the SDK or to plugin UI packages.
+    -->
+    <SolidColorBrush x:Key="DockThemeBackgroundBrush" Color="#E1E1E1" />
+    <SolidColorBrush x:Key="DockThemeAccentBrush" Color="#315F8F" />
+    <SolidColorBrush x:Key="DockThemeForegroundBrush" Color="#202020" />
+    <SolidColorBrush x:Key="DockToolChromeIconBrush" Color="#666666" />
+    <SolidColorBrush x:Key="DockSurfaceWorkbenchBrush" Color="#E1E1E1" />
+    <SolidColorBrush x:Key="DockSurfacePanelBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="DockSurfaceHeaderBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="DockSurfaceHeaderActiveBrush" Color="#F3F3F3" />
+    <SolidColorBrush x:Key="DockBorderSubtleBrush" Color="#D1D1D1" />
+    <SolidColorBrush x:Key="DockSeparatorBrush" Color="#D1D1D1" />
+    <SolidColorBrush x:Key="DockTabBackgroundBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="DockTabHoverBackgroundBrush" Color="#E8EEF5" />
+    <SolidColorBrush x:Key="DockTabActiveBackgroundBrush" Color="#F3F3F3" />
+    <SolidColorBrush x:Key="DockTabActiveIndicatorBrush" Color="#315F8F" />
+    <SolidColorBrush x:Key="DockTabForegroundBrush" Color="#666666" />
+    <SolidColorBrush x:Key="DockTabActiveForegroundBrush" Color="#202020" />
+    <SolidColorBrush x:Key="DockChromeButtonForegroundBrush" Color="#666666" />
+    <SolidColorBrush x:Key="DockChromeButtonHoverBackgroundBrush" Color="#E8EEF5" />
+    <SolidColorBrush x:Key="DockChromeButtonPressedBackgroundBrush" Color="#D6E2F0" />
+    <SolidColorBrush x:Key="DockChromeButtonDangerHoverBrush" Color="#F4D6D6" />
+    <x:Double x:Key="DockHeaderHeight">22</x:Double>
+    <x:Double x:Key="DockTabHeight">22</x:Double>
+    <x:Double x:Key="DockTabItemMinHeight">22</x:Double>
+    <x:Double x:Key="DockToolTabItemMinHeight">22</x:Double>
+    <x:Double x:Key="DockChromeButtonWidth">24</x:Double>
+    <x:Double x:Key="DockChromeButtonHeight">22</x:Double>
+    <Thickness x:Key="DockToolChromeHeaderMargin">4,0</Thickness>
+    <Thickness x:Key="DockToolChromeTitleMargin">0,1,4,1</Thickness>
+    <Thickness x:Key="DockHeaderContentPadding">4,0</Thickness>
   </Application.Resources>
 
   <Application.Styles>
     <FluentTheme DensityStyle="Normal" />
     <dockTheme:DockFluentTheme />
     <StyleInclude Source="avares://Avalonia.Controls.ColorPicker/Themes/Fluent/Fluent.xaml" />
+
+    <!-- ToolChromeControl includes both the title bar and the panel content.
+         Constraining its Height collapses the complete Editor/plugin surface. -->
+    <Style Selector="ToolChromeControl">
+      <Setter Property="FontSize" Value="11" />
+    </Style>
+    <Style Selector="ToolTabStrip">
+      <Setter Property="MinHeight" Value="22" />
+      <Setter Property="Height" Value="22" />
+    </Style>
 
     <Style Selector="Window">
       <Setter Property="FontFamily" Value="{DynamicResource MerdUiFontFamily}" />
@@ -225,6 +270,13 @@
       <Setter Property="Padding" Value="5,2" />
       <Setter Property="Margin" Value="0,0,4,0" />
       <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.toolbar-group-label">
+      <Setter Property="FontSize" Value="9" />
+      <Setter Property="Foreground" Value="{DynamicResource MerdMutedTextBrush}" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="TextAlignment" Value="Center" />
+      <Setter Property="Margin" Value="0,1,0,0" />
     </Style>
 
     <Style Selector="Image.toolbar-icon">

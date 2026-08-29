@@ -42,7 +42,6 @@ internal sealed class PluginUiCoordinator(
     private readonly List<IMerdThemeParticipant> _themeParticipants = [];
     private readonly Dictionary<string, MenuItem> _panelMenuItems = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<Control>> _commandControls = new(StringComparer.Ordinal);
-    private readonly HashSet<string> _registeredPanelIds = new(StringComparer.Ordinal);
     private readonly HashSet<string> _reportedCommandStateFailures = new(StringComparer.Ordinal);
     private readonly List<(string CommandId, Control Control)> _toolbarControls = [];
     private bool _disposed;
@@ -92,13 +91,14 @@ internal sealed class PluginUiCoordinator(
 
     public void UpdatePanelMenuHeaders()
     {
-        foreach (var registered in plugins.Panels)
+        foreach (var descriptor in panels.Descriptors.Where(
+                     descriptor => descriptor.Capabilities.HasFlag(WorkspacePanelCapabilities.CanHide)))
         {
-            if (_panelMenuItems.TryGetValue(registered.Contribution.Id, out var item))
+            if (_panelMenuItems.TryGetValue(descriptor.PanelId, out var item))
             {
-                item.Header = panels.IsVisible(registered.Contribution.Id)
-                    ? $"\u2713 {registered.Contribution.Title}"
-                    : registered.Contribution.Title;
+                item.Header = panels.IsVisible(descriptor.PanelId)
+                    ? $"\u2713 {descriptor.Title}"
+                    : descriptor.Title;
             }
         }
     }
@@ -138,13 +138,46 @@ internal sealed class PluginUiCoordinator(
                     panel,
                     ToToolPanelPlacement(registered.Contribution.DefaultPlacement),
                     registered.Contribution.DefaultSize);
+                RegisterPanelActions(registered.Contribution.Id);
                 panel = null;
-                _registeredPanelIds.Add(registered.Contribution.Id);
             }
             catch (Exception exception) when (PluginBoundaryExceptionPolicy.IsIsolatedFailure(exception))
             {
                 panel?.Dispose();
                 errors.Report(exception, $"initialize panel '{registered.Contribution.Id}'", notifyUser: false);
+            }
+        }
+    }
+
+    private void RegisterPanelActions(string panelId)
+    {
+        foreach (var registered in plugins.PanelActions.Where(
+                     action => string.Equals(action.Contribution.PanelId, panelId, StringComparison.Ordinal)))
+        {
+            try
+            {
+                var action = registered.Contribution;
+                if (!plugins.TryGetCommand(action.CommandId, out var command) || command is null)
+                {
+                    continue;
+                }
+                panels.RegisterAction(
+                    panelId,
+                    new WorkspacePanelActionDescriptor(
+                        action.Id,
+                        action.Label,
+                        action.CommandId,
+                        action.Order,
+                        action.BeginGroup,
+                        () => command.Contribution.CanExecute?.Invoke() ?? true,
+                        () => new ValueTask(ExecuteCommandAsync(action.CommandId))));
+            }
+            catch (Exception exception) when (PluginBoundaryExceptionPolicy.IsIsolatedFailure(exception))
+            {
+                errors.Report(
+                    exception,
+                    $"initialize panel action '{registered.Contribution.Id}'",
+                    notifyUser: false);
             }
         }
     }
@@ -270,12 +303,12 @@ internal sealed class PluginUiCoordinator(
     private void BuildPanelsMenu()
     {
         hosts.PanelsMenu.Items.Clear();
-        foreach (var registered in plugins.Panels)
+        _panelMenuItems.Clear();
+        foreach (var descriptor in panels.Descriptors.Where(
+                     descriptor => descriptor.Capabilities.HasFlag(WorkspacePanelCapabilities.CanHide)))
         {
-            var panelId = registered.Contribution.Id;
-            if (!_registeredPanelIds.Contains(panelId)) continue;
-
-            var item = new MenuItem { Header = registered.Contribution.Title };
+            var panelId = descriptor.PanelId;
+            var item = new MenuItem { Header = descriptor.Title };
             item.Click += (_, _) => panels.Toggle(panelId);
             hosts.PanelsMenu.Items.Add(item);
             _panelMenuItems.Add(panelId, item);
@@ -429,7 +462,6 @@ internal sealed class PluginUiCoordinator(
             MerdPanelPlacement.Top => ToolPanelPlacement.Top,
             MerdPanelPlacement.Right => ToolPanelPlacement.Right,
             MerdPanelPlacement.Bottom => ToolPanelPlacement.Bottom,
-            MerdPanelPlacement.Floating => ToolPanelPlacement.Floating,
             _ => ToolPanelPlacement.Hidden
         };
 

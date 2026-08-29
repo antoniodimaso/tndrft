@@ -20,8 +20,7 @@ namespace MERD.Plugin.Navigation;
 
 internal sealed class NavigationPanel :
     UserControl,
-    IDisposable,
-    IPluginPanelHeaderActionProvider
+    IDisposable
 {
     private const string ExpandedNodesSettingPrefix = "ui.expanded-nodes.v1.";
     private const string DragDataPrefix = "merd.navigation.node:";
@@ -158,31 +157,6 @@ internal sealed class NavigationPanel :
 
     private TreeView BuildView()
         => _tree;
-
-    public Control CreateHeaderAction()
-    {
-        var actions = new Button
-        {
-            Content = new TextBlock
-            {
-                Text = "+",
-                FontSize = 16,
-                Foreground = Brushes.DodgerBlue,
-                VerticalAlignment = VerticalAlignment.Center
-            },
-            Padding = new Thickness(4, 0),
-            MinWidth = 20,
-            MinHeight = 20,
-            Background = Brushes.Transparent,
-            BorderBrush = Brushes.Transparent,
-            BorderThickness = new Thickness(0),
-            HorizontalContentAlignment = HorizontalAlignment.Center,
-            VerticalContentAlignment = VerticalAlignment.Center,
-            Flyout = CreateActionFlyout()
-        };
-        ToolTip.SetTip(actions, "Navigation actions");
-        return actions;
-    }
 
     private void OnChanged(object? sender, PluginDocumentChangedEventArgs e)
     {
@@ -689,12 +663,17 @@ internal sealed class NavigationPanel :
         }
     }
 
-    private MenuFlyout CreateActionFlyout()
-    {
-        var menu = new MenuFlyout();
-        AddActionItems(menu.Items);
-        return menu;
-    }
+    internal Task CreateChapterAtRootAsync()
+        => ObserveUiOperationAsync("create navigation chapter", () => CreateAsync(chapter: true, createAtRoot: true));
+
+    internal Task CreatePageAtRootAsync()
+        => ObserveUiOperationAsync("create navigation page", () => CreateAsync(chapter: false, createAtRoot: true));
+
+    internal Task RenameSelectedAsync()
+        => ObserveUiOperationAsync("rename navigation node", RenameAsync);
+
+    internal Task DeleteSelectedAsync()
+        => ObserveUiOperationAsync("delete navigation node", DeleteAsync);
 
     private ContextMenu CreateContextMenu(NavigationItem? contextItem = null, bool rootContext = false)
     {

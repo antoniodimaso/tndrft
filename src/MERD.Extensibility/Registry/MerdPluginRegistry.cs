@@ -11,6 +11,7 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
     private readonly Dictionary<string, RegisteredContribution<MerdMenuItemContribution>> _menuItems = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RegisteredContribution<MerdToolbarItemContribution>> _toolbarItems = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RegisteredContribution<MerdPanelContribution>> _panels = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RegisteredContribution<MerdPanelActionContribution>> _panelActions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RegisteredContribution<MerdImporterContribution>> _importers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RegisteredContribution<MerdExporterContribution>> _exporters = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RegisteredContribution<MerdMarkdownProjectionContribution>> _markdownProjections = new(StringComparer.Ordinal);
@@ -27,6 +28,7 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
     private RegisteredContribution<MerdMenuItemContribution>[]? _orderedMenuItems;
     private RegisteredContribution<MerdToolbarItemContribution>[]? _orderedToolbarItems;
     private RegisteredContribution<MerdPanelContribution>[]? _orderedPanels;
+    private RegisteredContribution<MerdPanelActionContribution>[]? _orderedPanelActions;
     private RegisteredContribution<MerdImporterContribution>[]? _orderedImporters;
     private RegisteredContribution<MerdExporterContribution>[]? _orderedExporters;
     private RegisteredContribution<MerdMarkdownProjectionContribution>[]? _orderedMarkdownProjections;
@@ -44,6 +46,7 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
     public IReadOnlyList<RegisteredContribution<MerdMenuItemContribution>> MenuItems => Ordered(_menuItems.Values, ref _orderedMenuItems);
     public IReadOnlyList<RegisteredContribution<MerdToolbarItemContribution>> ToolbarItems => Ordered(_toolbarItems.Values, ref _orderedToolbarItems);
     public IReadOnlyList<RegisteredContribution<MerdPanelContribution>> Panels => Ordered(_panels.Values, ref _orderedPanels);
+    public IReadOnlyList<RegisteredContribution<MerdPanelActionContribution>> PanelActions => Ordered(_panelActions.Values, ref _orderedPanelActions);
     public IReadOnlyList<RegisteredContribution<MerdImporterContribution>> Importers => Ordered(_importers.Values, ref _orderedImporters);
     public IReadOnlyList<RegisteredContribution<MerdExporterContribution>> Exporters => Ordered(_exporters.Values, ref _orderedExporters);
     public IReadOnlyList<RegisteredContribution<MerdMarkdownProjectionContribution>> MarkdownProjections => Ordered(_markdownProjections.Values, ref _orderedMarkdownProjections);
@@ -195,6 +198,7 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
         AppendContributions(builder, "menu", MenuItems);
         AppendContributions(builder, "toolbar", ToolbarItems);
         AppendContributions(builder, "panels", Panels);
+        AppendContributions(builder, "panel-actions", PanelActions);
         AppendContributions(builder, "importers", Importers);
         AppendContributions(builder, "exporters", Exporters);
         AppendContributions(builder, "markdown-projections", MarkdownProjections);
@@ -256,6 +260,12 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
             {
                 throw new InvalidDataException($"Panel '{item.Contribution.Id}' has an invalid default size.");
             }
+        }
+        foreach (var item in _panelActions.Values.Where(item => Included(item.Owner.Id)))
+        {
+            RequireIdentifier(item.Contribution.PanelId, item.Contribution.Id, "panel");
+            RequireText(item.Contribution.Label, item.Contribution.Id, "panel action label");
+            RequireIdentifier(item.Contribution.CommandId, item.Contribution.Id, "command");
         }
         foreach (var item in _importers.Values.Where(item => Included(item.Owner.Id)))
         {
@@ -361,6 +371,7 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
         RequireCapability(_menuItems.Values, "menus");
         RequireCapability(_toolbarItems.Values, "toolbar");
         RequireCapability(_panels.Values, "panels");
+        RequireCapability(_panelActions.Values, "panels");
         RequireCapability(_importers.Values, "importers");
         RequireCapability(_exporters.Values, "exporters");
         RequireCapability(_editorExtensions.Values, "editor");
@@ -494,6 +505,23 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
                 throw new InvalidOperationException($"Toolbar item '{item.Contribution.Id}' references missing command '{item.Contribution.CommandId}'.");
             }
         }
+
+        foreach (var item in _panelActions.Values.Where(item => Included(item.Owner.Id)))
+        {
+            if (!_panels.TryGetValue(item.Contribution.PanelId, out var panel))
+            {
+                throw new InvalidOperationException($"Panel action '{item.Contribution.Id}' references missing panel '{item.Contribution.PanelId}'.");
+            }
+            if (!_commands.TryGetValue(item.Contribution.CommandId, out var command))
+            {
+                throw new InvalidOperationException($"Panel action '{item.Contribution.Id}' references missing command '{item.Contribution.CommandId}'.");
+            }
+            if (!string.Equals(item.Owner.Id, panel.Owner.Id, StringComparison.Ordinal)
+                || !string.Equals(item.Owner.Id, command.Owner.Id, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException($"Panel action '{item.Contribution.Id}' must reference a panel and command owned by the same contributor.");
+            }
+        }
     }
 
     private void ValidateEditorNodeTypes()
@@ -569,6 +597,7 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
         RemoveOwned(_menuItems, pluginId, _contributionIds);
         RemoveOwned(_toolbarItems, pluginId, _contributionIds);
         RemoveOwned(_panels, pluginId, _contributionIds);
+        RemoveOwned(_panelActions, pluginId, _contributionIds);
         RemoveOwned(_importers, pluginId, _contributionIds);
         RemoveOwned(_exporters, pluginId, _contributionIds);
         RemoveOwned(_markdownProjections, pluginId, _contributionIds);
@@ -653,6 +682,7 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
         _orderedMenuItems = null;
         _orderedToolbarItems = null;
         _orderedPanels = null;
+        _orderedPanelActions = null;
         _orderedImporters = null;
         _orderedExporters = null;
         _orderedMarkdownProjections = null;
@@ -674,6 +704,7 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
         public void AddMenuItem(MerdMenuItemContribution contribution) => owner.Add(owner._menuItems, metadata, contribution, "menu item");
         public void AddToolbarItem(MerdToolbarItemContribution contribution) => owner.Add(owner._toolbarItems, metadata, contribution, "toolbar item");
         public void AddPanel(MerdPanelContribution contribution) => owner.Add(owner._panels, metadata, contribution, "panel");
+        public void AddPanelAction(MerdPanelActionContribution contribution) => owner.Add(owner._panelActions, metadata, contribution, "panel action");
         public void AddImporter(MerdImporterContribution contribution) => owner.Add(owner._importers, metadata, contribution, "importer");
         public void AddExporter(MerdExporterContribution contribution) => owner.Add(owner._exporters, metadata, contribution, "exporter");
         public void AddMarkdownProjection(MerdMarkdownProjectionContribution contribution)

@@ -1,7 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:dock="using:Dock.Avalonia.Controls"
-             xmlns:dockModels="using:Dock.Model.Mvvm.Controls"
              x:Class="MERD.Avalonia.Docking.DockWorkspaceHost">
   <UserControl.Resources>
     <x:Double x:Key="DockHeaderHeight">22</x:Double>
@@ -9,18 +8,15 @@
     <Thickness x:Key="DockToolChromeHeaderMargin">6,0</Thickness>
     <Thickness x:Key="DockToolChromeTitleMargin">0,2,6,2</Thickness>
   </UserControl.Resources>
-  <UserControl.DataTemplates>
-    <DataTemplate DataType="dockModels:Document">
-      <ContentControl Content="{Binding Context}" />
-    </DataTemplate>
-    <DataTemplate DataType="dockModels:Tool">
-      <ContentControl Content="{Binding Context}" />
-    </DataTemplate>
-  </UserControl.DataTemplates>
-  <dock:DockControl x:Name="DockSurface"
-                    InitializeLayout="False"
-                    InitializeFactory="True"
-                    IsDockingEnabled="True"
-                    EnableManagedWindowLayer="False"
-                    AutoCreateDataTemplates="True" />
+  <Grid RowDefinitions="Auto,*,Auto">
+    <StackPanel x:Name="FixedTopPanels" Grid.Row="0" />
+    <dock:DockControl x:Name="DockSurface"
+                      Grid.Row="1"
+                      InitializeLayout="False"
+                      InitializeFactory="True"
+                      IsDockingEnabled="True"
+                      EnableManagedWindowLayer="False"
+                      AutoCreateDataTemplates="False" />
+    <StackPanel x:Name="FixedBottomPanels" Grid.Row="2" />
+  </Grid>
 </UserControl>

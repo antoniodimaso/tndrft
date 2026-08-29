@@ -7,6 +7,7 @@ using Avalonia.Themes.Fluent;
 using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
 using Dock.Avalonia.Themes.Fluent;
+using MERD.Application.Abstractions;
 using MERD.Avalonia.Docking;
 
 namespace MERD.WebViewSmoke;
@@ -39,9 +40,9 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
     private int _workspaceContentChecks;
     private NativeWebView? _webView;
     private DockWorkspaceHost? _workspace;
+    private Control? _toolbarContent;
     private Control? _toolContent;
     private Control? _rightContent;
-    private Control? _floatingContent;
     private IClassicDesktopStyleApplicationLifetime? _desktop;
     private string? _layoutPath;
 
@@ -71,6 +72,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
             Path.GetTempPath(),
             $"merd-workspace-smoke-{Guid.NewGuid():N}.json");
         _workspace = new DockWorkspaceHost(new WorkspaceLayoutStore(_layoutPath));
+        _workspace.ErrorHandler = new SmokeErrorHandler();
         _toolContent = new Border
         {
             Background = Brushes.White,
@@ -81,79 +83,69 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
             Background = Brushes.White,
             Child = new TextBlock { Text = "Right tool content" }
         };
-        _floatingContent = new Border
-        {
-            Background = Brushes.White,
-            Child = new TextBlock { Text = "Floating tool content" }
-        };
         var editorContent = new Grid
         {
             Children = { _webView }
         };
+        _toolbarContent = new Border { Height = 42, Background = Brushes.LightGray };
         _workspace.Register(
             new WorkspacePanelDescriptor(
                 "merd.core.toolbar",
                 "Toolbar",
-                WorkspacePanelKind.Toolbar,
                 WorkspaceDockPlacement.Top,
                 true,
                 0.08,
                 WorkspaceDockPlacement.Top,
                 160,
-                42),
-            new Border { Height = 42, Background = Brushes.LightGray },
+                42,
+                WorkspacePanelCapabilities.IsRequired
+                    | WorkspacePanelCapabilities.CanCollapseContent),
+            _toolbarContent,
             new NoopLifetime());
         _workspace.Register(
             new WorkspacePanelDescriptor(
                 "merd.core.editor",
                 "Editor",
-                WorkspacePanelKind.Editor,
                 WorkspaceDockPlacement.Center,
                 true,
                 1,
                 WorkspaceDockPlacement.Center,
                 240,
-                160),
+                160,
+                WorkspacePanelCapabilities.IsRequired),
             editorContent,
             new NoopLifetime());
         _workspace.Register(
             new WorkspacePanelDescriptor(
                 "test.tool",
                 "Test tool",
-                WorkspacePanelKind.Tool,
                 WorkspaceDockPlacement.Left,
                 false,
                 0.3,
                 WorkspaceDockPlacement.Left,
                 160,
-                120),
+                120,
+                WorkspacePanelCapabilities.CanMove
+                    | WorkspacePanelCapabilities.CanHide
+                    | WorkspacePanelCapabilities.CanClose
+                    | WorkspacePanelCapabilities.CanJoinTabGroup),
             _toolContent,
             new NoopLifetime());
         _workspace.Register(
             new WorkspacePanelDescriptor(
                 "test.right",
                 "Right test tool",
-                WorkspacePanelKind.Tool,
                 WorkspaceDockPlacement.Right,
                 false,
                 0.3,
                 WorkspaceDockPlacement.Right,
                 160,
-                120),
+                120,
+                WorkspacePanelCapabilities.CanMove
+                    | WorkspacePanelCapabilities.CanHide
+                    | WorkspacePanelCapabilities.CanClose
+                    | WorkspacePanelCapabilities.CanJoinTabGroup),
             _rightContent,
-            new NoopLifetime());
-        _workspace.Register(
-            new WorkspacePanelDescriptor(
-                "test.floating",
-                "Floating test tool",
-                WorkspacePanelKind.Tool,
-                WorkspaceDockPlacement.Floating,
-                false,
-                0.3,
-                WorkspaceDockPlacement.Floating,
-                160,
-                120),
-            _floatingContent,
             new NoopLifetime());
         _workspace.Initialize();
 
@@ -174,13 +166,39 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         base.OnFrameworkInitializationCompleted();
     }
 
-    private void ExerciseWorkspacePanels()
+    private async void ExerciseWorkspacePanels()
     {
         try
         {
+            await Task.Delay(200).ConfigureAwait(true);
             if (!_workspace!.IsPanelVisible("merd.core.toolbar"))
             {
                 Finish("The default workspace did not show the toolbar panel.");
+                return;
+            }
+
+            var toolbar = _toolbarContent!;
+            var webView = _webView!;
+            for (var attempt = 0; attempt < 20
+                 && (toolbar.Bounds.Height == 0 || webView.Bounds.Width == 0 || webView.Bounds.Height == 0);
+                 attempt++)
+            {
+                await Task.Delay(100).ConfigureAwait(true);
+            }
+            if (toolbar.Bounds.Height is < 36 or > 100
+                || webView.Bounds.Width < 500
+                || webView.Bounds.Height < 300)
+            {
+                var visualTypes = string.Join(", ", _workspace.GetVisualDescendants()
+                    .Select(visual => visual.GetType().Name)
+                    .Distinct(StringComparer.Ordinal));
+                var contents = string.Join(" | ", _workspace.GetVisualDescendants()
+                    .OfType<ContentControl>()
+                    .Select(control => $"{control.GetType().Name}:{control.Content?.GetType().Name ?? "null"}"));
+                Finish(
+                    "The required workspace panels were laid out with invalid dimensions. "
+                    + $"toolbar={toolbar.Bounds}, editor={webView.Bounds}, workspace={_workspace.Bounds}. "
+                    + $"Visuals={visualTypes}. Contents={contents}");
                 return;
             }
 
@@ -200,19 +218,6 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
 
             _workspace.Hide("test.tool");
             _workspace.Show("test.tool");
-            _workspace.Hide("merd.core.toolbar");
-            if (_workspace.IsPanelVisible("merd.core.toolbar"))
-            {
-                Finish("The workspace could not hide the toolbar panel.");
-                return;
-            }
-            _workspace.Show("merd.core.toolbar");
-            if (!_workspace.IsPanelVisible("merd.core.toolbar"))
-            {
-                Finish("The workspace could not reopen the toolbar panel.");
-                return;
-            }
-            _workspace.Show("test.floating");
             Dispatcher.UIThread.Post(CheckWorkspaceContent, DispatcherPriority.Loaded);
         }
         catch (Exception exception)
@@ -225,8 +230,8 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
     {
         var toolTopLevel = TopLevel.GetTopLevel(_toolContent);
         var rightTopLevel = TopLevel.GetTopLevel(_rightContent);
-        var floatingTopLevel = TopLevel.GetTopLevel(_floatingContent);
-        if (toolTopLevel is null || rightTopLevel is null || floatingTopLevel is null)
+        var editorTopLevel = TopLevel.GetTopLevel(_webView);
+        if (toolTopLevel is null || rightTopLevel is null || editorTopLevel is null)
         {
             if (_workspaceContentChecks++ < 20)
             {
@@ -251,42 +256,31 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
             Finish(
                 "The workspace created a tool tab but did not attach its actual Avalonia content. "
                 + $"leftAttached={toolTopLevel is not null}, rightAttached={rightTopLevel is not null}, "
-                + $"floatingAttached={floatingTopLevel is not null}. "
+                + $"editorAttached={editorTopLevel is not null}. "
                 + $"Visual tree: {visualTypes}. Content controls: {contentTypes}");
             return;
         }
 
-        if (floatingTopLevel is not Window
-            || ReferenceEquals(floatingTopLevel, _desktop?.MainWindow))
-        {
-            Finish(
-                "The workspace did not create a native floating window for a detached panel. "
-                + $"TopLevel={floatingTopLevel.GetType().FullName}, "
-                + $"sameAsMain={ReferenceEquals(floatingTopLevel, _desktop?.MainWindow)}.");
-            return;
-        }
-
-        var editorTabStrip = _workspace!
-            .GetVisualDescendants()
-            .OfType<DocumentTabStrip>()
-            .FirstOrDefault();
-        if (editorTabStrip is null || !editorTabStrip.IsVisible)
-        {
-            Finish("The default editor panel did not expose its document bar.");
-            return;
-        }
-
         _workspaceContentAttached = true;
-        _workspace!.Hide("test.floating");
-        _workspace.Show("test.floating");
+        var workspace = _workspace!;
+        var toolbarContent = _toolbarContent!;
+        var toolContent = _toolContent!;
+        var rightContent = _rightContent!;
+        var webView = _webView!;
+        var chromeCount = workspace.GetVisualDescendants()
+            .Count(visual => visual.GetType().Name.Contains("Chrome", StringComparison.Ordinal));
+        Console.WriteLine(
+            $"Workspace bounds={workspace.Bounds}; toolbar={toolbarContent.Bounds}; "
+            + $"editor={webView.Bounds}; "
+            + $"left={toolContent.Bounds}; right={rightContent.Bounds}; chrome={chromeCount}");
+        _workspace!.Hide("test.tool");
+        _workspace.Show("test.tool");
         await Task.Delay(300).ConfigureAwait(true);
-        if (TopLevel.GetTopLevel(_floatingContent) is not Window reopenedFloating
-            || ReferenceEquals(reopenedFloating, _desktop?.MainWindow))
+        if (TopLevel.GetTopLevel(_toolContent) is null)
         {
-            Finish("The workspace could not reopen a hidden native floating panel.");
+            Finish("The workspace could not reopen a hidden panel.");
             return;
         }
-        _workspace.Hide("test.floating");
         _workspace!.Hide("test.tool");
         _workspace.Hide("test.right");
         FinishIfComplete();
@@ -296,14 +290,15 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
     {
         _adapterCreated = true;
         var editorPath = Path.Combine(AppContext.BaseDirectory, "editor", "index.html");
-        _webView!.Navigate(new Uri(editorPath));
+        // Exercise the same navigation path used by MERD's editor lifecycle.
+        _webView!.Source = new Uri(editorPath, UriKind.Absolute);
     }
 
     private async void OnNavigationCompleted(object? sender, WebViewNavigationCompletedEventArgs args)
     {
         if (!args.IsSuccess)
         {
-            Finish("The native WebView failed to load the packaged editor.");
+            Finish($"The native WebView failed to load the packaged editor from {args.Request}.");
             return;
         }
 
@@ -382,5 +377,17 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         public void Dispose()
         {
         }
+    }
+
+    private sealed class SmokeErrorHandler : IErrorHandler
+    {
+        public string LogsDirectory => Path.GetTempPath();
+
+        public void Run(string operation, Action action, bool notifyUser = true) => action();
+
+        public Task RunAsync(string operation, Func<Task> action, bool notifyUser = true) => action();
+
+        public void Report(Exception exception, string operation, bool notifyUser = true)
+            => Console.Error.WriteLine($"{operation}: {exception}");
     }
 }

@@ -109,7 +109,13 @@ public sealed class WorkspaceDockManager
                 ?? descriptor)
             .ToArray()
             .ToImmutableArray();
-        var root = ContainsPanel(candidate.Root, "merd.core.editor")
+        var requiredPanelIds = _registeredPanels.Values
+            .Where(panel => panel.Capabilities.HasFlag(WorkspacePanelCapabilities.IsRequired)
+                && !panel.IsFixedHostPanel)
+            .Select(panel => panel.PanelId)
+            .ToHashSet(StringComparer.Ordinal);
+        var candidatePanelIds = EnumeratePanelIds(candidate.Root).ToHashSet(StringComparer.Ordinal);
+        var root = requiredPanelIds.IsSubsetOf(candidatePanelIds)
             ? candidate.Root
             : defaults.Root;
         return candidate with
@@ -149,9 +155,17 @@ public sealed class WorkspaceDockManager
     private static bool ContainsPanel(WorkspaceLayoutNode node, string panelId)
         => node switch
         {
-            WorkspaceTabGroupNode tabs => tabs.PanelIds.Contains(panelId, StringComparer.Ordinal),
+            WorkspacePanelGroupNode tabs => tabs.PanelIds.Contains(panelId, StringComparer.Ordinal),
             WorkspaceSplitNode split => split.Children.Any(child => ContainsPanel(child, panelId)),
             _ => false
+        };
+
+    private static IEnumerable<string> EnumeratePanelIds(WorkspaceLayoutNode node)
+        => node switch
+        {
+            WorkspacePanelGroupNode group => group.PanelIds,
+            WorkspaceSplitNode split => split.Children.SelectMany(EnumeratePanelIds),
+            _ => []
         };
 
 }

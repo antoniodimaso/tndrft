@@ -64,7 +64,7 @@ public sealed record MerdToolbarItemContribution(
     string? Text = null,
     bool BeginGroup = false) : MerdContribution(Id, Order);
 
-public enum MerdPanelPlacement { Left, Top, Right, Bottom, Floating, Hidden }
+public enum MerdPanelPlacement { Left, Top, Right, Bottom, Hidden }
 
 public sealed record MerdPanelContribution(
     string Id,
@@ -72,6 +72,14 @@ public sealed record MerdPanelContribution(
     MerdPanelPlacement DefaultPlacement,
     double DefaultSize,
     int Order = 0) : MerdContribution(Id, Order);
+
+public sealed record MerdPanelActionContribution(
+    string Id,
+    string PanelId,
+    string Label,
+    string CommandId,
+    int Order = 0,
+    bool BeginGroup = false) : MerdContribution(Id, Order);
 
 public sealed record MerdImporterContribution(
     string Id,

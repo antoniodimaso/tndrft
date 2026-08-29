@@ -17,9 +17,11 @@ public sealed class WorkspacePersistenceTests
             var state = WorkspaceLayoutState.CreateDefault(
             [
                 new WorkspacePanelDescriptor(
-                    "merd.core.toolbar", "Toolbar", WorkspacePanelKind.Toolbar, WorkspaceDockPlacement.Top),
+                    "merd.core.toolbar", "Toolbar", WorkspaceDockPlacement.Top, true,
+                    Capabilities: WorkspacePanelCapabilities.IsRequired),
                 new WorkspacePanelDescriptor(
-                    "merd.core.editor", "Editor", WorkspacePanelKind.Editor, WorkspaceDockPlacement.Center)
+                    "merd.core.editor", "Editor", WorkspaceDockPlacement.Center, true,
+                    Capabilities: WorkspacePanelCapabilities.IsRequired)
             ]);
 
             Assert.True(store.Save(state));

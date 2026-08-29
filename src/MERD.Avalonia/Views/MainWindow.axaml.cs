@@ -68,8 +68,24 @@ public sealed partial class MainWindow : Window, IDisposable
         (ToolbarPanel.Parent as Panel)?.Children.Remove(ToolbarPanel);
         (EditorSurface.Parent as Panel)?.Children.Remove(EditorSurface);
         _toolPanels = new WorkspacePanelManager(WorkspaceHost, _errors);
-        _toolPanels.RegisterToolbar(ToolbarPanel, new EmptyPanelLifetime());
-        _toolPanels.RegisterEditor(EditorSurface, new EmptyPanelLifetime());
+        _toolPanels.Register(
+            "merd.core.toolbar",
+            "Toolbar",
+            ToolbarPanel,
+            new EmptyPanelLifetime(),
+            ToolPanelPlacement.Top,
+            42,
+            WorkspacePanelCapabilities.IsRequired
+                | WorkspacePanelCapabilities.CanCollapseContent,
+            proportion: 0.08);
+        _toolPanels.Register(
+            "merd.core.editor",
+            "Editor",
+            EditorSurface,
+            new EmptyPanelLifetime(),
+            ToolPanelPlacement.Center,
+            160,
+            WorkspacePanelCapabilities.IsRequired);
         _lifecycle = new MainWindowLifecycleCoordinator(
             _errors,
             new EmergencyRecoveryWriter(

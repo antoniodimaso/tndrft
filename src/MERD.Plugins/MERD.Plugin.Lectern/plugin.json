@@ -8,5 +8,5 @@
   "origin": "native",
   "description": "Integrated PDF reading panel.",
   "entryPoint": { "assembly": "MERD.Plugin.Lectern.dll", "type": "MERD.Plugin.Lectern.LecternPlugin" },
-  "capabilities": ["panels", "state", "theme"]
+  "capabilities": ["commands", "panels", "state", "theme"]
 }

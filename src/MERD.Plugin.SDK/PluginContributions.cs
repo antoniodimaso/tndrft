@@ -14,6 +14,7 @@ public interface IPluginContributionRegistry
     void AddMenuItem(PluginMenuItemContribution contribution);
     void AddToolbarItem(PluginToolbarItemContribution contribution);
     void AddPanel(PluginPanelContribution contribution);
+    void AddPanelAction(PluginPanelActionContribution contribution);
     void AddImporter(PluginImporterContribution contribution);
     void AddExporter(PluginExporterContribution contribution);
     void AddMarkdownProjection(PluginMarkdownProjectionContribution contribution);
@@ -55,13 +56,21 @@ public sealed record PluginToolbarItemContribution(
     string? Text = null,
     bool BeginGroup = false) : PluginContribution(Id, Order);
 
-public enum PluginPanelPlacement { Left, Top, Right, Bottom, Floating, Hidden }
+public enum PluginPanelPlacement { Left, Top, Right, Bottom, Hidden }
 public sealed record PluginPanelContribution(
     string Id,
     string Title,
     PluginPanelPlacement DefaultPlacement,
     double DefaultSize,
     int Order = 0) : PluginContribution(Id, Order);
+
+public sealed record PluginPanelActionContribution(
+    string Id,
+    string PanelId,
+    string Label,
+    string CommandId,
+    int Order = 0,
+    bool BeginGroup = false) : PluginContribution(Id, Order);
 
 public sealed record PluginImporterContribution(
     string Id,

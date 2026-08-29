@@ -16,31 +16,51 @@ public enum WorkspaceDockPlacement
     Top,
     Bottom,
     Center,
-    Floating,
     Hidden
 }
 
-public enum WorkspacePanelKind
+[Flags]
+public enum WorkspacePanelCapabilities
 {
-    Editor,
-    Toolbar,
-    Tool
+    None = 0,
+    CanMove = 1 << 0,
+    CanHide = 1 << 1,
+    CanClose = 1 << 2,
+    CanJoinTabGroup = 1 << 3,
+    CanCollapseContent = 1 << 4,
+    IsRequired = 1 << 5
 }
 
 public sealed record WorkspacePanelDescriptor(
     string PanelId,
     string Title,
-    WorkspacePanelKind Kind,
     WorkspaceDockPlacement DefaultPlacement,
     bool IsVisible = false,
     double Proportion = 1,
     WorkspaceDockPlacement LastDockedPlacement = WorkspaceDockPlacement.Right,
     double MinWidth = 160,
-    double MinHeight = 120);
+    double MinHeight = 120,
+    WorkspacePanelCapabilities Capabilities = WorkspacePanelCapabilities.None,
+    bool IsContentCollapsed = false)
+{
+    [JsonIgnore]
+    public bool IsFixedHostPanel
+        => Capabilities.HasFlag(WorkspacePanelCapabilities.IsRequired)
+            && Capabilities.HasFlag(WorkspacePanelCapabilities.CanCollapseContent)
+            && !Capabilities.HasFlag(WorkspacePanelCapabilities.CanMove);
+
+    [JsonIgnore]
+    public bool IsCentralAnchorPanel
+        => DefaultPlacement == WorkspaceDockPlacement.Center
+            && Capabilities.HasFlag(WorkspacePanelCapabilities.IsRequired)
+            && !Capabilities.HasFlag(WorkspacePanelCapabilities.CanMove)
+            && !Capabilities.HasFlag(WorkspacePanelCapabilities.CanHide)
+            && !Capabilities.HasFlag(WorkspacePanelCapabilities.CanClose);
+}
 
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "$type")]
 [JsonDerivedType(typeof(WorkspaceSplitNode), "split")]
-[JsonDerivedType(typeof(WorkspaceTabGroupNode), "tabs")]
+[JsonDerivedType(typeof(WorkspacePanelGroupNode), "group")]
 public abstract record WorkspaceLayoutNode(string NodeId, double Proportion = 1);
 
 public sealed record WorkspaceSplitNode(
@@ -49,30 +69,19 @@ public sealed record WorkspaceSplitNode(
     ImmutableArray<WorkspaceLayoutNode> Children,
     double Proportion = 1) : WorkspaceLayoutNode(NodeId, Proportion);
 
-public sealed record WorkspaceTabGroupNode(
+public sealed record WorkspacePanelGroupNode(
     string NodeId,
     ImmutableArray<string> PanelIds,
     string? ActivePanelId,
     double Proportion = 1) : WorkspaceLayoutNode(NodeId, Proportion);
 
-public sealed record WorkspaceFloatingWindowState(
-    string WindowId,
-    WorkspaceLayoutNode Layout,
-    double X,
-    double Y,
-    double Width,
-    double Height,
-    string? MonitorId = null,
-    bool IsMaximized = false);
-
 public sealed record WorkspaceLayoutState(
     int SchemaVersion,
     WorkspaceLayoutNode Root,
     ImmutableArray<WorkspacePanelDescriptor> Panels,
-    ImmutableArray<WorkspaceFloatingWindowState> FloatingWindows,
     string? ActivePanelId)
 {
-    public const int CurrentSchemaVersion = 4;
+    public const int CurrentSchemaVersion = 6;
 
     public static WorkspaceLayoutState CreateDefault(
         IEnumerable<WorkspacePanelDescriptor> panels)
@@ -83,48 +92,59 @@ public sealed record WorkspaceLayoutState(
             .Select(group => group.First())
             .ToImmutableArray();
 
-        var toolbar = descriptors.FirstOrDefault(panel => panel.Kind == WorkspacePanelKind.Toolbar);
-        var editor = descriptors.FirstOrDefault(panel => panel.Kind == WorkspacePanelKind.Editor);
-        if (toolbar is null || editor is null)
+        var visible = descriptors
+            .Where(panel => panel.IsVisible
+                || panel.Capabilities.HasFlag(WorkspacePanelCapabilities.IsRequired))
+            .ToArray();
+        if (visible.Length == 0)
         {
             throw new InvalidOperationException(
-                "The default workspace requires one toolbar and one editor panel.");
+                "The default workspace requires at least one visible panel.");
         }
 
-        var editorGroup = new WorkspaceTabGroupNode(
-            "merd.workspace.editor-group",
-            [editor.PanelId],
-            editor.PanelId);
-        var root = new WorkspaceSplitNode(
-            "merd.workspace.root",
-            WorkspaceDockOrientation.Vertical,
-            [
-                new WorkspaceTabGroupNode(
-                    "merd.workspace.toolbar-group",
-                    [toolbar.PanelId],
-                    toolbar.PanelId,
-                    0.08),
-                editorGroup
-            ]);
+        var docked = visible.Where(panel => !panel.IsFixedHostPanel).ToArray();
+        if (docked.Length == 0)
+        {
+            throw new InvalidOperationException(
+                "The default workspace requires at least one docked panel.");
+        }
 
-        var visible = descriptors
+        var groups = docked
+            .GroupBy(panel => panel.DefaultPlacement)
+            .OrderBy(group => PlacementOrder(group.Key))
+            .Select((group, index) => new WorkspacePanelGroupNode(
+                $"merd.workspace.group.{index}",
+                group.Select(panel => panel.PanelId).ToImmutableArray(),
+                group.First().PanelId,
+                group.Sum(panel => Math.Max(panel.Proportion, 0.1))))
+            .Cast<WorkspaceLayoutNode>()
+            .ToArray();
+
+        WorkspaceLayoutNode root = groups.Length == 1
+            ? groups[0]
+            : new WorkspaceSplitNode(
+                "merd.workspace.root",
+                WorkspaceDockOrientation.Vertical,
+                groups.ToImmutableArray());
+
+        var normalized = descriptors
             .Select(panel => panel with
             {
-                IsVisible = panel.PanelId == toolbar.PanelId || panel.PanelId == editor.PanelId,
-                LastDockedPlacement = panel.PanelId == toolbar.PanelId
-                    ? WorkspaceDockPlacement.Top
-                    : panel.PanelId == editor.PanelId
-                        ? WorkspaceDockPlacement.Center
-                        : panel.LastDockedPlacement
+                IsVisible = visible.Any(candidate => candidate.PanelId == panel.PanelId),
+                LastDockedPlacement = IsDockedPlacement(panel.DefaultPlacement)
+                    ? panel.DefaultPlacement
+                    : IsDockedPlacement(panel.LastDockedPlacement)
+                        ? panel.LastDockedPlacement
+                        : WorkspaceDockPlacement.Right
             })
             .ToImmutableArray();
 
         return new WorkspaceLayoutState(
             CurrentSchemaVersion,
             root,
-            visible,
-            ImmutableArray<WorkspaceFloatingWindowState>.Empty,
-            editor.PanelId);
+            normalized,
+            docked.FirstOrDefault(panel => panel.DefaultPlacement == WorkspaceDockPlacement.Center)?.PanelId
+                ?? docked[0].PanelId);
     }
 
     public bool ContainsPanel(string panelId)
@@ -142,4 +162,22 @@ public sealed record WorkspaceLayoutState(
                 .ToImmutableArray()
         };
     }
+
+    private static int PlacementOrder(WorkspaceDockPlacement placement)
+        => placement switch
+        {
+            WorkspaceDockPlacement.Top => 0,
+            WorkspaceDockPlacement.Left => 1,
+            WorkspaceDockPlacement.Center => 2,
+            WorkspaceDockPlacement.Right => 3,
+            WorkspaceDockPlacement.Bottom => 4,
+            _ => 5
+        };
+
+    private static bool IsDockedPlacement(WorkspaceDockPlacement placement)
+        => placement is WorkspaceDockPlacement.Left
+            or WorkspaceDockPlacement.Right
+            or WorkspaceDockPlacement.Top
+            or WorkspaceDockPlacement.Bottom
+            or WorkspaceDockPlacement.Center;
 }

@@ -8,9 +8,9 @@ public enum ToolPanelPlacement
     Left = 0,
     Right = 1,
     Bottom = 2,
-    Floating = 3,
-    Hidden = 4,
-    Top = 5
+    Hidden = 3,
+    Top = 4,
+    Center = 5
 }
 
 /// <summary>
@@ -21,6 +21,7 @@ public sealed class WorkspacePanelManager : IDisposable
 {
     private readonly DockWorkspaceHost _host;
     private readonly Dictionary<string, WorkspacePanelDescriptor> _descriptors = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HashSet<string>> _actionIds = new(StringComparer.Ordinal);
     private bool _disposed;
 
     public WorkspacePanelManager(DockWorkspaceHost host, IErrorHandler errors)
@@ -33,56 +34,35 @@ public sealed class WorkspacePanelManager : IDisposable
 
     public event EventHandler? LayoutChanged;
 
+    public IReadOnlyList<WorkspacePanelDescriptor> Descriptors
+        => _descriptors.Values.ToArray();
+
     public void Register(
         string id,
         string title,
         Control content,
         IDisposable lifetime,
         ToolPanelPlacement defaultPlacement,
-        double defaultSize)
+        double defaultSize,
+        WorkspacePanelCapabilities capabilities = WorkspacePanelCapabilities.CanMove
+            | WorkspacePanelCapabilities.CanHide
+            | WorkspacePanelCapabilities.CanClose
+            | WorkspacePanelCapabilities.CanJoinTabGroup,
+        double proportion = 1)
     {
+        var isHorizontalDock = defaultPlacement is ToolPanelPlacement.Top or ToolPanelPlacement.Bottom;
         var descriptor = new WorkspacePanelDescriptor(
             id,
             title,
-            WorkspacePanelKind.Tool,
             ToPlacement(defaultPlacement),
             false,
-            Math.Max(defaultSize, 0.1),
+            Math.Max(proportion, 0.01),
             ToPlacement(defaultPlacement),
-            Math.Max(defaultSize, 160),
-            Math.Max(defaultSize, 120));
+            isHorizontalDock ? 160 : Math.Max(defaultSize, 160),
+            isHorizontalDock ? Math.Max(defaultSize, 42) : 120,
+            capabilities);
         RegisterDescriptor(descriptor, content, lifetime);
     }
-
-    public void RegisterToolbar(Control content, IDisposable lifetime)
-        => RegisterDescriptor(
-            new WorkspacePanelDescriptor(
-                "merd.core.toolbar",
-                "Toolbar",
-                WorkspacePanelKind.Toolbar,
-                WorkspaceDockPlacement.Top,
-                true,
-                0.08,
-                WorkspaceDockPlacement.Top,
-                160,
-                42),
-            content,
-            lifetime);
-
-    public void RegisterEditor(Control content, IDisposable lifetime)
-        => RegisterDescriptor(
-            new WorkspacePanelDescriptor(
-                "merd.core.editor",
-                "Editor",
-                WorkspacePanelKind.Editor,
-                WorkspaceDockPlacement.Center,
-                true,
-                1,
-                WorkspaceDockPlacement.Center,
-                240,
-                160),
-            content,
-            lifetime);
 
     public void Initialize() => _host.Initialize();
 
@@ -93,6 +73,32 @@ public sealed class WorkspacePanelManager : IDisposable
     public void Hide(string id) => _host.Hide(id);
 
     public void Toggle(string id) => _host.Toggle(id);
+
+    public void RegisterAction(string panelId, WorkspacePanelActionDescriptor action)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(panelId);
+        ArgumentNullException.ThrowIfNull(action);
+        ArgumentException.ThrowIfNullOrWhiteSpace(action.Id);
+        ArgumentException.ThrowIfNullOrWhiteSpace(action.Label);
+        ArgumentException.ThrowIfNullOrWhiteSpace(action.CommandId);
+        if (!_descriptors.ContainsKey(panelId))
+        {
+            throw new InvalidOperationException($"Workspace panel '{panelId}' is not registered.");
+        }
+        if (!_actionIds.TryGetValue(panelId, out var ids))
+        {
+            ids = new HashSet<string>(StringComparer.Ordinal);
+            _actionIds.Add(panelId, ids);
+        }
+        if (!ids.Add(action.Id))
+        {
+            throw new InvalidOperationException(
+                $"Workspace panel action '{action.Id}' is already registered for panel '{panelId}'.");
+        }
+        _host.RegisterAction(panelId, action);
+    }
+
+    public void ToggleContentCollapsed(string id) => _host.ToggleContentCollapsed(id);
 
     public void ResetLayout() => _host.ResetLayout();
 
@@ -122,7 +128,7 @@ public sealed class WorkspacePanelManager : IDisposable
             ToolPanelPlacement.Top => WorkspaceDockPlacement.Top,
             ToolPanelPlacement.Right => WorkspaceDockPlacement.Right,
             ToolPanelPlacement.Bottom => WorkspaceDockPlacement.Bottom,
-            ToolPanelPlacement.Floating => WorkspaceDockPlacement.Floating,
+            ToolPanelPlacement.Center => WorkspaceDockPlacement.Center,
             _ => WorkspaceDockPlacement.Hidden
         };
 
@@ -131,6 +137,7 @@ public sealed class WorkspacePanelManager : IDisposable
         if (_disposed) return;
         _disposed = true;
         _host.LayoutChanged -= OnLayoutChanged;
+        _actionIds.Clear();
         _host.Dispose();
     }
 }

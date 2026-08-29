@@ -4,6 +4,8 @@ using MERD.Plugin.Dictionary;
 using MERD.Plugin.Math;
 using MERD.Plugin.Media;
 using MERD.Plugin.Hyperlinks;
+using MERD.Plugin.Navigation;
+using MERD.Plugin.Lectern;
 using System.Collections.Immutable;
 using System.Text.Json.Nodes;
 using Xunit;
@@ -144,6 +146,11 @@ public sealed class PluginValidationContractTests
         Assert.Equal(HyperlinkPayload.CurrentSchemaVersion, contribution.CurrentSchemaVersion);
         Assert.NotNull(contribution.Validate);
         Assert.Contains(registry.Panels, panel => panel.Id == "hyperlinks");
+        Assert.Equal(
+            ["New external link", "New page link", "New bookmark link", "New bookmark"],
+            registry.PanelActions
+                .OrderBy(action => action.Order)
+                .Select(action => action.Label));
         var toolbar = Assert.Single(registry.ToolbarItems);
         Assert.Equal("Link", toolbar.Text);
         Assert.Equal(
@@ -177,6 +184,23 @@ public sealed class PluginValidationContractTests
         Assert.Equal(
             "https://example.test",
             pdf.RenderMark!(urlMark, "label")!.LinkUri);
+    }
+
+    [Fact]
+    public void NativePanelsExposeDeclarativeHeaderActions()
+    {
+        var registry = new CapturingRegistry();
+        new NavigationPlugin().RegisterContributions(registry);
+        new LecternPlugin().RegisterContributions(registry);
+
+        Assert.Equal(5, registry.PanelActions.Count);
+        Assert.All(registry.PanelActions, action =>
+        {
+            Assert.Contains(registry.Panels, panel => panel.Id == action.PanelId);
+            Assert.Contains(registry.Commands, command => command.Id == action.CommandId);
+        });
+        Assert.Contains(registry.PanelActions, action => action.Label == "Open PDF…");
+        Assert.Contains(registry.PanelActions, action => action.Label == "New chapter");
     }
 
     [Fact]
@@ -238,6 +262,7 @@ public sealed class PluginValidationContractTests
         public List<PluginMenuItemContribution> MenuItems { get; } = [];
         public List<PluginToolbarItemContribution> ToolbarItems { get; } = [];
         public List<PluginPanelContribution> Panels { get; } = [];
+        public List<PluginPanelActionContribution> PanelActions { get; } = [];
         public List<PluginMarkdownProjectionContribution> Markdown { get; } = [];
         public List<PluginPdfProjectionContribution> Pdf { get; } = [];
         public void AddBlock(PluginContentContribution contribution) => Blocks.Add(contribution);
@@ -247,6 +272,7 @@ public sealed class PluginValidationContractTests
         public void AddMenuItem(PluginMenuItemContribution contribution) => MenuItems.Add(contribution);
         public void AddToolbarItem(PluginToolbarItemContribution contribution) => ToolbarItems.Add(contribution);
         public void AddPanel(PluginPanelContribution contribution) => Panels.Add(contribution);
+        public void AddPanelAction(PluginPanelActionContribution contribution) => PanelActions.Add(contribution);
         public void AddImporter(PluginImporterContribution contribution) { }
         public void AddExporter(PluginExporterContribution contribution) { }
         public void AddMarkdownProjection(PluginMarkdownProjectionContribution contribution) => Markdown.Add(contribution);

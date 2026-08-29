@@ -96,6 +96,13 @@ public sealed class PluginRegistryLifecycleCoverageTests
             ("panel-title", ["panels"], r => r.AddPanel(
                 new MerdPanelContribution("bad.panel.title", string.Empty, MerdPanelPlacement.Left,
                     200))),
+            ("panel-action-label", ["commands", "panels"], r =>
+            {
+                r.AddCommand(new MerdCommandContribution("bad.panel.action.command", "Command", _ => ValueTask.CompletedTask));
+                r.AddPanel(new MerdPanelContribution("bad.panel.action.panel", "Panel", MerdPanelPlacement.Left, 200));
+                r.AddPanelAction(new MerdPanelActionContribution(
+                    "bad.panel.action", "bad.panel.action.panel", string.Empty, "bad.panel.action.command"));
+            }),
             ("importer", ["importers"], r => r.AddImporter(
                 new MerdImporterContribution("bad.importer", string.Empty, null!))),
             ("importer-factory", ["importers"], r => r.AddImporter(
@@ -196,6 +203,7 @@ public sealed class PluginRegistryLifecycleCoverageTests
             Assert.Empty(registry.MenuItems);
             Assert.Empty(registry.ToolbarItems);
             Assert.Empty(registry.Panels);
+            Assert.Empty(registry.PanelActions);
             Assert.Empty(registry.Importers);
             Assert.Empty(registry.Exporters);
             Assert.Empty(registry.FileDropHandlers);

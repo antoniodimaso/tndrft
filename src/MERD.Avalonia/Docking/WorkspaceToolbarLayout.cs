@@ -21,6 +21,17 @@ internal static class WorkspaceToolbarLayout
         stacks[1].Orientation = isVertical
             ? Orientation.Vertical
             : Orientation.Horizontal;
+        foreach (var group in content.GetVisualDescendants()
+                     .OfType<Border>()
+                     .Where(border => border.Classes.Contains("toolbar-group")))
+        {
+            foreach (var groupStack in group.GetVisualDescendants().OfType<StackPanel>())
+            {
+                groupStack.Orientation = isVertical
+                    ? Orientation.Vertical
+                    : Orientation.Horizontal;
+            }
+        }
         scrollViewer.HorizontalScrollBarVisibility = isVertical
             ? ScrollBarVisibility.Disabled
             : ScrollBarVisibility.Auto;

@@ -12,11 +12,14 @@ public sealed class WorkspaceLayoutTests
         var layout = WorkspaceLayoutState.CreateDefault(
         [
             new WorkspacePanelDescriptor(
-                "merd.core.toolbar", "Toolbar", WorkspacePanelKind.Toolbar, WorkspaceDockPlacement.Top),
+                "merd.core.toolbar", "Toolbar", WorkspaceDockPlacement.Top, true,
+                Capabilities: WorkspacePanelCapabilities.IsRequired
+                    | WorkspacePanelCapabilities.CanCollapseContent),
             new WorkspacePanelDescriptor(
-                "merd.core.editor", "Editor", WorkspacePanelKind.Editor, WorkspaceDockPlacement.Center),
+                "merd.core.editor", "Editor", WorkspaceDockPlacement.Center, true,
+                Capabilities: WorkspacePanelCapabilities.IsRequired),
             new WorkspacePanelDescriptor(
-                "test.tool", "Tool", WorkspacePanelKind.Tool, WorkspaceDockPlacement.Right)
+                "test.tool", "Tool", WorkspaceDockPlacement.Right)
         ]);
 
         Assert.Equal(WorkspaceLayoutState.CurrentSchemaVersion, layout.SchemaVersion);
@@ -24,42 +27,45 @@ public sealed class WorkspaceLayoutTests
         Assert.Contains(layout.Panels, panel => panel.PanelId == "merd.core.toolbar" && panel.IsVisible);
         Assert.Contains(layout.Panels, panel => panel.PanelId == "merd.core.editor" && panel.IsVisible);
         Assert.Contains(layout.Panels, panel => panel.PanelId == "test.tool" && !panel.IsVisible);
+        var toolbar = layout.Panels.Single(panel => panel.PanelId == "merd.core.toolbar");
+        Assert.True(toolbar.Capabilities.HasFlag(WorkspacePanelCapabilities.IsRequired));
+        Assert.True(toolbar.Capabilities.HasFlag(WorkspacePanelCapabilities.CanCollapseContent));
+        Assert.False(toolbar.Capabilities.HasFlag(WorkspacePanelCapabilities.CanMove));
+        Assert.False(toolbar.Capabilities.HasFlag(WorkspacePanelCapabilities.CanHide));
 
-        var root = Assert.IsType<WorkspaceSplitNode>(layout.Root);
-        Assert.Equal(WorkspaceDockOrientation.Vertical, root.Orientation);
-        Assert.Equal(2, root.Children.Length);
+        Assert.True(toolbar.IsFixedHostPanel);
+        var editor = layout.Panels.Single(panel => panel.PanelId == "merd.core.editor");
+        Assert.True(editor.IsCentralAnchorPanel);
+
+        var root = Assert.IsType<WorkspacePanelGroupNode>(layout.Root);
+        Assert.Equal("merd.core.editor", Assert.Single(root.PanelIds));
+        Assert.Equal("merd.core.editor", root.ActivePanelId);
     }
 
     [Fact]
-    public void SerializerRoundTripsSplitsTabsAndFloatingWindows()
+    public void SerializerRoundTripsSplitsAndPanelGroups()
     {
         var panels = ImmutableArray.Create(
             new WorkspacePanelDescriptor(
-                "merd.core.toolbar", "Toolbar", WorkspacePanelKind.Toolbar, WorkspaceDockPlacement.Top, true),
+                "merd.core.toolbar", "Toolbar", WorkspaceDockPlacement.Top, true,
+                Capabilities: WorkspacePanelCapabilities.IsRequired),
             new WorkspacePanelDescriptor(
-                "merd.core.editor", "Editor", WorkspacePanelKind.Editor, WorkspaceDockPlacement.Center, true),
+                "merd.core.editor", "Editor", WorkspaceDockPlacement.Center, true,
+                Capabilities: WorkspacePanelCapabilities.IsRequired),
             new WorkspacePanelDescriptor(
-                "test.tool", "Tool", WorkspacePanelKind.Tool, WorkspaceDockPlacement.Right));
-        var editor = new WorkspaceTabGroupNode("editor", ["merd.core.editor"], "merd.core.editor");
+                "test.tool", "Tool", WorkspaceDockPlacement.Right));
+        var editor = new WorkspacePanelGroupNode("editor", ["merd.core.editor"], "merd.core.editor");
         var root = new WorkspaceSplitNode(
             "root",
             WorkspaceDockOrientation.Horizontal,
             [
-                new WorkspaceTabGroupNode("toolbar", ["merd.core.toolbar"], "merd.core.toolbar", 0.2),
+                new WorkspacePanelGroupNode("toolbar", ["merd.core.toolbar"], "merd.core.toolbar", 0.2),
                 editor
             ]);
         var state = new WorkspaceLayoutState(
             WorkspaceLayoutState.CurrentSchemaVersion,
             root,
             panels,
-            [new WorkspaceFloatingWindowState(
-                "floating-tool",
-                new WorkspaceTabGroupNode("floating-tabs", ["test.tool"], "test.tool"),
-                10,
-                20,
-                420,
-                320,
-                "monitor-1")],
             "merd.core.editor");
 
         var json = WorkspaceLayoutSerializer.Serialize(state);
@@ -71,8 +77,8 @@ public sealed class WorkspaceLayoutTests
         var restoredRoot = Assert.IsType<WorkspaceSplitNode>(restored.Root);
         Assert.Equal(WorkspaceDockOrientation.Horizontal, restoredRoot.Orientation);
         Assert.Equal(2, restoredRoot.Children.Length);
-        Assert.Equal("merd.core.toolbar", Assert.IsType<WorkspaceTabGroupNode>(restoredRoot.Children[0]).PanelIds[0]);
-        Assert.Equal("monitor-1", restored.FloatingWindows.Single().MonitorId);
+        Assert.Equal("merd.core.toolbar", Assert.IsType<WorkspacePanelGroupNode>(restoredRoot.Children[0]).PanelIds[0]);
+        Assert.DoesNotContain("floatingWindows", json, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -83,9 +89,11 @@ public sealed class WorkspaceLayoutTests
         var currentWorkspace = WorkspaceLayoutState.CreateDefault(
         [
             new WorkspacePanelDescriptor(
-                "merd.core.toolbar", "Toolbar", WorkspacePanelKind.Toolbar, WorkspaceDockPlacement.Top),
+                "merd.core.toolbar", "Toolbar", WorkspaceDockPlacement.Top, true,
+                Capabilities: WorkspacePanelCapabilities.IsRequired),
             new WorkspacePanelDescriptor(
-                "merd.core.editor", "Editor", WorkspacePanelKind.Editor, WorkspaceDockPlacement.Center)
+                "merd.core.editor", "Editor", WorkspaceDockPlacement.Center, true,
+                Capabilities: WorkspacePanelCapabilities.IsRequired)
         ]);
         var previousWorkspaceSchema = WorkspaceLayoutSerializer.Serialize(currentWorkspace)
             .Replace(
@@ -96,7 +104,7 @@ public sealed class WorkspaceLayoutTests
 
         var invalid = """
         {
-          "schemaVersion": 4,
+          "schemaVersion": 5,
           "root": { "$type": "tabs", "nodeId": "root", "panelIds": ["missing"], "activePanelId": "missing" },
           "panels": [],
           "floatingWindows": [],
@@ -104,6 +112,11 @@ public sealed class WorkspaceLayoutTests
         }
         """;
         Assert.False(WorkspaceLayoutSerializer.TryDeserialize(invalid, out _));
+
+        var legacyProperty = WorkspaceLayoutSerializer.Serialize(currentWorkspace)
+            .TrimEnd()[..^1] + ",\"floatingWindows\":[]}";
+        Assert.False(WorkspaceLayoutSerializer.TryDeserialize(legacyProperty, out _));
+
     }
 
     [Fact]
@@ -111,11 +124,13 @@ public sealed class WorkspaceLayoutTests
     {
         var manager = new WorkspaceDockManager();
         manager.RegisterPanel(new WorkspacePanelDescriptor(
-            "merd.core.toolbar", "Toolbar", WorkspacePanelKind.Toolbar, WorkspaceDockPlacement.Top));
+                "merd.core.toolbar", "Toolbar", WorkspaceDockPlacement.Top, true,
+                Capabilities: WorkspacePanelCapabilities.IsRequired));
         manager.RegisterPanel(new WorkspacePanelDescriptor(
-            "merd.core.editor", "Editor", WorkspacePanelKind.Editor, WorkspaceDockPlacement.Center));
+            "merd.core.editor", "Editor", WorkspaceDockPlacement.Center, true,
+            Capabilities: WorkspacePanelCapabilities.IsRequired));
         manager.RegisterPanel(new WorkspacePanelDescriptor(
-            "test.tool", "Tool", WorkspacePanelKind.Tool, WorkspaceDockPlacement.Right));
+            "test.tool", "Tool", WorkspaceDockPlacement.Right));
 
         var layout = manager.Initialize();
         Assert.True(layout.ContainsPanel("test.tool"));
