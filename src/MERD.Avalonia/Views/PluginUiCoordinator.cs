@@ -34,7 +34,7 @@ internal sealed class PluginUiCoordinator(
     MerdPluginUiContributionCatalog uiContributions,
     IErrorHandler errors,
     DesktopExportCoordinator exports,
-    ToolPanelManager panels,
+    WorkspacePanelManager panels,
     IDocumentStateCoordinator stateCoordinator,
     Action focusEditor,
     Action<string> setStatus) : IDisposable

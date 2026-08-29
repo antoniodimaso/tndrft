@@ -13,7 +13,7 @@ namespace MERD.Avalonia.Views;
 internal sealed class MainWindowCommandCoordinator : IDisposable
 {
     private readonly Window _owner;
-    private readonly ToolPanelManager _toolPanels;
+    private readonly WorkspacePanelManager _toolPanels;
     private readonly PluginUiCoordinator _pluginUi;
     private readonly IMerdToolPanelService _toolPanelRequests;
     private readonly IMerdPluginCatalog _pluginCatalog;
@@ -23,7 +23,7 @@ internal sealed class MainWindowCommandCoordinator : IDisposable
 
     public MainWindowCommandCoordinator(
         Window owner,
-        ToolPanelManager toolPanels,
+        WorkspacePanelManager toolPanels,
         PluginUiCoordinator pluginUi,
         IMerdToolPanelService toolPanelRequests,
         IMerdPluginCatalog pluginCatalog,

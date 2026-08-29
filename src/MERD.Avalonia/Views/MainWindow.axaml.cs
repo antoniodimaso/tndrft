@@ -24,7 +24,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private readonly NativeWebEditorGateway _editorGateway;
     private readonly IEmbeddedWebAssetProvider _webAssets;
     private readonly DesktopDocumentRecoveryCoordinator _documentRecovery;
-    private readonly ToolPanelManager _toolPanels;
+    private readonly WorkspacePanelManager _toolPanels;
     private readonly IReadOnlyMerdPluginRegistry _plugins;
     private readonly PluginUiCoordinator _pluginUi;
     private readonly MainWindowLifecycleCoordinator _lifecycle;
@@ -59,31 +59,16 @@ public sealed partial class MainWindow : Window, IDisposable
             dependencies.DocumentOperations,
             () => _viewModel.IsBusy);
         DataContext = _viewModel;
+        ToolbarPanel.DataContext = _viewModel;
+        EditorSurface.DataContext = _viewModel;
 
-        _toolPanels = new ToolPanelManager(
-            this,
-            LeftToolHost,
-            TopToolHost,
-            RightToolHost,
-            BottomToolHost,
-            HiddenToolPanelParking,
-            WorkspaceGrid.ColumnDefinitions[0],
-            WorkspaceGrid.ColumnDefinitions[1],
-            WorkspaceGrid.ColumnDefinitions[3],
-            WorkspaceGrid.ColumnDefinitions[4],
-            WorkspaceGrid.RowDefinitions[0],
-            WorkspaceGrid.RowDefinitions[1],
-            WorkspaceGrid.RowDefinitions[3],
-            WorkspaceGrid.RowDefinitions[4],
-            _errors);
         (ToolbarPanel.Parent as Panel)?.Children.Remove(ToolbarPanel);
-        _toolPanels.Register(
-            "merd.core.toolbar",
-            "Toolbar",
-            ToolbarPanel,
-            new EmptyPanelLifetime(),
-            ToolPanelPlacement.Top,
-            54);
+        (EditorSurface.Parent as Panel)?.Children.Remove(EditorSurface);
+        (WorkspaceGrid.Parent as Panel)?.Children.Remove(WorkspaceGrid);
+        (HiddenToolPanelParking.Parent as Panel)?.Children.Remove(HiddenToolPanelParking);
+        _toolPanels = new WorkspacePanelManager(WorkspaceHost, _errors);
+        _toolPanels.RegisterToolbar(ToolbarPanel, new EmptyPanelLifetime());
+        _toolPanels.RegisterEditor(EditorSurface, new EmptyPanelLifetime());
         _lifecycle = new MainWindowLifecycleCoordinator(
             _errors,
             new EmergencyRecoveryWriter(
