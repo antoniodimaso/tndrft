@@ -5,6 +5,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.Themes.Fluent;
 using Avalonia.VisualTree;
+using Dock.Avalonia.Controls;
 using Dock.Avalonia.Themes.Fluent;
 using MERD.Avalonia.Docking;
 
@@ -216,6 +217,24 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
                 "The workspace did not create a native floating window for a detached panel. "
                 + $"TopLevel={floatingTopLevel.GetType().FullName}, "
                 + $"sameAsMain={ReferenceEquals(floatingTopLevel, _desktop?.MainWindow)}.");
+            return;
+        }
+
+        var fixedEditor = _workspace!
+            .GetVisualDescendants()
+            .OfType<DocumentControl>()
+            .FirstOrDefault(control => control.Classes.Contains("merd-fixed-editor"));
+        var editorTabStrip = fixedEditor?
+            .GetVisualDescendants()
+            .OfType<DocumentTabStrip>()
+            .FirstOrDefault();
+        if (fixedEditor is null || editorTabStrip is null || editorTabStrip.IsVisible)
+        {
+            Finish(
+                "The fixed editor still exposes Dock's redundant document title bar. "
+                + $"editorFound={fixedEditor is not null}, "
+                + $"tabStripFound={editorTabStrip is not null}, "
+                + $"tabStripVisible={editorTabStrip?.IsVisible}.");
             return;
         }
 

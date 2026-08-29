@@ -1,6 +1,9 @@
 using System.Collections.Immutable;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Dock.Avalonia.Controls;
 using Dock.Model.Controls;
 using Dock.Model.Core;
 using Dock.Model.Mvvm;
@@ -151,6 +154,9 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         _factory.InitLayout(_root);
         DockSurface.Factory = _factory;
         DockSurface.Layout = _root;
+        DockSurface.LayoutUpdated -= OnDockSurfaceLayoutUpdated;
+        DockSurface.LayoutUpdated += OnDockSurfaceLayoutUpdated;
+        Dispatcher.UIThread.Post(() => ConfigureFixedEditorChrome(), DispatcherPriority.Loaded);
         SubscribeToDockEvents();
         RestoreFloatingWindows(layout, dockedPanelIds);
         foreach (var panel in _panels.Values.Where(panel => IsPanelVisible(panel.Descriptor.PanelId)))
@@ -160,6 +166,45 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         }
         _restoring = false;
         PersistLayout();
+    }
+
+    private void OnDockSurfaceLayoutUpdated(object? sender, EventArgs args)
+    {
+        if (ConfigureFixedEditorChrome())
+        {
+            DockSurface.LayoutUpdated -= OnDockSurfaceLayoutUpdated;
+        }
+    }
+
+    private bool ConfigureFixedEditorChrome()
+    {
+        if (_documentDock is null)
+        {
+            return false;
+        }
+
+        var editorControl = DockSurface
+            .GetVisualDescendants()
+            .OfType<DocumentControl>()
+            .FirstOrDefault(control =>
+                control.DataContext is IDocumentDock dock
+                && string.Equals(dock.Id, _documentDock.Id, StringComparison.Ordinal));
+        if (editorControl is null)
+        {
+            return false;
+        }
+
+        editorControl.Classes.Add("merd-fixed-editor");
+        editorControl.Resources["DockDocumentControlTabStripVisible"] = false;
+        var tabStrip = editorControl
+            .GetVisualDescendants()
+            .OfType<DocumentTabStrip>()
+            .FirstOrDefault();
+        if (tabStrip is not null)
+        {
+            tabStrip.IsVisible = false;
+        }
+        return tabStrip is not null;
     }
 
     public bool IsPanelVisible(string panelId)
@@ -861,6 +906,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        DockSurface.LayoutUpdated -= OnDockSurfaceLayoutUpdated;
         foreach (var scope in _reparentingScopes.Values)
         {
             try

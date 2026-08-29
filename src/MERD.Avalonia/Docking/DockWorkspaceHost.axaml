@@ -3,6 +3,12 @@
              xmlns:dock="using:Dock.Avalonia.Controls"
              xmlns:dockModels="using:Dock.Model.Mvvm.Controls"
              x:Class="MERD.Avalonia.Docking.DockWorkspaceHost">
+  <UserControl.Resources>
+    <x:Double x:Key="DockHeaderHeight">22</x:Double>
+    <x:Double x:Key="DockFontSizeNormal">11</x:Double>
+    <Thickness x:Key="DockToolChromeHeaderMargin">6,0</Thickness>
+    <Thickness x:Key="DockToolChromeTitleMargin">0,2,6,2</Thickness>
+  </UserControl.Resources>
   <UserControl.DataTemplates>
     <DataTemplate DataType="dockModels:Document">
       <ContentControl Content="{Binding Context}" />

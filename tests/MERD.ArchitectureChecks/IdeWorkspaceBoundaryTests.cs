@@ -37,20 +37,21 @@ public sealed class IdeWorkspaceBoundaryTests
             root, "src", "MERD.Avalonia", "Views", "MainWindow.axaml"));
         var host = File.ReadAllText(Path.Combine(
             root, "src", "MERD.Avalonia", "Docking", "DockWorkspaceHost.axaml.cs"));
+        var hostView = File.ReadAllText(Path.Combine(
+            root, "src", "MERD.Avalonia", "Docking", "DockWorkspaceHost.axaml"));
 
         Assert.Contains("DockWorkspaceHost", mainWindow, StringComparison.Ordinal);
         Assert.DoesNotContain("ToolPanelHost", mainWindow, StringComparison.Ordinal);
         Assert.DoesNotContain("WorkspaceGrid", mainWindow, StringComparison.Ordinal);
-        Assert.Contains("IsDockingEnabled=\"True\"", File.ReadAllText(Path.Combine(
-            root, "src", "MERD.Avalonia", "Docking", "DockWorkspaceHost.axaml")), StringComparison.Ordinal);
-        Assert.Contains("InitializeFactory=\"True\"", File.ReadAllText(Path.Combine(
-            root, "src", "MERD.Avalonia", "Docking", "DockWorkspaceHost.axaml")), StringComparison.Ordinal);
-        Assert.Contains("EnableManagedWindowLayer=\"False\"", File.ReadAllText(Path.Combine(
-            root, "src", "MERD.Avalonia", "Docking", "DockWorkspaceHost.axaml")), StringComparison.Ordinal);
-        Assert.Contains("DataType=\"dockModels:Document\"", File.ReadAllText(Path.Combine(
-            root, "src", "MERD.Avalonia", "Docking", "DockWorkspaceHost.axaml")), StringComparison.Ordinal);
-        Assert.Contains("DataType=\"dockModels:Tool\"", File.ReadAllText(Path.Combine(
-            root, "src", "MERD.Avalonia", "Docking", "DockWorkspaceHost.axaml")), StringComparison.Ordinal);
+        Assert.Contains("IsDockingEnabled=\"True\"", hostView, StringComparison.Ordinal);
+        Assert.Contains("InitializeFactory=\"True\"", hostView, StringComparison.Ordinal);
+        Assert.Contains("EnableManagedWindowLayer=\"False\"", hostView, StringComparison.Ordinal);
+        Assert.Contains("DataType=\"dockModels:Document\"", hostView, StringComparison.Ordinal);
+        Assert.Contains("DataType=\"dockModels:Tool\"", hostView, StringComparison.Ordinal);
+        Assert.Contains("x:Key=\"DockFontSizeNormal\">11", hostView, StringComparison.Ordinal);
+        Assert.Contains("x:Key=\"DockToolChromeTitleMargin\">0,2,6,2", hostView, StringComparison.Ordinal);
+        Assert.Contains("DockSurface.LayoutUpdated += OnDockSurfaceLayoutUpdated", host, StringComparison.Ordinal);
+        Assert.Contains("editorControl.Resources[\"DockDocumentControlTabStripVisible\"] = false", host, StringComparison.Ordinal);
         Assert.Contains("new Func<IServiceProvider, object>(_ => panel.Content)", host, StringComparison.Ordinal);
         Assert.Contains("documentContent.Content = contentFactory", host, StringComparison.Ordinal);
         Assert.Contains("toolContent.Content = contentFactory", host, StringComparison.Ordinal);
