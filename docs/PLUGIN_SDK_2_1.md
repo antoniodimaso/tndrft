@@ -28,6 +28,18 @@ methods accept cancellation and every result carries the document revision.
 Plug-ins must treat a result as a snapshot: if a later event reports another
 revision, discard the old result and read again.
 
+Change events also provide optional filtering helpers:
+
+```csharp
+if (!changes.AffectsPage(pageId)) return;
+if (!changes.AffectsContent(contentId)) return;
+if (!changes.AffectsPluginState(context.PluginId, "settings")) return;
+```
+
+These helpers are conservative for whole-document and structural changes. They
+allow a plug-in to avoid rebuilding a page-local projection for unrelated asset,
+content, or plug-in-state changes without depending on MERD's persistence layer.
+
 The capability is deliberately separate from the existing full-snapshot
 contract. Plug-ins must not access SQLite, the `.merd` file, append-only
 records, or any other internal storage detail.

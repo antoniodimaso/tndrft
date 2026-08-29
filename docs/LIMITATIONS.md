@@ -4,6 +4,7 @@
 - External plug-ins run in the MERD process with the current user's permissions. Install only trusted packages.
 - The first save of a v11 package is a complete v11-to-v12 conversion. Later v12 saves append changed page/metadata records, while compaction periodically rewrites a clean package. Full legacy snapshots and exports still materialize the complete document by design.
 - The editor bridge transfers bounded snapshots rather than document operations. Asset data is chunked and converted to blob URLs in the web runtime.
+- The editor still transfers a complete changed page to the WebView. Navigation avoids that snapshot request for a clean page and reuses recent page payloads, but the first load of a page remains proportional to its content size.
 - Markdown and PDF cannot represent every MERD or plug-in feature. MERD reports known losses before export.
 - Automated tests exercise the bridge components, but full WebView lifecycle testing remains platform-dependent.
 

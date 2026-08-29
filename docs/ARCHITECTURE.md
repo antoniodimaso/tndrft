@@ -44,6 +44,14 @@ The Avalonia bridge accepts only the packaged editor origin and blocks other nav
 
 Transport coordination, message routing, transfer/replay, structural mapping, plug-in-content mapping, style mapping, export flow, and plug-in UI composition are separated into dedicated components. Unsupported or malformed editor content is rejected before the domain page is changed.
 
+Navigation uses an explicit editor synchronization state. A clean WebView is not
+asked for a full snapshot when the user only changes page selection; unknown state
+remains conservative and pending state is flushed before navigation. Page payloads
+are retained in a bounded eight-entry LRU keyed by immutable page identity and
+mapping version, while project assets already transferred to the current WebView
+are reused by content hash. Both caches are invalidated when their dependencies
+change or the WebView is recreated.
+
 ## Plug-ins
 
 Plug-ins register declared capabilities through the SDK. SDK 2.0 uses the same immutable
@@ -62,6 +70,12 @@ unavailability is not a validation failure.
 ## Operations and diagnostics
 
 Application I/O does not depend on the caller synchronization context. Session mutations are dispatched explicitly by the desktop host. Recoverable operations return structured results; unexpected programming errors trigger diagnostic logging and emergency recovery instead of being silently consumed.
+
+Document change sets expose dependency helpers for host components and plug-ins.
+Workspace commits use a page-only SQLite update when the change set proves that
+structure, plug-in state, and assets are unaffected; broader changes retain the
+complete transactional replacement path. The publisher coalesces pending
+revisions and does not republish an already published revision for the same path.
 
 Diagnostics are structured JSON Lines with bounded retention and path redaction. Cache and recovery data have size, age, and version policies.
 
