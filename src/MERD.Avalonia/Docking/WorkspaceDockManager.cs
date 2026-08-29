@@ -31,20 +31,30 @@ public sealed class WorkspaceDockManager
     public WorkspaceLayoutState Initialize(string? persistedLayout = null)
     {
         var defaults = WorkspaceLayoutState.CreateDefault(_registeredPanels.Values);
-        if (persistedLayout is null || !WorkspaceLayoutSerializer.TryDeserialize(persistedLayout, out var saved) || saved is null)
+        if (persistedLayout is null
+            || !WorkspaceLayoutSerializer.TryDeserialize(persistedLayout, out var saved)
+            || saved is null)
         {
             _layout = defaults;
             return _layout;
         }
 
+        return Initialize(saved);
+    }
+
+    public WorkspaceLayoutState Initialize(WorkspaceLayoutState persistedLayout)
+    {
+        ArgumentNullException.ThrowIfNull(persistedLayout);
+        var defaults = WorkspaceLayoutState.CreateDefault(_registeredPanels.Values);
+
         var knownPanels = _registeredPanels.Keys.ToHashSet(StringComparer.Ordinal);
-        var compatible = saved with
+        var compatible = persistedLayout with
         {
-            Panels = saved.Panels
+            Panels = persistedLayout.Panels
                 .Where(panel => knownPanels.Contains(panel.PanelId))
                 .Select(panel => panel with
                 {
-                    IsVisible = panel.IsVisible && ContainsPanel(saved.Root, panel.PanelId),
+                    IsVisible = panel.IsVisible,
                     LastDockedPlacement = panel.LastDockedPlacement == WorkspaceDockPlacement.Hidden
                         ? panel.DefaultPlacement
                         : panel.LastDockedPlacement
@@ -112,6 +122,30 @@ public sealed class WorkspaceDockManager
         };
     }
 
+    public void SetPanelDockedPlacement(
+        string panelId,
+        WorkspaceDockPlacement placement)
+    {
+        EnsureKnownPanel(panelId);
+        if (placement is not (WorkspaceDockPlacement.Left
+            or WorkspaceDockPlacement.Right
+            or WorkspaceDockPlacement.Top
+            or WorkspaceDockPlacement.Bottom
+            or WorkspaceDockPlacement.Center))
+        {
+            throw new ArgumentOutOfRangeException(nameof(placement));
+        }
+        if (_layout is null) throw new InvalidOperationException("Workspace has not been initialized.");
+        _layout = _layout with
+        {
+            Panels = _layout.Panels
+                .Select(panel => panel.PanelId == panelId
+                    ? panel with { LastDockedPlacement = placement }
+                    : panel)
+                .ToImmutableArray()
+        };
+    }
+
     private static bool ContainsPanel(WorkspaceLayoutNode node, string panelId)
         => node switch
         {
@@ -119,4 +153,5 @@ public sealed class WorkspaceDockManager
             WorkspaceSplitNode split => split.Children.Any(child => ContainsPanel(child, panelId)),
             _ => false
         };
+
 }

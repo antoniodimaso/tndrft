@@ -10,6 +10,7 @@ internal sealed class PageTabController : IDisposable
     private readonly DocumentSession _session;
     private readonly WorkspaceNavigator _navigator;
     private readonly PageTabWorkspace _view;
+    private readonly WorkspacePageTabsStore _tabStore = new();
     private readonly List<PageTabItem> _tabs = [];
     private Guid? _documentId;
     private bool _disposed;
@@ -30,6 +31,7 @@ internal sealed class PageTabController : IDisposable
         _view.TabActivated += OnTabActivated;
         _view.TabClosed += OnTabClosed;
         _view.TabReordered += OnTabReordered;
+        LoadSavedTabs();
         Refresh();
     }
 
@@ -46,6 +48,7 @@ internal sealed class PageTabController : IDisposable
             EnsureTab(pageNodeId);
         }
         Render(e.IsPage ? e.NodeId : null);
+        SaveTabs();
     }
 
     private async void OnTabActivated(object? sender, PageTabActivatedEventArgs e)
@@ -60,6 +63,7 @@ internal sealed class PageTabController : IDisposable
         if (!wasActive)
         {
             Render();
+            SaveTabs();
             return;
         }
 
@@ -68,19 +72,34 @@ internal sealed class PageTabController : IDisposable
             : _tabs[Math.Min(closedIndex, _tabs.Count - 1)].PageNodeId;
         await _navigator.NavigateAsync(replacement).ConfigureAwait(true);
         Render(replacement);
+        SaveTabs();
     }
 
     private void OnTabReordered(object? sender, PageTabReorderedEventArgs e)
-        => Render();
-
-    private void OnProjectChanged(object? sender, EventArgs e)
     {
+        Render();
+        SaveTabs();
+    }
+
+    private async void OnProjectChanged(object? sender, EventArgs e)
+    {
+        SaveTabs();
         _tabs.Clear();
         _documentId = _session.Snapshot.DocumentId;
         Render();
+        var activePageId = LoadSavedTabs();
+        Render(activePageId);
+        if (activePageId is { } pageId)
+        {
+            await _navigator.NavigateAsync(pageId).ConfigureAwait(true);
+        }
     }
 
-    private void OnStructureChanged(object? sender, EventArgs e) => Refresh();
+    private void OnStructureChanged(object? sender, EventArgs e)
+    {
+        Refresh();
+        SaveTabs();
+    }
 
     private void Refresh()
     {
@@ -95,6 +114,32 @@ internal sealed class PageTabController : IDisposable
             EnsureTab(selectedPageId);
         }
         Render(_navigator.IsPageSelected ? _navigator.SelectedNodeId : null);
+    }
+
+    private Guid? LoadSavedTabs()
+    {
+        if (_documentId is not { } documentId) return null;
+        var saved = _tabStore.Load(documentId);
+        if (saved is null) return null;
+        foreach (var pageNodeId in saved.PageNodeIds)
+        {
+            EnsureTab(pageNodeId);
+        }
+        return saved.ActivePageNodeId is { } activePageId
+            && _tabs.Any(tab => tab.PageNodeId == activePageId)
+            ? activePageId
+            : null;
+    }
+
+    private void SaveTabs()
+    {
+        if (_documentId is not { } documentId) return;
+        _tabStore.Save(
+            documentId,
+            _tabs
+                .Where(tab => tab.PageNodeId is not null)
+                .Select(tab => tab.PageNodeId!.Value),
+            _navigator.IsPageSelected ? _navigator.SelectedNodeId : null);
     }
 
     private void EnsureTab(Guid pageNodeId)
@@ -142,5 +187,6 @@ internal sealed class PageTabController : IDisposable
         _view.TabActivated -= OnTabActivated;
         _view.TabClosed -= OnTabClosed;
         _view.TabReordered -= OnTabReordered;
+        SaveTabs();
     }
 }
