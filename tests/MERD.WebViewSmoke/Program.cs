@@ -6,8 +6,10 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.Themes.Fluent;
 using Avalonia.VisualTree;
+using System.Runtime.InteropServices;
 using Dock.Avalonia.Controls;
 using Dock.Avalonia.Themes.Fluent;
+using Dock.Settings;
 using MERD.Application.Abstractions;
 using MERD.Avalonia.Docking;
 
@@ -193,6 +195,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
             Width = 1200,
             Height = 720,
             ShowInTaskbar = false,
+            Topmost = true,
             Content = _workspace
         };
         desktop.MainWindow = window;
@@ -257,6 +260,8 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
                 return;
             }
             if (!await VerifyPanelActionsAsync()) return;
+            if (!VerifyDockInteractionSurface()) return;
+            if (!await VerifyPanelDragGestureAsync()) return;
 
             _workspace.Show("test.right");
             if (!_workspace.IsPanelVisible("test.right"))
@@ -343,6 +348,200 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
             return false;
         }
         return true;
+    }
+
+    private bool VerifyDockInteractionSurface()
+    {
+        var workspace = _workspace!;
+        var headers = workspace.GetVisualDescendants()
+            .OfType<WorkspacePanelHeader>()
+            .ToArray();
+        var toolHeader = headers.FirstOrDefault(header =>
+            string.Equals(header.Tag as string, "test.tool", StringComparison.Ordinal));
+        if (toolHeader is null)
+        {
+            Finish("The shared panel header was not created for a movable panel.");
+            return false;
+        }
+        var dragSurface = toolHeader.GetVisualDescendants()
+            .OfType<Border>()
+            .FirstOrDefault(border => border.Name == "PART_HeaderBorder");
+        if (dragSurface is null
+            || !DockProperties.GetIsDragArea(dragSurface)
+            || !DockProperties.GetIsDragEnabled(dragSurface))
+        {
+            Finish("The shared panel header did not expose a real Dock drag surface.");
+            return false;
+        }
+
+        var headerTabStrips = workspace.GetVisualDescendants()
+            .OfType<ToolTabStrip>()
+            .ToArray();
+        if (headerTabStrips.Length != headers.Length
+            || headerTabStrips.Any(strip => strip.FindAncestorOfType<WorkspacePanelHeader>() is null))
+        {
+            Finish("A panel rendered a duplicate ToolTabStrip outside the shared header.");
+            return false;
+        }
+
+        var dropTarget = workspace.GetVisualDescendants()
+            .OfType<Border>()
+            .FirstOrDefault(border => DockProperties.GetIsDockTarget(border)
+                && DockProperties.GetIsDropArea(border));
+        if (dropTarget is null)
+        {
+            Finish("The panel content did not expose an in-workspace docking target.");
+            return false;
+        }
+        return true;
+    }
+
+    private async Task<bool> VerifyPanelDragGestureAsync()
+    {
+        var workspace = _workspace!;
+        var header = workspace.GetVisualDescendants()
+            .OfType<WorkspacePanelHeader>()
+            .FirstOrDefault(candidate =>
+                string.Equals(candidate.Tag as string, "test.tool", StringComparison.Ordinal));
+        var tab = workspace.GetVisualDescendants()
+            .OfType<ToolTabStripItem>()
+            .FirstOrDefault(candidate => candidate.DataContext is Dock.Model.Core.IDockable
+            {
+                Id: "test.tool"
+            });
+        var dockControl = workspace.GetVisualDescendants().OfType<DockControl>().SingleOrDefault();
+        var toolContent = _toolContent!;
+        if (header is null || tab is null || dockControl is null || tab.Bounds.Width < 20)
+        {
+            Finish("The movable test panel did not expose a usable drag header.");
+            return false;
+        }
+
+        var start = tab.PointToScreen(new Point(tab.Bounds.Width / 2, tab.Bounds.Height / 2));
+        var editor = _webView!;
+        var target = editor.PointToScreen(new Point(
+            Math.Max(editor.Bounds.Width / 2, 1),
+            Math.Max(editor.Bounds.Height / 2, 1)));
+        var before = start;
+        var buttonDown = false;
+        try
+        {
+            if (TopLevel.GetTopLevel(header) is Window owner
+                && owner.TryGetPlatformHandle() is { } platformHandle)
+            {
+                NativeMouse.SetForegroundWindow(platformHandle.Handle);
+                await Task.Delay(100).ConfigureAwait(true);
+            }
+            if (!NativeMouse.SetCursorPos(start.X, start.Y))
+            {
+                Finish("The real drag smoke test could not position the mouse pointer.");
+                return false;
+            }
+            await Task.Delay(80).ConfigureAwait(true);
+            NativeMouse.mouse_event(NativeMouse.LeftDown, 0, 0, 0, UIntPtr.Zero);
+            buttonDown = true;
+            await Task.Delay(40).ConfigureAwait(true);
+            // Tool tabs reorder horizontally while the pointer remains inside
+            // their strip. Moving vertically outside starts Dock's panel drag.
+            NativeMouse.SetCursorPos(start.X + 8, start.Y + 32);
+            await Task.Delay(180).ConfigureAwait(true);
+            if (!dockControl.IsDraggingDock)
+            {
+                Finish("Dragging the shared panel header did not start Dock's real drag operation.");
+                return false;
+            }
+            NativeMouse.SetCursorPos(target.X, target.Y);
+            await Task.Delay(240).ConfigureAwait(true);
+            var rightIndicator = _desktop!.Windows
+                .SelectMany(window => window.GetVisualDescendants())
+                .OfType<Control>()
+                .Where(control => control.Name == "PART_RightSelector"
+                    && control.IsVisible
+                    && control.IsEffectivelyVisible
+                    && control.Bounds.Width > 0
+                    && control.Bounds.Height > 0)
+                .LastOrDefault();
+            if (rightIndicator is null)
+            {
+                Finish("Dock did not display a right-side drop zone during a real panel drag.");
+                return false;
+            }
+            var rightDrop = rightIndicator.PointToScreen(new Point(
+                rightIndicator.Bounds.Width / 2,
+                rightIndicator.Bounds.Height / 2));
+            NativeMouse.SetCursorPos(rightDrop.X, rightDrop.Y);
+            await Task.Delay(180).ConfigureAwait(true);
+            NativeMouse.mouse_event(NativeMouse.LeftUp, 0, 0, 0, UIntPtr.Zero);
+            buttonDown = false;
+            await Task.Delay(500).ConfigureAwait(true);
+        }
+        finally
+        {
+            if (buttonDown)
+            {
+                NativeMouse.mouse_event(NativeMouse.LeftUp, 0, 0, 0, UIntPtr.Zero);
+            }
+        }
+
+        if (!workspace.IsPanelVisible("test.tool") || TopLevel.GetTopLevel(toolContent) is null)
+        {
+            Finish("A real panel drag lost the panel instead of docking it in the workspace.");
+            return false;
+        }
+        var movedTab = workspace.GetVisualDescendants()
+            .OfType<ToolTabStripItem>()
+            .FirstOrDefault(candidate => candidate.DataContext is Dock.Model.Core.IDockable
+            {
+                Id: "test.tool"
+            });
+        if (movedTab is null)
+        {
+            Finish("A real panel drag removed the panel tab from the workspace.");
+            return false;
+        }
+        var after = movedTab.PointToScreen(new Point(movedTab.Bounds.Width / 2, movedTab.Bounds.Height / 2));
+        if (Math.Abs(after.X - before.X) >= 20)
+        {
+            // Continue the remaining WebView/reopen checks from a deterministic
+            // layout after proving that a physical drag changed the Dock graph.
+            workspace.ResetLayout();
+            workspace.Show("test.tool");
+            for (var attempt = 0; attempt < 20
+                 && (TopLevel.GetTopLevel(toolContent) is null
+                     || TopLevel.GetTopLevel(editor) is null);
+                 attempt++)
+            {
+                await Task.Delay(100).ConfigureAwait(true);
+            }
+            if (TopLevel.GetTopLevel(toolContent) is null || TopLevel.GetTopLevel(editor) is null)
+            {
+                Finish("Resetting after a real panel drag did not restore the panel views.");
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static class NativeMouse
+    {
+        public const uint LeftDown = 0x0002;
+        public const uint LeftUp = 0x0004;
+
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool SetCursorPos(int x, int y);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool SetForegroundWindow(IntPtr window);
+
+        [DllImport("user32.dll")]
+        public static extern void mouse_event(
+            uint flags,
+            uint dx,
+            uint dy,
+            uint data,
+            UIntPtr extraInfo);
     }
 
     private async void CheckWorkspaceContent()

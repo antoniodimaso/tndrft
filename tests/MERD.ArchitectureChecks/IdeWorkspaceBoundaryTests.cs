@@ -65,7 +65,7 @@ public sealed class IdeWorkspaceBoundaryTests
         Assert.DoesNotContain("WorkspaceDocument", host, StringComparison.Ordinal);
         Assert.DoesNotContain("IDocumentDock", host, StringComparison.Ordinal);
         Assert.DoesNotContain("DocumentDockControl", host, StringComparison.Ordinal);
-        Assert.Contains("CanDockAsDocument", host, StringComparison.Ordinal);
+        Assert.DoesNotContain("CanDockAsDocument", host, StringComparison.Ordinal);
         Assert.DoesNotContain("SplitToWindow", host, StringComparison.Ordinal);
         Assert.DoesNotContain("WorkspaceFloatingWindowState", host, StringComparison.Ordinal);
         Assert.DoesNotContain("WorkspaceDockPlacement.Floating", host, StringComparison.Ordinal);
