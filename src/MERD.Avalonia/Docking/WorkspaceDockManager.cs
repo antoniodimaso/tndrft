@@ -1,0 +1,122 @@
+using System.Collections.Immutable;
+
+namespace MERD.Avalonia.Docking;
+
+/// <summary>
+/// Host-owned seam between MERD's generic workspace model and the visual docking engine.
+/// Dock.Avalonia is intentionally consumed by the adapter layer only; panels and plugins
+/// exchange descriptors and controls, never Dock model types.
+/// </summary>
+public sealed class WorkspaceDockManager
+{
+    private readonly Dictionary<string, WorkspacePanelDescriptor> _registeredPanels = new(StringComparer.Ordinal);
+    private WorkspaceLayoutState? _layout;
+
+    public WorkspaceDockManager() { }
+
+    public WorkspaceLayoutState? Layout => _layout;
+    public bool IsInitialized => _layout is not null;
+
+    public void RegisterPanel(WorkspacePanelDescriptor descriptor)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(descriptor.PanelId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(descriptor.Title);
+        if (!_registeredPanels.TryAdd(descriptor.PanelId, descriptor))
+        {
+            throw new InvalidOperationException(
+                $"Workspace panel '{descriptor.PanelId}' is already registered.");
+        }
+    }
+
+    public WorkspaceLayoutState Initialize(string? persistedLayout = null)
+    {
+        var defaults = WorkspaceLayoutState.CreateDefault(_registeredPanels.Values);
+        if (persistedLayout is null || !WorkspaceLayoutSerializer.TryDeserialize(persistedLayout, out var saved) || saved is null)
+        {
+            _layout = defaults;
+            return _layout;
+        }
+
+        var knownPanels = _registeredPanels.Keys.ToHashSet(StringComparer.Ordinal);
+        var compatible = saved with
+        {
+            Panels = saved.Panels
+                .Where(panel => knownPanels.Contains(panel.PanelId))
+                .Select(panel => panel with
+                {
+                    IsVisible = panel.IsVisible && ContainsPanel(saved.Root, panel.PanelId),
+                    LastDockedPlacement = panel.LastDockedPlacement == WorkspaceDockPlacement.Hidden
+                        ? panel.DefaultPlacement
+                        : panel.LastDockedPlacement
+                })
+                .ToArray()
+                .ToImmutableArray()
+        };
+        _layout = EnsureRequiredPanels(compatible, defaults);
+        return _layout;
+    }
+
+    public string Serialize()
+    {
+        if (_layout is null) throw new InvalidOperationException("Workspace has not been initialized.");
+        return WorkspaceLayoutSerializer.Serialize(_layout);
+    }
+
+    public void Reset() => _layout = WorkspaceLayoutState.CreateDefault(_registeredPanels.Values);
+
+    public void SetPanelVisibility(string panelId, bool isVisible)
+    {
+        EnsureKnownPanel(panelId);
+        if (_layout is null) throw new InvalidOperationException("Workspace has not been initialized.");
+        _layout = _layout.WithPanelVisibility(panelId, isVisible);
+    }
+
+    public void SetLayout(WorkspaceLayoutState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        var known = _registeredPanels.Keys.ToHashSet(StringComparer.Ordinal);
+        if (state.Panels.Any(panel => !known.Contains(panel.PanelId)))
+        {
+            throw new InvalidDataException("Workspace layout contains an unregistered panel.");
+        }
+        _layout = state;
+    }
+
+    private void EnsureKnownPanel(string panelId)
+    {
+        if (!_registeredPanels.ContainsKey(panelId))
+        {
+            throw new KeyNotFoundException($"Workspace panel '{panelId}' is not registered.");
+        }
+    }
+
+    private WorkspaceLayoutState EnsureRequiredPanels(
+        WorkspaceLayoutState candidate,
+        WorkspaceLayoutState defaults)
+    {
+        var panels = _registeredPanels.Values
+            .Select(descriptor => candidate.Panels.FirstOrDefault(panel => panel.PanelId == descriptor.PanelId)
+                ?? descriptor)
+            .ToArray()
+            .ToImmutableArray();
+        var root = ContainsPanel(candidate.Root, "merd.core.editor")
+            ? candidate.Root
+            : defaults.Root;
+        return candidate with
+        {
+            Root = root,
+            Panels = panels,
+            ActivePanelId = panels.Any(panel => panel.PanelId == candidate.ActivePanelId)
+                ? candidate.ActivePanelId
+                : defaults.ActivePanelId
+        };
+    }
+
+    private static bool ContainsPanel(WorkspaceLayoutNode node, string panelId)
+        => node switch
+        {
+            WorkspaceTabGroupNode tabs => tabs.PanelIds.Contains(panelId, StringComparer.Ordinal),
+            WorkspaceSplitNode split => split.Children.Any(child => ContainsPanel(child, panelId)),
+            _ => false
+        };
+}
