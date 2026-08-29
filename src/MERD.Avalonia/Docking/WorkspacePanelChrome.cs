@@ -133,6 +133,12 @@ public sealed class WorkspacePanelHeader : ContentControl
         PseudoClasses.Set(":dragging", false);
     }
 
+    internal void CancelInteraction()
+    {
+        _pressedPointer?.Capture(null);
+        ResetInteractionState();
+    }
+
 
     private WorkspacePanelHeaderDragEventArgs CreateDragEventArgs(PointerEventArgs e)
     {

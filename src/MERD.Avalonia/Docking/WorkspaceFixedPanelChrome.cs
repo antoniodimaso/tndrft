@@ -59,6 +59,8 @@ internal sealed class WorkspaceFixedPanelChrome : WorkspacePanelChrome
     private void OnDragCompleted(object? sender, WorkspacePanelHeaderDragEventArgs e)
         => DragCompleted?.Invoke(this, e);
 
+    public void CancelDrag() => _header?.CancelInteraction();
+
     public void SetContentCollapsed(bool collapsed)
     {
         _content.IsVisible = !collapsed;

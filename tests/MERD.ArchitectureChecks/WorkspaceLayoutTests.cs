@@ -14,10 +14,13 @@ public sealed class WorkspaceLayoutTests
             new WorkspacePanelDescriptor(
                 "merd.core.toolbar", "Toolbar", WorkspaceDockPlacement.Top, true,
                 Capabilities: WorkspacePanelCapabilities.IsRequired
-                    | WorkspacePanelCapabilities.CanCollapseContent),
+                    | WorkspacePanelCapabilities.CanCollapseContent
+                    | WorkspacePanelCapabilities.CanMoveBetweenWorkspaceEdges),
             new WorkspacePanelDescriptor(
                 "merd.core.editor", "Editor", WorkspaceDockPlacement.Center, true,
-                Capabilities: WorkspacePanelCapabilities.IsRequired),
+                Capabilities: WorkspacePanelCapabilities.IsRequired
+                    | WorkspacePanelCapabilities.CanMove
+                    | WorkspacePanelCapabilities.CanJoinTabGroup),
             new WorkspacePanelDescriptor(
                 "test.tool", "Tool", WorkspaceDockPlacement.Right)
         ]);
@@ -31,11 +34,15 @@ public sealed class WorkspaceLayoutTests
         Assert.True(toolbar.Capabilities.HasFlag(WorkspacePanelCapabilities.IsRequired));
         Assert.True(toolbar.Capabilities.HasFlag(WorkspacePanelCapabilities.CanCollapseContent));
         Assert.False(toolbar.Capabilities.HasFlag(WorkspacePanelCapabilities.CanMove));
+        Assert.True(toolbar.Capabilities.HasFlag(
+            WorkspacePanelCapabilities.CanMoveBetweenWorkspaceEdges));
         Assert.False(toolbar.Capabilities.HasFlag(WorkspacePanelCapabilities.CanHide));
 
         Assert.True(toolbar.IsFixedHostPanel);
         var editor = layout.Panels.Single(panel => panel.PanelId == "merd.core.editor");
-        Assert.True(editor.IsCentralAnchorPanel);
+        Assert.False(editor.IsCentralAnchorPanel);
+        Assert.True(editor.Capabilities.HasFlag(WorkspacePanelCapabilities.CanMove));
+        Assert.True(editor.Capabilities.HasFlag(WorkspacePanelCapabilities.CanJoinTabGroup));
 
         var root = Assert.IsType<WorkspacePanelGroupNode>(layout.Root);
         Assert.Equal("merd.core.editor", Assert.Single(root.PanelIds));
@@ -82,7 +89,7 @@ public sealed class WorkspaceLayoutTests
     }
 
     [Fact]
-    public void SerializerRejectsOldSchemaCorruptLayoutAndInvalidBounds()
+    public void SerializerMigratesPreviousSchemaAndRejectsCorruptLayouts()
     {
         Assert.False(WorkspaceLayoutSerializer.TryDeserialize("{\"merd.core.editor\":{}}", out _));
 
@@ -100,7 +107,8 @@ public sealed class WorkspaceLayoutTests
                 $"\"schemaVersion\": {WorkspaceLayoutState.CurrentSchemaVersion}",
                 $"\"schemaVersion\": {WorkspaceLayoutState.CurrentSchemaVersion - 1}",
                 StringComparison.Ordinal);
-        Assert.False(WorkspaceLayoutSerializer.TryDeserialize(previousWorkspaceSchema, out _));
+        Assert.True(WorkspaceLayoutSerializer.TryDeserialize(previousWorkspaceSchema, out var migrated));
+        Assert.Equal(WorkspaceLayoutState.CurrentSchemaVersion, migrated!.SchemaVersion);
 
         var invalid = """
         {
@@ -117,6 +125,43 @@ public sealed class WorkspaceLayoutTests
             .TrimEnd()[..^1] + ",\"floatingWindows\":[]}";
         Assert.False(WorkspaceLayoutSerializer.TryDeserialize(legacyProperty, out _));
 
+    }
+
+    [Fact]
+    public void SerializerPreservesAndValidatesHiddenPanelRestoreSlots()
+    {
+        var slot = new WorkspacePanelRestoreSlot(
+            "left.group",
+            1,
+            WorkspaceDockPlacement.Left,
+            0.28,
+            312,
+            640,
+            "merd.core.editor",
+            InsertAfterSibling: false);
+        var state = WorkspaceLayoutState.CreateDefault(
+        [
+            new WorkspacePanelDescriptor(
+                "merd.core.editor", "Editor", WorkspaceDockPlacement.Center, true,
+                Capabilities: WorkspacePanelCapabilities.IsRequired
+                    | WorkspacePanelCapabilities.CanMove
+                    | WorkspacePanelCapabilities.CanJoinTabGroup),
+            new WorkspacePanelDescriptor(
+                "test.tool", "Tool", WorkspaceDockPlacement.Left,
+                RestoreSlot: slot)
+        ]);
+
+        var json = WorkspaceLayoutSerializer.Serialize(state);
+        Assert.True(WorkspaceLayoutSerializer.TryDeserialize(json, out var restored));
+        Assert.Equal(slot, restored!.Panels.Single(panel => panel.PanelId == "test.tool").RestoreSlot);
+
+        var invalid = state with
+        {
+            Panels = state.Panels.Select(panel => panel.PanelId == "test.tool"
+                ? panel with { RestoreSlot = slot with { Width = double.NaN } }
+                : panel).ToImmutableArray()
+        };
+        Assert.Throws<InvalidDataException>(() => WorkspaceLayoutSerializer.Serialize(invalid));
     }
 
     [Fact]
@@ -139,5 +184,33 @@ public sealed class WorkspaceLayoutTests
         Assert.True(manager.Layout!.Panels.Single(panel => panel.PanelId == "test.tool").IsVisible);
         manager.Reset();
         Assert.False(manager.Layout!.Panels.Single(panel => panel.PanelId == "test.tool").IsVisible);
+    }
+
+    [Fact]
+    public void ManagerUsesRegisteredCapabilitiesInsteadOfPersistedCapabilities()
+    {
+        var manager = new WorkspaceDockManager();
+        var registered = new WorkspacePanelDescriptor(
+            "merd.core.editor",
+            "Editor",
+            WorkspaceDockPlacement.Center,
+            true,
+            Capabilities: WorkspacePanelCapabilities.IsRequired
+                | WorkspacePanelCapabilities.CanMove
+                | WorkspacePanelCapabilities.CanJoinTabGroup);
+        manager.RegisterPanel(registered);
+        var persisted = WorkspaceLayoutState.CreateDefault(
+        [
+            registered with
+            {
+                Capabilities = WorkspacePanelCapabilities.CanHide
+                    | WorkspacePanelCapabilities.CanClose
+            }
+        ]);
+
+        var restored = manager.Initialize(persisted);
+        var editor = Assert.Single(restored.Panels);
+        Assert.Equal(registered.Capabilities, editor.Capabilities);
+        Assert.False(editor.Capabilities.HasFlag(WorkspacePanelCapabilities.CanClose));
     }
 }

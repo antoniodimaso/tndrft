@@ -43,6 +43,8 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
     private Control? _toolbarContent;
     private Control? _toolContent;
     private Control? _rightContent;
+    private Control? _tabbedContent;
+    private double _leftWidthBeforeHide;
     private IClassicDesktopStyleApplicationLifetime? _desktop;
     private string? _layoutPath;
 
@@ -83,6 +85,11 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
             Background = Brushes.White,
             Child = new TextBlock { Text = "Right tool content" }
         };
+        _tabbedContent = new Border
+        {
+            Background = Brushes.White,
+            Child = new TextBlock { Text = "Tabbed tool content" }
+        };
         var editorContent = new Grid
         {
             Children = { _webView }
@@ -112,8 +119,26 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
                 WorkspaceDockPlacement.Center,
                 240,
                 160,
-                WorkspacePanelCapabilities.IsRequired),
+                WorkspacePanelCapabilities.IsRequired
+                    | WorkspacePanelCapabilities.CanMove
+                    | WorkspacePanelCapabilities.CanJoinTabGroup),
             editorContent,
+            new NoopLifetime());
+        _workspace.Register(
+            new WorkspacePanelDescriptor(
+                "test.tabbed",
+                "Tabbed test tool",
+                WorkspaceDockPlacement.Center,
+                false,
+                0.3,
+                WorkspaceDockPlacement.Center,
+                160,
+                120,
+                WorkspacePanelCapabilities.CanMove
+                    | WorkspacePanelCapabilities.CanHide
+                    | WorkspacePanelCapabilities.CanClose
+                    | WorkspacePanelCapabilities.CanJoinTabGroup),
+            _tabbedContent,
             new NoopLifetime());
         _workspace.Register(
             new WorkspacePanelDescriptor(
@@ -152,13 +177,22 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         var window = new Window
         {
             Title = "MERD workspace and WebView smoke test",
-            Width = 640,
-            Height = 480,
+            // Keep a realistic desktop viewport after exercising simultaneous
+            // left and right panel splits. WebView2 defers native-controller
+            // creation when its host is squeezed below a viable surface.
+            Width = 1200,
+            Height = 720,
             ShowInTaskbar = false,
             Content = _workspace
         };
         desktop.MainWindow = window;
         window.Show();
+
+        // Match MERD's real lifecycle: assigning Source initiates native
+        // controller creation; AdapterCreated is an observation, not the trigger.
+        _webView.Source = new Uri(
+            Path.Combine(AppContext.BaseDirectory, "editor", "index.html"),
+            UriKind.Absolute);
 
         Dispatcher.UIThread.Post(ExerciseWorkspacePanels, DispatcherPriority.Loaded);
 
@@ -179,8 +213,12 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
 
             var toolbar = _toolbarContent!;
             var webView = _webView!;
-            for (var attempt = 0; attempt < 20
-                 && (toolbar.Bounds.Height == 0 || webView.Bounds.Width == 0 || webView.Bounds.Height == 0);
+            for (var attempt = 0; attempt < 50
+                 && (toolbar.Bounds.Height == 0
+                     || webView.Bounds.Width == 0
+                     || webView.Bounds.Height == 0
+                     || !_adapterCreated
+                     || !_navigationCompleted);
                  attempt++)
             {
                 await Task.Delay(100).ConfigureAwait(true);
@@ -216,6 +254,16 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
                 return;
             }
 
+            _workspace.Show("test.tabbed");
+            if (!_workspace.IsPanelVisible("test.tabbed"))
+            {
+                Finish("The workspace did not add a panel to the Editor tab group.");
+                return;
+            }
+            _workspace.Hide("test.tabbed");
+
+            await Task.Delay(200).ConfigureAwait(true);
+            _leftWidthBeforeHide = _toolContent!.Bounds.Width;
             _workspace.Hide("test.tool");
             _workspace.Show("test.tool");
             Dispatcher.UIThread.Post(CheckWorkspaceContent, DispatcherPriority.Loaded);
@@ -281,6 +329,13 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
             Finish("The workspace could not reopen a hidden panel.");
             return;
         }
+        if (Math.Abs(_toolContent!.Bounds.Width - _leftWidthBeforeHide) > 8)
+        {
+            Finish(
+                "The workspace did not restore a hidden panel at its previous width. "
+                + $"before={_leftWidthBeforeHide}, after={_toolContent.Bounds.Width}.");
+            return;
+        }
         _workspace!.Hide("test.tool");
         _workspace.Hide("test.right");
         FinishIfComplete();
@@ -289,9 +344,6 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
     private void OnAdapterCreated(object? sender, EventArgs args)
     {
         _adapterCreated = true;
-        var editorPath = Path.Combine(AppContext.BaseDirectory, "editor", "index.html");
-        // Exercise the same navigation path used by MERD's editor lifecycle.
-        _webView!.Source = new Uri(editorPath, UriKind.Absolute);
     }
 
     private async void OnNavigationCompleted(object? sender, WebViewNavigationCompletedEventArgs args)

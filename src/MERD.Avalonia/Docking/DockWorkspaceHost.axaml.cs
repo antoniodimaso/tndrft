@@ -41,6 +41,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
     private bool _dockMutationInProgress;
     private WorkspaceLayoutState? _dragSnapshot;
     private string? _dragPanelId;
+    private WorkspacePanelRegistration? _fixedDragPanel;
     private bool _disposed;
 
     public DockWorkspaceHost()
@@ -794,7 +795,17 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
 
     private void OnWorkspaceKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Escape || _dragPanelId is null) return;
+        if (e.Key != Key.Escape) return;
+        if (_fixedDragPanel is { } fixedPanel)
+        {
+            fixedPanel.FixedChrome?.CancelDrag();
+            _fixedDragPanel = null;
+            TopEdgeDropZone.IsVisible = false;
+            BottomEdgeDropZone.IsVisible = false;
+            e.Handled = true;
+            return;
+        }
+        if (_dragPanelId is null) return;
         e.Handled = true;
         RollbackActiveDrag();
     }
@@ -1451,6 +1462,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
     {
         if (!panel.Descriptor.Capabilities.HasFlag(
                 WorkspacePanelCapabilities.CanMoveBetweenWorkspaceEdges)) return;
+        _fixedDragPanel = panel;
         TopEdgeDropZone.IsVisible = true;
         BottomEdgeDropZone.IsVisible = true;
     }
@@ -1461,6 +1473,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
     {
         TopEdgeDropZone.IsVisible = false;
         BottomEdgeDropZone.IsVisible = false;
+        _fixedDragPanel = null;
         if (!panel.Descriptor.Capabilities.HasFlag(
                 WorkspacePanelCapabilities.CanMoveBetweenWorkspaceEdges)
             || TopLevel.GetTopLevel(this) is not { } topLevel)
@@ -1470,10 +1483,14 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
 
         var local = topLevel.TranslatePoint(topLevel.PointToClient(screenPosition), this);
         if (local is not { } point) return;
-        var placement = point.Y <= Bounds.Height / 2
+        var dropZoneHeight = Math.Max(TopEdgeDropZone.Bounds.Height, 52);
+        var placement = point.Y <= dropZoneHeight
             ? WorkspaceDockPlacement.Top
-            : WorkspaceDockPlacement.Bottom;
-        MoveFixedPanel(panel, placement);
+            : point.Y >= Bounds.Height - dropZoneHeight
+                ? WorkspaceDockPlacement.Bottom
+                : (WorkspaceDockPlacement?)null;
+        if (placement is null) return;
+        MoveFixedPanel(panel, placement.Value);
     }
 
     private void MoveFixedPanel(
