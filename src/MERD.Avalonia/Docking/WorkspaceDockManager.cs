@@ -62,7 +62,8 @@ public sealed class WorkspaceDockManager
                             ? descriptor.DefaultPlacement
                             : saved.LastDockedPlacement,
                         IsContentCollapsed = saved.IsContentCollapsed,
-                        RestoreSlot = saved.RestoreSlot
+                        RestoreSlot = saved.RestoreSlot,
+                        ExpandedProportion = saved.ExpandedProportion
                     };
                 })
                 .ToImmutableArray()

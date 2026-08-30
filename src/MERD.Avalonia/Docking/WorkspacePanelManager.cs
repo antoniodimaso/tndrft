@@ -60,7 +60,8 @@ public sealed class WorkspacePanelManager : IDisposable
             ToPlacement(defaultPlacement),
             isHorizontalDock ? 160 : Math.Max(defaultSize, 160),
             isHorizontalDock ? Math.Max(defaultSize, 42) : 120,
-            capabilities);
+            capabilities,
+            ExpandedProportion: Math.Max(proportion, 0.01));
         RegisterDescriptor(descriptor, content, lifetime);
     }
 

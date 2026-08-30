@@ -58,7 +58,8 @@ public sealed class WorkspaceLayoutTests
         var panels = ImmutableArray.Create(
             new WorkspacePanelDescriptor(
                 "merd.core.toolbar", "Toolbar", WorkspaceDockPlacement.Top, true,
-                Capabilities: WorkspacePanelCapabilities.IsRequired),
+                Capabilities: WorkspacePanelCapabilities.IsRequired,
+                ExpandedProportion: 0.12),
             new WorkspacePanelDescriptor(
                 "merd.core.editor", "Editor", WorkspaceDockPlacement.Center, true,
                 Capabilities: WorkspacePanelCapabilities.IsRequired),
@@ -88,6 +89,9 @@ public sealed class WorkspaceLayoutTests
         Assert.Equal(WorkspaceDockOrientation.Horizontal, restoredRoot.Orientation);
         Assert.Equal(2, restoredRoot.Children.Length);
         Assert.Equal("merd.core.toolbar", Assert.IsType<WorkspacePanelGroupNode>(restoredRoot.Children[0]).PanelIds[0]);
+        Assert.Equal(
+            0.12,
+            restored.Panels.Single(panel => panel.PanelId == "merd.core.toolbar").ExpandedProportion);
         Assert.DoesNotContain("floatingWindows", json, StringComparison.OrdinalIgnoreCase);
     }
 

@@ -43,7 +43,8 @@ public sealed record WorkspacePanelDescriptor(
     double MinHeight = 120,
     WorkspacePanelCapabilities Capabilities = WorkspacePanelCapabilities.None,
     bool IsContentCollapsed = false,
-    WorkspacePanelRestoreSlot? RestoreSlot = null)
+    WorkspacePanelRestoreSlot? RestoreSlot = null,
+    double ExpandedProportion = 0)
 {
 }
 
@@ -84,7 +85,7 @@ public sealed record WorkspaceLayoutState(
     ImmutableArray<WorkspacePanelDescriptor> Panels,
     string? ActivePanelId)
 {
-    public const int CurrentSchemaVersion = 7;
+    public const int CurrentSchemaVersion = 8;
 
     /// <summary>
     /// Removes empty structural nodes and duplicate panel references from a

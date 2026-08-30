@@ -28,6 +28,8 @@ namespace MERD.Avalonia.Docking;
 /// </summary>
 public sealed partial class DockWorkspaceHost : UserControl, IDisposable
 {
+    private const double PanelHeaderHeight = 22;
+    private const double CollapsedPanelProportion = 0.01;
     private readonly Dictionary<string, WorkspacePanelRegistration> _panels = new(StringComparer.Ordinal);
     private readonly Factory _factory = new();
     private readonly WorkspaceDockManager _layoutManager = new();
@@ -147,10 +149,15 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
 
         foreach (var panel in _panels.Values)
         {
-            panel.IsContentCollapsed = _layoutManager.Layout?.Panels
-                .FirstOrDefault(candidate => candidate.PanelId == panel.Descriptor.PanelId)
-                ?.IsContentCollapsed
+            var savedPanel = _layoutManager.Layout?.Panels
+                .FirstOrDefault(candidate => candidate.PanelId == panel.Descriptor.PanelId);
+            panel.IsContentCollapsed = savedPanel?.IsContentCollapsed
                 ?? panel.Descriptor.IsContentCollapsed;
+            panel.ExpandedProportion = savedPanel is { ExpandedProportion: > 0 } savedProportion
+                ? SanitizeProportion(savedProportion.ExpandedProportion)
+                : SanitizeProportion(panel.Descriptor.ExpandedProportion > 0
+                    ? panel.Descriptor.ExpandedProportion
+                    : panel.Descriptor.Proportion);
             CreatePanel(panel);
         }
 
@@ -287,6 +294,14 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
             return;
         }
         EnsureInitialized();
+        if (!panel.IsContentCollapsed)
+        {
+            panel.ExpandedProportion = GetPanelProportion(
+                panel,
+                panel.ExpandedProportion > 0
+                    ? panel.ExpandedProportion
+                    : panel.Descriptor.Proportion);
+        }
         panel.IsContentCollapsed = !panel.IsContentCollapsed;
         ApplyPanelPlacement(panel, DeterminePlacement(panel, panel.Descriptor.DefaultPlacement));
         NotifyLayoutChanged();
@@ -325,6 +340,10 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
             foreach (var panel in _panels.Values)
             {
                 panel.IsContentCollapsed = panel.Descriptor.IsContentCollapsed;
+                panel.ExpandedProportion = SanitizeProportion(
+                    panel.Descriptor.ExpandedProportion > 0
+                        ? panel.Descriptor.ExpandedProportion
+                        : panel.Descriptor.Proportion);
                 CreatePanel(panel);
             }
 
@@ -479,10 +498,19 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
                 var visible = IsPanelVisible(panel.Descriptor.PanelId);
                 var placement = DeterminePlacement(panel, saved.LastDockedPlacement);
                 var lastDocked = IsDockedPlacement(placement) ? placement : saved.LastDockedPlacement;
+                var currentProportion = GetPanelProportion(panel, saved.Proportion);
+                var expandedProportion = panel.IsContentCollapsed
+                    ? SanitizeProportion(
+                        saved.ExpandedProportion > 0
+                            ? saved.ExpandedProportion
+                            : panel.ExpandedProportion)
+                    : currentProportion;
                 return saved with
                 {
                     IsVisible = visible,
                     LastDockedPlacement = lastDocked,
+                    Proportion = currentProportion,
+                    ExpandedProportion = expandedProportion,
                     IsContentCollapsed = panel.IsContentCollapsed,
                     RestoreSlot = NormalizeRestoreSlot(panel, saved.RestoreSlot)
                 };
@@ -499,6 +527,15 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
             panels,
             activePanelId);
     }
+
+    private static double GetPanelProportion(
+        WorkspacePanelRegistration panel,
+        double fallback)
+        => panel.IsContentCollapsed
+            ? SanitizeProportion(fallback)
+            : panel.Dockable.Owner is IDock dock
+                ? SanitizeProportion(dock.Proportion)
+                : SanitizeProportion(fallback);
 
     private WorkspaceLayoutNode? CaptureDockNode(
         IDockable dockable,
@@ -1544,8 +1581,73 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         if (panel.Descriptor.Capabilities.HasFlag(WorkspacePanelCapabilities.CanCollapseContent))
         {
             WorkspaceToolbarLayout.Apply(panel.Content, placement);
+            ApplyPanelDockSize(panel, placement);
         }
         panel.Content.IsVisible = !panel.IsContentCollapsed;
+    }
+
+    private static void ApplyPanelDockSize(
+        WorkspacePanelRegistration panel,
+        WorkspaceDockPlacement placement)
+    {
+        if (panel.Dockable.Owner is not IDock dock)
+        {
+            return;
+        }
+
+        var isHorizontal = placement is WorkspaceDockPlacement.Top
+            or WorkspaceDockPlacement.Bottom;
+        if (panel.IsContentCollapsed)
+        {
+            dock.Proportion = CollapsedPanelProportion;
+            dock.CollapsedProportion = CollapsedPanelProportion;
+            panel.Dockable.Proportion = CollapsedPanelProportion;
+            panel.Dockable.CollapsedProportion = CollapsedPanelProportion;
+            SetPanelBounds(dock, isHorizontal, PanelHeaderHeight, PanelHeaderHeight);
+            SetPanelBounds(panel.Dockable, isHorizontal, PanelHeaderHeight, PanelHeaderHeight);
+            return;
+        }
+
+        var expandedProportion = SanitizeProportion(panel.ExpandedProportion);
+        dock.Proportion = expandedProportion;
+        dock.CollapsedProportion = expandedProportion;
+        panel.Dockable.Proportion = expandedProportion;
+        panel.Dockable.CollapsedProportion = expandedProportion;
+        SetPanelBounds(
+            dock,
+            isHorizontal,
+            panel.Descriptor.MinWidth,
+            panel.Descriptor.MinHeight,
+            collapsed: false);
+        SetPanelBounds(
+            panel.Dockable,
+            isHorizontal,
+            panel.Descriptor.MinWidth,
+            panel.Descriptor.MinHeight,
+            collapsed: false);
+    }
+
+    private static void SetPanelBounds(
+        IDockable dockable,
+        bool isHorizontal,
+        double minWidth,
+        double minHeight,
+        bool collapsed = true)
+    {
+        if (isHorizontal)
+        {
+            dockable.MinWidth = Math.Max(minWidth, 1);
+            dockable.MaxWidth = double.PositiveInfinity;
+            dockable.MinHeight = collapsed ? PanelHeaderHeight : Math.Max(minHeight, PanelHeaderHeight);
+            dockable.MaxHeight = collapsed ? PanelHeaderHeight : double.PositiveInfinity;
+        }
+        else
+        {
+            dockable.MinWidth = collapsed ? PanelHeaderHeight : Math.Max(minWidth, PanelHeaderHeight);
+            dockable.MaxWidth = collapsed ? PanelHeaderHeight : double.PositiveInfinity;
+            dockable.MinHeight = Math.Max(minHeight, 1);
+            dockable.MaxHeight = double.PositiveInfinity;
+        }
     }
 
     private void EndReparenting(WorkspacePanelRegistration panel)
@@ -1786,6 +1888,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         public IDisposable Lifetime { get; } = lifetime;
         public WorkspaceTool Dockable { get; set; } = null!;
         public bool IsContentCollapsed { get; set; }
+        public double ExpandedProportion { get; set; }
     }
 
     private sealed class WorkspaceTool : Dock.Model.Mvvm.Controls.Tool, IDeferredContentPresentation
