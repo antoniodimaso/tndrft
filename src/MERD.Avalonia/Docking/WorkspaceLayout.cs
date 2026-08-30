@@ -86,6 +86,42 @@ public sealed record WorkspaceLayoutState(
 {
     public const int CurrentSchemaVersion = 7;
 
+    /// <summary>
+    /// Removes empty structural nodes and duplicate panel references from a
+    /// captured layout. The canonical layout contains only panel groups and
+    /// splits that currently own at least one registered panel.
+    /// </summary>
+    public WorkspaceLayoutState Normalize(IReadOnlySet<string> registeredPanelIds)
+    {
+        ArgumentNullException.ThrowIfNull(registeredPanelIds);
+        var referenced = new HashSet<string>(StringComparer.Ordinal);
+        var root = NormalizeNode(Root, registeredPanelIds, referenced);
+        if (root is null)
+        {
+            return this;
+        }
+
+        var visiblePanelIds = referenced;
+        var panels = Panels
+            .Where(panel => registeredPanelIds.Contains(panel.PanelId))
+            .Select(panel => panel with
+            {
+                IsVisible = visiblePanelIds.Contains(panel.PanelId)
+            })
+            .ToImmutableArray();
+        var activePanelId = ActivePanelId is { } active
+            && visiblePanelIds.Contains(active)
+                ? active
+                : visiblePanelIds.FirstOrDefault();
+
+        return this with
+        {
+            Root = root,
+            Panels = panels,
+            ActivePanelId = activePanelId
+        };
+    }
+
     public static WorkspaceLayoutState CreateDefault(
         IEnumerable<WorkspacePanelDescriptor> panels)
     {
@@ -183,4 +219,65 @@ public sealed record WorkspaceLayoutState(
             or WorkspaceDockPlacement.Top
             or WorkspaceDockPlacement.Bottom
             or WorkspaceDockPlacement.Center;
+
+    private static WorkspaceLayoutNode? NormalizeNode(
+        WorkspaceLayoutNode node,
+        IReadOnlySet<string> registeredPanelIds,
+        ISet<string> referenced)
+        => node switch
+        {
+            WorkspacePanelGroupNode group => NormalizeGroup(group, registeredPanelIds, referenced),
+            WorkspaceSplitNode split => NormalizeSplit(split, registeredPanelIds, referenced),
+            _ => null
+        };
+
+    private static WorkspaceLayoutNode? NormalizeGroup(
+        WorkspacePanelGroupNode group,
+        IReadOnlySet<string> registeredPanelIds,
+        ISet<string> referenced)
+    {
+        var panelIds = group.PanelIds
+            .Where(registeredPanelIds.Contains)
+            .Where(referenced.Add)
+            .ToImmutableArray();
+        if (panelIds.IsDefaultOrEmpty)
+        {
+            return null;
+        }
+
+        var active = panelIds.Contains(group.ActivePanelId ?? string.Empty, StringComparer.Ordinal)
+            ? group.ActivePanelId
+            : panelIds[0];
+        return group with
+        {
+            PanelIds = panelIds,
+            ActivePanelId = active,
+            Proportion = SanitizeProportion(group.Proportion)
+        };
+    }
+
+    private static WorkspaceLayoutNode? NormalizeSplit(
+        WorkspaceSplitNode split,
+        IReadOnlySet<string> registeredPanelIds,
+        ISet<string> referenced)
+    {
+        var children = split.Children
+            .Select(child => NormalizeNode(child, registeredPanelIds, referenced))
+            .Where(child => child is not null)
+            .Cast<WorkspaceLayoutNode>()
+            .ToImmutableArray();
+        return children.Length switch
+        {
+            0 => null,
+            1 => children[0],
+            _ => split with
+            {
+                Children = children,
+                Proportion = SanitizeProportion(split.Proportion)
+            }
+        };
+    }
+
+    private static double SanitizeProportion(double proportion)
+        => double.IsFinite(proportion) && proportion > 0 ? proportion : 1;
 }

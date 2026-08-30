@@ -67,7 +67,8 @@ public sealed class WorkspaceDockManager
                 })
                 .ToImmutableArray()
         };
-        _layout = EnsureRequiredPanels(compatible, defaults);
+        _layout = EnsureRequiredPanels(compatible, defaults)
+            .Normalize(_registeredPanels.Keys.ToHashSet(StringComparer.Ordinal));
         return _layout;
     }
 
@@ -94,7 +95,7 @@ public sealed class WorkspaceDockManager
         {
             throw new InvalidDataException("Workspace layout contains an unregistered panel.");
         }
-        _layout = state;
+        _layout = state.Normalize(known);
     }
 
     private void EnsureKnownPanel(string panelId)

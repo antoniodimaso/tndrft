@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:dock="using:Dock.Avalonia.Controls"
+             xmlns:deferred="using:Dock.Controls.DeferredContentControl"
              xmlns:dockSettings="using:Dock.Settings"
              xmlns:docking="using:MERD.Avalonia.Docking"
              x:Class="MERD.Avalonia.Docking.DockWorkspaceHost">
@@ -184,6 +185,38 @@
         </ControlTemplate>
       </Setter>
     </ControlTheme>
+    <ControlTheme x:Key="WorkspaceHostRootDockControlTheme" TargetType="dock:RootDockControl">
+      <Setter Property="(dockSettings:DockProperties.IsDragEnabled)" Value="False" />
+      <Setter Property="(dockSettings:DockProperties.IsDropEnabled)" Value="False" />
+      <Setter Property="(dockSettings:DockProperties.DockGroup)" Value="{Binding DockGroup}" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <!-- The root is only a structural owner. It deliberately has no
+               pinned host or independent drop surface: visible panel controls
+               are the sole owners of local docking targets. -->
+          <dock:DockableControl TrackingMode="Visible"
+                                Background="Transparent">
+            <deferred:DeferredContentControl x:Name="PART_MainContent"
+                                              Content="{Binding ActiveDockable}"
+                                              HorizontalContentAlignment="Stretch"
+                                              VerticalContentAlignment="Stretch" />
+          </dock:DockableControl>
+        </ControlTemplate>
+      </Setter>
+    </ControlTheme>
+    <ControlTheme x:Key="WorkspaceHostDockControlTheme" TargetType="dock:DockControl">
+      <Setter Property="Template">
+        <ControlTemplate>
+          <!-- Keep Dock.Avalonia's input state, but remove its command-bar,
+               selector and managed-window visual layers. MERD has one desktop
+               surface whose content is exactly the current panel tree. -->
+          <deferred:DeferredContentControl x:Name="PART_ContentControl"
+                                            Content="{TemplateBinding Layout}"
+                                            HorizontalAlignment="Stretch"
+                                            VerticalAlignment="Stretch" />
+        </ControlTemplate>
+      </Setter>
+    </ControlTheme>
   </UserControl.Resources>
   <UserControl.Styles>
     <Style Selector="dock|ToolChromeControl">
@@ -191,6 +224,9 @@
     </Style>
     <Style Selector="dock|ToolControl">
       <Setter Property="Theme" Value="{StaticResource WorkspaceHostToolControlTheme}" />
+    </Style>
+    <Style Selector="dock|RootDockControl">
+      <Setter Property="Theme" Value="{StaticResource WorkspaceHostRootDockControlTheme}" />
     </Style>
     <Style Selector="dock|ToolTabStrip.workspace-header-tabs:singleitem /template/ ItemsPresenter#PART_ItemsPresenter">
       <Setter Property="IsVisible" Value="True" />
@@ -209,6 +245,7 @@
   </UserControl.Styles>
   <Grid>
     <dock:DockControl x:Name="DockSurface"
+                      Theme="{StaticResource WorkspaceHostDockControlTheme}"
                       InitializeLayout="False"
                       InitializeFactory="True"
                       IsDockingEnabled="True"

@@ -92,6 +92,39 @@ public sealed class WorkspaceLayoutTests
     }
 
     [Fact]
+    public void LayoutNormalizationRemovesEmptyGroupsAndCollapsesSingletonSplits()
+    {
+        var state = WorkspaceLayoutState.CreateDefault(
+        [
+            new WorkspacePanelDescriptor(
+                "merd.core.editor", "Editor", WorkspaceDockPlacement.Center, true,
+                Capabilities: WorkspacePanelCapabilities.IsRequired),
+            new WorkspacePanelDescriptor(
+                "test.tool", "Tool", WorkspaceDockPlacement.Right, true)
+        ]) with
+        {
+            Root = new WorkspaceSplitNode(
+                "root",
+                WorkspaceDockOrientation.Horizontal,
+                [
+                    new WorkspacePanelGroupNode("empty", [], null),
+                    new WorkspacePanelGroupNode(
+                        "merged",
+                        ["merd.core.editor", "test.tool"],
+                        "merd.core.editor")
+                ])
+        };
+
+        var normalized = state.Normalize(
+            new HashSet<string>(["merd.core.editor", "test.tool"], StringComparer.Ordinal));
+
+        var group = Assert.IsType<WorkspacePanelGroupNode>(normalized.Root);
+        Assert.True(group.PanelIds.SequenceEqual(["merd.core.editor", "test.tool"]));
+        Assert.Equal("merd.core.editor", group.ActivePanelId);
+        Assert.All(normalized.Panels, panel => Assert.True(panel.IsVisible));
+    }
+
+    [Fact]
     public void SerializerMigratesPreviousSchemaAndRejectsCorruptLayouts()
     {
         Assert.False(WorkspaceLayoutSerializer.TryDeserialize("{\"merd.core.editor\":{}}", out _));

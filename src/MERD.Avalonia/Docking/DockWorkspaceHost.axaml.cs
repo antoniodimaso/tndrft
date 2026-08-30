@@ -39,6 +39,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
     private bool _initialized;
     private bool _restoring;
     private bool _dockMutationInProgress;
+    private bool _dockNormalizationScheduled;
     private WorkspaceLayoutState? _dragSnapshot;
     private string? _dragPanelId;
     private bool _disposed;
@@ -171,6 +172,17 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         _root.Id = "merd.workspace.root";
         _root.CanFloat = false;
         _root.CanDrag = false;
+        _root.CanDrop = false;
+        _root.CanPin = false;
+        _root.CanDockAsDocument = false;
+        _root.DockCapabilityPolicy = new DockCapabilityPolicy
+        {
+            CanFloat = false,
+            CanPin = false,
+            CanDockAsDocument = false,
+            CanDrag = false,
+            CanDrop = false
+        };
         _root.IsCollapsable = false;
         _root.VisibleDockables = _factory.CreateList<IDockable>(contentRoot);
         _root.ActiveDockable = contentRoot;
@@ -323,6 +335,17 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
             _root.Id = "merd.workspace.root";
             _root.CanFloat = false;
             _root.CanDrag = false;
+            _root.CanDrop = false;
+            _root.CanPin = false;
+            _root.CanDockAsDocument = false;
+            _root.DockCapabilityPolicy = new DockCapabilityPolicy
+            {
+                CanFloat = false,
+                CanPin = false,
+                CanDockAsDocument = false,
+                CanDrag = false,
+                CanDrop = false
+            };
             _root.IsCollapsable = false;
             _root.VisibleDockables = _factory.CreateList<IDockable>(contentRoot);
             _root.ActiveDockable = contentRoot;
@@ -583,11 +606,11 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
 
         if (placement == WorkspaceDockPlacement.Center)
         {
-            var centerDock = FindPanelGroup(WorkspaceDockPlacement.Center)
-                ?? throw new InvalidOperationException("The workspace has no central panel group.");
-            _factory.AddDockable(centerDock, panel.Dockable);
+            var tabDock = FindTabGroup()
+                ?? throw new InvalidOperationException("The workspace has no compatible panel group.");
+            _factory.AddDockable(tabDock, panel.Dockable);
             _factory.SetActiveDockable(panel.Dockable);
-            _factory.SetFocusedDockable(centerDock, panel.Dockable);
+            _factory.SetFocusedDockable(tabDock, panel.Dockable);
             return;
         }
 
@@ -669,23 +692,20 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
     }
 
     private IDock GetWorkspaceDock()
-        => FindPanelGroup(WorkspaceDockPlacement.Center)
+        => FindTabGroup()
             ?? _root?.VisibleDockables?.OfType<IDock>().FirstOrDefault()
             ?? throw new InvalidOperationException("The workspace content dock is unavailable.");
 
-    private IDock? FindPanelGroup(WorkspaceDockPlacement placement)
+    private IToolDock? FindTabGroup()
     {
         if (_root is null) return null;
-        var docks = EnumerateDocks(_root).ToArray();
-
-        // A panel group is always one ToolDock containing one or more panel
-        // tools. Root/proportional containers are structural nodes, never tab
-        // or split targets in their own right.
-        return docks.OfType<IToolDock>().FirstOrDefault(group =>
-            group.VisibleDockables?.Any(child =>
+        return EnumerateDocks(_root)
+            .OfType<IToolDock>()
+            .FirstOrDefault(group => group.VisibleDockables?.Any(child =>
                 child.Id is { } panelId
                 && _panels.TryGetValue(panelId, out var panel)
-                && GetLastDockedPlacement(panel) == placement) == true);
+                && panel.Descriptor.Capabilities.HasFlag(
+                    WorkspacePanelCapabilities.CanJoinTabGroup)) == true);
     }
 
     private WorkspaceDockPlacement? ResolveGroupPlacement(
@@ -757,6 +777,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
             }
             CaptureRestoreSlot(panel);
         }
+        ScheduleDockModelNormalization();
         NotifyLayoutChanged();
     }
 
@@ -788,7 +809,79 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
                 ApplyPanelPlacement(panel, DeterminePlacement(panel, panel.Descriptor.DefaultPlacement));
             }
         }
+        ScheduleDockModelNormalization();
         NotifyLayoutChanged();
+    }
+
+    private void ScheduleDockModelNormalization()
+    {
+        if (_disposed || _dockNormalizationScheduled) return;
+        _dockNormalizationScheduled = true;
+        Dispatcher.UIThread.Post(NormalizeDockModel, DispatcherPriority.Background);
+    }
+
+    private void NormalizeDockModel()
+    {
+        _dockNormalizationScheduled = false;
+        if (_disposed || _restoring || _dockMutationInProgress || _root is null) return;
+
+        _dockMutationInProgress = true;
+        var changed = false;
+        try
+        {
+            // A tab move can leave the former ToolDock empty inside its
+            // proportional parent. Remove empty structural owners deepest
+            // first so they cannot reserve an invisible desktop region.
+            for (var pass = 0; pass < 4; pass++)
+            {
+                var emptyDocks = EnumerateDocks(_root)
+                    .Where(dock => !ReferenceEquals(dock, _root) && IsEmptyDock(dock))
+                    .OrderByDescending(GetDockDepth)
+                    .ToArray();
+                if (emptyDocks.Length == 0) break;
+
+                foreach (var emptyDock in emptyDocks)
+                {
+                    if (emptyDock.Owner is not IDock) continue;
+                    _factory.RemoveDockable(emptyDock, collapse: true);
+                    changed = true;
+                }
+            }
+
+            if (!HasVisiblePanel())
+            {
+                throw new InvalidOperationException(
+                    "Dock normalization removed every visible workspace panel.");
+            }
+        }
+        catch (Exception exception) when (PluginBoundaryExceptionPolicy.IsIsolatedFailure(exception))
+        {
+            _errors?.Report(exception, "normalize workspace dock tree", notifyUser: false);
+        }
+        finally
+        {
+            _dockMutationInProgress = false;
+        }
+
+        if (changed) NotifyLayoutChanged();
+    }
+
+    private bool HasVisiblePanel()
+        => _panels.Values.Any(panel => FindVisibleDockable(panel.Dockable));
+
+    private static bool IsEmptyDock(IDock dock)
+        => dock is not IRootDock
+            && (dock.VisibleDockables is null
+                || !dock.VisibleDockables.Any(child => child is not IProportionalDockSplitter));
+
+    private static int GetDockDepth(IDock dock)
+    {
+        var depth = 0;
+        for (var owner = dock.Owner as IDock; owner is not null; owner = owner.Owner as IDock)
+        {
+            depth++;
+        }
+        return depth;
     }
 
     private void RestoreAfterInvalidDrop(WorkspacePanelRegistration panel)
@@ -1532,20 +1625,27 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         group.CanClose = panels.Any(panel =>
             panel.Descriptor.Capabilities.HasFlag(WorkspacePanelCapabilities.CanClose));
         group.CanFloat = false;
+        group.CanPin = false;
+        group.CanDockAsDocument = false;
         group.CanDrag = panels.Any(panel =>
             panel.Descriptor.Capabilities.HasFlag(WorkspacePanelCapabilities.CanMove));
         group.CanDrop = panels.Any(panel =>
             panel.Descriptor.Capabilities.HasFlag(WorkspacePanelCapabilities.CanJoinTabGroup));
-        group.CanPin = false;
         if (group is IDockableDockingRestrictions groupRestrictions)
         {
             groupRestrictions.AllowedDockOperations = GetAllowedDockOperations(panels);
             groupRestrictions.AllowedDropOperations = group.CanDrop
-                ? DockOperationMask.All
+                ? DockOperationMask.Fill
+                    | DockOperationMask.Left
+                    | DockOperationMask.Right
+                    | DockOperationMask.Top
+                    | DockOperationMask.Bottom
                 : DockOperationMask.None;
         }
-        group.IsCollapsable = panels.All(panel =>
-            !panel.Descriptor.Capabilities.HasFlag(WorkspacePanelCapabilities.IsRequired));
+        // Structural groups can be removed when empty even if they formerly
+        // contained a required panel. Requiredness belongs to the leaf panel,
+        // not to an obsolete group left behind by a tab move.
+        group.IsCollapsable = true;
         group.Proportion = SanitizeProportion(proportion);
         group.MinWidth = panels.Max(panel => panel.Descriptor.MinWidth);
         group.MinHeight = panels.Max(panel => panel.Descriptor.MinHeight);
@@ -1582,6 +1682,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         tool.Context = panel.Content;
         tool.CanClose = panel.Descriptor.Capabilities.HasFlag(WorkspacePanelCapabilities.CanClose);
         tool.CanFloat = false;
+        tool.CanDockAsDocument = false;
         tool.CanDrag = panel.Descriptor.Capabilities.HasFlag(WorkspacePanelCapabilities.CanMove);
         tool.CanDrop = panel.Descriptor.Capabilities.HasFlag(WorkspacePanelCapabilities.CanJoinTabGroup);
         tool.CanPin = false;
@@ -1589,7 +1690,11 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         {
             toolRestrictions.AllowedDockOperations = GetAllowedDockOperations([panel]);
             toolRestrictions.AllowedDropOperations = tool.CanDrop
-                ? DockOperationMask.All
+                ? DockOperationMask.Fill
+                    | DockOperationMask.Left
+                    | DockOperationMask.Right
+                    | DockOperationMask.Top
+                    | DockOperationMask.Bottom
                 : DockOperationMask.None;
         }
         tool.IsCollapsable = !panel.Descriptor.Capabilities.HasFlag(

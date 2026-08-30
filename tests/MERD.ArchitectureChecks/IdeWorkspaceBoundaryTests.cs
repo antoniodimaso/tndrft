@@ -48,6 +48,11 @@ public sealed class IdeWorkspaceBoundaryTests
         Assert.Contains("EnableManagedWindowLayer=\"False\"", hostView, StringComparison.Ordinal);
         Assert.Contains("AutoCreateDataTemplates=\"False\"", hostView, StringComparison.Ordinal);
         Assert.Contains("WorkspaceHostToolChromeTheme", hostView, StringComparison.Ordinal);
+        Assert.Contains("WorkspaceHostRootDockControlTheme", hostView, StringComparison.Ordinal);
+        Assert.Contains("WorkspaceHostDockControlTheme", hostView, StringComparison.Ordinal);
+        Assert.DoesNotContain("DockCommandBarHost", hostView, StringComparison.Ordinal);
+        Assert.DoesNotContain("PART_ManagedWindowLayer", hostView, StringComparison.Ordinal);
+        Assert.DoesNotContain("DockSelectorOverlay", hostView, StringComparison.Ordinal);
         Assert.Contains("WorkspacePanelHeader", hostView, StringComparison.Ordinal);
         Assert.Contains("WorkspacePanelActionButton", hostView, StringComparison.Ordinal);
         Assert.Contains("x:Key=\"DockFontSizeNormal\">11", hostView, StringComparison.Ordinal);
@@ -65,7 +70,7 @@ public sealed class IdeWorkspaceBoundaryTests
         Assert.DoesNotContain("WorkspaceDocument", host, StringComparison.Ordinal);
         Assert.DoesNotContain("IDocumentDock", host, StringComparison.Ordinal);
         Assert.DoesNotContain("DocumentDockControl", host, StringComparison.Ordinal);
-        Assert.DoesNotContain("CanDockAsDocument", host, StringComparison.Ordinal);
+        Assert.Contains("CanDockAsDocument = false", host, StringComparison.Ordinal);
         Assert.DoesNotContain("SplitToWindow", host, StringComparison.Ordinal);
         Assert.DoesNotContain("WorkspaceFloatingWindowState", host, StringComparison.Ordinal);
         Assert.DoesNotContain("WorkspaceDockPlacement.Floating", host, StringComparison.Ordinal);
