@@ -3,11 +3,11 @@ using System.Text.Json;
 namespace MERD.Avalonia.Docking;
 
 /// <summary>
-/// Persists only the generic MERD workspace model. Dock.Avalonia's runtime graph
+/// Persists only the generic workspace model. Dock.Avalonia's runtime graph
 /// never crosses this boundary and can therefore be replaced without changing the
 /// saved contract.
 /// </summary>
-public sealed class WorkspaceLayoutStore
+public sealed class WorkspaceLayoutStore : IDisposable
 {
     private const long MaximumFileSize = 4L * 1024L * 1024L;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
@@ -18,6 +18,7 @@ public sealed class WorkspaceLayoutStore
     };
 
     private readonly string _path;
+    private readonly SemaphoreSlim _saveGate = new(1, 1);
 
     public WorkspaceLayoutStore(string? path = null)
     {
@@ -29,44 +30,50 @@ public sealed class WorkspaceLayoutStore
 
     public string Path => _path;
 
-    public WorkspaceLayoutState? Load()
+    public async Task<WorkspaceLayoutState?> LoadAsync(CancellationToken cancellationToken = default)
     {
-        try
+        if (!File.Exists(_path)) return null;
+        var info = new FileInfo(_path);
+        if (info.Length <= 0 || info.Length > MaximumFileSize)
+            throw new WorkspacePersistenceException($"Workspace layout '{_path}' has an invalid size.");
+        string json;
+        try { json = await File.ReadAllTextAsync(_path, cancellationToken).ConfigureAwait(false); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            if (!File.Exists(_path)) return null;
-            var info = new FileInfo(_path);
-            if (info.Length <= 0 || info.Length > MaximumFileSize) return null;
-            return WorkspaceLayoutSerializer.TryDeserialize(
-                File.ReadAllText(_path),
-                out var state)
-                ? state
-                : null;
+            throw new WorkspacePersistenceException($"Workspace layout '{_path}' could not be read.", exception);
         }
-        catch (Exception exception) when (exception is IOException
-            or UnauthorizedAccessException
-            or JsonException
-            or InvalidDataException)
-        {
-            return null;
-        }
+        if (!WorkspaceLayoutSerializer.TryDeserialize(json, out var state))
+            throw new WorkspacePersistenceException($"Workspace layout '{_path}' is invalid.");
+        return state;
     }
 
-    public bool Save(WorkspaceLayoutState state)
+    public async Task SaveAsync(WorkspaceLayoutState state, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(state);
+        await _saveGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var directory = System.IO.Path.GetDirectoryName(_path);
-            if (string.IsNullOrWhiteSpace(directory)) return false;
+        var directory = System.IO.Path.GetDirectoryName(_path);
+        if (string.IsNullOrWhiteSpace(directory))
+            throw new WorkspacePersistenceException("The workspace layout path has no parent directory.");
+        var temporaryPath = _path + $".{Guid.NewGuid():N}.tmp";
+        try
+        {
             Directory.CreateDirectory(directory);
-            var temporaryPath = _path + ".tmp";
-            File.WriteAllText(temporaryPath, WorkspaceLayoutSerializer.Serialize(state));
+            await File.WriteAllTextAsync(
+                temporaryPath,
+                WorkspaceLayoutSerializer.Serialize(state),
+                cancellationToken).ConfigureAwait(false);
             File.Move(temporaryPath, _path, overwrite: true);
-            return true;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            return false;
+            throw new WorkspacePersistenceException($"Workspace layout '{_path}' could not be saved.", exception);
         }
+        finally { if (File.Exists(temporaryPath)) File.Delete(temporaryPath); }
+        }
+        finally { _saveGate.Release(); }
     }
+
+    public void Dispose() => _saveGate.Dispose();
 }

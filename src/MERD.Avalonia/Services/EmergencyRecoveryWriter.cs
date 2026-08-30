@@ -26,17 +26,17 @@ public sealed class EmergencyRecoveryWriter(
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
-                ReportFallback(new TimeoutException(
+                ReportEditorSnapshotFailure(new TimeoutException(
                     $"The editor snapshot exceeded {_editorSnapshotTimeout.TotalMilliseconds:F0} ms."));
             }
             catch (Exception exception) when (!ExceptionPolicy.IsFatal(exception))
             {
-                ReportFallback(exception);
+                ReportEditorSnapshotFailure(exception);
             }
         }
         else
         {
-            ReportFallback(new InvalidOperationException("The editor WebView is not attached."));
+            ReportEditorSnapshotFailure(new InvalidOperationException("The editor WebView is not attached."));
         }
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -44,7 +44,7 @@ public sealed class EmergencyRecoveryWriter(
         snapshot = DocumentAssetReferences.RemoveUnreferenced(snapshot);
         await recovery.SaveAsync(snapshot, cancellationToken).ConfigureAwait(false);
 
-        void ReportFallback(Exception exception)
+        void ReportEditorSnapshotFailure(Exception exception)
             => errors.Report(
                 exception,
                 "write emergency recovery from Domain snapshot (possible editor input loss)",

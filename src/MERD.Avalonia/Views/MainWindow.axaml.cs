@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -36,6 +37,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private readonly IDocumentStateCoordinator _stateCoordinator;
     private readonly MERD.Presentation.Services.WorkspaceNavigator _navigator;
     private readonly PageTabController _pageTabs;
+    private readonly DocumentSession _session;
     private bool _started;
     private bool _disposed;
 
@@ -50,6 +52,7 @@ public sealed partial class MainWindow : Window, IDisposable
         _webAssets = dependencies.WebAssets;
         _plugins = dependencies.Plugins;
         _documentOperations = dependencies.DocumentOperations;
+        _session = dependencies.Session;
         _stateCoordinator = dependencies.StateCoordinator;
         _navigator = dependencies.Navigator;
         _documentRecovery = new DesktopDocumentRecoveryCoordinator(
@@ -63,7 +66,7 @@ public sealed partial class MainWindow : Window, IDisposable
         DataContext = _viewModel;
         ToolbarPanel.DataContext = _viewModel;
         EditorSurface.DataContext = _viewModel;
-        _pageTabs = new PageTabController(dependencies.Session, _navigator, PageTabs);
+        _pageTabs = new PageTabController(dependencies.Session, _navigator, PageTabs, _errors);
 
         (ToolbarPanel.Parent as Panel)?.Children.Remove(ToolbarPanel);
         (EditorSurface.Parent as Panel)?.Children.Remove(EditorSurface);
@@ -98,7 +101,11 @@ public sealed partial class MainWindow : Window, IDisposable
                 _editorGateway,
                 _errors),
             _viewModel,
-            _toolPanels.PrepareOwnerClose,
+            async cancellationToken =>
+            {
+                await _pageTabs.FlushAsync(cancellationToken).ConfigureAwait(true);
+                await _toolPanels.PrepareOwnerCloseAsync(cancellationToken).ConfigureAwait(true);
+            },
             dependencies.PluginRuntime);
         _pluginUi = new PluginUiCoordinator(
             new PluginUiHosts(
@@ -163,7 +170,8 @@ public sealed partial class MainWindow : Window, IDisposable
         _started = true;
         await _errors.RunAsync("start MERD", async () =>
         {
-            _toolPanels.Initialize();
+            await _toolPanels.InitializeAsync().ConfigureAwait(true);
+            await _pageTabs.InitializeAsync().ConfigureAwait(true);
             _pluginUi.UpdatePanelMenuHeaders();
             _editorGateway.Attach(EditorWebView, _webAssets.GetEditorUri(CreateEditorPluginAssets(_plugins)));
             _themeCoordinator.ApplyEditorTheme();
@@ -227,14 +235,22 @@ public sealed partial class MainWindow : Window, IDisposable
         }
         _navigator.Dispose();
         _documentOperations.Dispose();
+        _session.Dispose();
         GC.SuppressFinalize(this);
     }
 
 
     private void SyncToolbarFromViewModel() => _bindings.SyncToolbarFromViewModel();
 
-    private void OnUnhandledUiException(object? sender, DispatcherUnhandledExceptionEventArgs e)
-        => e.Handled = _lifecycle.HandleUnhandledException(e.Exception);
+    private async void OnUnhandledUiException(object? sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        e.Handled = true;
+        if (!await _lifecycle.HandleUnhandledExceptionAsync(e.Exception).ConfigureAwait(true)
+            && global::Avalonia.Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            desktop.Shutdown(1);
+        }
+    }
 
     private async void OnClosing(object? sender, WindowClosingEventArgs e)
     {

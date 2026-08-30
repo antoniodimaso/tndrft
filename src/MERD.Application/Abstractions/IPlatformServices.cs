@@ -79,6 +79,8 @@ public interface IApplicationDispatcher
 {
     Task InvokeAsync(Action action, CancellationToken cancellationToken = default);
     Task<T> InvokeAsync<T>(Func<T> action, CancellationToken cancellationToken = default);
+    Task InvokeAsync(Func<Task> action, CancellationToken cancellationToken = default);
+    Task<T> InvokeAsync<T>(Func<Task<T>> action, CancellationToken cancellationToken = default);
 }
 
 public interface IAppPaths
@@ -95,15 +97,18 @@ public interface IAppPaths
 public interface IProjectWorkspace
 {
     string? WorkspaceDirectory { get; }
-    void Open(string? sourcePath, DocumentProject project, long revision);
-    void Commit(DocumentProject project, long revision);
-    void Commit(DocumentProject project, long revision, MERD.Application.Results.DocumentChangeSet changes)
-        => Commit(project, revision);
+    Task OpenAsync(string? sourcePath, DocumentProject project, long revision, CancellationToken cancellationToken = default);
+    Task CommitAsync(DocumentProject project, long revision, CancellationToken cancellationToken = default);
+    Task CommitAsync(DocumentProject project, long revision, MERD.Application.Results.DocumentChangeSet changes, CancellationToken cancellationToken = default)
+        => CommitAsync(project, revision, cancellationToken);
     /// <summary>Loads one page by its stable document-node identifier when a lazy workspace supports it.</summary>
-    MERD.Domain.Documents.PageContent? LoadPage(Guid pageNodeId) => null;
-    void SetActivePage(Guid? pageNodeId);
-    DocumentProject? TryRecover(string sourcePath) => null;
-    void MarkPackagePublished(string path, long revision) { }
+    Task<MERD.Domain.Documents.PageContent?> LoadPageAsync(Guid pageNodeId, CancellationToken cancellationToken = default)
+        => Task.FromResult<MERD.Domain.Documents.PageContent?>(null);
+    Task SetActivePageAsync(Guid? pageNodeId, CancellationToken cancellationToken = default);
+    Task<DocumentProject?> TryRecoverAsync(string sourcePath, CancellationToken cancellationToken = default)
+        => Task.FromResult<DocumentProject?>(null);
+    Task MarkPackagePublishedAsync(string path, long revision, CancellationToken cancellationToken = default)
+        => Task.CompletedTask;
 }
 
 public interface IDocumentStateCoordinator

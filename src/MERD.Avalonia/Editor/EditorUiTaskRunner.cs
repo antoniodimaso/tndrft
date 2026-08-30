@@ -32,7 +32,7 @@ internal sealed class EditorUiTaskRunner(Action<Exception, string, bool> report)
         }
         catch (OperationCanceledException)
         {
-
+            return;
         }
         catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
         {

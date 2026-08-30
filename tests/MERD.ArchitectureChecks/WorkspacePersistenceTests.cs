@@ -7,7 +7,7 @@ namespace MERD.ArchitectureChecks;
 public sealed class WorkspacePersistenceTests
 {
     [Fact]
-    public void LayoutStoreRoundTripsVersionedStateAndIgnoresCorruptData()
+    public async Task LayoutStoreRoundTripsVersionedStateAndRejectsCorruptData()
     {
         var directory = Directory.CreateTempSubdirectory("merd-workspace-");
         try
@@ -24,8 +24,8 @@ public sealed class WorkspacePersistenceTests
                     Capabilities: WorkspacePanelCapabilities.IsRequired)
             ]);
 
-            Assert.True(store.Save(state));
-            var restored = store.Load();
+            await store.SaveAsync(state);
+            var restored = await store.LoadAsync();
             Assert.NotNull(restored);
             Assert.Equal(state.SchemaVersion, restored!.SchemaVersion);
             Assert.Equal(state.ActivePanelId, restored.ActivePanelId);
@@ -33,8 +33,8 @@ public sealed class WorkspacePersistenceTests
                 state.Panels.Select(panel => panel.PanelId),
                 restored.Panels.Select(panel => panel.PanelId));
 
-            File.WriteAllText(path, "{ not a workspace layout }");
-            Assert.Null(store.Load());
+            await File.WriteAllTextAsync(path, "{ not a workspace layout }");
+            await Assert.ThrowsAsync<WorkspacePersistenceException>(() => store.LoadAsync());
         }
         finally
         {
@@ -43,7 +43,7 @@ public sealed class WorkspacePersistenceTests
     }
 
     [Fact]
-    public void PageTabsAreStoredPerDocumentWithStableOrderAndActivePage()
+    public async Task PageTabsAreStoredPerDocumentWithStableOrderAndActivePage()
     {
         var directory = Directory.CreateTempSubdirectory("merd-tabs-");
         try
@@ -56,14 +56,14 @@ public sealed class WorkspacePersistenceTests
             var secondPage = Guid.NewGuid();
             var otherPage = Guid.NewGuid();
 
-            Assert.True(store.Save(firstDocument, [firstPage, secondPage], secondPage));
-            Assert.True(store.Save(secondDocument, [otherPage], otherPage));
+            await store.SaveAsync(firstDocument, [firstPage, secondPage], secondPage);
+            await store.SaveAsync(secondDocument, [otherPage], otherPage);
 
-            var first = store.Load(firstDocument);
+            var first = await store.LoadAsync(firstDocument);
             Assert.NotNull(first);
             Assert.True(first!.PageNodeIds.SequenceEqual([firstPage, secondPage]));
             Assert.Equal(secondPage, first.ActivePageNodeId);
-            Assert.True(store.Load(secondDocument)!.PageNodeIds.SequenceEqual([otherPage]));
+            Assert.True((await store.LoadAsync(secondDocument))!.PageNodeIds.SequenceEqual([otherPage]));
         }
         finally
         {

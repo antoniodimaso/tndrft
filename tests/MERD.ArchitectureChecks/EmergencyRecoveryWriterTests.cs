@@ -18,10 +18,10 @@ public sealed class EmergencyRecoveryWriterTests
     {
         var session = new DocumentSession();
         var recovery = new CapturingRecovery();
-        var editor = new RecoveryEditor(_ =>
+        var editor = new RecoveryEditor(async cancellationToken =>
         {
-            session.LoadDocument(DocumentProject.CreateNew("flushed editor"), null, isDirty: true);
-            return Task.CompletedTask;
+            await session.LoadDocumentAsync(
+                DocumentProject.CreateNew("flushed editor"), null, isDirty: true, cancellationToken);
         });
         var errors = new RecordingErrors();
         var writer = new EmergencyRecoveryWriter(

@@ -23,4 +23,16 @@ public sealed class InlineApplicationDispatcher : IApplicationDispatcher
         cancellationToken.ThrowIfCancellationRequested();
         return Task.FromResult(action());
     }
+
+    public Task InvokeAsync(Func<Task> action, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return action();
+    }
+
+    public Task<T> InvokeAsync<T>(Func<Task<T>> action, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return action();
+    }
 }

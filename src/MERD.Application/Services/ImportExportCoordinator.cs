@@ -55,7 +55,7 @@ public sealed class ImportExportCoordinator(
                         + string.Join(Environment.NewLine, validationErrors));
                 }
                 await _dispatcher.InvokeAsync(
-                    () => session.LoadDocument(project, null, true),
+                    () => session.LoadDocumentAsync(project, null, true, token),
                     token).ConfigureAwait(false);
                 return OperationResult.Success(project);
             }, cancellationToken).ConfigureAwait(false);

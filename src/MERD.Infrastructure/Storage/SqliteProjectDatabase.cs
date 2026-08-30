@@ -22,16 +22,19 @@ internal static class SqliteProjectDatabase
     private const int SchemaVersion = 1;
     private static readonly JsonSerializerOptions Json = JsonConfiguration.Create(indented: false);
 
-    public static void CreateOrReplace(
+    public static async Task CreateOrReplaceAsync(
         string databasePath,
         DocumentProject project,
         long revision,
         string assetsDirectory,
         IPluginSearchTextProvider? searchTextProvider = null,
-        Action<SqliteConnection, SqliteTransaction>? afterProject = null)
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
         ArgumentNullException.ThrowIfNull(project);
+        await MaterializeAssetsAsync(project, assetsDirectory, cancellationToken).ConfigureAwait(false);
+        await Task.Run(() =>
+        {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(databasePath))!);
         Directory.CreateDirectory(assetsDirectory);
         if (File.Exists(databasePath)) File.Delete(databasePath);
@@ -40,19 +43,23 @@ internal static class SqliteProjectDatabase
         EnsureSchema(connection);
         using var transaction = connection.BeginTransaction();
         InsertProject(connection, transaction, project, revision, assetsDirectory, searchTextProvider);
-        afterProject?.Invoke(connection, transaction);
         transaction.Commit();
         Checkpoint(connection);
+        }, cancellationToken).ConfigureAwait(false);
     }
 
-    public static void ReplaceProject(
+    public static async Task ReplaceProjectAsync(
         string databasePath,
         DocumentProject project,
         long revision,
         string assetsDirectory,
-        IPluginSearchTextProvider? searchTextProvider = null)
+        IPluginSearchTextProvider? searchTextProvider = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(project);
+        await MaterializeAssetsAsync(project, assetsDirectory, cancellationToken).ConfigureAwait(false);
+        await Task.Run(() =>
+        {
         using var connection = Open(databasePath, readOnly: false);
         EnsureSchema(connection);
         using var transaction = connection.BeginTransaction();
@@ -60,6 +67,7 @@ internal static class SqliteProjectDatabase
         InsertProject(connection, transaction, project, revision, assetsDirectory, searchTextProvider);
         transaction.Commit();
         Checkpoint(connection);
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     public static void UpdatePage(
@@ -343,14 +351,6 @@ internal static class SqliteProjectDatabase
             if (seenHashes.Add(hash))
             {
                 var fullPath = Path.Combine(assetsDirectory, relativePath.Replace('/', Path.DirectorySeparatorChar));
-                Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
-                if (!File.Exists(fullPath))
-                {
-                    using var source = asset.Content.OpenReadAsync().AsTask().GetAwaiter().GetResult();
-                    using var destination = new FileStream(fullPath, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
-                    source.CopyTo(destination);
-                    destination.Flush(flushToDisk: true);
-                }
                 ValidateMaterializedAsset(fullPath, asset);
             }
             Execute(connection, transaction,
@@ -362,6 +362,49 @@ internal static class SqliteProjectDatabase
         Execute(connection, transaction, "INSERT INTO ui_state(key, value) VALUES ('active-page', $value);",
             ("$value", (object?)dto.LastActivePageNodeId?.ToString("D") ?? DBNull.Value));
         InsertSearchIndex(connection, transaction, project, searchTextProvider);
+    }
+
+    private static async Task MaterializeAssetsAsync(
+        DocumentProject project,
+        string assetsDirectory,
+        CancellationToken cancellationToken)
+    {
+        Directory.CreateDirectory(assetsDirectory);
+        foreach (var asset in project.Assets.Values
+                     .GroupBy(value => value.Sha256, StringComparer.OrdinalIgnoreCase)
+                     .Select(group => group.First()))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var fullPath = Path.Combine(
+                assetsDirectory,
+                AssetRelativePath(asset.Sha256.ToLowerInvariant())
+                    .Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
+            if (!File.Exists(fullPath))
+            {
+                var temporaryPath = fullPath + $".{Guid.NewGuid():N}.tmp";
+                try
+                {
+                    await using var source = await asset.Content.OpenReadAsync(cancellationToken).ConfigureAwait(false);
+                    await using var destination = new FileStream(
+                        temporaryPath,
+                        FileMode.CreateNew,
+                        FileAccess.Write,
+                        FileShare.None,
+                        81920,
+                        FileOptions.Asynchronous | FileOptions.SequentialScan | FileOptions.WriteThrough);
+                    await source.CopyToAsync(destination, cancellationToken).ConfigureAwait(false);
+                    await destination.FlushAsync(cancellationToken).ConfigureAwait(false);
+                    destination.Flush(flushToDisk: true);
+                    File.Move(temporaryPath, fullPath);
+                }
+                finally
+                {
+                    if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
+                }
+            }
+            ValidateMaterializedAsset(fullPath, asset);
+        }
     }
 
     private static void InsertNode(

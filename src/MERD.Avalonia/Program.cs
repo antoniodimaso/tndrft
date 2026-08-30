@@ -36,16 +36,9 @@ internal static class Program
 
     private static void WriteFatalLog(string context, object? error)
     {
-        try
-        {
-            var exception = error as Exception
-                ?? new InvalidOperationException(error?.ToString() ?? "No exception object was supplied.");
-            new FileDiagnosticLog(new AppPaths(), DiagnosticLogPaths.ApplicationVersion)
-                .Write(exception, context);
-        }
-        catch
-        {
-
-        }
+        var exception = error as Exception
+            ?? new InvalidOperationException(error?.ToString() ?? "No exception object was supplied.");
+        new FileDiagnosticLog(new AppPaths(), DiagnosticLogPaths.ApplicationVersion)
+            .Write(exception, context);
     }
 }

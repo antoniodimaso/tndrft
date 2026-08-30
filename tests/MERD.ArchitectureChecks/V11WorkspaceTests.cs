@@ -15,7 +15,7 @@ namespace MERD.ArchitectureChecks;
 public sealed class V11WorkspaceTests
 {
     [Fact]
-    public void CommandIsCommittedBeforeSessionPublishesAndCanBeReadBack()
+    public async Task CommandIsCommittedBeforeSessionPublishesAndCanBeReadBack()
     {
         var root = CreateRoot();
         try
@@ -25,12 +25,12 @@ public sealed class V11WorkspaceTests
             var session = new DocumentSession(workspace: workspace);
             var page = DocumentNode.PageNode("Page");
             var project = DocumentProject.Rehydrate(new ProjectDocument { Title = "Workspace", Nodes = [page] }, []);
-            session.LoadDocument(project, "workspace.merd", false);
+            await session.LoadDocumentAsync(project, "workspace.merd", false);
             var replacement = PageContent.Create([MERD.Domain.Blocks.ParagraphBlock.FromText("committed")]);
 
-            var result = session.Execute(new ReplacePageContentCommand(page.Page!.Id, replacement));
+            var result = await session.ExecuteAsync(new ReplacePageContentCommand(page.Page!.Id, replacement));
             Assert.True(result.Succeeded, result.Error);
-            var restored = workspace.LoadWorkingCopy();
+            var restored = await workspace.LoadWorkingCopyAsync();
             Assert.Equal("committed", restored.Document.FindNode(page.Id)!.Page!.Blocks[0] switch
             {
                 MERD.Domain.Blocks.ParagraphBlock paragraph => paragraph.PlainText,
@@ -42,17 +42,17 @@ public sealed class V11WorkspaceTests
     }
 
     [Fact]
-    public void FailedWorkspaceCommitDoesNotPublishOrKeepTheMutation()
+    public async Task FailedWorkspaceCommitDoesNotPublishOrKeepTheMutation()
     {
         var workspace = new ThrowingWorkspace();
         var session = new DocumentSession(workspace: workspace);
         var page = DocumentNode.PageNode("Page");
-        session.LoadDocument(DocumentProject.Rehydrate(new ProjectDocument { Title = "Rollback", Nodes = [page] }, []), null, false);
+        await session.LoadDocumentAsync(DocumentProject.Rehydrate(new ProjectDocument { Title = "Rollback", Nodes = [page] }, []), null, false);
         var revisionBefore = session.ChangeVersion;
         var changed = 0;
         session.DocumentChanged += (_, _) => changed++;
 
-        var result = session.Execute(new ReplacePageContentCommand(
+        var result = await session.ExecuteAsync(new ReplacePageContentCommand(
             page.Page!.Id, PageContent.Create([MERD.Domain.Blocks.ParagraphBlock.FromText("must rollback")])));
 
         Assert.False(result.Succeeded);
@@ -63,27 +63,28 @@ public sealed class V11WorkspaceTests
     }
 
     [Fact]
-    public void InitialDocumentIsBackedBeforeTheEditorCanFlushIt()
+    public async Task InitialDocumentIsBackedBeforeTheEditorCanFlushIt()
     {
         var workspace = new RecordingWorkspace();
         var session = new DocumentSession(workspace: workspace);
         var page = session.Snapshot.FindFirstPage()!;
 
+        await workspace.Initialized.Task;
         Assert.NotNull(workspace.OpenedDocumentId);
         Assert.Equal(session.Snapshot.DocumentId, workspace.OpenedDocumentId);
-        Assert.True(session.Execute(new ReplacePageContentCommand(
-            page.Page!.Id, PageContent.Create([ParagraphBlock.FromText("initial")]))).Succeeded);
+        Assert.True((await session.ExecuteAsync(new ReplacePageContentCommand(
+            page.Page!.Id, PageContent.Create([ParagraphBlock.FromText("initial")])))).Succeeded);
         Assert.Equal(1, workspace.CommitCount);
     }
 
     [Fact]
-    public void WorkspaceInvariantFailureIsReturnedInsteadOfEscapingTheEditorEvent()
+    public async Task WorkspaceInvariantFailureIsReturnedInsteadOfEscapingTheEditorEvent()
     {
         var workspace = new InvalidStateWorkspace();
         var session = new DocumentSession(workspace: workspace);
         var page = session.Snapshot.FindFirstPage()!;
 
-        var result = session.Execute(new ReplacePageContentCommand(
+        var result = await session.ExecuteAsync(new ReplacePageContentCommand(
             page.Page!.Id, PageContent.Create([ParagraphBlock.FromText("must not escape")])));
 
         Assert.False(result.Succeeded);
@@ -93,7 +94,7 @@ public sealed class V11WorkspaceTests
     }
 
     [Fact]
-    public void WorkspaceCreatesRelationalTablesFtsAndBoundedPageCache()
+    public async Task WorkspaceCreatesRelationalTablesFtsAndBoundedPageCache()
     {
         var root = CreateRoot();
         try
@@ -102,9 +103,9 @@ public sealed class V11WorkspaceTests
             var pages = Enumerable.Range(0, 12).Select(index => DocumentNode.PageNode($"Page {index}")).ToImmutableArray();
             var project = DocumentProject.Rehydrate(new ProjectDocument { Title = "FTS", Nodes = pages }, []);
             var workspace = new SqliteWorkspaceStore(paths);
-            workspace.Open("fts.merd", project, 1);
+            await workspace.OpenAsync("fts.merd", project, 1);
 
-            foreach (var page in pages) _ = workspace.LoadPage(page.Id);
+            foreach (var page in pages) _ = await workspace.LoadPageAsync(page.Id);
             Assert.Equal(8, workspace.CachedPageCount);
 
             using (var connection = new SqliteConnection($"Data Source={Path.Combine(workspace.WorkspaceDirectory!, "workspace.db")};Mode=ReadOnly"))
@@ -119,7 +120,7 @@ public sealed class V11WorkspaceTests
     }
 
     [Fact]
-    public void WorkspaceInvalidatesOnlyTheChangedPageInTheLruCache()
+    public async Task WorkspaceInvalidatesOnlyTheChangedPageInTheLruCache()
     {
         var root = CreateRoot();
         try
@@ -130,27 +131,27 @@ public sealed class V11WorkspaceTests
                 new ProjectDocument { Title = "Cache", Nodes = [first, second] }, []);
             var workspace = new SqliteWorkspaceStore(new TestPaths(root));
             var session = new DocumentSession(workspace: workspace);
-            session.LoadDocument(project, "cache.merd", false);
+            await session.LoadDocumentAsync(project, "cache.merd", false);
 
-            Assert.NotNull(workspace.LoadPage(first.Id));
-            Assert.NotNull(workspace.LoadPage(second.Id));
+            Assert.NotNull(await workspace.LoadPageAsync(first.Id));
+            Assert.NotNull(await workspace.LoadPageAsync(second.Id));
             Assert.Equal(2, workspace.CachedPageCount);
 
             var replacement = first.Page!.WithBlocks([ParagraphBlock.FromText("changed")]);
-            var result = session.Execute(new ReplacePageContentCommand(first.Page!.Id, replacement));
+            var result = await session.ExecuteAsync(new ReplacePageContentCommand(first.Page!.Id, replacement));
             Assert.True(result.Succeeded, result.Error);
 
             Assert.Equal(1, workspace.CachedPageCount);
-            Assert.NotNull(workspace.LoadPage(second.Id));
+            Assert.NotNull(await workspace.LoadPageAsync(second.Id));
             Assert.Equal(1, workspace.CachedPageCount);
-            Assert.NotNull(workspace.LoadPage(first.Id));
+            Assert.NotNull(await workspace.LoadPageAsync(first.Id));
             Assert.Equal(2, workspace.CachedPageCount);
         }
         finally { DeleteRoot(root); }
     }
 
     [Fact]
-    public void PluginSearchProjectionIsOptionalAndProviderFailuresFallBackToSafeText()
+    public async Task PluginSearchProjectionIsOptionalAndProviderFailuresFallBackToSafeText()
     {
         var root = CreateRoot();
         try
@@ -164,7 +165,7 @@ public sealed class V11WorkspaceTests
             var project = DocumentProject.Rehydrate(new ProjectDocument { Title = "FTS", Nodes = [page] }, []);
             var workspace = new SqliteWorkspaceStore(new TestPaths(root), searchTextProvider: new ThrowingSearchProvider());
 
-            workspace.Open("fts.merd", project, 1);
+            await workspace.OpenAsync("fts.merd", project, 1);
 
             using var connection = new SqliteConnection($"Data Source={Path.Combine(workspace.WorkspaceDirectory!, "workspace.db")};Mode=ReadOnly");
             connection.Open();
@@ -176,7 +177,7 @@ public sealed class V11WorkspaceTests
     }
 
     [Fact]
-    public void OlderPackageCompletionCannotHideNewerWorkingCopy()
+    public async Task OlderPackageCompletionCannotHideNewerWorkingCopy()
     {
         var root = CreateRoot();
         try
@@ -185,11 +186,11 @@ public sealed class V11WorkspaceTests
             var source = Path.Combine(root, "source.merd");
             var project = DocumentProject.CreateNew("Recovery");
             var workspace = new SqliteWorkspaceStore(paths);
-            workspace.Open(source, project, 1);
-            workspace.Commit(project, 2);
-            workspace.MarkPackageStatus("updated", 1);
+            await workspace.OpenAsync(source, project, 1);
+            await workspace.CommitAsync(project, 2);
+            await workspace.MarkPackageStatusAsync("updated", 1);
 
-            var recovered = new SqliteWorkspaceStore(paths).TryRecover(source);
+            var recovered = await new SqliteWorkspaceStore(paths).TryRecoverAsync(source);
 
             Assert.NotNull(recovered);
         }
@@ -244,18 +245,18 @@ public sealed class V11WorkspaceTests
     private sealed class ThrowingWorkspace : IProjectWorkspace
     {
         public string? WorkspaceDirectory => null;
-        public void Open(string? sourcePath, DocumentProject project, long revision) { }
-        public void Commit(DocumentProject project, long revision) => throw new IOException("test failure");
-        public void SetActivePage(Guid? pageNodeId) { }
+        public Task OpenAsync(string? sourcePath, DocumentProject project, long revision, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task CommitAsync(DocumentProject project, long revision, CancellationToken cancellationToken = default) => Task.FromException(new IOException("test failure"));
+        public Task SetActivePageAsync(Guid? pageNodeId, CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
     private sealed class InvalidStateWorkspace : IProjectWorkspace
     {
         public string? WorkspaceDirectory => null;
-        public void Open(string? sourcePath, DocumentProject project, long revision) { }
-        public void Commit(DocumentProject project, long revision)
-            => throw new InvalidOperationException("workspace is not active");
-        public void SetActivePage(Guid? pageNodeId) { }
+        public Task OpenAsync(string? sourcePath, DocumentProject project, long revision, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task CommitAsync(DocumentProject project, long revision, CancellationToken cancellationToken = default)
+            => Task.FromException(new InvalidOperationException("workspace is not active"));
+        public Task SetActivePageAsync(Guid? pageNodeId, CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
     private sealed class RecordingWorkspace : IProjectWorkspace
@@ -263,10 +264,19 @@ public sealed class V11WorkspaceTests
         public string? WorkspaceDirectory => null;
         public Guid? OpenedDocumentId { get; private set; }
         public int CommitCount { get; private set; }
-        public void Open(string? sourcePath, DocumentProject project, long revision)
-            => OpenedDocumentId = project.Document.Id;
-        public void Commit(DocumentProject project, long revision) => CommitCount++;
-        public void SetActivePage(Guid? pageNodeId) { }
+        public TaskCompletionSource Initialized { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task OpenAsync(string? sourcePath, DocumentProject project, long revision, CancellationToken cancellationToken = default)
+        {
+            OpenedDocumentId = project.Document.Id;
+            Initialized.TrySetResult();
+            return Task.CompletedTask;
+        }
+        public Task CommitAsync(DocumentProject project, long revision, CancellationToken cancellationToken = default)
+        {
+            CommitCount++;
+            return Task.CompletedTask;
+        }
+        public Task SetActivePageAsync(Guid? pageNodeId, CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
     private sealed class ThrowingSearchProvider : IPluginSearchTextProvider

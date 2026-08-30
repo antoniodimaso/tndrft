@@ -10,22 +10,25 @@ public enum DocumentNodeMovePlacement { Before, Inside, After, Root }
 
 public sealed class DocumentStructureService(DocumentSession session)
 {
-    public DocumentNode AddChapter(DocumentNode? parent, string title)
-        => Add(parent?.Id, NormalizeTitle(title, "New chapter"), page: false);
-    public DocumentNode AddPage(DocumentNode? parent, string title)
-        => Add(parent?.Id, NormalizeTitle(title, "New page"), page: true);
+    public Task<DocumentNode> AddChapterAsync(DocumentNode? parent, string title, CancellationToken cancellationToken = default)
+        => AddAsync(parent?.Id, NormalizeTitle(title, "New chapter"), page: false, cancellationToken);
+    public Task<DocumentNode> AddPageAsync(DocumentNode? parent, string title, CancellationToken cancellationToken = default)
+        => AddAsync(parent?.Id, NormalizeTitle(title, "New page"), page: true, cancellationToken);
 
-    public bool Rename(DocumentNode node, string title)
+    public async Task<bool> RenameAsync(DocumentNode node, string title, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(node);
-        var result = session.Execute(new RenameNodeCommand(node.Id, NormalizeTitle(title, node.Title)));
+        var result = await session.ExecuteAsync(
+            new RenameNodeCommand(node.Id, NormalizeTitle(title, node.Title)),
+            cancellationToken: cancellationToken).ConfigureAwait(false);
         return result.Succeeded && result.Value;
     }
 
-    public bool Delete(DocumentNode node)
+    public async Task<bool> DeleteAsync(DocumentNode node, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(node);
-        var result = session.Execute(new DeleteNodeCommand(node.Id));
+        var result = await session.ExecuteAsync(new DeleteNodeCommand(node.Id), cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
         return result.Succeeded && result.Value;
     }
 
@@ -35,10 +38,16 @@ public sealed class DocumentStructureService(DocumentSession session)
         return DocumentTreeEditor.Create(session.Snapshot.MaterializeForPersistence()).CanMove(node.Id, target?.Id, placement);
     }
 
-    public bool Move(DocumentNode node, DocumentNode? target, DocumentNodeMovePlacement placement)
+    public async Task<bool> MoveAsync(
+        DocumentNode node,
+        DocumentNode? target,
+        DocumentNodeMovePlacement placement,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(node);
-        var result = session.Execute(new MoveNodeCommand(node.Id, target?.Id, placement));
+        var result = await session.ExecuteAsync(
+            new MoveNodeCommand(node.Id, target?.Id, placement),
+            cancellationToken: cancellationToken).ConfigureAwait(false);
         return result.Succeeded && result.Value;
     }
 
@@ -49,9 +58,15 @@ public sealed class DocumentStructureService(DocumentSession session)
             && session.Index.TryGetNode(id, out var parent) ? parent : null;
     }
 
-    private DocumentNode Add(Guid? parentId, string title, bool page)
+    private async Task<DocumentNode> AddAsync(
+        Guid? parentId,
+        string title,
+        bool page,
+        CancellationToken cancellationToken)
     {
-        var result = session.Execute(new AddNodeCommand(parentId, title, page));
+        var result = await session.ExecuteAsync(
+            new AddNodeCommand(parentId, title, page),
+            cancellationToken: cancellationToken).ConfigureAwait(false);
         if (!result.Succeeded || result.Value is null)
             throw new InvalidOperationException(result.Error ?? "The document node could not be added.");
         return result.Value;

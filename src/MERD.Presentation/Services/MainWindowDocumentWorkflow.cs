@@ -48,7 +48,7 @@ public sealed class MainWindowDocumentWorkflow(
     public async Task NewAsync()
     {
         if (!await ConfirmPendingChangesAsync().ConfigureAwait(true)) return;
-        documents.New();
+        await documents.NewAsync().ConfigureAwait(true);
         await navigator.NavigateAsync(session.CurrentPageNodeId ?? session.Snapshot.FindFirstPage()?.Id)
             .ConfigureAwait(true);
         SetStatus("New document");

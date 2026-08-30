@@ -65,7 +65,8 @@ public sealed class WorkspacePanelManager : IDisposable
         RegisterDescriptor(descriptor, content, lifetime);
     }
 
-    public void Initialize() => _host.Initialize();
+    public Task InitializeAsync(CancellationToken cancellationToken = default)
+        => _host.InitializeAsync(cancellationToken);
 
     public bool IsVisible(string id) => _host.IsPanelVisible(id);
 
@@ -103,7 +104,8 @@ public sealed class WorkspacePanelManager : IDisposable
 
     public void ResetLayout() => _host.ResetLayout();
 
-    public void PrepareOwnerClose() => _host.PrepareOwnerClose();
+    public Task PrepareOwnerCloseAsync(CancellationToken cancellationToken = default)
+        => _host.PrepareOwnerCloseAsync(cancellationToken);
 
     private void RegisterDescriptor(
         WorkspacePanelDescriptor descriptor,

@@ -201,7 +201,7 @@ public sealed class PresentationWorkflowTests
         await emptyWorkflow.ImportAsync();
         Assert.Contains("No importer is available.", fixture.Messages.Info);
 
-        fixture.Session.LoadDocument(DocumentProject.CreateNew("failure"), "existing.merd", false);
+        await fixture.Session.LoadDocumentAsync(DocumentProject.CreateNew("failure"), "existing.merd", false);
         fixture.Repository.ThrowOnSave = true;
         Assert.False(await fixture.Workflow.SaveAsync());
         fixture.Repository.ThrowOnSave = false;
@@ -231,13 +231,13 @@ public sealed class PresentationWorkflowTests
         Assert.Equal(flushes, state.FlushCount);
 
         var structure = new DocumentStructureService(session);
-        var added = structure.AddPage(structure.FindParent(page), "Other");
-        Assert.True(structure.Delete(page));
+        var added = await structure.AddPageAsync(structure.FindParent(page), "Other");
+        Assert.True(await structure.DeleteAsync(page));
         Assert.False(navigator.IsPageSelected);
         Assert.True(editor.ClearCount > 0);
 
         await navigator.NavigateAsync(added.Id);
-        session.LoadDocument(DocumentProject.CreateNew("replacement"), null, false);
+        await session.LoadDocumentAsync(DocumentProject.CreateNew("replacement"), null, false);
         Assert.False(navigator.IsPageSelected);
         navigator.Dispose();
         await Assert.ThrowsAsync<ObjectDisposedException>(() => navigator.NavigateAsync(Guid.NewGuid()));
@@ -253,7 +253,7 @@ public sealed class PresentationWorkflowTests
         using var navigator = new WorkspaceNavigator(session, editor, state);
         var first = session.Snapshot.FindFirstPage()!;
         var structure = new DocumentStructureService(session);
-        var second = structure.AddPage(structure.FindParent(first), "Second");
+        var second = await structure.AddPageAsync(structure.FindParent(first), "Second");
 
         await navigator.NavigateAsync(first.Id);
         Assert.Equal(0, state.FlushCount);

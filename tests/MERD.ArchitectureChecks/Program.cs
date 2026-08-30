@@ -98,19 +98,19 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
             "Failed contributions were not rolled back.");
     }
 
-    static void CheckSelectionRevisionIndependence()
+    static async Task CheckSelectionRevisionIndependence()
     {
         var first = DocumentNode.PageNode("First");
         var second = DocumentNode.PageNode("Second");
         var session = new DocumentSession(new FixedClock(DateTimeOffset.UtcNow));
-        session.LoadDocument(new DocumentProject
+        await session.LoadDocumentAsync(new DocumentProject
         {
             Document = new ProjectDocument { Nodes = [first, second] }
         }, path: null, isDirty: false);
         var revision = session.ChangeVersion;
         var index = session.Index;
 
-        var selected = session.SelectPage(second.Id);
+        var selected = await session.SelectPageAsync(second.Id);
 
         Assert(selected.Succeeded && session.CurrentPageNodeId == second.Id,
             "A page present in the current document could not be selected.");
@@ -812,11 +812,11 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
             "Non-finite document measurements passed domain validation.");
     }
 
-    static void CheckDocumentCommandBoundary()
+    static async Task CheckDocumentCommandBoundary()
     {
         var session = new DocumentSession();
         var version = session.ChangeVersion;
-        var result = session.Execute(new AddPageCommand());
+        var result = await session.ExecuteAsync(new AddPageCommand());
         Assert(result.Succeeded && result.Value is not null,
             "A valid document command did not execute.");
         Assert(session.IsDirty && session.ChangeVersion > version,
@@ -826,13 +826,13 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
             "The document index did not contain the command-created node.");
     }
 
-    static void CheckEquivalentPageSnapshotDoesNotDirtySession()
+    static async Task CheckEquivalentPageSnapshotDoesNotDirtySession()
     {
         var session = new DocumentSession();
         var page = session.Snapshot.Document.FindFirstPage()!;
         var revision = session.ChangeVersion;
 
-        var result = session.Execute(new ReplacePageContentCommand(page.Page!.Id, page.Page), revision);
+        var result = await session.ExecuteAsync(new ReplacePageContentCommand(page.Page!.Id, page.Page), revision);
 
         Assert(result.Succeeded
                && session.ChangeVersion == revision
@@ -850,12 +850,12 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
             "An unchanged Tiptap round-trip created a replacement page content instance.");
     }
 
-    static void CheckFailedDocumentCommandRollback()
+    static async Task CheckFailedDocumentCommandRollback()
     {
         var session = new DocumentSession();
         var title = session.Snapshot.Title;
         var revision = session.ChangeVersion;
-        var result = session.Execute(new MutateThenFailCommand());
+        var result = await session.ExecuteAsync(new MutateThenFailCommand());
 
         Assert(!result.Succeeded, "A failing document command reported success.");
         Assert(session.Snapshot.Title == title
@@ -864,14 +864,14 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
             "A failing document command leaked a partial mutation into the active session.");
     }
 
-    static void CheckDocumentRevisionConflict()
+    static async Task CheckDocumentRevisionConflict()
     {
         var session = new DocumentSession();
         var staleRevision = session.ChangeVersion;
-        Assert(session.Execute(new AddPageCommand()).Succeeded,
+        Assert((await session.ExecuteAsync(new AddPageCommand())).Succeeded,
             "The setup command for the revision conflict test failed.");
         var snapshot = session.Snapshot;
-        var result = session.Execute(new AddPageCommand(), staleRevision);
+        var result = await session.ExecuteAsync(new AddPageCommand(), staleRevision);
 
         Assert(!result.Succeeded
                && session.ChangeVersion == snapshot.Revision
@@ -879,7 +879,7 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
             "A stale command changed the document or its revisioned index.");
     }
 
-    static void CheckRevisionAwareDocumentIndex()
+    static async Task CheckRevisionAwareDocumentIndex()
     {
         var first = DocumentNode.PageNode("First");
         var second = DocumentNode.PageNode("Second");
@@ -888,12 +888,12 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
             Document = DocumentProject.CreateNew("Indexed").Document with { Nodes = [first, second] }
         };
         var session = new DocumentSession();
-        session.LoadDocument(project, null, false);
+        await session.LoadDocumentAsync(project, null, false);
         session.Index.TryGetNode(second.Id, out var indexedSecondBefore);
         var revision = session.ChangeVersion;
 
         var updatedPage = first.Page! with { Blocks = [ParagraphBlock.FromText("Changed")] };
-        var result = session.Execute(new ReplacePageContentCommand(first.Page.Id, updatedPage), revision);
+        var result = await session.ExecuteAsync(new ReplacePageContentCommand(first.Page.Id, updatedPage), revision);
         session.Index.TryGetNode(second.Id, out var indexedSecondAfter);
 
         Assert(result.Succeeded
@@ -918,7 +918,7 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
         Assert(!typeof(DocumentSession).GetMethods().Any(method => method.IsPublic
             && (method.ReturnType == typeof(DocumentProject)
                 || method.GetParameters().Any(parameter => parameter.ParameterType == typeof(DocumentProject))
-                    && !string.Equals(method.Name, nameof(DocumentSession.LoadDocument), StringComparison.Ordinal))),
+                    && !string.Equals(method.Name, nameof(DocumentSession.LoadDocumentAsync), StringComparison.Ordinal))),
             "DocumentSession publicly exposes the live DocumentProject outside the explicit load boundary.");
         Assert(snapshot.Assets.Count == 0, "A document snapshot exposed mutable asset state.");
     }
@@ -954,39 +954,37 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
             "Quarantined plug-in data was not preserved by persistence.");
     }
 
-    static void CheckImportValidation()
+    static async Task CheckImportValidation()
     {
         var session = new DocumentSession();
         var original = session.Snapshot;
         var coordinator = new ImportExportCoordinator([new InvalidDocumentImporter()], [], session);
-        var result = coordinator.ImportAsync("invalid.fixture").GetAwaiter().GetResult();
+        var result = await coordinator.ImportAsync("invalid.fixture");
         Assert(!result.Succeeded
             && session.ChangeVersion == original.Revision
             && session.Snapshot.DocumentId == original.DocumentId,
             "An invalid imported aggregate replaced the active document session.");
     }
 
-    static void CheckAssetPreparation()
+    static async Task CheckAssetPreparation()
     {
         var session = new DocumentSession();
         var service = new AssetService(
             session,
             new FixedAssetFileReader(new AssetFileContent("sample.pdf", "application/pdf", [1, 2, 3])));
-        var prepared = service.PrepareFileAsync("sample.pdf").GetAwaiter().GetResult();
+        var prepared = await service.PrepareFileAsync("sample.pdf");
         Assert(session.Snapshot.Assets.Count == 0 && !session.IsDirty,
             "Preparing an asset changed the active document before the caller committed it.");
 
-        service.CommitPrepared(prepared);
+        await service.CommitPreparedAsync(prepared);
         Assert(session.Snapshot.Assets.ContainsKey(prepared.Id) && session.IsDirty,
             "Committing a prepared asset did not update the document session.");
 
         var tampered = ProjectAsset.Create(prepared.Id, "tampered.pdf", "application/pdf", [9]);
-        AssertThrows<InvalidDataException>(
-            () => service.CommitPrepared(tampered),
-            "Asset commit accepted different content under an existing identifier.");
+        await Xunit.Assert.ThrowsAsync<InvalidDataException>(() => service.CommitPreparedAsync(tampered));
     }
 
-    static void CheckPageScopedAssets()
+    static async Task CheckPageScopedAssets()
     {
         var firstId = Guid.NewGuid();
         var secondId = Guid.NewGuid();
@@ -1004,15 +1002,15 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
                 .Add(secondId, ProjectAsset.Create(secondId, "second.png", "image/png", [2]))
         };
         var session = new DocumentSession();
-        session.LoadDocument(project, null, false);
-        Assert(new DocumentStructureService(session).Delete(first)
+        await session.LoadDocumentAsync(project, null, false);
+        Assert(await new DocumentStructureService(session).DeleteAsync(first)
                && !session.Snapshot.Assets.ContainsKey(firstId)
                && session.Snapshot.Assets.ContainsKey(secondId)
                && project.Assets.ContainsKey(firstId),
             "Deleting a page retained its orphaned asset in the live session.");
     }
 
-    static void CheckDocumentRecoveryLifecycle()
+    static async Task CheckDocumentRecoveryLifecycle()
     {
         var root = CreateTemporaryDirectory("merd-recovery");
         try
@@ -1020,20 +1018,20 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
             var paths = new TestAppPaths(root);
             var recovery = new DocumentRecoveryService(new ProjectPackageRepository(), paths);
             var project = DocumentProject.CreateNew("Recoverable");
-            recovery.SaveAsync(project).GetAwaiter().GetResult();
-            recovery.SaveAsync(project).GetAwaiter().GetResult();
-            var snapshot = recovery.GetLatestAsync().GetAwaiter().GetResult();
+            await recovery.SaveAsync(project);
+            await recovery.SaveAsync(project);
+            var snapshot = await recovery.GetLatestAsync();
             Assert(snapshot?.Project.Document.Title == "Recoverable"
                 && Directory.EnumerateFiles(paths.RecoveryDirectory, "*.bak").Any() == false,
                 "Recovery did not round-trip or created normal-save backups.");
-            recovery.DeleteAsync(project.Document.Id).GetAwaiter().GetResult();
+            await recovery.DeleteAsync(project.Document.Id);
             Assert(!Directory.EnumerateFiles(paths.RecoveryDirectory).Any(),
                 "Recovery files were not removed after completion.");
         }
         finally { Directory.Delete(root, true); }
     }
 
-    static void CheckFailedSavePreservesSession()
+    static async Task CheckFailedSavePreservesSession()
     {
         var session = new DocumentSession();
         var assetId = Guid.NewGuid();
@@ -1045,13 +1043,13 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
             Assets = project.Assets.Add(assetId, ProjectAsset.Create(
                 assetId, "unused.bin", "application/octet-stream", [1, 2, 3]))
         };
-        session.LoadDocument(project, path: null, isDirty: true);
+        await session.LoadDocumentAsync(project, path: null, isDirty: true);
 
         var service = new DocumentService(
             session,
             new MutatingFailingRepository(),
             new FixedClock(originalModifiedUtc.AddDays(1)));
-        var result = service.SaveAsync("failed.merd").GetAwaiter().GetResult();
+        var result = await service.SaveAsync("failed.merd");
 
         Assert(!result.Succeeded
             && session.IsDirty
@@ -1062,60 +1060,60 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
             "A failed save changed the active document session.");
     }
 
-    static void CheckConcurrentEditDuringSave()
+    static async Task CheckConcurrentEditDuringSave()
     {
         var session = new DocumentSession();
-        session.LoadDocument(DocumentProject.CreateNew("Concurrent"), path: null, isDirty: true);
-        var repository = new CallbackRepository(() => session.Execute(new AddPageCommand()));
+        await session.LoadDocumentAsync(DocumentProject.CreateNew("Concurrent"), path: null, isDirty: true);
+        var repository = new CallbackRepository(async () => { _ = await session.ExecuteAsync(new AddPageCommand()); });
         var service = new DocumentService(session, repository, new FixedClock(DateTimeOffset.UtcNow));
 
-        var result = service.SaveAsync("concurrent.merd").GetAwaiter().GetResult();
+        var result = await service.SaveAsync("concurrent.merd");
         Assert(result.Succeeded && session.IsDirty && session.CurrentPath == "concurrent.merd",
             "An edit made during persistence was incorrectly marked as saved.");
     }
 
-    static void CheckLatestNavigationWins()
+    static async Task CheckLatestNavigationWins()
     {
         var project = DocumentProject.CreateNew("Navigation");
         var first = project.Document.FindFirstPage()!;
         var second = DocumentNode.PageNode("Second");
         project = project with { Document = project.Document with { Nodes = project.Document.Nodes.Add(second) } };
         var session = new DocumentSession();
-        session.LoadDocument(project, path: null, isDirty: false);
+        await session.LoadDocumentAsync(project, path: null, isDirty: false);
         var editor = new RecordingEditorGateway();
         var state = new BlockingStateCoordinator();
         using var navigator = new WorkspaceNavigator(session, editor, state);
 
         var firstNavigation = navigator.NavigateAsync(first.Id);
-        state.FirstFlushStarted.Task.GetAwaiter().GetResult();
+        await state.FirstFlushStarted.Task;
         var secondNavigation = navigator.NavigateAsync(second.Id);
         state.ReleaseFirstFlush();
-        Task.WhenAll(firstNavigation, secondNavigation).GetAwaiter().GetResult();
+        await Task.WhenAll(firstNavigation, secondNavigation);
 
         Assert(navigator.SelectedNodeId == second.Id && editor.LastPageId == second.Page!.Id,
             "A newer navigation request was dropped while an earlier page was flushing.");
     }
 
-    static void CheckStructuralDeletionInvalidatesEditorPage()
+    static async Task CheckStructuralDeletionInvalidatesEditorPage()
     {
         var project = DocumentProject.CreateNew("Delete");
         var first = project.Document.FindFirstPage()!;
         var second = DocumentNode.PageNode("Second");
         project = project with { Document = project.Document with { Nodes = project.Document.Nodes.Add(second) } };
         var session = new DocumentSession();
-        session.LoadDocument(project, path: null, isDirty: false);
+        await session.LoadDocumentAsync(project, path: null, isDirty: false);
         var editor = new RecordingEditorGateway();
         using var navigator = new WorkspaceNavigator(session, editor, new ImmediateStateCoordinator());
 
-        navigator.NavigateAsync(first.Id).GetAwaiter().GetResult();
+        await navigator.NavigateAsync(first.Id);
         Assert(editor.LastPageId == first.Page!.Id, "The initial page was not shown in the editor.");
-        Assert(new DocumentStructureService(session).Delete(first), "The selected page could not be deleted.");
+        Assert(await new DocumentStructureService(session).DeleteAsync(first), "The selected page could not be deleted.");
         Assert(session.CurrentPageNodeId == second.Id,
             "Deleting the selected page left the document session pointing to a removed page.");
         Assert(navigator.SelectedNodeId is null && editor.LastPageId is null,
             "Deleting the selected page left a stale page selected in the editor.");
 
-        navigator.NavigateAsync(second.Id).GetAwaiter().GetResult();
+        await navigator.NavigateAsync(second.Id);
         Assert(editor.LastPageId == second.Page!.Id,
             "The editor could not navigate after the selected page was deleted.");
     }
@@ -1146,7 +1144,7 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
             "Export converted cancellation into an ordinary failure.");
     }
 
-    static void CheckExportSnapshotIsolation()
+    static async Task CheckExportSnapshotIsolation()
     {
         var root = CreateTemporaryDirectory("merd-export-snapshot");
         try
@@ -1159,9 +1157,9 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
                 Assets = project.Assets.Add(assetId, ProjectAsset.Create(
                     assetId, "original.bin", "application/octet-stream", [1, 2, 3]))
             };
-            session.LoadDocument(project, path: null, isDirty: true);
+            await session.LoadDocumentAsync(project, path: null, isDirty: true);
             var coordinator = new ImportExportCoordinator([], [new MutatingExporter()], session);
-            var result = coordinator.ExportAsync(Path.Combine(root, "document.mutating")).GetAwaiter().GetResult();
+            var result = await coordinator.ExportAsync(Path.Combine(root, "document.mutating"));
             Assert(result.Succeeded
                 && session.Snapshot.Title == "Original"
                 && ReadAssetBytes(session.Snapshot.Assets[assetId]).AsSpan().SequenceEqual(new byte[] { 1, 2, 3 }),
@@ -2008,15 +2006,15 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
         }
     }
 
-    sealed class CallbackRepository(Action onSave) : IProjectRepository
+    sealed class CallbackRepository(Func<Task> onSave) : IProjectRepository
     {
         public Task<DocumentProject> LoadAsync(string path, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
-        public Task<ProjectSaveResult> SaveAsync(string path, DocumentProject project, CancellationToken cancellationToken = default)
+        public async Task<ProjectSaveResult> SaveAsync(string path, DocumentProject project, CancellationToken cancellationToken = default)
         {
-            onSave();
-            return Task.FromResult(new ProjectSaveResult(project));
+            await onSave();
+            return new ProjectSaveResult(project);
         }
     }
 

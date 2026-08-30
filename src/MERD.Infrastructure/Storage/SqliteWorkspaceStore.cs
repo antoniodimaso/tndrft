@@ -25,24 +25,43 @@ public sealed class SqliteWorkspaceStore(
     private string? _assetsDirectory;
     private WorkspaceMetadata? _metadata;
     private readonly LruPageCache _pageCache = new(8);
-    private readonly object _gate = new();
+    private readonly SemaphoreSlim _gate = new(1, 1);
 
     public string? WorkspaceDirectory { get; private set; }
     public int CachedPageCount => _pageCache.Count;
 
-    public void Open(string? sourcePath, DocumentProject project, long revision)
+    public async Task OpenAsync(
+        string? sourcePath,
+        DocumentProject project,
+        long revision,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(project);
-        lock (_gate) OpenCore(sourcePath, project, revision);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await OpenCoreAsync(sourcePath, project, revision, cancellationToken).ConfigureAwait(false);
+        }
+        finally { _gate.Release(); }
     }
 
-    private void OpenCore(string? sourcePath, DocumentProject project, long revision)
+    private async Task OpenCoreAsync(
+        string? sourcePath,
+        DocumentProject project,
+        long revision,
+        CancellationToken cancellationToken)
     {
         var directory = Path.Combine(paths.WorkspacesDirectory, project.Document.Id.ToString("N"));
         var databasePath = Path.Combine(directory, "workspace.db");
         var assetsDirectory = Path.Combine(directory, "assets");
         Directory.CreateDirectory(directory);
-        SqliteProjectDatabase.CreateOrReplace(databasePath, project, revision, assetsDirectory, _searchTextProvider);
+        await SqliteProjectDatabase.CreateOrReplaceAsync(
+            databasePath,
+            project,
+            revision,
+            assetsDirectory,
+            _searchTextProvider,
+            cancellationToken).ConfigureAwait(false);
         WorkspaceDirectory = directory;
         _databasePath = databasePath;
         _assetsDirectory = assetsDirectory;
@@ -57,30 +76,60 @@ public sealed class SqliteWorkspaceStore(
         WriteMetadata();
     }
 
-    public void Commit(DocumentProject project, long revision)
+    public Task CommitAsync(
+        DocumentProject project,
+        long revision,
+        CancellationToken cancellationToken = default)
+        => CommitWithLockAsync(project, revision, changes: null, cancellationToken);
+
+    private async Task CommitWithLockAsync(
+        DocumentProject project,
+        long revision,
+        DocumentChangeSet? changes,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(project);
-        lock (_gate) CommitCore(project, revision, changes: null);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await CommitDatabaseAsync(project, revision, changes, cancellationToken).ConfigureAwait(false);
+        }
+        finally { _gate.Release(); }
     }
 
-    public void Commit(DocumentProject project, long revision, DocumentChangeSet changes)
+    public Task CommitAsync(
+        DocumentProject project,
+        long revision,
+        DocumentChangeSet changes,
+        CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(changes);
-        lock (_gate) CommitCore(project, revision, changes);
+        return CommitWithLockAsync(project, revision, changes, cancellationToken);
     }
 
-    private void CommitCore(DocumentProject project, long revision, DocumentChangeSet? changes)
+    private async Task CommitDatabaseAsync(
+        DocumentProject project,
+        long revision,
+        DocumentChangeSet? changes,
+        CancellationToken cancellationToken)
     {
         EnsureOpen(project.Document.Id);
         if (TryGetSinglePageChange(changes, project, out var pageContentId))
         {
-            SqliteProjectDatabase.UpdatePage(
-                _databasePath!, project, revision, pageContentId, _searchTextProvider);
+            await Task.Run(
+                () => SqliteProjectDatabase.UpdatePage(
+                    _databasePath!, project, revision, pageContentId, _searchTextProvider),
+                cancellationToken).ConfigureAwait(false);
         }
         else
         {
-            SqliteProjectDatabase.ReplaceProject(_databasePath!, project, revision, _assetsDirectory!, _searchTextProvider);
+            await SqliteProjectDatabase.ReplaceProjectAsync(
+                _databasePath!,
+                project,
+                revision,
+                _assetsDirectory!,
+                _searchTextProvider,
+                cancellationToken).ConfigureAwait(false);
         }
         InvalidatePageCache(changes);
         _metadata = (_metadata ?? throw new InvalidOperationException("The workspace metadata is not initialized.")) with
@@ -92,9 +141,14 @@ public sealed class SqliteWorkspaceStore(
         WriteMetadata();
     }
 
-    public void SetActivePage(Guid? pageNodeId)
+    public async Task SetActivePageAsync(Guid? pageNodeId, CancellationToken cancellationToken = default)
     {
-        lock (_gate) SetActivePageCore(pageNodeId);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await Task.Run(() => SetActivePageCore(pageNodeId), cancellationToken).ConfigureAwait(false);
+        }
+        finally { _gate.Release(); }
     }
 
     private void SetActivePageCore(Guid? pageNodeId)
@@ -104,10 +158,17 @@ public sealed class SqliteWorkspaceStore(
         WriteMetadata();
     }
 
-    public DocumentProject? TryRecover(string sourcePath)
+    public async Task<DocumentProject?> TryRecoverAsync(
+        string sourcePath,
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
-        lock (_gate) return TryRecoverCore(sourcePath);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await Task.Run(() => TryRecoverCore(sourcePath), cancellationToken).ConfigureAwait(false);
+        }
+        finally { _gate.Release(); }
     }
 
     private DocumentProject? TryRecoverCore(string sourcePath)
@@ -119,30 +180,32 @@ public sealed class SqliteWorkspaceStore(
             var metadataPath = Path.Combine(directory, "workspace.json");
             var databasePath = Path.Combine(directory, "workspace.db");
             if (!File.Exists(metadataPath) || !File.Exists(databasePath)) continue;
-            try
-            {
-                var metadata = JsonSerializer.Deserialize<WorkspaceMetadata>(File.ReadAllText(metadataPath), _json);
-                if (metadata is null || !string.Equals(metadata.SourcePackagePath, requested, PathComparison)) continue;
-                if (string.Equals(metadata.PackageStatus, "updated", StringComparison.Ordinal)) continue;
-                WorkspaceDirectory = directory;
-                _databasePath = databasePath;
-                _assetsDirectory = Path.Combine(directory, "assets");
-                _metadata = metadata with { SessionActive = true, LastUpdatedUtc = _clock.UtcNow };
-                _pageCache.Clear();
-                WriteMetadata();
-                return SqliteProjectDatabase.Load(databasePath, _assetsDirectory, null);
-            }
-            catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
-            {
-                continue;
-            }
+            var metadata = JsonSerializer.Deserialize<WorkspaceMetadata>(File.ReadAllText(metadataPath), _json)
+                ?? throw new InvalidDataException($"Workspace metadata '{metadataPath}' is empty.");
+            if (!string.Equals(metadata.SourcePackagePath, requested, PathComparison)) continue;
+            if (string.Equals(metadata.PackageStatus, "updated", StringComparison.Ordinal)) continue;
+            WorkspaceDirectory = directory;
+            _databasePath = databasePath;
+            _assetsDirectory = Path.Combine(directory, "assets");
+            _metadata = metadata with { SessionActive = true, LastUpdatedUtc = _clock.UtcNow };
+            _pageCache.Clear();
+            WriteMetadata();
+            return SqliteProjectDatabase.Load(databasePath, _assetsDirectory, null);
         }
         return null;
     }
 
-    public void MarkPackagePublished(string path, long revision)
+    public async Task MarkPackagePublishedAsync(
+        string path,
+        long revision,
+        CancellationToken cancellationToken = default)
     {
-        lock (_gate) MarkPackagePublishedCore(path, revision);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await Task.Run(() => MarkPackagePublishedCore(path, revision), cancellationToken).ConfigureAwait(false);
+        }
+        finally { _gate.Release(); }
     }
 
     private void MarkPackagePublishedCore(string path, long revision)
@@ -158,9 +221,17 @@ public sealed class SqliteWorkspaceStore(
         WriteMetadata();
     }
 
-    public void MarkPackageStatus(string status, long revision)
+    public async Task MarkPackageStatusAsync(
+        string status,
+        long revision,
+        CancellationToken cancellationToken = default)
     {
-        lock (_gate) MarkPackageStatusCore(status, revision);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await Task.Run(() => MarkPackageStatusCore(status, revision), cancellationToken).ConfigureAwait(false);
+        }
+        finally { _gate.Release(); }
     }
 
     private void MarkPackageStatusCore(string status, long revision)
@@ -174,9 +245,14 @@ public sealed class SqliteWorkspaceStore(
         WriteMetadata();
     }
 
-    public DocumentProject LoadWorkingCopy()
+    public async Task<DocumentProject> LoadWorkingCopyAsync(CancellationToken cancellationToken = default)
     {
-        lock (_gate) return LoadWorkingCopyCore();
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await Task.Run(LoadWorkingCopyCore, cancellationToken).ConfigureAwait(false);
+        }
+        finally { _gate.Release(); }
     }
 
     private DocumentProject LoadWorkingCopyCore()
@@ -185,21 +261,26 @@ public sealed class SqliteWorkspaceStore(
         return SqliteProjectDatabase.Load(_databasePath, _assetsDirectory);
     }
 
-    public PageContent? LoadPage(Guid pageNodeId)
+    public async Task<PageContent?> LoadPageAsync(Guid pageNodeId, CancellationToken cancellationToken = default)
     {
-        lock (_gate)
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
             if (_pageCache.TryGet(pageNodeId, out var cached)) return cached;
             if (_databasePath is null) return null;
-            var page = SqliteProjectDatabase.LoadPage(_databasePath, pageNodeId);
+            var page = await Task.Run(
+                () => SqliteProjectDatabase.LoadPage(_databasePath, pageNodeId),
+                cancellationToken).ConfigureAwait(false);
             if (page is not null) _pageCache.Set(page);
             return page;
         }
+        finally { _gate.Release(); }
     }
 
     public void Dispose()
     {
         _pageCache.Clear();
+        _gate.Dispose();
         SqliteConnection.ClearAllPools();
     }
 

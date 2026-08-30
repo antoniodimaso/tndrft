@@ -34,14 +34,25 @@ internal static class DocumentCompositionFactory
         IProjectRepository repository = new PluginAwareProjectRepository(
             new ProjectPackageRepository(clock, searchText), plugins, errors);
         var publisher = new ProjectPackagePublisher(repository);
-        publisher.StatusChanged += (_, status) => workspace.MarkPackageStatus(
-            status.Status switch
+        publisher.StatusChanged += async (_, status) =>
+        {
+            try
             {
-                PackagePublicationStatus.Updating => "publishing",
-                PackagePublicationStatus.Updated => "updated",
-                PackagePublicationStatus.Error => "error",
-                _ => "working-copy-saved"
-            }, status.Revision);
+                await workspace.MarkPackageStatusAsync(
+                    status.Status switch
+                    {
+                        PackagePublicationStatus.Updating => "publishing",
+                        PackagePublicationStatus.Updated => "updated",
+                        PackagePublicationStatus.Error => "error",
+                        _ => "working-copy-saved"
+                    },
+                    status.Revision).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
+            {
+                errors.Report(exception, "update workspace package status", notifyUser: false);
+            }
+        };
         var recovery = new DocumentRecoveryService(repository, paths, errors, clock);
         var documents = new DocumentService(
             session,

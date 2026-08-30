@@ -50,6 +50,8 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
     private WorkspaceLayoutState? _dragSnapshot;
     private string? _dragPanelId;
     private bool _disposed;
+    private CancellationTokenSource? _layoutSaveDebounce;
+    private Task _pendingLayoutSave = Task.CompletedTask;
 
     public DockWorkspaceHost()
         : this(new WorkspaceLayoutStore())
@@ -155,7 +157,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         }
     }
 
-    public void Initialize()
+    public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
         if (_initialized) return;
         _initialized = true;
@@ -167,7 +169,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         }
 
         _restoring = true;
-        var persisted = _layoutStore.Load();
+        var persisted = await _layoutStore.LoadAsync(cancellationToken).ConfigureAwait(true);
         var layout = persisted is null
             ? _layoutManager.Initialize()
             : _layoutManager.Initialize(persisted);
@@ -396,10 +398,8 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         }
     }
 
-    public void PrepareOwnerClose()
-    {
-        PersistLayout();
-    }
+    public Task PrepareOwnerCloseAsync(CancellationToken cancellationToken = default)
+        => FlushLayoutAsync(cancellationToken);
 
     private IDockable? BuildDockNode(
         WorkspaceLayoutNode node,
@@ -1679,18 +1679,41 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         try
         {
             _layoutManager.SetLayout(CaptureLayout());
-            if (!_layoutStore.Save(_layoutManager.Layout))
-            {
-                _errors?.Report(
-                    new IOException("The workspace layout could not be persisted."),
-                    "save workspace layout",
-                    notifyUser: false);
-            }
+            _layoutSaveDebounce?.Cancel();
+            _layoutSaveDebounce?.Dispose();
+            _layoutSaveDebounce = new CancellationTokenSource();
+            _pendingLayoutSave = SaveLayoutAfterDelayAsync(
+                _layoutManager.Layout,
+                _layoutSaveDebounce.Token);
         }
         catch (Exception exception) when (PluginBoundaryExceptionPolicy.IsIsolatedFailure(exception))
         {
             _errors?.Report(exception, "capture workspace layout", notifyUser: false);
         }
+    }
+
+    private async Task SaveLayoutAfterDelayAsync(
+        WorkspaceLayoutState state,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(100), cancellationToken).ConfigureAwait(false);
+            await _layoutStore.SaveAsync(state, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { return; }
+        catch (WorkspacePersistenceException exception)
+        {
+            _errors?.Report(exception, "save workspace layout", notifyUser: false);
+        }
+    }
+
+    public async Task FlushLayoutAsync(CancellationToken cancellationToken = default)
+    {
+        if (!_initialized || _root is null || _layoutManager.Layout is null) return;
+        _layoutSaveDebounce?.Cancel();
+        _layoutManager.SetLayout(CaptureLayout());
+        await _layoutStore.SaveAsync(_layoutManager.Layout, cancellationToken).ConfigureAwait(false);
     }
 
     private WorkspaceDockPlacement DeterminePlacement(
@@ -2122,6 +2145,9 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        _layoutSaveDebounce?.Cancel();
+        _layoutSaveDebounce?.Dispose();
+        _layoutStore.Dispose();
         foreach (var scope in _reparentingScopes.Values)
         {
             try

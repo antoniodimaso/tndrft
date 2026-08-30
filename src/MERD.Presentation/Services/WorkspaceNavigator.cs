@@ -70,21 +70,24 @@ public sealed class WorkspaceNavigator : IWorkspaceNavigator, IDisposable
             var snapshot = _session.Snapshot;
             var node = nodeId is { } id && _session.Index.TryGetNode(id, out var indexedNode)
                 ? indexedNode : null;
-            SelectedNodeId = node?.Id;
-            IsPageSelected = node?.IsPage == true;
-
             var pageNodeId = node is { IsPage: true } ? node.Id : (Guid?)null;
             var page = pageNodeId is { } selectedPageNodeId
-                ? _session.LoadPageContent(selectedPageNodeId)
+                ? await _session.LoadPageContentAsync(selectedPageNodeId, cancellationToken).ConfigureAwait(true)
                 : null;
             if (page is not null)
             {
-                _session.SelectPage(pageNodeId!.Value);
+                var selection = await _session.SelectPageAsync(pageNodeId!.Value, cancellationToken).ConfigureAwait(true);
+                if (!selection.Succeeded)
+                    throw new InvalidOperationException(selection.Error ?? "The workspace page could not be selected.");
+                SelectedNodeId = node?.Id;
+                IsPageSelected = true;
                 _editor.ShowPage(page, snapshot);
                 _editor.Focus();
             }
             else
             {
+                SelectedNodeId = node?.Id;
+                IsPageSelected = false;
                 _editor.Clear();
             }
 

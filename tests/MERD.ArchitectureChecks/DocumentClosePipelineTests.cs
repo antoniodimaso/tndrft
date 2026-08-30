@@ -19,7 +19,7 @@ public sealed class DocumentClosePipelineTests
         int expectedDeletes)
     {
         var session = new DocumentSession();
-        session.LoadDocument(DocumentProject.CreateNew(), null, isDirty: true);
+        await session.LoadDocumentAsync(DocumentProject.CreateNew(), null, isDirty: true);
         var state = new CountingStateCoordinator();
         var recovery = new CountingRecoveryService();
         var pipeline = new DocumentClosePipeline(session, state, new ChoiceMessageService(choice), recovery);

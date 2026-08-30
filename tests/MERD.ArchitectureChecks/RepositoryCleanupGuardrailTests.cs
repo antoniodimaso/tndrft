@@ -76,6 +76,31 @@ public sealed partial class ArchitectureComplianceTests
     }
 
     [Fact]
+    public void ProductionCodeCannotSwallowExceptionsOrBlockOnTasks()
+    {
+        var root = FindRepositoryRoot();
+        var sourceFiles = Directory.EnumerateFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories)
+            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+                && !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase));
+        var emptyCatch = new System.Text.RegularExpressions.Regex(
+            @"catch\s*(?:\([^)]*\))?\s*\{\s*\}",
+            System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        string[] blockingPatterns = [".GetAwaiter().GetResult()", ".Wait("];
+
+        foreach (var path in sourceFiles)
+        {
+            var content = File.ReadAllText(path);
+            Xunit.Assert.False(
+                emptyCatch.IsMatch(content),
+                $"Production code contains an empty catch in {Path.GetRelativePath(root, path)}.");
+            foreach (var pattern in blockingPatterns)
+            {
+                Xunit.Assert.DoesNotContain(pattern, content, StringComparison.Ordinal);
+            }
+        }
+    }
+
+    [Fact]
     public void RemovedCompatibilityInfrastructureDoesNotReturn()
     {
         var root = FindRepositoryRoot();

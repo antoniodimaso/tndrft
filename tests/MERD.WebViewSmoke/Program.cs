@@ -59,7 +59,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         Styles.Add(new DockFluentTheme());
     }
 
-    public override void OnFrameworkInitializationCompleted()
+    public override async void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop)
         {
@@ -184,7 +184,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
                 "Test action",
                 "test.action",
                 ExecuteAsync: () => ValueTask.CompletedTask));
-        _workspace.Initialize();
+        await _workspace.InitializeAsync();
 
         var window = new Window
         {

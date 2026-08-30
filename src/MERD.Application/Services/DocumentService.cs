@@ -19,12 +19,14 @@ public sealed class DocumentService(
     private readonly DocumentOperationGate _operations = operations ?? new DocumentOperationGate();
     private readonly IApplicationDispatcher _dispatcher = dispatcher ?? InlineApplicationDispatcher.Instance;
 
-    public DocumentProject New(string title = "Untitled document")
+    public async Task<DocumentProject> NewAsync(
+        string title = "Untitled document",
+        CancellationToken cancellationToken = default)
     {
         var now = clock.UtcNow;
         var created = DocumentProject.CreateNew(title);
         var project = created.WithDocument(created.Document.WithTimestamps(now, now));
-        session.LoadDocument(project, null, false);
+        await session.LoadDocumentAsync(project, null, false, cancellationToken).ConfigureAwait(false);
         return project;
     }
 
@@ -34,7 +36,7 @@ public sealed class DocumentService(
         {
             return await _operations.RunAsync(async token =>
             {
-                var project = session.TryRecoverWorkingCopy(path)
+                var project = await session.TryRecoverWorkingCopyAsync(path, token).ConfigureAwait(false)
                     ?? await repository.LoadAsync(path, token).ConfigureAwait(false);
                 var validationErrors = DomainRules.Validate(project);
                 if (validationErrors.Count != 0)
@@ -43,7 +45,7 @@ public sealed class DocumentService(
                 }
 
                 await _dispatcher.InvokeAsync(
-                    () => session.LoadDocument(project, path, false),
+                    () => session.LoadDocumentAsync(project, path, false, token),
                     token).ConfigureAwait(false);
                 return OperationResult.Success(project);
             }, cancellationToken).ConfigureAwait(false);
@@ -73,13 +75,13 @@ public sealed class DocumentService(
             return await _operations.RunAsync(async token =>
             {
                 var modifiedUtc = clock.UtcNow;
-                var saveState = await _dispatcher.InvokeAsync(() =>
+                var saveState = await _dispatcher.InvokeAsync(async () =>
                 {
                     var savedChangeVersion = session.ChangeVersion;
                     var snapshot = session.CreatePersistenceProjection();
                     snapshot = DocumentAssetReferences.RemoveUnreferenced(snapshot);
                     snapshot = snapshot.WithDocument(snapshot.Document.WithModifiedUtc(modifiedUtc));
-                    session.CommitWorkingCopy(snapshot);
+                    await session.CommitWorkingCopyAsync(snapshot, token).ConfigureAwait(true);
                     return (SavedChangeVersion: savedChangeVersion, Snapshot: snapshot);
                 }, token).ConfigureAwait(false);
 
@@ -123,8 +125,8 @@ public sealed class DocumentService(
                         : PackagePublicationStatus.NotUpdated,
                     token).ConfigureAwait(false);
                 await _dispatcher.InvokeAsync(
-                    () => session.MarkSaved(
-                        targetPath, modifiedUtc, saveState.SavedChangeVersion, saveResult.Project),
+                    () => session.MarkSavedAsync(
+                        targetPath, modifiedUtc, saveState.SavedChangeVersion, saveResult.Project, token),
                     token).ConfigureAwait(false);
                 if (recovery is not null)
                 {
@@ -166,11 +168,11 @@ public sealed class DocumentService(
         try
         {
             var result = await publication.ConfigureAwait(false);
-            var isCurrent = await _dispatcher.InvokeAsync(() =>
+            var isCurrent = await _dispatcher.InvokeAsync(async () =>
             {
                 var current = session.ChangeVersion == savedChangeVersion;
                 session.SetPackageStatus(current ? PackagePublicationStatus.Updated : PackagePublicationStatus.NotUpdated);
-                session.MarkSaved(targetPath, modifiedUtc, savedChangeVersion, result.Project);
+                await session.MarkSavedAsync(targetPath, modifiedUtc, savedChangeVersion, result.Project).ConfigureAwait(true);
                 return current;
             }).ConfigureAwait(false);
             if (isCurrent && recovery is not null)

@@ -16,7 +16,7 @@ public sealed record WorkspacePageTabsState(
 }
 
 /// <summary>Stores page-tab order separately from the document and docking layout.</summary>
-public sealed class WorkspacePageTabsStore
+public sealed class WorkspacePageTabsStore : IDisposable
 {
     private const long MaximumFileSize = 4L * 1024L * 1024L;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
@@ -27,6 +27,7 @@ public sealed class WorkspacePageTabsStore
     };
 
     private readonly string _path;
+    private readonly SemaphoreSlim _gate = new(1, 1);
 
     public WorkspacePageTabsStore(string? path = null)
     {
@@ -36,64 +37,80 @@ public sealed class WorkspacePageTabsStore
             "workspace-page-tabs.json");
     }
 
-    public WorkspacePageTabsDocumentState? Load(Guid documentId)
-        => LoadState().Documents.FirstOrDefault(document => document.DocumentId == documentId);
+    public async Task<WorkspacePageTabsDocumentState?> LoadAsync(
+        Guid documentId,
+        CancellationToken cancellationToken = default)
+        => (await LoadStateAsync(cancellationToken).ConfigureAwait(false)).Documents
+            .FirstOrDefault(document => document.DocumentId == documentId);
 
-    public bool Save(
+    public async Task SaveAsync(
         Guid documentId,
         IEnumerable<Guid> pageNodeIds,
-        Guid? activePageNodeId)
+        Guid? activePageNodeId,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(pageNodeIds);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
         var pages = pageNodeIds.Distinct().ToImmutableArray();
         Guid? active = activePageNodeId is { } activeId && pages.Contains(activeId)
             ? activeId
             : null;
-        var current = LoadState();
+        var current = await LoadStateAsync(cancellationToken).ConfigureAwait(false);
         var documents = current.Documents
             .Where(document => document.DocumentId != documentId)
             .Append(new WorkspacePageTabsDocumentState(documentId, pages, active))
             .ToImmutableArray();
-        return SaveState(new WorkspacePageTabsState(
+        await SaveStateAsync(new WorkspacePageTabsState(
             WorkspacePageTabsState.CurrentSchemaVersion,
-            documents));
+            documents), cancellationToken).ConfigureAwait(false);
+        }
+        finally { _gate.Release(); }
     }
 
-    private WorkspacePageTabsState LoadState()
+    private async Task<WorkspacePageTabsState> LoadStateAsync(CancellationToken cancellationToken)
     {
+        if (!File.Exists(_path)) return EmptyState();
+        var info = new FileInfo(_path);
+        if (info.Length <= 0 || info.Length > MaximumFileSize)
+            throw new WorkspacePersistenceException($"Workspace page tabs '{_path}' have an invalid size.");
         try
         {
-            if (!File.Exists(_path)) return EmptyState();
-            var info = new FileInfo(_path);
-            if (info.Length <= 0 || info.Length > MaximumFileSize) return EmptyState();
             var state = JsonSerializer.Deserialize<WorkspacePageTabsState>(
-                File.ReadAllText(_path), JsonOptions);
-            return state is not null && IsValid(state) ? state : EmptyState();
+                await File.ReadAllTextAsync(_path, cancellationToken).ConfigureAwait(false), JsonOptions);
+            return state is not null && IsValid(state)
+                ? state
+                : throw new WorkspacePersistenceException($"Workspace page tabs '{_path}' are invalid.");
         }
         catch (Exception exception) when (exception is IOException
             or UnauthorizedAccessException
             or JsonException)
         {
-            return EmptyState();
+            throw new WorkspacePersistenceException($"Workspace page tabs '{_path}' could not be read.", exception);
         }
     }
 
-    private bool SaveState(WorkspacePageTabsState state)
+    private async Task SaveStateAsync(WorkspacePageTabsState state, CancellationToken cancellationToken)
     {
+        var directory = System.IO.Path.GetDirectoryName(_path);
+        if (string.IsNullOrWhiteSpace(directory))
+            throw new WorkspacePersistenceException("The workspace page-tab path has no parent directory.");
+        var temporaryPath = _path + $".{Guid.NewGuid():N}.tmp";
         try
         {
-            var directory = System.IO.Path.GetDirectoryName(_path);
-            if (string.IsNullOrWhiteSpace(directory)) return false;
             Directory.CreateDirectory(directory);
-            var temporaryPath = _path + ".tmp";
-            File.WriteAllText(temporaryPath, JsonSerializer.Serialize(state, JsonOptions));
+            await File.WriteAllTextAsync(
+                temporaryPath,
+                JsonSerializer.Serialize(state, JsonOptions),
+                cancellationToken).ConfigureAwait(false);
             File.Move(temporaryPath, _path, overwrite: true);
-            return true;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            return false;
+            throw new WorkspacePersistenceException($"Workspace page tabs '{_path}' could not be saved.", exception);
         }
+        finally { if (File.Exists(temporaryPath)) File.Delete(temporaryPath); }
     }
 
     private static WorkspacePageTabsState EmptyState()
@@ -109,4 +126,6 @@ public sealed class WorkspacePageTabsStore
                 && document.PageNodeIds.Distinct().Count() == document.PageNodeIds.Length
                 && (document.ActivePageNodeId is null
                     || document.PageNodeIds.Contains(document.ActivePageNodeId.Value)));
+
+    public void Dispose() => _gate.Dispose();
 }

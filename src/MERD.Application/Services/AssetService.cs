@@ -17,7 +17,7 @@ public sealed class AssetService(
     {
         var prepared = await PrepareFileAsync(path, cancellationToken).ConfigureAwait(false);
         return await _dispatcher.InvokeAsync(
-            () => CommitPrepared(prepared),
+            () => CommitPreparedAsync(prepared, cancellationToken),
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -60,7 +60,9 @@ public sealed class AssetService(
         return ProjectAsset.Create(content.FileName, content.MediaType, content.Data);
     }
 
-    public ProjectAsset CommitPrepared(ProjectAsset asset)
+    public async Task<ProjectAsset> CommitPreparedAsync(
+        ProjectAsset asset,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(asset);
         ValidatePrepared(asset);
@@ -88,7 +90,8 @@ public sealed class AssetService(
                 $"The project assets would exceed the {DomainRules.MaxProjectAssetBytes}-byte total limit.");
         }
 
-        var result = session.Execute(new AddAssetCommand(asset));
+        var result = await session.ExecuteAsync(new AddAssetCommand(asset), cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
         if (!result.Succeeded || result.Value is null)
         {
             throw new InvalidDataException(result.Error ?? "The asset could not be committed.");

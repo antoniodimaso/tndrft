@@ -33,7 +33,7 @@ internal sealed class UiTaskRunner(IErrorHandler errors) : IDisposable
         }
         catch (OperationCanceledException)
         {
-
+            return;
         }
         catch (Exception exception) when (!ExceptionPolicy.IsFatal(exception))
         {

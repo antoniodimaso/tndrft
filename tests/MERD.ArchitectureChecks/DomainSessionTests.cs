@@ -22,14 +22,14 @@ public sealed partial class ArchitectureComplianceTests
             ["MERD.ArchitectureChecks", "MERD.PerformanceChecks"],
             friends);
     }
-    [Fact] public void DocumentCommandsRefreshSessionIndex() => CheckDocumentCommandBoundary();
+    [Fact] public Task DocumentCommandsRefreshSessionIndex() => CheckDocumentCommandBoundary();
 
-    [Fact] public void EquivalentEditorSnapshotDoesNotMarkDocumentDirty()
+    [Fact] public Task EquivalentEditorSnapshotDoesNotMarkDocumentDirty()
         => CheckEquivalentPageSnapshotDoesNotDirtySession();
-    [Fact] public void FailedDocumentCommandsAreAtomic() => CheckFailedDocumentCommandRollback();
-    [Fact] public void StaleDocumentCommandsAreRejected() => CheckDocumentRevisionConflict();
-    [Fact] public void PageSelectionDoesNotChangeDocumentRevision() => CheckSelectionRevisionIndependence();
-    [Fact] public void DocumentIndexTracksAndSharesRevisions() => CheckRevisionAwareDocumentIndex();
+    [Fact] public Task FailedDocumentCommandsAreAtomic() => CheckFailedDocumentCommandRollback();
+    [Fact] public Task StaleDocumentCommandsAreRejected() => CheckDocumentRevisionConflict();
+    [Fact] public Task PageSelectionDoesNotChangeDocumentRevision() => CheckSelectionRevisionIndependence();
+    [Fact] public Task DocumentIndexTracksAndSharesRevisions() => CheckRevisionAwareDocumentIndex();
     [Fact] public void DocumentSnapshotIsDetachedAndReadOnly() => CheckDocumentSnapshotBoundary();
     [Fact] public void PluginIdentifiersAreFilesystemSafe() => CheckPluginIdentifierPolicy();
     [Fact] public void PluginQuarantineRoundTrips() => CheckPluginQuarantineRoundTrip();

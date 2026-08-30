@@ -202,68 +202,71 @@ internal sealed class PluginCapabilityFactory(
             cancellationToken.ThrowIfCancellationRequested();
             return request switch
             {
-                SelectPluginPageRequest select => SelectPage(select),
-                OpenPluginPageRequest open => OpenPage(open),
-                CreatePluginChapterRequest create => CreateChapter(create),
-                CreatePluginPageRequest create => CreatePage(create),
-                RenamePluginNodeRequest rename => RenameNode(rename),
-                DeletePluginNodeRequest delete => DeleteNode(delete),
-                MovePluginNodeRequest move => MoveNode(move),
-                UpsertPluginStateRequest upsert => UpsertState(upsert),
+                SelectPluginPageRequest select => SelectPage(select, cancellationToken),
+                OpenPluginPageRequest open => OpenPage(open, cancellationToken),
+                CreatePluginChapterRequest create => CreateChapter(create, cancellationToken),
+                CreatePluginPageRequest create => CreatePage(create, cancellationToken),
+                RenamePluginNodeRequest rename => RenameNode(rename, cancellationToken),
+                DeletePluginNodeRequest delete => DeleteNode(delete, cancellationToken),
+                MovePluginNodeRequest move => MoveNode(move, cancellationToken),
+                UpsertPluginStateRequest upsert => UpsertState(upsert, cancellationToken),
                 _ => ValueTask.FromResult(PluginOperationResult.Failure(
                     $"Unsupported document request '{request.GetType().Name}'."))
             };
         }
 
-        private ValueTask<PluginOperationResult> SelectPage(SelectPluginPageRequest request)
-            => NavigateAsync(request);
+        private ValueTask<PluginOperationResult> SelectPage(SelectPluginPageRequest request, CancellationToken cancellationToken)
+            => NavigateAsync(request, cancellationToken);
 
-        private async ValueTask<PluginOperationResult> OpenPage(OpenPluginPageRequest request)
+        private async ValueTask<PluginOperationResult> OpenPage(OpenPluginPageRequest request, CancellationToken cancellationToken)
         {
             await _navigator.OpenPageAsync(
                 request.PageNodeId,
-                request.Mode == PluginPageOpenMode.NewTab).ConfigureAwait(true);
+                request.Mode == PluginPageOpenMode.NewTab,
+                cancellationToken).ConfigureAwait(true);
             return _navigator.SelectedNodeId == request.PageNodeId
                 ? PluginOperationResult.Success()
                 : PluginOperationResult.Failure("The requested page could not be opened.");
         }
 
-        private async ValueTask<PluginOperationResult> CreateChapter(CreatePluginChapterRequest request)
+        private async ValueTask<PluginOperationResult> CreateChapter(CreatePluginChapterRequest request, CancellationToken cancellationToken)
         {
-            await _stateCoordinator.FlushAsync(cancellationToken: CancellationToken.None).ConfigureAwait(true);
-            var node = _structure.AddChapter(FindNode(request.ParentNodeId), request.Title);
+            await _stateCoordinator.FlushAsync(cancellationToken).ConfigureAwait(true);
+            var node = await _structure.AddChapterAsync(
+                FindNode(request.ParentNodeId), request.Title, cancellationToken).ConfigureAwait(true);
             return PluginOperationResult.Success(nodeId: node.Id);
         }
 
-        private async ValueTask<PluginOperationResult> CreatePage(CreatePluginPageRequest request)
+        private async ValueTask<PluginOperationResult> CreatePage(CreatePluginPageRequest request, CancellationToken cancellationToken)
         {
-            await _stateCoordinator.FlushAsync(cancellationToken: CancellationToken.None).ConfigureAwait(true);
-            var node = _structure.AddPage(FindNode(request.ParentNodeId), request.Title);
+            await _stateCoordinator.FlushAsync(cancellationToken).ConfigureAwait(true);
+            var node = await _structure.AddPageAsync(
+                FindNode(request.ParentNodeId), request.Title, cancellationToken).ConfigureAwait(true);
             return PluginOperationResult.Success(nodeId: node.Id);
         }
 
-        private ValueTask<PluginOperationResult> RenameNode(RenamePluginNodeRequest request)
+        private async ValueTask<PluginOperationResult> RenameNode(RenamePluginNodeRequest request, CancellationToken cancellationToken)
         {
-            if (!TryFindNode(request.NodeId, out var node))
-                return ValueTask.FromResult<PluginOperationResult>(PluginOperationResult.Failure("The document node no longer exists."));
-            return ValueTask.FromResult<PluginOperationResult>(_structure.Rename(node, request.Title)
-                ? PluginOperationResult.Success(nodeId: request.NodeId)
-                : PluginOperationResult.Failure("The document node could not be renamed."));
-        }
-
-        private async ValueTask<PluginOperationResult> DeleteNode(DeletePluginNodeRequest request)
-        {
-            await _stateCoordinator.FlushAsync(cancellationToken: CancellationToken.None).ConfigureAwait(true);
             if (!TryFindNode(request.NodeId, out var node))
                 return PluginOperationResult.Failure("The document node no longer exists.");
-            if (!_structure.Delete(node))
+            return await _structure.RenameAsync(node, request.Title, cancellationToken).ConfigureAwait(true)
+                ? PluginOperationResult.Success(nodeId: request.NodeId)
+                : PluginOperationResult.Failure("The document node could not be renamed.");
+        }
+
+        private async ValueTask<PluginOperationResult> DeleteNode(DeletePluginNodeRequest request, CancellationToken cancellationToken)
+        {
+            await _stateCoordinator.FlushAsync(cancellationToken).ConfigureAwait(true);
+            if (!TryFindNode(request.NodeId, out var node))
+                return PluginOperationResult.Failure("The document node no longer exists.");
+            if (!await _structure.DeleteAsync(node, cancellationToken).ConfigureAwait(true))
                 return PluginOperationResult.Failure("The last page cannot be deleted.");
             return PluginOperationResult.Success(nodeId: _session.Snapshot.FindFirstPage()?.Id);
         }
 
-        private async ValueTask<PluginOperationResult> MoveNode(MovePluginNodeRequest request)
+        private async ValueTask<PluginOperationResult> MoveNode(MovePluginNodeRequest request, CancellationToken cancellationToken)
         {
-            await _stateCoordinator.FlushAsync(cancellationToken: CancellationToken.None).ConfigureAwait(true);
+            await _stateCoordinator.FlushAsync(cancellationToken).ConfigureAwait(true);
             if (!TryFindNode(request.NodeId, out var node))
                 return PluginOperationResult.Failure("The document node no longer exists.");
             var target = FindNode(request.TargetNodeId);
@@ -274,7 +277,7 @@ internal sealed class PluginCapabilityFactory(
                 PluginDocumentNodeMovePlacement.After => DocumentNodeMovePlacement.After,
                 _ => DocumentNodeMovePlacement.Root
             };
-            return _structure.Move(node, target, placement)
+            return await _structure.MoveAsync(node, target, placement, cancellationToken).ConfigureAwait(true)
                 ? PluginOperationResult.Success(nodeId: request.NodeId)
                 : PluginOperationResult.Failure("The requested document move is not valid.");
         }
@@ -285,23 +288,24 @@ internal sealed class PluginCapabilityFactory(
         private bool TryFindNode(Guid nodeId, out DocumentNode node)
             => _session.Index.TryGetNode(nodeId, out node!);
 
-        private async ValueTask<PluginOperationResult> NavigateAsync(SelectPluginPageRequest request)
+        private async ValueTask<PluginOperationResult> NavigateAsync(SelectPluginPageRequest request, CancellationToken cancellationToken)
         {
-            await _navigator.NavigateAsync(request.PageNodeId).ConfigureAwait(true);
+            await _navigator.NavigateAsync(request.PageNodeId, cancellationToken).ConfigureAwait(true);
             return _navigator.SelectedNodeId == request.PageNodeId
                 ? PluginOperationResult.Success()
                 : PluginOperationResult.Failure("The selected page could not be selected.");
         }
 
-        private ValueTask<PluginOperationResult> UpsertState(UpsertPluginStateRequest request)
+        private async ValueTask<PluginOperationResult> UpsertState(UpsertPluginStateRequest request, CancellationToken cancellationToken)
         {
-            var result = _session.Execute(
+            var result = await _session.ExecuteAsync(
                 new UpsertPluginDocumentStateCommand(
                     _pluginId, request.TypeId, request.SchemaVersion, request.Payload, request.AssetIds),
-                request.ExpectedRevision);
-            return ValueTask.FromResult(result.Succeeded
+                request.ExpectedRevision,
+                cancellationToken).ConfigureAwait(true);
+            return result.Succeeded
                 ? PluginOperationResult.Success()
-                : PluginOperationResult.Failure(result.Error ?? "The plug-in state could not be updated."));
+                : PluginOperationResult.Failure(result.Error ?? "The plug-in state could not be updated.");
         }
 
         private void OnDocumentChanged(object? sender, DocumentChangedEventArgs args)

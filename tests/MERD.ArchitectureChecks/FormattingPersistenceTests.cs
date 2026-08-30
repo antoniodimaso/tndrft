@@ -81,8 +81,8 @@ public sealed class FormattingPersistenceTests
 
         var session = new DocumentSession();
         var sourcePage = session.Snapshot.Document.FindFirstPage()!.Page!;
-        Assert.True(session.Execute(new ReplacePageContentCommand(
-            sourcePage.Id, sourcePage.WithBlocks([paragraph]))).Succeeded);
+        Assert.True((await session.ExecuteAsync(new ReplacePageContentCommand(
+            sourcePage.Id, sourcePage.WithBlocks([paragraph])))).Succeeded);
         var path = Path.Combine(Path.GetTempPath(), $"merd-formatting-{Guid.NewGuid():N}.merd");
         try
         {

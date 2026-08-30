@@ -35,6 +35,8 @@ internal sealed class DocumentSelectionState
         CurrentPageNodeId = index.FirstPageId;
     }
 
+    public void Restore(Guid? pageNodeId) => CurrentPageNodeId = pageNodeId;
+
     private static Guid? ResolveSavedPage(DocumentProject project, DocumentIndex index)
     {
         if (project.Document.LastActivePageNodeId is { } savedId

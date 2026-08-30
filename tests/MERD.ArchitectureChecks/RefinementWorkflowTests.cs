@@ -14,10 +14,10 @@ public sealed partial class ArchitectureComplianceTests
     }
 
     [Fact]
-    public void DecomposedDocumentWorkflowKeepsNavigationAndRecoveryContracts()
+    public async Task DecomposedDocumentWorkflowKeepsNavigationAndRecoveryContracts()
     {
-        CheckLatestNavigationWins();
-        CheckDocumentRecoveryLifecycle();
-        CheckFailedSavePreservesSession();
+        await CheckLatestNavigationWins();
+        await CheckDocumentRecoveryLifecycle();
+        await CheckFailedSavePreservesSession();
     }
 }

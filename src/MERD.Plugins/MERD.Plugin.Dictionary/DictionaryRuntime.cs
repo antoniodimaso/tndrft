@@ -111,7 +111,7 @@ internal sealed class DictionaryRuntime(PluginContext context) : IAsyncDisposabl
             EntryActivated?.Invoke(this, activated.BlockId);
             await context.Interactions.ShowPanelAsync("dictionary", context.ShutdownToken).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (context.ShutdownToken.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (context.ShutdownToken.IsCancellationRequested) { return; }
         catch (Exception exception)
         {
             context.Logger.LogError(exception, "handle dictionary editor message");
@@ -124,7 +124,7 @@ internal sealed class DictionaryRuntime(PluginContext context) : IAsyncDisposabl
         {
             await RefreshAsync(forcePublish, context.ShutdownToken).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (context.ShutdownToken.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (context.ShutdownToken.IsCancellationRequested) { return; }
         catch (Exception exception)
         {
             context.Logger.LogError(exception, "refresh dictionary references");

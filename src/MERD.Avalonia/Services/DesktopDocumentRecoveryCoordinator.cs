@@ -54,7 +54,7 @@ public sealed class DesktopDocumentRecoveryCoordinator : IDisposable
             "Recovery").ConfigureAwait(true);
         if (restore)
         {
-            _session.LoadDocument(snapshot.Project, path: null, isDirty: true);
+            await _session.LoadDocumentAsync(snapshot.Project, path: null, isDirty: true).ConfigureAwait(true);
         }
         else
         {

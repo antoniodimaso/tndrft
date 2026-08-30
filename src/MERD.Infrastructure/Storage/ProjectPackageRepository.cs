@@ -170,7 +170,13 @@ public sealed class ProjectPackageRepository(
         try
         {
             Directory.CreateDirectory(temporaryRoot);
-            SqliteProjectDatabase.CreateOrReplace(temporaryDatabase, project, revision: 0, temporaryAssets, _searchTextProvider);
+            await SqliteProjectDatabase.CreateOrReplaceAsync(
+                temporaryDatabase,
+                project,
+                revision: 0,
+                temporaryAssets,
+                _searchTextProvider,
+                cancellationToken).ConfigureAwait(false);
             var databaseBytes = await File.ReadAllBytesAsync(temporaryDatabase, cancellationToken).ConfigureAwait(false);
             if (databaseBytes.LongLength > MaxDatabaseBytes)
                 throw new InvalidDataException("The v11 database exceeds the maximum allowed size.");

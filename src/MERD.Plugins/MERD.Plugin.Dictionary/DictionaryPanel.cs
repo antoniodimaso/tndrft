@@ -140,7 +140,7 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
             await Task.Delay(TimeSpan.FromMilliseconds(120), cancellation.Token);
             await RefreshAsync();
         }
-        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { return; }
         finally
         {
             Interlocked.CompareExchange(ref _searchDebounceCancellation, null, cancellation);

@@ -49,20 +49,28 @@ public sealed class MainWindowEditorBinding : IDisposable
     private void OnContentChanged(object? sender, EventArgs e)
         => _session.NotifyPendingEditorChanges();
 
-    private void OnSnapshotCommitted(object? sender, EditorPageSnapshotEventArgs snapshot)
+    private async void OnSnapshotCommitted(object? sender, EditorPageSnapshotEventArgs snapshot)
     {
-        var result = _session.Execute(
-            new ReplacePageContentCommand(snapshot.PageContentId, snapshot.Content));
-        if (!result.Succeeded)
+        try
+        {
+            var result = await _session.ExecuteAsync(
+                new ReplacePageContentCommand(snapshot.PageContentId, snapshot.Content)).ConfigureAwait(true);
+            if (!result.Succeeded)
+            {
+                _editor.CompleteSnapshotPersistence(snapshot.PageContentId, succeeded: false);
+                _errors.Report(
+                    new InvalidDataException(result.Error ?? "The editor snapshot could not be committed."),
+                    "commit editor snapshot");
+            }
+            else
+            {
+                _editor.CompleteSnapshotPersistence(snapshot.PageContentId, succeeded: true);
+            }
+        }
+        catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
         {
             _editor.CompleteSnapshotPersistence(snapshot.PageContentId, succeeded: false);
-            _errors.Report(
-                new InvalidDataException(result.Error ?? "The editor snapshot could not be committed."),
-                "commit editor snapshot");
-        }
-        else
-        {
-            _editor.CompleteSnapshotPersistence(snapshot.PageContentId, succeeded: true);
+            _errors.Report(exception, "commit editor snapshot");
         }
     }
 

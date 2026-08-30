@@ -85,9 +85,9 @@ internal sealed class PluginPanelStateWriter
                     await Task.WhenAny(Task.Delay(Debounce, _shutdownToken), wake.Task)
                         .ConfigureAwait(false);
                 }
-                catch (OperationCanceledException)
+                catch (OperationCanceledException) when (_shutdownToken.IsCancellationRequested)
                 {
-
+                    return;
                 }
             }
 
@@ -108,7 +108,7 @@ internal sealed class PluginPanelStateWriter
             {
                 return;
             }
-            catch (ObjectDisposedException)
+            catch (ObjectDisposedException) when (_shutdownToken.IsCancellationRequested)
             {
 
 
@@ -117,6 +117,7 @@ internal sealed class PluginPanelStateWriter
             catch (Exception exception)
             {
                 _logger.LogError(exception, $"save plug-in panel state '{_key}'");
+                throw;
             }
         }
     }

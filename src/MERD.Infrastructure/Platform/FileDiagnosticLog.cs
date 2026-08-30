@@ -36,35 +36,28 @@ public sealed partial class FileDiagnosticLog : IDiagnosticLog
 
     public void Write(Exception exception, string operation)
     {
-        try
-        {
-            ArgumentNullException.ThrowIfNull(exception);
-            var now = _clock.UtcNow;
-            var entry = JsonSerializer.Serialize(new DiagnosticEntry(
-                Guid.NewGuid(),
-                now,
-                _applicationVersion,
-                Environment.OSVersion.ToString(),
-                Environment.Version.ToString(),
-                Truncate(Redact(operation), MaximumOperationCharacters) ?? string.Empty,
-                exception.GetType().FullName ?? exception.GetType().Name,
-                Truncate(Redact(exception.Message), MaximumMessageCharacters) ?? string.Empty,
-                Truncate(Redact(exception.StackTrace), MaximumStackCharacters),
-                Truncate(Redact(exception.InnerException?.ToString()), MaximumInnerExceptionCharacters)), Json)
-                + Environment.NewLine;
+        ArgumentNullException.ThrowIfNull(exception);
+        var now = _clock.UtcNow;
+        var entry = JsonSerializer.Serialize(new DiagnosticEntry(
+            Guid.NewGuid(),
+            now,
+            _applicationVersion,
+            Environment.OSVersion.ToString(),
+            Environment.Version.ToString(),
+            Truncate(Redact(operation), MaximumOperationCharacters) ?? string.Empty,
+            exception.GetType().FullName ?? exception.GetType().Name,
+            Truncate(Redact(exception.Message), MaximumMessageCharacters) ?? string.Empty,
+            Truncate(Redact(exception.StackTrace), MaximumStackCharacters),
+            Truncate(Redact(exception.InnerException?.ToString()), MaximumInnerExceptionCharacters)), Json)
+            + Environment.NewLine;
 
-            lock (_writeGate)
-            {
-                Directory.CreateDirectory(LogsDirectory);
-                CleanupExpired(now);
-                var path = ResolveWritablePath(now, Encoding.UTF8.GetByteCount(entry));
-                File.AppendAllText(path, entry, Encoding.UTF8);
-                EnforceDirectoryLimit(path);
-            }
-        }
-        catch
+        lock (_writeGate)
         {
-
+            Directory.CreateDirectory(LogsDirectory);
+            CleanupExpired(now);
+            var path = ResolveWritablePath(now, Encoding.UTF8.GetByteCount(entry));
+            File.AppendAllText(path, entry, Encoding.UTF8);
+            EnforceDirectoryLimit(path);
         }
     }
 

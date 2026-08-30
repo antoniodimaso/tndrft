@@ -16,9 +16,9 @@ public sealed class AssetServiceCoverageTests
         var service = new AssetService(session, reader);
         var added = await service.AddFileAsync("asset.bin");
         Assert.Single(session.Snapshot.Assets);
-        Assert.Same(added, service.CommitPrepared(added));
+        Assert.Same(added, await service.CommitPreparedAsync(added));
         Assert.Same(added, await service.PrepareFileAsync("same.bin"));
-        Assert.Same(added, service.CommitPrepared(ProjectAsset.Create(
+        Assert.Same(added, await service.CommitPreparedAsync(ProjectAsset.Create(
             "copy.bin", "application/octet-stream", [1, 2, 3])));
 
         reader.Content = new AssetFileContent("../escape.bin", "application/octet-stream", [1]);
@@ -35,18 +35,18 @@ public sealed class AssetServiceCoverageTests
     }
 
     [Fact]
-    public void AssetCommitRejectsConflictingIdentityAndOversizedContent()
+    public async Task AssetCommitRejectsConflictingIdentityAndOversizedContent()
     {
         var session = new DocumentSession();
         var service = new AssetService(session, new MutableReader(
             new AssetFileContent("unused", "application/octet-stream", [])));
         var original = ProjectAsset.Create(Guid.NewGuid(), "one.bin", "application/octet-stream", [1]);
-        service.CommitPrepared(original);
+        await service.CommitPreparedAsync(original);
         var conflict = ProjectAsset.Create(original.Id, "two.bin", "application/octet-stream", [2]);
-        Assert.Throws<InvalidDataException>(() => service.CommitPrepared(conflict));
+        await Assert.ThrowsAsync<InvalidDataException>(() => service.CommitPreparedAsync(conflict));
         var oversized = ProjectAsset.FromContent(
             Guid.NewGuid(), "huge.bin", "application/octet-stream", new OversizedContent());
-        Assert.Throws<InvalidDataException>(() => service.CommitPrepared(oversized));
+        await Assert.ThrowsAsync<InvalidDataException>(() => service.CommitPreparedAsync(oversized));
     }
 
     private sealed class MutableReader(AssetFileContent content) : IAssetFileReader

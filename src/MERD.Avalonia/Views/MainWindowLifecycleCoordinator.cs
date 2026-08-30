@@ -10,7 +10,7 @@ internal sealed class MainWindowLifecycleCoordinator(
     IErrorHandler errors,
     EmergencyRecoveryWriter emergencyRecovery,
     MainWindowViewModel viewModel,
-    Action preparePanelsForClose,
+    Func<CancellationToken, Task> prepareWorkspaceForClose,
     PluginLoader pluginRuntime)
 {
     private bool _closeAllowed;
@@ -18,11 +18,11 @@ internal sealed class MainWindowLifecycleCoordinator(
 
     public bool CloseAllowed => _closeAllowed;
 
-    public bool HandleUnhandledException(Exception exception)
+    public async Task<bool> HandleUnhandledExceptionAsync(Exception exception)
     {
         errors.Report(exception, "handle an unexpected UI error");
         if (ExceptionPolicy.CanContinueAfterUnhandled(exception)) return true;
-        TryEmergencyRecovery();
+        await WriteEmergencyRecoveryAsync().ConfigureAwait(false);
         return false;
     }
 
@@ -34,7 +34,7 @@ internal sealed class MainWindowLifecycleCoordinator(
         try
         {
             if (!await viewModel.ConfirmPendingChangesAsync()) return false;
-            preparePanelsForClose();
+            await prepareWorkspaceForClose(CancellationToken.None).ConfigureAwait(true);
             await pluginRuntime.DisposeAsync();
             _closeAllowed = true;
             return true;
@@ -51,15 +51,18 @@ internal sealed class MainWindowLifecycleCoordinator(
         finally { _closeInProgress = false; }
     }
 
-    private void TryEmergencyRecovery()
+    private async Task WriteEmergencyRecoveryAsync()
     {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         try
         {
-            var recoveryTask = Task.Run(() => emergencyRecovery.WriteAsync());
-            if (!recoveryTask.Wait(TimeSpan.FromSeconds(5)))
-                errors.Report(
-                    new TimeoutException("Emergency recovery did not finish within five seconds."),
-                    "write an emergency recovery snapshot", notifyUser: false);
+            await emergencyRecovery.WriteAsync(timeout.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+        {
+            errors.Report(
+                new TimeoutException("Emergency recovery did not finish within five seconds."),
+                "write an emergency recovery snapshot", notifyUser: false);
         }
         catch (Exception exception) when (!ExceptionPolicy.IsFatal(exception))
         {
