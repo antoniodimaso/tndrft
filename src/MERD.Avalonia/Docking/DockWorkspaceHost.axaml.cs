@@ -1841,7 +1841,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         IReadOnlyCollection<WorkspacePanelRegistration> panels)
     {
         if (panels.Any(panel => panel.Descriptor.Capabilities.HasFlag(
-                WorkspacePanelCapabilities.CanMoveBetweenWorkspaceEdges)))
+                WorkspacePanelCapabilities.IsWorkspaceEdgeBand)))
         {
             return DockOperationMask.Top | DockOperationMask.Bottom;
         }

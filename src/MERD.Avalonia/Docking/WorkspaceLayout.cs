@@ -29,7 +29,7 @@ public enum WorkspacePanelCapabilities
     CanJoinTabGroup = 1 << 3,
     CanCollapseContent = 1 << 4,
     IsRequired = 1 << 5,
-    CanMoveBetweenWorkspaceEdges = 1 << 6
+    IsWorkspaceEdgeBand = 1 << 6
 }
 
 public sealed record WorkspacePanelDescriptor(
@@ -85,7 +85,7 @@ public sealed record WorkspaceLayoutState(
     ImmutableArray<WorkspacePanelDescriptor> Panels,
     string? ActivePanelId)
 {
-    public const int CurrentSchemaVersion = 8;
+    public const int CurrentSchemaVersion = 9;
 
     /// <summary>
     /// Removes empty structural nodes and duplicate panel references from a
@@ -96,7 +96,29 @@ public sealed record WorkspaceLayoutState(
     {
         ArgumentNullException.ThrowIfNull(registeredPanelIds);
         var referenced = new HashSet<string>(StringComparer.Ordinal);
-        var root = NormalizeNode(Root, registeredPanelIds, referenced);
+        var edgeBandDescriptors = Panels
+            .Where(panel => registeredPanelIds.Contains(panel.PanelId)
+                && panel.Capabilities.HasFlag(WorkspacePanelCapabilities.IsWorkspaceEdgeBand)
+                && ContainsPanel(Root, panel.PanelId))
+            .ToArray();
+        var edgeBandIds = edgeBandDescriptors
+            .Select(panel => panel.PanelId)
+            .ToHashSet(StringComparer.Ordinal);
+        var root = NormalizeNode(Root, registeredPanelIds, edgeBandIds, referenced);
+        foreach (var edgeBand in edgeBandDescriptors)
+        {
+            referenced.Add(edgeBand.PanelId);
+        }
+        root = ComposeEdgeBandRoot(
+            root,
+            edgeBandDescriptors
+                .Select((panel, index) => (WorkspaceLayoutNode)new WorkspacePanelGroupNode(
+                    $"merd.workspace.edge-band.{index}",
+                    [panel.PanelId],
+                    panel.PanelId,
+                    Math.Max(panel.Proportion, 0.1)))
+                .ToArray(),
+            edgeBandDescriptors);
         if (root is null)
         {
             return this;
@@ -142,6 +164,12 @@ public sealed record WorkspaceLayoutState(
                 "The default workspace requires at least one visible panel.");
         }
 
+        var edgeBands = visible
+            .Where(panel => panel.Capabilities.HasFlag(WorkspacePanelCapabilities.IsWorkspaceEdgeBand))
+            .ToArray();
+        var regularPanels = visible
+            .Where(panel => !panel.Capabilities.HasFlag(WorkspacePanelCapabilities.IsWorkspaceEdgeBand))
+            .ToArray();
         var docked = visible.ToArray();
         if (docked.Length == 0)
         {
@@ -149,7 +177,7 @@ public sealed record WorkspaceLayoutState(
                 "The default workspace requires at least one docked panel.");
         }
 
-        var groups = docked
+        var groups = regularPanels
             .GroupBy(panel => panel.DefaultPlacement)
             .OrderBy(group => PlacementOrder(group.Key))
             .Select((group, index) => new WorkspacePanelGroupNode(
@@ -160,30 +188,54 @@ public sealed record WorkspaceLayoutState(
             .Cast<WorkspaceLayoutNode>()
             .ToArray();
 
-        WorkspaceLayoutNode root = groups.Length == 1
-            ? groups[0]
-            : new WorkspaceSplitNode(
-                "merd.workspace.root",
+        WorkspaceLayoutNode? root = groups.Length switch
+        {
+            0 => null,
+            1 => groups[0],
+            _ => new WorkspaceSplitNode(
+                "merd.workspace.content",
                 WorkspaceDockOrientation.Vertical,
-                groups.ToImmutableArray());
+                groups.ToImmutableArray())
+        };
 
         var normalized = descriptors
             .Select(panel => panel with
             {
                 IsVisible = visible.Any(candidate => candidate.PanelId == panel.PanelId),
-                LastDockedPlacement = IsDockedPlacement(panel.DefaultPlacement)
-                    ? panel.DefaultPlacement
-                    : IsDockedPlacement(panel.LastDockedPlacement)
-                        ? panel.LastDockedPlacement
-                        : WorkspaceDockPlacement.Right
+                LastDockedPlacement = panel.Capabilities.HasFlag(WorkspacePanelCapabilities.IsWorkspaceEdgeBand)
+                    ? NormalizeEdgeBandPlacement(panel.DefaultPlacement)
+                    : IsDockedPlacement(panel.DefaultPlacement)
+                        ? panel.DefaultPlacement
+                        : IsDockedPlacement(panel.LastDockedPlacement)
+                            ? panel.LastDockedPlacement
+                            : WorkspaceDockPlacement.Right
             })
             .ToImmutableArray();
+
+        var normalizedEdgeBands = normalized
+            .Where(panel => panel.Capabilities.HasFlag(WorkspacePanelCapabilities.IsWorkspaceEdgeBand)
+                && panel.IsVisible)
+            .ToArray();
+        var edgeNodes = normalizedEdgeBands
+            .Select((panel, index) => (WorkspaceLayoutNode)new WorkspacePanelGroupNode(
+                $"merd.workspace.edge-band.{index}",
+                [panel.PanelId],
+                panel.PanelId,
+                Math.Max(panel.Proportion, 0.1)))
+            .ToArray();
+        root = ComposeEdgeBandRoot(root, edgeNodes, normalizedEdgeBands);
+        if (root is null)
+        {
+            throw new InvalidOperationException(
+                "The default workspace requires at least one visible panel.");
+        }
 
         return new WorkspaceLayoutState(
             CurrentSchemaVersion,
             root,
             normalized,
-            docked.FirstOrDefault(panel => panel.DefaultPlacement == WorkspaceDockPlacement.Center)?.PanelId
+            regularPanels.FirstOrDefault(panel => panel.DefaultPlacement == WorkspaceDockPlacement.Center)?.PanelId
+                ?? normalizedEdgeBands.FirstOrDefault()?.PanelId
                 ?? docked[0].PanelId);
     }
 
@@ -224,21 +276,32 @@ public sealed record WorkspaceLayoutState(
     private static WorkspaceLayoutNode? NormalizeNode(
         WorkspaceLayoutNode node,
         IReadOnlySet<string> registeredPanelIds,
+        IReadOnlySet<string> edgeBandIds,
         ISet<string> referenced)
         => node switch
         {
-            WorkspacePanelGroupNode group => NormalizeGroup(group, registeredPanelIds, referenced),
-            WorkspaceSplitNode split => NormalizeSplit(split, registeredPanelIds, referenced),
+            WorkspacePanelGroupNode group => NormalizeGroup(
+                group,
+                registeredPanelIds,
+                edgeBandIds,
+                referenced),
+            WorkspaceSplitNode split => NormalizeSplit(
+                split,
+                registeredPanelIds,
+                edgeBandIds,
+                referenced),
             _ => null
         };
 
     private static WorkspaceLayoutNode? NormalizeGroup(
         WorkspacePanelGroupNode group,
         IReadOnlySet<string> registeredPanelIds,
+        IReadOnlySet<string> edgeBandIds,
         ISet<string> referenced)
     {
         var panelIds = group.PanelIds
             .Where(registeredPanelIds.Contains)
+            .Where(panelId => !edgeBandIds.Contains(panelId))
             .Where(referenced.Add)
             .ToImmutableArray();
         if (panelIds.IsDefaultOrEmpty)
@@ -260,10 +323,11 @@ public sealed record WorkspaceLayoutState(
     private static WorkspaceLayoutNode? NormalizeSplit(
         WorkspaceSplitNode split,
         IReadOnlySet<string> registeredPanelIds,
+        IReadOnlySet<string> edgeBandIds,
         ISet<string> referenced)
     {
         var children = split.Children
-            .Select(child => NormalizeNode(child, registeredPanelIds, referenced))
+            .Select(child => NormalizeNode(child, registeredPanelIds, edgeBandIds, referenced))
             .Where(child => child is not null)
             .Cast<WorkspaceLayoutNode>()
             .ToImmutableArray();
@@ -281,4 +345,50 @@ public sealed record WorkspaceLayoutState(
 
     private static double SanitizeProportion(double proportion)
         => double.IsFinite(proportion) && proportion > 0 ? proportion : 1;
+
+    private static WorkspaceLayoutNode? ComposeEdgeBandRoot(
+        WorkspaceLayoutNode? contentRoot,
+        IReadOnlyList<WorkspaceLayoutNode> edgeNodes,
+        IReadOnlyList<WorkspacePanelDescriptor> edgeBands)
+    {
+        var top = edgeNodes
+            .Zip(edgeBands)
+            .Where(pair => NormalizeEdgeBandPlacement(pair.Second.LastDockedPlacement)
+                == WorkspaceDockPlacement.Top)
+            .Select(pair => pair.First)
+            .ToList();
+        var bottom = edgeNodes
+            .Zip(edgeBands)
+            .Where(pair => NormalizeEdgeBandPlacement(pair.Second.LastDockedPlacement)
+                == WorkspaceDockPlacement.Bottom)
+            .Select(pair => pair.First)
+            .ToList();
+        var children = top
+            .Concat(contentRoot is null ? [] : [contentRoot])
+            .Concat(bottom)
+            .ToImmutableArray();
+        return children.Length switch
+        {
+            0 => null,
+            1 => children[0],
+            _ => new WorkspaceSplitNode(
+                "merd.workspace.root",
+                WorkspaceDockOrientation.Vertical,
+                children)
+        };
+    }
+
+    private static WorkspaceDockPlacement NormalizeEdgeBandPlacement(
+        WorkspaceDockPlacement placement)
+        => placement is WorkspaceDockPlacement.Bottom
+            ? WorkspaceDockPlacement.Bottom
+            : WorkspaceDockPlacement.Top;
+
+    private static bool ContainsPanel(WorkspaceLayoutNode node, string panelId)
+        => node switch
+        {
+            WorkspacePanelGroupNode group => group.PanelIds.Contains(panelId, StringComparer.Ordinal),
+            WorkspaceSplitNode split => split.Children.Any(child => ContainsPanel(child, panelId)),
+            _ => false
+        };
 }

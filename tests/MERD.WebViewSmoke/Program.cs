@@ -112,7 +112,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
                 WorkspacePanelCapabilities.IsRequired
                     | WorkspacePanelCapabilities.CanCollapseContent
                     | WorkspacePanelCapabilities.CanMove
-                    | WorkspacePanelCapabilities.CanMoveBetweenWorkspaceEdges),
+                    | WorkspacePanelCapabilities.IsWorkspaceEdgeBand),
             _toolbarContent,
             new NoopLifetime());
         _workspace.Register(

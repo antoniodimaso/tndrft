@@ -147,6 +147,15 @@ public sealed class WorkspaceDockManager
         {
             throw new ArgumentOutOfRangeException(nameof(placement));
         }
+        if (_registeredPanels[panelId].Capabilities.HasFlag(
+                WorkspacePanelCapabilities.IsWorkspaceEdgeBand)
+            && placement is not (WorkspaceDockPlacement.Top or WorkspaceDockPlacement.Bottom))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(placement),
+                placement,
+                "Workspace edge-band panels can only be placed at the top or bottom.");
+        }
         if (_layout is null) throw new InvalidOperationException("Workspace has not been initialized.");
         _layout = _layout with
         {

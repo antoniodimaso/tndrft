@@ -16,7 +16,7 @@ public sealed class WorkspaceLayoutTests
                 Capabilities: WorkspacePanelCapabilities.IsRequired
                     | WorkspacePanelCapabilities.CanCollapseContent
                     | WorkspacePanelCapabilities.CanMove
-                    | WorkspacePanelCapabilities.CanMoveBetweenWorkspaceEdges),
+                    | WorkspacePanelCapabilities.IsWorkspaceEdgeBand),
             new WorkspacePanelDescriptor(
                 "merd.core.editor", "Editor", WorkspaceDockPlacement.Center, true,
                 Capabilities: WorkspacePanelCapabilities.IsRequired
@@ -36,7 +36,7 @@ public sealed class WorkspaceLayoutTests
         Assert.True(toolbar.Capabilities.HasFlag(WorkspacePanelCapabilities.CanCollapseContent));
         Assert.True(toolbar.Capabilities.HasFlag(WorkspacePanelCapabilities.CanMove));
         Assert.True(toolbar.Capabilities.HasFlag(
-            WorkspacePanelCapabilities.CanMoveBetweenWorkspaceEdges));
+            WorkspacePanelCapabilities.IsWorkspaceEdgeBand));
         Assert.False(toolbar.Capabilities.HasFlag(WorkspacePanelCapabilities.CanHide));
 
         var editor = layout.Panels.Single(panel => panel.PanelId == "merd.core.editor");
@@ -126,6 +126,48 @@ public sealed class WorkspaceLayoutTests
         Assert.True(group.PanelIds.SequenceEqual(["merd.core.editor", "test.tool"]));
         Assert.Equal("merd.core.editor", group.ActivePanelId);
         Assert.All(normalized.Panels, panel => Assert.True(panel.IsVisible));
+    }
+
+    [Fact]
+    public void LayoutNormalizationPromotesEdgeBandOutOfIllegalNestedGroups()
+    {
+        var toolbar = new WorkspacePanelDescriptor(
+            "test.ribbon",
+            "Ribbon",
+            WorkspaceDockPlacement.Top,
+            true,
+            Capabilities: WorkspacePanelCapabilities.IsRequired
+                | WorkspacePanelCapabilities.IsWorkspaceEdgeBand);
+        var editor = new WorkspacePanelDescriptor(
+            "test.editor",
+            "Editor",
+            WorkspaceDockPlacement.Center,
+            true,
+            Capabilities: WorkspacePanelCapabilities.IsRequired);
+        var state = new WorkspaceLayoutState(
+            WorkspaceLayoutState.CurrentSchemaVersion,
+            new WorkspaceSplitNode(
+                "legacy-root",
+                WorkspaceDockOrientation.Horizontal,
+                [
+                    new WorkspacePanelGroupNode("illegal-group", [toolbar.PanelId], toolbar.PanelId),
+                    new WorkspacePanelGroupNode("editor-group", [editor.PanelId], editor.PanelId)
+                ]),
+            [toolbar, editor],
+            editor.PanelId);
+
+        var normalized = state.Normalize(
+            new HashSet<string>([toolbar.PanelId, editor.PanelId], StringComparer.Ordinal));
+
+        var root = Assert.IsType<WorkspaceSplitNode>(normalized.Root);
+        Assert.Equal(WorkspaceDockOrientation.Vertical, root.Orientation);
+        var ribbonGroup = Assert.IsType<WorkspacePanelGroupNode>(root.Children[0]);
+        Assert.True(ribbonGroup.PanelIds.SequenceEqual([toolbar.PanelId]));
+        Assert.DoesNotContain(
+            root.Children.Skip(1),
+            child => child is WorkspacePanelGroupNode group
+                && group.PanelIds.Contains(toolbar.PanelId, StringComparer.Ordinal));
+        Assert.Contains(normalized.Panels, panel => panel.PanelId == toolbar.PanelId && panel.IsVisible);
     }
 
     [Fact]

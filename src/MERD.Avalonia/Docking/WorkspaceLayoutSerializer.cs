@@ -39,7 +39,7 @@ public sealed class WorkspaceLayoutSerializer
                 // Schemas 6 and 7 already used the generic split/group tree.
                 // Schema 8 adds the expanded proportion used by collapsible panels;
                 // absent values are reconstructed from the registered descriptor.
-                6 or 7 => candidate with { SchemaVersion = WorkspaceLayoutState.CurrentSchemaVersion },
+                6 or 7 or 8 => candidate with { SchemaVersion = WorkspaceLayoutState.CurrentSchemaVersion },
                 WorkspaceLayoutState.CurrentSchemaVersion => candidate,
                 _ => null
             };

@@ -78,7 +78,7 @@ public sealed partial class MainWindow : Window, IDisposable
             WorkspacePanelCapabilities.IsRequired
                 | WorkspacePanelCapabilities.CanCollapseContent
                 | WorkspacePanelCapabilities.CanMove
-                | WorkspacePanelCapabilities.CanMoveBetweenWorkspaceEdges,
+                | WorkspacePanelCapabilities.IsWorkspaceEdgeBand,
             proportion: 0.08);
         _toolPanels.Register(
             "merd.core.editor",
