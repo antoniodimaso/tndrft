@@ -13,6 +13,7 @@ using Dock.Model.Controls;
 using Dock.Model.Core;
 using Dock.Model.Mvvm;
 using Dock.Model.Core.Events;
+using Dock.Settings;
 using MERD.Application.Abstractions;
 using MERD.Extensibility.Loading;
 using MERD.Plugin.UI.Contracts;
@@ -31,7 +32,8 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
     private const double PanelHeaderHeight = 22;
     private const double CollapsedPanelProportion = 0.01;
     private readonly Dictionary<string, WorkspacePanelRegistration> _panels = new(StringComparer.Ordinal);
-    private readonly Factory _factory = new();
+    private readonly WorkspaceDockFactory _factory = new();
+    private readonly DockSettingsScope _dockSettingsScope;
     private readonly WorkspaceDockManager _layoutManager = new();
     private readonly WorkspaceLayoutStore _layoutStore;
     private readonly Dictionary<string, IDisposable> _reparentingScopes = new(StringComparer.Ordinal);
@@ -54,6 +56,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
     public DockWorkspaceHost(WorkspaceLayoutStore layoutStore)
     {
         _layoutStore = layoutStore ?? throw new ArgumentNullException(nameof(layoutStore));
+        _dockSettingsScope = DockSettingsScope.Acquire();
         InitializeComponent();
         RegisterDockControlTemplates();
         RegisterWorkspaceContentTemplate();
@@ -175,30 +178,11 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
             throw new InvalidOperationException("The workspace layout could not create a visible panel tree.");
         }
 
-        _root = _factory.CreateRootDock();
-        _root.Id = "merd.workspace.root";
-        _root.CanFloat = false;
-        _root.CanDrag = false;
-        _root.CanDrop = false;
-        _root.CanPin = false;
-        _root.CanDockAsDocument = false;
-        _root.DockCapabilityPolicy = new DockCapabilityPolicy
-        {
-            CanFloat = false,
-            CanPin = false,
-            CanDockAsDocument = false,
-            CanDrag = false,
-            CanDrop = false
-        };
-        _root.IsCollapsable = false;
-        _root.VisibleDockables = _factory.CreateList<IDockable>(contentRoot);
-        _root.ActiveDockable = contentRoot;
-        _root.DefaultDockable = contentRoot;
-        _root.HiddenDockables = _factory.CreateList<IDockable>(
+        _root = CreateRoot(
+            contentRoot,
             _panels.Values
                 .Where(panel => !dockedPanelIds.Contains(panel.Descriptor.PanelId))
-                .Select(panel => panel.Dockable)
-                .ToArray());
+                .Select(panel => panel.Dockable));
 
         // A closed panel must remain registered in the workspace. Dock's default
         // behavior removes tools/documents from the model, which makes the next
@@ -350,30 +334,11 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
             var dockedPanelIds = new HashSet<string>(StringComparer.Ordinal);
             var contentRoot = BuildDockNode(layout.Root, dockedPanelIds)
                 ?? throw new InvalidOperationException("The default workspace did not create a panel tree.");
-            _root = _factory.CreateRootDock();
-            _root.Id = "merd.workspace.root";
-            _root.CanFloat = false;
-            _root.CanDrag = false;
-            _root.CanDrop = false;
-            _root.CanPin = false;
-            _root.CanDockAsDocument = false;
-            _root.DockCapabilityPolicy = new DockCapabilityPolicy
-            {
-                CanFloat = false,
-                CanPin = false,
-                CanDockAsDocument = false,
-                CanDrag = false,
-                CanDrop = false
-            };
-            _root.IsCollapsable = false;
-            _root.VisibleDockables = _factory.CreateList<IDockable>(contentRoot);
-            _root.ActiveDockable = contentRoot;
-            _root.DefaultDockable = contentRoot;
-            _root.HiddenDockables = _factory.CreateList<IDockable>(
+            _root = CreateRoot(
+                contentRoot,
                 _panels.Values
                     .Where(panel => !dockedPanelIds.Contains(panel.Descriptor.PanelId))
-                    .Select(panel => panel.Dockable)
-                    .ToArray());
+                    .Select(panel => panel.Dockable));
             _factory.InitLayout(_root);
             DockSurface.Factory = _factory;
             DockSurface.Layout = _root;
@@ -789,6 +754,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         _factory.DockableSwapped += OnDockModelChanged;
         _factory.DockableHidden += OnDockModelChanged;
         _factory.DockableRestored += OnDockModelChanged;
+        _factory.WindowAdded += OnWindowAdded;
     }
 
     private void OnDockableDocked(object? sender, DockableDockedEventArgs e)
@@ -816,6 +782,71 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         }
         ScheduleDockModelNormalization();
         NotifyLayoutChanged();
+    }
+
+    private IRootDock CreateRoot(
+        IDockable contentRoot,
+        IEnumerable<IDockable> hiddenDockables)
+    {
+        var root = _factory.CreateRootDock();
+        root.Id = "merd.workspace.root";
+        root.CanFloat = false;
+        root.CanDrag = false;
+        root.CanDrop = false;
+        root.CanPin = false;
+        root.CanDockAsDocument = false;
+        root.DockCapabilityPolicy = new DockCapabilityPolicy
+        {
+            CanFloat = false,
+            CanPin = false,
+            CanDockAsDocument = false,
+            CanDrag = false,
+            CanDrop = false
+        };
+        root.IsCollapsable = false;
+        root.VisibleDockables = _factory.CreateList<IDockable>(contentRoot);
+        root.ActiveDockable = contentRoot;
+        root.DefaultDockable = contentRoot;
+        root.HiddenDockables = _factory.CreateList<IDockable>(hiddenDockables.ToArray());
+        root.LeftPinnedDockables = _factory.CreateList<IDockable>();
+        root.RightPinnedDockables = _factory.CreateList<IDockable>();
+        root.TopPinnedDockables = _factory.CreateList<IDockable>();
+        root.BottomPinnedDockables = _factory.CreateList<IDockable>();
+        root.PinnedDock = null;
+        root.Window = null;
+        root.Windows = _factory.CreateList<IDockWindow>();
+        return root;
+    }
+
+    private void OnWindowAdded(object? sender, WindowAddedEventArgs e)
+    {
+        if (_disposed || _restoring) return;
+        var window = e.Window;
+        _errors?.Report(
+            new InvalidOperationException(
+                "The workspace rejected a native or floating dock window."),
+            "reject workspace floating window",
+            notifyUser: false);
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_disposed || _root is null) return;
+            if (window is not null && _root.Windows?.Contains(window) == true)
+            {
+                _factory.RemoveWindow(window);
+            }
+            if (ReferenceEquals(_root.Window, window))
+            {
+                _root.Window = null;
+            }
+            if (_dragSnapshot is not null)
+            {
+                RollbackActiveDrag();
+            }
+            else
+            {
+                NotifyLayoutChanged();
+            }
+        }, DispatcherPriority.Background);
     }
 
     private void OnDockModelChanged(object? sender, EventArgs e)
@@ -1875,7 +1906,81 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         }
         _panels.Clear();
         _panelActions.Clear();
+        _factory.WindowAdded -= OnWindowAdded;
+        _dockSettingsScope.Dispose();
         AttachedToVisualTree -= OnAttachedToVisualTree;
+    }
+
+    private sealed class WorkspaceDockFactory : Factory
+    {
+        // A workspace panel is never promoted to a DockWindow. Returning null
+        // here also closes the last defensive escape hatch in Dock.Avalonia if
+        // a stale gesture or an external command asks for a floating window.
+        public override IDockWindow? CreateWindowFrom(IDockable dockable) => null;
+
+        public override IDockWindow? CreateWindowFrom(
+            IDockable dockable,
+            DockWindowOptions? options)
+            => null;
+    }
+
+    private sealed class DockSettingsScope : IDisposable
+    {
+        private static readonly object Gate = new();
+        private static int s_activeScopes;
+        private static bool s_useFloatingDockAdorner;
+        private static bool s_usePinnedDockWindow;
+        private static bool s_useManagedWindows;
+        private static bool s_selectorEnabled;
+        private static bool s_showDockablePreviewOnDrag;
+        private static bool s_commandBarMergingEnabled;
+        private bool _disposed;
+
+        private DockSettingsScope()
+        {
+        }
+
+        public static DockSettingsScope Acquire()
+        {
+            lock (Gate)
+            {
+                if (s_activeScopes++ == 0)
+                {
+                    s_useFloatingDockAdorner = DockSettings.UseFloatingDockAdorner;
+                    s_usePinnedDockWindow = DockSettings.UsePinnedDockWindow;
+                    s_useManagedWindows = DockSettings.UseManagedWindows;
+                    s_selectorEnabled = DockSettings.SelectorEnabled;
+                    s_showDockablePreviewOnDrag = DockSettings.ShowDockablePreviewOnDrag;
+                    s_commandBarMergingEnabled = DockSettings.CommandBarMergingEnabled;
+
+                    DockSettings.UseFloatingDockAdorner = false;
+                    DockSettings.UsePinnedDockWindow = false;
+                    DockSettings.UseManagedWindows = false;
+                    DockSettings.SelectorEnabled = false;
+                    DockSettings.ShowDockablePreviewOnDrag = false;
+                    DockSettings.CommandBarMergingEnabled = false;
+                }
+                return new DockSettingsScope();
+            }
+        }
+
+        public void Dispose()
+        {
+            if (_disposed) return;
+            lock (Gate)
+            {
+                if (_disposed) return;
+                _disposed = true;
+                if (--s_activeScopes != 0) return;
+
+                DockSettings.UseFloatingDockAdorner = s_useFloatingDockAdorner;
+                DockSettings.UsePinnedDockWindow = s_usePinnedDockWindow;
+                DockSettings.UseManagedWindows = s_useManagedWindows;
+                DockSettings.SelectorEnabled = s_selectorEnabled;
+                DockSettings.ShowDockablePreviewOnDrag = s_showDockablePreviewOnDrag;
+                DockSettings.CommandBarMergingEnabled = s_commandBarMergingEnabled;
+            }
+        }
     }
 
     private sealed class WorkspacePanelRegistration(
