@@ -47,7 +47,6 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
     private Control? _toolContent;
     private Control? _rightContent;
     private Control? _tabbedContent;
-    private double _leftWidthBeforeHide;
     private int _desktopWindowCount;
     private IClassicDesktopStyleApplicationLifetime? _desktop;
     private string? _layoutPath;
@@ -269,6 +268,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
             if (!await VerifyPanelActionsAsync()) return;
             if (!VerifyDockInteractionSurface()) return;
             if (!await VerifyPanelDragGestureAsync()) return;
+            if (!await VerifyRibbonDragGestureAsync()) return;
 
             _workspace.Show("test.right");
             if (!_workspace.IsPanelVisible("test.right"))
@@ -285,10 +285,6 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
             }
             _workspace.Hide("test.tabbed");
 
-            await Task.Delay(200).ConfigureAwait(true);
-            _leftWidthBeforeHide = _toolContent!.Bounds.Width;
-            _workspace.Hide("test.tool");
-            _workspace.Show("test.tool");
             Dispatcher.UIThread.Post(CheckWorkspaceContent, DispatcherPriority.Loaded);
         }
         catch (Exception exception)
@@ -415,12 +411,39 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         }
 
         var dropTarget = workspace.GetVisualDescendants()
-            .OfType<Border>()
-            .FirstOrDefault(border => DockProperties.GetIsDockTarget(border)
-                && DockProperties.GetIsDropArea(border));
+            .OfType<WorkspacePanelHeader>()
+            .FirstOrDefault(header => DockProperties.GetIsDockTarget(header)
+                && DockProperties.GetIsDropArea(header));
         if (dropTarget is null)
         {
-            Finish("The panel content did not expose an in-workspace docking target.");
+            Finish("The shared panel header did not expose a tab docking target.");
+            return false;
+        }
+        if (workspace.GetVisualDescendants()
+            .OfType<WorkspaceDockTargetLayer>()
+            .Any(layer => layer.IsVisible))
+        {
+            Finish("A host-owned docking target remained visible outside a drag operation.");
+            return false;
+        }
+        var actionButtonBlocker = workspace.GetVisualDescendants()
+            .OfType<StackPanel>()
+            .FirstOrDefault(panel => panel.GetVisualDescendants()
+                .OfType<WorkspacePanelActionButton>()
+                .Any());
+        if (actionButtonBlocker is null
+            || !DockProperties.GetIsDropArea(actionButtonBlocker)
+            || DockProperties.GetIsDockTarget(actionButtonBlocker))
+        {
+            Finish("Panel header actions were not excluded from the tab drop surface.");
+            return false;
+        }
+        if (workspace.GetVisualDescendants()
+            .OfType<Control>()
+            .Any(control => control.Name?.Contains("Selector", StringComparison.Ordinal) == true
+                && control.IsVisible))
+        {
+            Finish("The workspace still exposed Dock.Avalonia selector icons during idle state.");
             return false;
         }
         if (workspace.GetVisualDescendants()
@@ -488,25 +511,38 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
             }
             NativeMouse.SetCursorPos(target.X, target.Y);
             await Task.Delay(240).ConfigureAwait(true);
-            var rightIndicator = _desktop!.Windows
-                .SelectMany(window => window.GetVisualDescendants())
+            var rightDropZone = _workspace!.GetVisualDescendants()
                 .OfType<Control>()
-                .Where(control => control.Name == "PART_RightSelector"
+                .Where(control => control.Classes.Contains("workspace-dock-edge-right")
                     && control.IsVisible
                     && control.IsEffectivelyVisible
                     && control.Bounds.Width > 0
                     && control.Bounds.Height > 0)
                 .LastOrDefault();
-            if (rightIndicator is null)
+            if (rightDropZone is null)
             {
-                Finish("Dock did not display a right-side drop zone during a real panel drag.");
+                Finish("Dock did not display the host-owned right-side drop zone during a real panel drag.");
                 return false;
             }
-            var rightDrop = rightIndicator.PointToScreen(new Point(
-                rightIndicator.Bounds.Width / 2,
-                rightIndicator.Bounds.Height / 2));
+            var rightDrop = rightDropZone.PointToScreen(new Point(
+                rightDropZone.Bounds.Width / 2,
+                rightDropZone.Bounds.Height / 2));
             NativeMouse.SetCursorPos(rightDrop.X, rightDrop.Y);
             await Task.Delay(180).ConfigureAwait(true);
+            var visibleIndicators = _desktop!.Windows
+                .SelectMany(window => window.GetVisualDescendants())
+                .OfType<Control>()
+                .Where(control => control.Name?.EndsWith("Indicator", StringComparison.Ordinal) == true
+                    && control.IsEffectivelyVisible
+                    && control.Opacity > 0)
+                .ToArray();
+            if (visibleIndicators.Length != 1)
+            {
+                var details = string.Join(", ", visibleIndicators.Select(indicator =>
+                    $"{indicator.Name}:{indicator.Bounds}:{indicator.GetType().Name}"));
+                Finish($"A panel edge exposed {visibleIndicators.Length} simultaneous docking indicators instead of one. {details}");
+                return false;
+            }
             NativeMouse.mouse_event(NativeMouse.LeftUp, 0, 0, 0, UIntPtr.Zero);
             buttonDown = false;
             await Task.Delay(500).ConfigureAwait(true);
@@ -560,6 +596,110 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
                 return false;
             }
         }
+        return true;
+    }
+
+    private async Task<bool> VerifyRibbonDragGestureAsync()
+    {
+        await Task.Delay(250).ConfigureAwait(true);
+        var workspace = _workspace!;
+        var toolbarContent = _toolbarContent!;
+        var ribbonTab = workspace.GetVisualDescendants()
+            .OfType<ToolTabStripItem>()
+            .FirstOrDefault(candidate => candidate.DataContext is Dock.Model.Core.IDockable
+            {
+                Id: "merd.core.toolbar"
+            });
+        var ribbonHeader = ribbonTab?.FindAncestorOfType<WorkspacePanelHeader>();
+        var dockControl = workspace.GetVisualDescendants().OfType<DockControl>().SingleOrDefault();
+        if (ribbonTab is null || ribbonHeader is null || dockControl is null)
+        {
+            var tabIds = string.Join(",", workspace.GetVisualDescendants()
+                .OfType<ToolTabStripItem>()
+                .Select(item => (item.DataContext as Dock.Model.Core.IDockable)?.Id ?? "null"));
+            var headerTags = string.Join(",", workspace.GetVisualDescendants()
+                .OfType<WorkspacePanelHeader>()
+                .Select(item => item.Tag as string ?? "null"));
+            Finish($"The Ribbon did not expose the shared movable panel header. tabs={tabIds}; headers={headerTags}");
+            return false;
+        }
+
+        var start = ribbonTab.PointToScreen(new Point(
+            Math.Max(ribbonTab.Bounds.Width / 2, 1),
+            Math.Max(ribbonTab.Bounds.Height / 2, 1)));
+        var buttonDown = false;
+        try
+        {
+            NativeMouse.SetCursorPos(start.X, start.Y);
+            await Task.Delay(80).ConfigureAwait(true);
+            NativeMouse.mouse_event(NativeMouse.LeftDown, 0, 0, 0, UIntPtr.Zero);
+            buttonDown = true;
+            NativeMouse.SetCursorPos(start.X + 8, start.Y + 32);
+            await Task.Delay(180).ConfigureAwait(true);
+            if (!dockControl.IsDraggingDock)
+            {
+                Finish("Dragging the Ribbon header did not start a Dock operation.");
+                return false;
+            }
+
+            var rootBottom = workspace.GetVisualDescendants()
+                .OfType<Control>()
+                .FirstOrDefault(control => control.Classes.Contains("workspace-dock-edge-bottom")
+                    && control.IsVisible
+                    && control.FindAncestorOfType<WorkspaceDockTargetLayer>() is
+                    {
+                        IsWorkspaceRoot: true
+                    });
+            if (rootBottom is null)
+            {
+                var layers = string.Join("; ", workspace.GetVisualDescendants()
+                    .OfType<WorkspaceDockTargetLayer>()
+                    .Select(layer => $"root={layer.IsWorkspaceRoot},band={layer.IsEdgeBand},visible={layer.IsVisible},source={layer.IsEdgeBandSource}"));
+                Finish($"Dragging the Ribbon did not expose the workspace bottom edge. {layers}");
+                return false;
+            }
+            if (workspace.GetVisualDescendants()
+                .OfType<WorkspaceDockTargetLayer>()
+                .Where(layer => layer.IsVisible)
+                .Any(layer => !layer.IsWorkspaceRoot))
+            {
+                Finish("Dragging the Ribbon exposed panel-local docking targets.");
+                return false;
+            }
+
+            var target = rootBottom.PointToScreen(new Point(
+                rootBottom.Bounds.Width / 2,
+                rootBottom.Bounds.Height / 2));
+            NativeMouse.SetCursorPos(target.X, target.Y);
+            await Task.Delay(180).ConfigureAwait(true);
+            NativeMouse.mouse_event(NativeMouse.LeftUp, 0, 0, 0, UIntPtr.Zero);
+            buttonDown = false;
+            await Task.Delay(500).ConfigureAwait(true);
+        }
+        finally
+        {
+            if (buttonDown)
+            {
+                NativeMouse.mouse_event(NativeMouse.LeftUp, 0, 0, 0, UIntPtr.Zero);
+            }
+        }
+
+        var ribbonCenter = toolbarContent.PointToScreen(new Point(1, 1)).Y;
+        var editorCenter = _webView!.PointToScreen(new Point(1, 1)).Y;
+        if (ribbonCenter <= editorCenter)
+        {
+            Finish("Dropping the Ribbon on the workspace bottom edge did not move the full-width band below the panel tree.");
+            return false;
+        }
+        if (Math.Abs(toolbarContent.Bounds.Width - workspace.Bounds.Width) > 4)
+        {
+            Finish("The bottom-docked Ribbon no longer occupied the full workspace width.");
+            return false;
+        }
+
+        workspace.ResetLayout();
+        workspace.Show("test.tool");
+        await Task.Delay(250).ConfigureAwait(true);
         return true;
     }
 
@@ -632,6 +772,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
             $"Workspace bounds={workspace.Bounds}; toolbar={toolbarContent.Bounds}; "
             + $"editor={webView.Bounds}; "
             + $"left={toolContent.Bounds}; right={rightContent.Bounds}; chrome={chromeCount}");
+        var widthBeforeHide = toolContent.Bounds.Width;
         _workspace!.Hide("test.tool");
         _workspace.Show("test.tool");
         await Task.Delay(300).ConfigureAwait(true);
@@ -640,11 +781,11 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
             Finish("The workspace could not reopen a hidden panel.");
             return;
         }
-        if (Math.Abs(_toolContent!.Bounds.Width - _leftWidthBeforeHide) > 8)
+        if (Math.Abs(_toolContent!.Bounds.Width - widthBeforeHide) > 8)
         {
             Finish(
                 "The workspace did not restore a hidden panel at its previous width. "
-                + $"before={_leftWidthBeforeHide}, after={_toolContent.Bounds.Width}.");
+                + $"before={widthBeforeHide}, after={_toolContent.Bounds.Width}.");
             return;
         }
         _workspace!.Hide("test.tool");

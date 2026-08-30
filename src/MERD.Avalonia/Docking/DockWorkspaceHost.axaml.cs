@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Data;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
@@ -43,6 +44,8 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
     private bool _initialized;
     private bool _restoring;
     private bool _dockMutationInProgress;
+    private string? _pendingPointerPanelId;
+    private WorkspaceDockPlacement? _pendingEdgeBandPlacement;
     private bool _dockNormalizationScheduled;
     private WorkspaceLayoutState? _dragSnapshot;
     private string? _dragPanelId;
@@ -61,7 +64,26 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         RegisterDockControlTemplates();
         RegisterWorkspaceContentTemplate();
         AddHandler(KeyDownEvent, OnWorkspaceKeyDown, handledEventsToo: true);
+        AddHandler(
+            PointerPressedEvent,
+            OnWorkspacePointerPressed,
+            RoutingStrategies.Tunnel,
+            handledEventsToo: true);
+        AddHandler(
+            PointerMovedEvent,
+            OnWorkspacePointerMoved,
+            RoutingStrategies.Tunnel,
+            handledEventsToo: true);
+        AddHandler(
+            WorkspacePanelHeader.DragStartedEvent,
+            OnPanelHeaderDragStarted,
+            handledEventsToo: true);
+        AddHandler(
+            WorkspacePanelHeader.DragCompletedEvent,
+            OnPanelHeaderDragCompleted,
+            handledEventsToo: true);
         AttachedToVisualTree += OnAttachedToVisualTree;
+        DockSurface.PropertyChanged += OnDockSurfacePropertyChanged;
     }
 
     private void RegisterDockControlTemplates()
@@ -200,6 +222,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         }
         DockSurface.Factory = _factory;
         DockSurface.Layout = _root;
+        WorkspaceDockTargetLayer.SetDragging(this, false);
         SubscribeToDockEvents();
         foreach (var panel in _panels.Values.Where(panel => IsPanelVisible(panel.Descriptor.PanelId)))
         {
@@ -342,6 +365,8 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
             _factory.InitLayout(_root);
             DockSurface.Factory = _factory;
             DockSurface.Layout = _root;
+            DockSurface.InvalidateMeasure();
+            DockSurface.UpdateLayout();
 
             foreach (var panel in _panels.Values)
             {
@@ -364,6 +389,9 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
             }
             _restoring = false;
             _dockMutationInProgress = false;
+            Dispatcher.UIThread.Post(
+                RefreshPanelActionFlyouts,
+                DispatcherPriority.Loaded);
             NotifyLayoutChanged();
         }
     }
@@ -641,6 +669,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         WorkspacePanelRestoreSlot slot)
     {
         if (_root is null) return false;
+        var restoreProportion = GetMeasuredRestoreProportion(slot);
         var group = EnumerateDocks(_root).FirstOrDefault(candidate =>
             string.Equals(candidate.Id, slot.GroupId, StringComparison.Ordinal));
         if (group is not null)
@@ -656,7 +685,8 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
                     items.Insert(target, panel.Dockable);
                 }
             }
-            group.Proportion = SanitizeProportion(slot.Proportion);
+            group.Proportion = restoreProportion;
+            group.CollapsedProportion = group.Proportion;
             group.ActiveDockable = panel.Dockable;
             group.DefaultDockable ??= panel.Dockable;
             _factory.SetActiveDockable(panel.Dockable);
@@ -673,7 +703,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
                 slot.GroupId,
                 [panel],
                 panel.Dockable,
-                slot.Proportion);
+                restoreProportion);
             var relativePlacement = slot.Placement is WorkspaceDockPlacement.Top
                 or WorkspaceDockPlacement.Bottom
                     ? slot.InsertAfterSibling
@@ -686,11 +716,25 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
                 siblingGroup,
                 restoredGroup,
                 ToDockOperation(relativePlacement));
-            ApplyRequestedSplitProportion(siblingGroup, restoredGroup, slot.Proportion);
+            ApplyRequestedSplitProportion(siblingGroup, restoredGroup, restoreProportion);
             return true;
         }
 
         return false;
+    }
+
+    private double GetMeasuredRestoreProportion(WorkspacePanelRestoreSlot slot)
+    {
+        var (measured, total) = slot.Placement switch
+        {
+            WorkspaceDockPlacement.Left or WorkspaceDockPlacement.Right
+                => (slot.Width, DockSurface.Bounds.Width),
+            WorkspaceDockPlacement.Top or WorkspaceDockPlacement.Bottom
+                => (slot.Height, DockSurface.Bounds.Height),
+            _ => (0, 0)
+        };
+        return SanitizeProportion(
+            measured > 0 && total > 0 ? measured / total : slot.Proportion);
     }
 
     private IDock GetWorkspaceDock()
@@ -792,7 +836,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         root.Id = "merd.workspace.root";
         root.CanFloat = false;
         root.CanDrag = false;
-        root.CanDrop = false;
+        root.CanDrop = true;
         root.CanPin = false;
         root.CanDockAsDocument = false;
         root.DockCapabilityPolicy = new DockCapabilityPolicy
@@ -801,8 +845,18 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
             CanPin = false,
             CanDockAsDocument = false,
             CanDrag = false,
-            CanDrop = false
+            CanDrop = true
         };
+        if (root is IDockableDockingRestrictions restrictions)
+        {
+            // The root target is reserved for moving structural edge bands.
+            // Ordinary panels dock against panel-group edges, so they can
+            // never be inserted outside and thereby split the full-width band.
+            restrictions.AllowedDockOperations = DockOperationMask.Top
+                | DockOperationMask.Bottom;
+            restrictions.AllowedDropOperations = DockOperationMask.Top
+                | DockOperationMask.Bottom;
+        }
         root.IsCollapsable = false;
         root.VisibleDockables = _factory.CreateList<IDockable>(contentRoot);
         root.ActiveDockable = contentRoot;
@@ -1001,6 +1055,88 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         RollbackActiveDrag();
     }
 
+    private void OnDockSurfacePropertyChanged(
+        object? sender,
+        AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property == DockControl.IsDraggingDockProperty)
+        {
+            if (DockSurface.IsDraggingDock && _dragPanelId is null)
+            {
+                BeginPanelDrag(_pendingPointerPanelId);
+            }
+            WorkspaceDockTargetLayer.SetDragging(this, DockSurface.IsDraggingDock);
+            if (!DockSurface.IsDraggingDock)
+            {
+                _pendingPointerPanelId = null;
+                WorkspaceDockTargetLayer.SetEdgeBandSource(this, false);
+                SchedulePanelDragCompletion(_dragPanelId);
+            }
+        }
+    }
+
+    private void OnWorkspacePointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        _pendingPointerPanelId = null;
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed
+            || e.Source is not Visual source)
+        {
+            return;
+        }
+
+        var ancestry = source.GetVisualAncestors().Prepend(source).ToArray();
+        if (ancestry.OfType<WorkspacePanelActionButton>().Any()) return;
+
+        var panelId = ancestry
+            .OfType<Control>()
+            .Select(control => (control.DataContext as IDockable)?.Id)
+            .FirstOrDefault(id => id is not null && _panels.ContainsKey(id))
+            ?? ancestry.OfType<WorkspacePanelHeader>()
+                .Select(header => header.Tag as string)
+                .FirstOrDefault(id => id is not null && _panels.ContainsKey(id));
+        if (panelId is not null
+            && _panels[panelId].Descriptor.Capabilities.HasFlag(
+                WorkspacePanelCapabilities.CanMove))
+        {
+            _pendingPointerPanelId = panelId;
+        }
+    }
+
+    private void OnWorkspacePointerMoved(object? sender, PointerEventArgs e)
+    {
+        _pendingEdgeBandPlacement = null;
+        if (_dragPanelId is not { } panelId
+            || !_panels.TryGetValue(panelId, out var panel)
+            || !panel.Descriptor.Capabilities.HasFlag(
+                WorkspacePanelCapabilities.IsWorkspaceEdgeBand))
+        {
+            return;
+        }
+
+        var rootLayer = this.GetVisualDescendants()
+            .OfType<WorkspaceDockTargetLayer>()
+            .FirstOrDefault(layer => layer.IsWorkspaceRoot);
+        if (rootLayer is null || rootLayer.Bounds.Width <= 0 || rootLayer.Bounds.Height <= 0)
+        {
+            return;
+        }
+
+        var point = e.GetPosition(rootLayer);
+        if (point.X < 0 || point.X > rootLayer.Bounds.Width
+            || point.Y < 0 || point.Y > rootLayer.Bounds.Height)
+        {
+            return;
+        }
+        if (point.Y <= 18)
+        {
+            _pendingEdgeBandPlacement = WorkspaceDockPlacement.Top;
+        }
+        else if (point.Y >= rootLayer.Bounds.Height - 18)
+        {
+            _pendingEdgeBandPlacement = WorkspaceDockPlacement.Bottom;
+        }
+    }
+
     private void OnPanelHeaderDragStarted(
         object? sender,
         WorkspacePanelHeaderDragEventArgs e)
@@ -1012,8 +1148,26 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         {
             return;
         }
+        BeginPanelDrag(panelId);
+    }
+
+    private void BeginPanelDrag(string? panelId)
+    {
+        if (panelId is null
+            || _dragPanelId is not null
+            || !_panels.TryGetValue(panelId, out var panel)
+            || !panel.Descriptor.Capabilities.HasFlag(WorkspacePanelCapabilities.CanMove)
+            || _dockMutationInProgress)
+        {
+            return;
+        }
+
         _dragSnapshot = CaptureLayout();
         _dragPanelId = panelId;
+        WorkspaceDockTargetLayer.SetEdgeBandSource(
+            this,
+            panel.Descriptor.Capabilities.HasFlag(
+                WorkspacePanelCapabilities.IsWorkspaceEdgeBand));
     }
 
     private void OnPanelHeaderDragCompleted(
@@ -1022,12 +1176,27 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
     {
         if (sender is not WorkspacePanelHeader { Tag: string panelId }
             || !string.Equals(panelId, _dragPanelId, StringComparison.Ordinal)) return;
+        SchedulePanelDragCompletion(panelId);
+    }
+
+    private void SchedulePanelDragCompletion(string? panelId)
+    {
+        if (panelId is null) return;
         Dispatcher.UIThread.Post(() =>
         {
+            if (!string.Equals(panelId, _dragPanelId, StringComparison.Ordinal)) return;
+            if (DockSurface.IsDraggingDock) return;
             if (!_panels.TryGetValue(panelId, out var panel))
             {
                 ClearDragSnapshot();
+                WorkspaceDockTargetLayer.SetEdgeBandSource(this, false);
                 return;
+            }
+            if (panel.Descriptor.Capabilities.HasFlag(
+                    WorkspacePanelCapabilities.IsWorkspaceEdgeBand)
+                && _pendingEdgeBandPlacement is { } edgePlacement)
+            {
+                MoveWorkspaceEdgeBand(panel, edgePlacement);
             }
             if (!IsPanelVisible(panelId)
                 && _root?.HiddenDockables?.Contains(panel.Dockable) != true)
@@ -1036,6 +1205,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
                 return;
             }
             ClearDragSnapshot();
+            WorkspaceDockTargetLayer.SetEdgeBandSource(this, false);
             NotifyLayoutChanged();
         }, DispatcherPriority.Background);
     }
@@ -1082,6 +1252,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         {
             _restoring = false;
             _dockMutationInProgress = false;
+            WorkspaceDockTargetLayer.SetEdgeBandSource(this, false);
             ClearDragSnapshot();
             NotifyLayoutChanged();
         }
@@ -1091,6 +1262,51 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
     {
         _dragSnapshot = null;
         _dragPanelId = null;
+        _pendingPointerPanelId = null;
+        _pendingEdgeBandPlacement = null;
+    }
+
+    private void MoveWorkspaceEdgeBand(
+        WorkspacePanelRegistration panel,
+        WorkspaceDockPlacement placement)
+    {
+        if (placement is not (WorkspaceDockPlacement.Top or WorkspaceDockPlacement.Bottom)
+            || _root?.ActiveDockable is not IProportionalDock rootBandLayout
+            || rootBandLayout.Orientation != Orientation.Vertical)
+        {
+            return;
+        }
+
+        IDockable bandNode = panel.Dockable;
+        while (bandNode.Owner is IDock owner && !ReferenceEquals(owner, rootBandLayout))
+        {
+            bandNode = owner;
+        }
+        if (!ReferenceEquals(bandNode.Owner, rootBandLayout)) return;
+
+        var nodes = (rootBandLayout.VisibleDockables ?? [])
+            .Where(node => node is not IProportionalDockSplitter)
+            .ToList();
+        if (!nodes.Remove(bandNode) || nodes.Count == 0) return;
+        if (placement == WorkspaceDockPlacement.Top) nodes.Insert(0, bandNode);
+        else nodes.Add(bandNode);
+
+        var reordered = new List<IDockable>(nodes.Count * 2 - 1);
+        for (var index = 0; index < nodes.Count; index++)
+        {
+            if (index > 0)
+            {
+                var splitter = _factory.CreateProportionalDockSplitter();
+                splitter.Id = $"merd.workspace.edge.splitter.{index}";
+                splitter.Proportion = 0.02;
+                reordered.Add(splitter);
+            }
+            reordered.Add(nodes[index]);
+        }
+        rootBandLayout.VisibleDockables = _factory.CreateList<IDockable>(reordered.ToArray());
+        rootBandLayout.ActiveDockable = bandNode;
+        _layoutManager.SetPanelDockedPlacement(panel.Descriptor.PanelId, placement);
+        ApplyPanelPlacement(panel, placement);
     }
 
     private void OnAttachedToVisualTree(
@@ -1098,6 +1314,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         VisualTreeAttachmentEventArgs e)
     {
         if (!_initialized) return;
+        WorkspaceDockTargetLayer.SetDragging(this, DockSurface.IsDraggingDock);
         Dispatcher.UIThread.Post(RefreshPanelActionFlyouts, DispatcherPriority.Loaded);
     }
 
@@ -1144,6 +1361,23 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
 
         var placement = DeterminePlacement(panel, panel.Descriptor.DefaultPlacement);
         var bounds = panel.Content.Bounds;
+        var chrome = panel.Content.GetVisualAncestors()
+            .OfType<ToolChromeControl>()
+            .FirstOrDefault();
+        var proportionalHost = chrome?.GetVisualAncestors()
+            .OfType<ProportionalStackPanel>()
+            .FirstOrDefault(stack => placement is WorkspaceDockPlacement.Left
+                or WorkspaceDockPlacement.Right
+                    ? stack.Bounds.Width > chrome.Bounds.Width + 1
+                    : stack.Bounds.Height > chrome.Bounds.Height + 1);
+        var measuredProportion = placement switch
+        {
+            WorkspaceDockPlacement.Left or WorkspaceDockPlacement.Right
+                => DivideOrFallback(chrome?.Bounds.Width, proportionalHost?.Bounds.Width, group.Proportion),
+            WorkspaceDockPlacement.Top or WorkspaceDockPlacement.Bottom
+                => DivideOrFallback(chrome?.Bounds.Height, proportionalHost?.Bounds.Height, group.Proportion),
+            _ => group.Proportion
+        };
         if (string.Equals(
                 siblingPanelId,
                 panel.Descriptor.PanelId,
@@ -1158,13 +1392,21 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
             group.Id ?? $"merd.workspace.group.{panel.Descriptor.PanelId}",
             Math.Max(index, 0),
             placement,
-            SanitizeProportion(group.Proportion),
+            SanitizeProportion(measuredProportion),
             SanitizeDimension(bounds.Width, panel.Descriptor.MinWidth),
             SanitizeDimension(bounds.Height, panel.Descriptor.MinHeight),
             siblingPanelId,
             insertAfter);
         _layoutManager.SetPanelRestoreSlot(panel.Descriptor.PanelId, slot);
     }
+
+    private static double DivideOrFallback(
+        double? value,
+        double? total,
+        double fallback)
+        => value is > 0 && total is > 0
+            ? value.Value / total.Value
+            : fallback;
 
     private string? FindFirstPanelId(IDockable dockable)
     {
@@ -1192,7 +1434,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         }
     }
 
-    private void ConfigureChromeDrag(
+    private static void ConfigureChromeDrag(
         ToolChromeControl chrome,
         WorkspacePanelRegistration panel)
     {
@@ -1200,11 +1442,12 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
             .OfType<WorkspacePanelHeader>()
             .FirstOrDefault();
         if (header is null) return;
+        foreach (var layer in chrome.GetVisualDescendants().OfType<WorkspaceDockTargetLayer>())
+        {
+            layer.IsEdgeBand = panel.Descriptor.Capabilities.HasFlag(
+                WorkspacePanelCapabilities.IsWorkspaceEdgeBand);
+        }
         header.Tag = panel.Descriptor.PanelId;
-        header.DragStarted -= OnPanelHeaderDragStarted;
-        header.DragCompleted -= OnPanelHeaderDragCompleted;
-        header.DragStarted += OnPanelHeaderDragStarted;
-        header.DragCompleted += OnPanelHeaderDragCompleted;
     }
 
     private void ConfigureChromeActions(
@@ -1767,13 +2010,11 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         if (group is IDockableDockingRestrictions groupRestrictions)
         {
             groupRestrictions.AllowedDockOperations = GetAllowedDockOperations(panels);
-            groupRestrictions.AllowedDropOperations = group.CanDrop
-                ? DockOperationMask.Fill
-                    | DockOperationMask.Left
-                    | DockOperationMask.Right
-                    | DockOperationMask.Top
-                    | DockOperationMask.Bottom
-                : DockOperationMask.None;
+            groupRestrictions.AllowedDropOperations = DockOperationMask.Left
+                | DockOperationMask.Right
+                | DockOperationMask.Top
+                | DockOperationMask.Bottom
+                | (group.CanDrop ? DockOperationMask.Fill : DockOperationMask.None);
         }
         // Structural groups can be removed when empty even if they formerly
         // contained a required panel. Requiredness belongs to the leaf panel,
@@ -1805,8 +2046,10 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         target.CollapsedProportion = target.Proportion;
     }
 
-    private static void ConfigureTool(ITool tool, WorkspacePanelRegistration panel)
+    private static void ConfigureTool(WorkspaceTool tool, WorkspacePanelRegistration panel)
     {
+        tool.IsWorkspaceEdgeBand = panel.Descriptor.Capabilities.HasFlag(
+            WorkspacePanelCapabilities.IsWorkspaceEdgeBand);
         tool.Id = panel.Descriptor.PanelId;
         tool.Title = panel.Descriptor.Title;
         // Context is the single ownership path for the host-owned view. Assigning
@@ -1822,13 +2065,11 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         if (tool is IDockableDockingRestrictions toolRestrictions)
         {
             toolRestrictions.AllowedDockOperations = GetAllowedDockOperations([panel]);
-            toolRestrictions.AllowedDropOperations = tool.CanDrop
-                ? DockOperationMask.Fill
-                    | DockOperationMask.Left
-                    | DockOperationMask.Right
-                    | DockOperationMask.Top
-                    | DockOperationMask.Bottom
-                : DockOperationMask.None;
+            toolRestrictions.AllowedDropOperations = DockOperationMask.Left
+                | DockOperationMask.Right
+                | DockOperationMask.Top
+                | DockOperationMask.Bottom
+                | (tool.CanDrop ? DockOperationMask.Fill : DockOperationMask.None);
         }
         tool.IsCollapsable = !panel.Descriptor.Capabilities.HasFlag(
             WorkspacePanelCapabilities.IsRequired);
@@ -1907,6 +2148,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         _panels.Clear();
         _panelActions.Clear();
         _factory.WindowAdded -= OnWindowAdded;
+        DockSurface.PropertyChanged -= OnDockSurfacePropertyChanged;
         _dockSettingsScope.Dispose();
         AttachedToVisualTree -= OnAttachedToVisualTree;
     }
@@ -1998,6 +2240,8 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
 
     private sealed class WorkspaceTool : Dock.Model.Mvvm.Controls.Tool, IDeferredContentPresentation
     {
+        public bool IsWorkspaceEdgeBand { get; set; }
+
         // Native WebView surfaces must be materialized immediately when their
         // panel becomes active. Deferring the presenter across a Dock tree
         // mutation can cancel native-controller creation and leave a blank pane.

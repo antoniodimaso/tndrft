@@ -104,11 +104,19 @@
       <Setter Property="Template">
         <ControlTemplate>
           <Grid RowDefinitions="Auto,*" Background="#FFFFFF">
+            <docking:WorkspaceDockTargetLayer Grid.RowSpan="2"
+                                                  IsEdgeBand="{Binding ActiveDockable.IsWorkspaceEdgeBand}" />
             <docking:WorkspacePanelHeader x:Name="PART_Grip"
                                           Theme="{StaticResource WorkspaceHostHeaderTheme}"
                                           Title="{Binding ActiveDockable.Title, FallbackValue=Panel}"
                                           ShowTitle="False"
                                           IsMovable="{Binding CanDrag}"
+                                          Tag="{Binding ActiveDockable.Id}"
+                                          dockSettings:DockProperties.IsDropArea="{Binding CanDrop}"
+                                          dockSettings:DockProperties.IsDockTarget="{Binding CanDrop}"
+                                          dockSettings:DockProperties.IsDropEnabled="{Binding CanDrop}"
+                                          dockSettings:DockProperties.ShowDockIndicatorOnly="True"
+                                          dockSettings:DockProperties.IndicatorDockOperation="Fill"
                                           dockSettings:DockProperties.IsDragArea="True"
                                           dockSettings:DockProperties.IsDragEnabled="{Binding CanDrag}">
               <docking:WorkspacePanelHeader.HeaderContent>
@@ -137,7 +145,10 @@
                   </dock:ToolTabStrip.ModifiedTemplate>
                 </dock:ToolTabStrip>
               </docking:WorkspacePanelHeader.HeaderContent>
-              <StackPanel Orientation="Horizontal">
+              <StackPanel Orientation="Horizontal"
+                          dockSettings:DockProperties.IsDropArea="True"
+                          dockSettings:DockProperties.IsDockTarget="False"
+                          dockSettings:DockProperties.IsDropEnabled="False">
                 <docking:WorkspacePanelActionButton x:Name="PART_MenuButton"
                                                     Theme="{StaticResource WorkspaceHostActionButtonTheme}"
                                                     IsVisible="False">
@@ -175,9 +186,7 @@
                would create blank bands around every workspace panel. -->
           <Border Background="#FFFFFF"
                   BorderBrush="#D1D1D1"
-                  BorderThickness="1,0,1,0"
-                  dockSettings:DockProperties.IsDropArea="True"
-                  dockSettings:DockProperties.IsDockTarget="True">
+                  BorderThickness="1,0,1,0">
             <ContentControl Content="{Binding ActiveDockable}"
                             HorizontalContentAlignment="Stretch"
                             VerticalContentAlignment="Stretch" />
@@ -194,13 +203,16 @@
           <!-- The root is only a structural owner. It deliberately has no
                pinned host or independent drop surface: visible panel controls
                are the sole owners of local docking targets. -->
-          <dock:DockableControl TrackingMode="Visible"
-                                Background="Transparent">
-            <deferred:DeferredContentControl x:Name="PART_MainContent"
-                                              Content="{Binding ActiveDockable}"
-                                              HorizontalContentAlignment="Stretch"
-                                              VerticalContentAlignment="Stretch" />
-          </dock:DockableControl>
+          <Grid>
+            <dock:DockableControl TrackingMode="Visible"
+                                  Background="Transparent">
+              <deferred:DeferredContentControl x:Name="PART_MainContent"
+                                                Content="{Binding ActiveDockable}"
+                                                HorizontalContentAlignment="Stretch"
+                                                VerticalContentAlignment="Stretch" />
+            </dock:DockableControl>
+            <docking:WorkspaceDockTargetLayer IsWorkspaceRoot="True" />
+          </Grid>
         </ControlTemplate>
       </Setter>
     </ControlTheme>
@@ -217,6 +229,61 @@
         </ControlTemplate>
       </Setter>
     </ControlTheme>
+    <ControlTheme x:Key="WorkspaceHostDockTargetTheme" TargetType="dock:DockTarget">
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Grid IsHitTestVisible="False">
+            <Panel x:Name="PART_TopIndicator"
+                   VerticalAlignment="Top"
+                   Opacity="0"
+                   dockSettings:DockProperties.IndicatorDockOperation="Top">
+              <Border Height="3" Background="#4A90E2" />
+            </Panel>
+            <Panel x:Name="PART_BottomIndicator"
+                   VerticalAlignment="Bottom"
+                   Opacity="0"
+                   dockSettings:DockProperties.IndicatorDockOperation="Bottom">
+              <Border Height="3" VerticalAlignment="Bottom" Background="#4A90E2" />
+            </Panel>
+            <Panel x:Name="PART_LeftIndicator"
+                   HorizontalAlignment="Left"
+                   Opacity="0"
+                   dockSettings:DockProperties.IndicatorDockOperation="Left">
+              <Border Width="3" HorizontalAlignment="Left" Background="#4A90E2" />
+            </Panel>
+            <Panel x:Name="PART_RightIndicator"
+                   HorizontalAlignment="Right"
+                   Opacity="0"
+                   dockSettings:DockProperties.IndicatorDockOperation="Right">
+              <Border Width="3" HorizontalAlignment="Right" Background="#4A90E2" />
+            </Panel>
+            <Panel x:Name="PART_CenterIndicator"
+                   VerticalAlignment="Bottom"
+                   Opacity="0"
+                   dockSettings:DockProperties.IndicatorDockOperation="Fill">
+              <Border Height="3" VerticalAlignment="Bottom" Background="#4A90E2" />
+            </Panel>
+            <Panel x:Name="PART_SelectorPanel" IsVisible="False" />
+            <Panel x:Name="PART_TopSelector" IsVisible="False" />
+            <Panel x:Name="PART_BottomSelector" IsVisible="False" />
+            <Panel x:Name="PART_LeftSelector" IsVisible="False" />
+            <Panel x:Name="PART_RightSelector" IsVisible="False" />
+            <Panel x:Name="PART_CenterSelector" IsVisible="False" />
+          </Grid>
+        </ControlTemplate>
+      </Setter>
+    </ControlTheme>
+    <ControlTheme x:Key="WorkspaceHostGlobalDockTargetTheme"
+                  TargetType="dock:GlobalDockTarget">
+      <Setter Property="IsHitTestVisible" Value="False" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <!-- MERD owns all valid edge and header targets. The global Dock
+               overlay must not contribute a second visual language. -->
+          <Panel IsVisible="False" IsHitTestVisible="False" />
+        </ControlTemplate>
+      </Setter>
+    </ControlTheme>
   </UserControl.Resources>
   <UserControl.Styles>
     <Style Selector="dock|ToolChromeControl">
@@ -227,6 +294,12 @@
     </Style>
     <Style Selector="dock|RootDockControl">
       <Setter Property="Theme" Value="{StaticResource WorkspaceHostRootDockControlTheme}" />
+    </Style>
+    <Style Selector="dock|DockTarget">
+      <Setter Property="Theme" Value="{StaticResource WorkspaceHostDockTargetTheme}" />
+    </Style>
+    <Style Selector="dock|GlobalDockTarget">
+      <Setter Property="Theme" Value="{StaticResource WorkspaceHostGlobalDockTargetTheme}" />
     </Style>
     <Style Selector="dock|ToolTabStrip.workspace-header-tabs:singleitem /template/ ItemsPresenter#PART_ItemsPresenter">
       <Setter Property="IsVisible" Value="True" />

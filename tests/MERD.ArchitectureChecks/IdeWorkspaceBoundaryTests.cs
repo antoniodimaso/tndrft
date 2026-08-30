@@ -55,6 +55,13 @@ public sealed class IdeWorkspaceBoundaryTests
         Assert.DoesNotContain("DockSelectorOverlay", hostView, StringComparison.Ordinal);
         Assert.Contains("WorkspacePanelHeader", hostView, StringComparison.Ordinal);
         Assert.Contains("WorkspacePanelActionButton", hostView, StringComparison.Ordinal);
+        Assert.Contains("WorkspaceDockTargetLayer", hostView, StringComparison.Ordinal);
+        Assert.Contains("WorkspaceHostGlobalDockTargetTheme", hostView, StringComparison.Ordinal);
+        Assert.Contains("ShowDockIndicatorOnly=\"True\"", hostView, StringComparison.Ordinal);
+        Assert.Contains("IndicatorDockOperation=\"Fill\"", hostView, StringComparison.Ordinal);
+        Assert.DoesNotContain("PART_SelectorPanel\" IsVisible=\"True", hostView, StringComparison.Ordinal);
+        Assert.Contains("DockSettings.SelectorEnabled = false", host, StringComparison.Ordinal);
+        Assert.Contains("DockSettings.ShowDockablePreviewOnDrag = false", host, StringComparison.Ordinal);
         Assert.Contains("x:Key=\"DockFontSizeNormal\">11", hostView, StringComparison.Ordinal);
         Assert.Contains("x:Key=\"DockToolChromeTitleMargin\">0,2,6,2", hostView, StringComparison.Ordinal);
         Assert.Contains("DockSurface.DataTemplates.Add(new WorkspaceDockableViewTemplate())", host, StringComparison.Ordinal);
