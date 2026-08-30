@@ -307,7 +307,10 @@ internal sealed class DictionaryRuntime(PluginContext context) : IAsyncDisposabl
         if (refreshLoop is not null)
         {
             try { await refreshLoop.ConfigureAwait(false); }
-            catch (OperationCanceledException) { }
+            catch (OperationCanceledException) when (_disposed)
+            {
+                return;
+            }
         }
     }
 

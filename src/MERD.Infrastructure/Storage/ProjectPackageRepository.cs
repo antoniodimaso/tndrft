@@ -98,7 +98,7 @@ public sealed class ProjectPackageRepository(
         if (File.Exists(fullPath) && AppendOnlyProjectContainer.LooksLikeV12(fullPath))
         {
             await AppendOnlyProjectContainer.AppendAsync(fullPath, project, revision: 0, cancellationToken).ConfigureAwait(false);
-            if (AppendOnlyProjectContainer.NeedsCompaction(fullPath))
+            if (await AppendOnlyProjectContainer.NeedsCompactionAsync(fullPath, cancellationToken).ConfigureAwait(false))
             {
                 var temporaryCompaction = Path.Combine(directory, $".{Path.GetFileName(fullPath)}.{Guid.NewGuid():N}.compact.tmp");
                 try
@@ -451,8 +451,23 @@ public sealed class ProjectPackageRepository(
     private static bool PluginIdentifier(string value)
         => !string.IsNullOrWhiteSpace(value) && value.Length <= 160 && char.IsLetterOrDigit(value[0]) && value.All(character => char.IsLetterOrDigit(character) || character is '.' or '-' or '_');
     private static byte[] SerializeLimited<T>(T value, long maxBytes, string message) { using var memory = new MemoryStream(); using var writer = new SizeLimitedWriteStream(memory, maxBytes); try { JsonSerializer.Serialize(writer, value, JsonConfiguration.Create(indented: true)); return memory.ToArray(); } catch (SizeLimitExceededException) { throw new InvalidDataException(message); } }
-    private static void TryDelete(string path) { try { if (File.Exists(path)) File.Delete(path); } catch { } }
-    private static void TryDeleteDirectory(string path) { try { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); } catch { } }
+    private static void TryDelete(string path)
+    {
+        try { if (File.Exists(path)) File.Delete(path); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new ArtifactCleanupException(path, exception);
+        }
+    }
+
+    private static void TryDeleteDirectory(string path)
+    {
+        try { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new ArtifactCleanupException(path, exception);
+        }
+    }
     private sealed class SizeLimitedWriteStream(Stream inner, long maxBytes) : Stream
     {
         private long _written;

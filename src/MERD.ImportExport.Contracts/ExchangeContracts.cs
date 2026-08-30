@@ -169,7 +169,7 @@ public interface IDocumentFormatAssetSink
 
 public interface IDocumentFormatAssetSource
 {
-    ExchangeAsset? Find(Guid assetId);
+    ValueTask<ExchangeAsset?> FindAsync(Guid assetId, CancellationToken cancellationToken = default);
     ValueTask<Stream?> OpenReadAsync(Guid assetId, CancellationToken cancellationToken = default);
 }
 

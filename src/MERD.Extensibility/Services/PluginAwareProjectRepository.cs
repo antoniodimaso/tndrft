@@ -200,7 +200,7 @@ public sealed class PluginAwareProjectRepository(
     private static string FallbackText(
         string pluginId,
         string typeId,
-        PluginContentFallback? fallback)
+        MERD.Domain.Blocks.PluginRecoveryRepresentation? fallback)
         => !string.IsNullOrWhiteSpace(fallback?.PlainText)
             ? fallback.PlainText
             : !string.IsNullOrWhiteSpace(fallback?.Label)
@@ -219,7 +219,7 @@ public sealed class PluginAwareProjectRepository(
         int schemaVersion,
         PluginPayload data,
         ImmutableArray<Guid> assetIds,
-        PluginContentFallback? fallback,
+        MERD.Domain.Blocks.PluginRecoveryRepresentation? fallback,
         PluginPayload? extensionData,
         string reason)
     {

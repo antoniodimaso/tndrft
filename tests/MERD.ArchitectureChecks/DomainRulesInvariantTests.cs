@@ -316,7 +316,7 @@ public sealed class DomainRulesInvariantTests
                         SchemaVersion = 0,
                         Data = null!,
                         AssetIds = [Guid.Empty, missingAsset],
-                        Fallback = new PluginContentFallback
+                        Fallback = new PluginRecoveryRepresentation
                         {
                             Label = string.Empty,
                             PreviewAssetId = Guid.Empty
@@ -363,7 +363,7 @@ public sealed class DomainRulesInvariantTests
             Reason = string.Empty,
             Data = null!,
             AssetIds = [missingAsset],
-            Fallback = new PluginContentFallback
+            Fallback = new PluginRecoveryRepresentation
             {
                 Label = string.Empty,
                 PreviewAssetId = missingAsset

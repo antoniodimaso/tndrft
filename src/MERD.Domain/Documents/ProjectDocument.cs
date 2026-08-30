@@ -142,7 +142,7 @@ public sealed record PluginQuarantineEntry
     public string Reason { get; internal init; } = string.Empty;
     public PluginPayload Data { get; internal init; } = PluginPayload.EmptyObject;
     public ImmutableArray<Guid> AssetIds { get; internal init; } = [];
-    public MERD.Domain.Blocks.PluginContentFallback? Fallback { get; internal init; }
+    public MERD.Domain.Blocks.PluginRecoveryRepresentation? Fallback { get; internal init; }
     public PluginPayload? ExtensionData { get; internal init; }
 
     public static PluginQuarantineEntry Create(
@@ -155,7 +155,7 @@ public sealed record PluginQuarantineEntry
         string reason,
         PluginPayload data,
         IEnumerable<Guid>? assetIds = null,
-        MERD.Domain.Blocks.PluginContentFallback? fallback = null,
+        MERD.Domain.Blocks.PluginRecoveryRepresentation? fallback = null,
         PluginPayload? extensionData = null)
     {
         if (id == Guid.Empty) throw new ArgumentException("The quarantine identifier cannot be empty.", nameof(id));

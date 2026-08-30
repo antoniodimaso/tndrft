@@ -1,5 +1,6 @@
 using MERD.Extensibility.Contracts;
 using MERD.Extensibility.Loading;
+using MERD.Plugin.SDK;
 using Xunit;
 
 namespace MERD.ArchitectureChecks;
@@ -27,8 +28,8 @@ public sealed class PluginManifestCoverageTests
 
             Assert.Equal(PluginOrigin.External, manifest.ParsedOrigin);
             Assert.Equal(new Version(2, 0, 0), manifest.Metadata.Version);
-            Assert.True(manifest.IsCompatibleWith(new Version(2, 0)));
-            Assert.False(manifest.IsCompatibleWith(new Version(0, 7, 9)));
+            Assert.True(manifest.IsCompatibleWithHost(new Version(2, 0)));
+            Assert.False(manifest.IsCompatibleWithHost(new Version(0, 7, 9)));
             Assert.StartsWith(Path.GetFullPath(root),
                 PluginManifest.ResolveContainedPath(root, Path.Combine("lib", "plugin.dll")));
 
@@ -46,7 +47,8 @@ public sealed class PluginManifestCoverageTests
         {
             AssertInvalid(root, manifest => manifest.ManifestVersion = 2);
             AssertInvalid(root, manifest => manifest.Version = "not-a-version");
-            AssertInvalid(root, manifest => manifest.MinimumMerdVersion = "not-a-version");
+            AssertInvalid(root, manifest => manifest.MinimumHostVersion = "not-a-version");
+            AssertInvalid(root, manifest => manifest.SdkMajorVersion = 2);
             AssertInvalid(root, manifest => manifest.Origin = "unknown");
             AssertInvalid(root, manifest => manifest.Origin = "native");
             AssertInvalid(root, manifest => manifest.EntryPoint.Assembly = string.Empty);
@@ -108,7 +110,8 @@ public sealed class PluginManifestCoverageTests
         Name = "Test plugin",
         Author = "architecture-checks",
         Version = "2.0.0-preview.1",
-        MinimumMerdVersion = "0.8.0",
+        SdkMajorVersion = PluginSdkContract.MajorVersion,
+        MinimumHostVersion = "0.8.0",
         Origin = "external",
         EntryPoint = new ProjectPackageManifestEntryPoint
         {

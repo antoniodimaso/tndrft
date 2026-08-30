@@ -100,7 +100,7 @@ internal static class CodeContentAdapter
             }
         });
         return new PluginContentValue(id, data, ImmutableArray<Guid>.Empty,
-            new PluginFallback("Code Block", text));
+            new PluginRecoveryPresentation("Code Block", text));
     }
 
     private static PluginPayload Payload<T>(T value)

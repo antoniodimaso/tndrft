@@ -1,5 +1,6 @@
 {
   "manifestVersion": 1,
+  "sdkMajorVersion": 3,
   "id": "antoniodim.merd.navigation",
   "name": "Navigation",
   "author": "antoniodim",

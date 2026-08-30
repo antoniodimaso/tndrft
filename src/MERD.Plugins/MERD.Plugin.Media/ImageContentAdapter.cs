@@ -44,7 +44,7 @@ internal static class ImageContentAdapter
         };
         return new PluginContentValue(
             id, PluginPayload.FromJsonObject(data), assetId == Guid.Empty ? [] : [assetId],
-            new PluginFallback("Image", attrs?["caption"]?.GetValue<string>() ?? attrs?["alt"]?.GetValue<string>()));
+            new PluginRecoveryPresentation("Image", attrs?["caption"]?.GetValue<string>() ?? attrs?["alt"]?.GetValue<string>()));
     }
 
     private static double ReadDouble(JsonObject? data, string property, double fallback)

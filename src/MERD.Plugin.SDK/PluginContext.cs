@@ -2,6 +2,10 @@ using System.Collections.Immutable;
 
 namespace MERD.Plugin.SDK;
 
+public static class PluginSdkContract
+{
+    public const int MajorVersion = 3;
+}
 
 public sealed record PluginContext(
     string PluginId,

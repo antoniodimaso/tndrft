@@ -418,8 +418,8 @@ public sealed class MarkdownImporter : IDocumentImporter
         => projections.Select(projection => projection.ParseInline?.Invoke(text))
             .FirstOrDefault(content => content is not null);
 
-    private static PluginContentFallback? ToFallback(ExchangePluginRecoveryRepresentation? fallback)
-        => fallback is null ? null : PluginContentFallback.Create(
+    private static PluginRecoveryRepresentation? ToFallback(ExchangePluginRecoveryRepresentation? fallback)
+        => fallback is null ? null : PluginRecoveryRepresentation.Create(
             fallback.Label, fallback.PlainText, fallback.PreviewAssetId, fallback.ExtensionData);
 
     private sealed class MutableNode

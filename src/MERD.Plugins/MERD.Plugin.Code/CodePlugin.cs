@@ -39,7 +39,7 @@ public sealed class CodePlugin : IPluginContributionProvider
             ParseBlock: text => new PluginContentValue(
                 Guid.Empty,
                 PluginPayload.FromJsonObject(new System.Text.Json.Nodes.JsonObject { ["text"] = text }),
-                [], new PluginFallback("Code Block", text))));
+                [], new PluginRecoveryPresentation("Code Block", text))));
         registry.AddPdfProjection(new PluginPdfProjectionContribution(
             "antoniodim.merd.code.pdf", "code",
             RenderBlock: content => new MERD.ImportExport.Contracts.PdfRenderFragment(

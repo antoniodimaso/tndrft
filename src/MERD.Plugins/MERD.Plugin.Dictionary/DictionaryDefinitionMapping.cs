@@ -47,7 +47,7 @@ internal static class DictionaryDefinitionMapping
             Guid.TryParse(attrs?["blockId"]?.GetValue<string>(), out var id) ? id : Guid.Empty,
             PluginPayload.FromJsonObject(new JsonObject { ["term"] = term, ["blocks"] = blocks }),
             [],
-            new PluginFallback(term, ExtractText(blocks)));
+            new PluginRecoveryPresentation(term, ExtractText(blocks)));
     }
 
     private static JsonObject ToEditorBlock(JsonObject source)

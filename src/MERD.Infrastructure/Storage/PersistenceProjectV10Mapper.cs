@@ -203,12 +203,12 @@ internal static class PersistenceProjectV10Mapper
         LeftIndentMm = value.LeftIndentMm, RightIndentMm = value.RightIndentMm
     };
 
-    private static PluginContentFallback? ToDomain(PersistenceFallbackV10? value)
+    private static PluginRecoveryRepresentation? ToDomain(PersistenceFallbackV10? value)
         => value is null
             ? null
-            : PluginContentFallback.Create(
+            : PluginRecoveryRepresentation.Create(
                 value.Label, value.PlainText, value.PreviewAssetId, ToPayload(value.ExtensionData));
-    private static PersistenceFallbackV10? FromDomain(PluginContentFallback? value) => value is null ? null : new()
+    private static PersistenceFallbackV10? FromDomain(PluginRecoveryRepresentation? value) => value is null ? null : new()
     { Label = value.Label, PlainText = value.PlainText, PreviewAssetId = value.PreviewAssetId, ExtensionData = ToExtensionData(value.ExtensionData) };
 
     private static PluginDocumentState ToDomain(PersistencePluginStateV10 value)

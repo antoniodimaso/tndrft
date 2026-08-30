@@ -84,7 +84,7 @@ public static class DocumentAssetReferences
 
     private static void AddPluginAssets(
         IEnumerable<Guid> assetIds,
-        PluginContentFallback? fallback,
+        PluginRecoveryRepresentation? fallback,
         ISet<Guid> result)
     {
         foreach (var id in assetIds.Where(id => id != Guid.Empty))

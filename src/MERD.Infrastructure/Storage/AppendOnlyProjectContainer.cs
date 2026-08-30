@@ -188,25 +188,26 @@ internal static class AppendOnlyProjectContainer
             throw new InvalidDataException("The v12 package validation changed the document content.");
     }
 
-    public static bool NeedsCompaction(string path)
+    public static async ValueTask<bool> NeedsCompactionAsync(
+        string path,
+        CancellationToken cancellationToken = default)
     {
         if (!File.Exists(path)) return false;
         var length = new FileInfo(path).Length;
         if (length >= PersistenceFormatV12.CompactionByteThreshold) return true;
-        try
-        {
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, BufferSize, FileOptions.RandomAccess);
-            var state = ReadStateAsync(stream, CancellationToken.None).GetAwaiter().GetResult();
-            var live = state.Index.Metadata.TotalLength
-                + state.Index.Pages.Values.Sum(reference => reference.TotalLength)
-                + state.Index.Assets.Values.Sum(reference => reference.TotalLength)
-                + PersistenceFormatV12.FooterSize;
-            return live > 0 && length > live * 2;
-        }
-        catch (Exception exception) when (exception is IOException or InvalidDataException)
-        {
-            return false;
-        }
+        await using var stream = new FileStream(
+            path,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.ReadWrite,
+            BufferSize,
+            FileOptions.Asynchronous | FileOptions.RandomAccess);
+        var state = await ReadStateAsync(stream, cancellationToken).ConfigureAwait(false);
+        var live = state.Index.Metadata.TotalLength
+            + state.Index.Pages.Values.Sum(reference => reference.TotalLength)
+            + state.Index.Assets.Values.Sum(reference => reference.TotalLength)
+            + PersistenceFormatV12.FooterSize;
+        return live > 0 && length > live * 2;
     }
 
     private static async Task AppendCommitAsync(
@@ -673,7 +674,14 @@ internal static class AppendOnlyProjectContainer
     }
 
     private static bool ValidHash(string value) => value.Length == 64 && value.All(Uri.IsHexDigit);
-    private static void TryDelete(string path) { try { if (File.Exists(path)) File.Delete(path); } catch { } }
+    private static void TryDelete(string path)
+    {
+        try { if (File.Exists(path)) File.Delete(path); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new ArtifactCleanupException(path, exception);
+        }
+    }
 
     private readonly record struct V12RecordHeader(
         AppendOnlyRecordType Type,

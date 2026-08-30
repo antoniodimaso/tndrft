@@ -29,7 +29,7 @@ public sealed class TiptapPluginContentMapperCoverageTests
                 ["opaque"] = new JsonObject { ["retained"] = true }
             }),
             [asset],
-            PluginContentFallback.Create("Block", "fallback"),
+            PluginRecoveryRepresentation.Create("Block", "fallback"),
             PluginPayload.FromJsonObject(new JsonObject { ["host"] = 1 }));
 
         var node = mapper.ToPluginBlockNode(block);
@@ -45,7 +45,7 @@ public sealed class TiptapPluginContentMapperCoverageTests
         var inline = PluginInlineContent.Create(
             "test.mapping", "inline", 2,
             PluginPayload.FromJsonObject(new JsonObject { ["value"] = "before", ["opaque"] = 7 }),
-            [asset], PluginContentFallback.Create("Inline"));
+            [asset], PluginRecoveryRepresentation.Create("Inline"));
         var inlineNode = mapper.ToPluginInlineNode(inline);
         inlineNode["attrs"]!["value"] = "after";
         Assert.True(mapper.TryFromRegisteredPluginInline("mappedInline", inlineNode, out var run));
@@ -93,7 +93,7 @@ public sealed class TiptapPluginContentMapperCoverageTests
         var mapper = new TiptapPluginContentMapper(registry, null, documentMapper);
         var preview = Guid.NewGuid();
         var asset = Guid.NewGuid();
-        var fallback = PluginContentFallback.Create(
+        var fallback = PluginRecoveryRepresentation.Create(
             "Fallback", "Plain", preview,
             PluginPayload.FromJsonObject(new JsonObject { ["fallbackOpaque"] = true }));
         var block = PluginBlock.Create(

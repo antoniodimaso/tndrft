@@ -80,7 +80,7 @@ internal static class MathContentAdapter
                 caption = String(attrs, "caption")
             }),
             ImmutableArray<Guid>.Empty,
-            new PluginFallback("Math Formula", latex));
+            new PluginRecoveryPresentation("Math Formula", latex));
     }
 
     public static PluginPayload ToEditorInline(PluginContentValue content)
@@ -95,7 +95,7 @@ internal static class MathContentAdapter
         using var node = JsonDocument.Parse(editorNode.ToArray());
         var latex = String(Property(node.RootElement, "attrs"), "latex")?.Trim() ?? string.Empty;
         return new PluginContentValue(Guid.Empty, Payload(new { latex }), ImmutableArray<Guid>.Empty,
-            new PluginFallback("Inline Math", $"${latex}$"));
+            new PluginRecoveryPresentation("Inline Math", $"${latex}$"));
     }
 
     private static PluginPayload Payload<T>(T value)

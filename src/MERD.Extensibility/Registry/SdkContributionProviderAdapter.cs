@@ -195,12 +195,12 @@ internal sealed class SdkContributionProviderAdapter(
 
         private static PluginContentValue ToSdk(PluginBlock block)
             => new(block.Id, block.Data, block.AssetIds,
-                block.Fallback is null ? null : new PluginFallback(block.Fallback.Label, block.Fallback.PlainText),
+                block.Fallback is null ? null : new PluginRecoveryPresentation(block.Fallback.Label, block.Fallback.PlainText),
                 block.ExtensionData);
 
         private static PluginContentValue ToSdk(PluginInlineContent content)
             => new(Guid.Empty, content.Data, content.AssetIds,
-                content.Fallback is null ? null : new PluginFallback(content.Fallback.Label, content.Fallback.PlainText),
+                content.Fallback is null ? null : new PluginRecoveryPresentation(content.Fallback.Label, content.Fallback.PlainText),
                 content.ExtensionData);
 
         private static ExchangePluginContent? ToExchange(
@@ -218,7 +218,7 @@ internal sealed class SdkContributionProviderAdapter(
                 content.AssetIds,
                 content.Fallback is null
                     ? null
-                    : new PluginFallback(content.Fallback.Label, content.Fallback.PlainText),
+                    : new PluginRecoveryPresentation(content.Fallback.Label, content.Fallback.PlainText),
                 content.ExtensionData);
 
         private static PluginInlineMarkValue ToSdk(ExchangeInlineMark mark)
@@ -237,8 +237,9 @@ internal sealed class SdkContributionProviderAdapter(
                 pluginId, typeId, schemaVersion, content.Data, content.AssetIds,
                 ToDomainFallback(content.Fallback), content.ExtensionData);
 
-        private static PluginContentFallback? ToDomainFallback(PluginFallback? fallback)
-            => fallback is null ? null : PluginContentFallback.Create(
+        private static MERD.Domain.Blocks.PluginRecoveryRepresentation? ToDomainFallback(
+            PluginRecoveryPresentation? fallback)
+            => fallback is null ? null : MERD.Domain.Blocks.PluginRecoveryRepresentation.Create(
                 fallback.Label ?? "Plug-in content", fallback.PlainText);
     }
 }

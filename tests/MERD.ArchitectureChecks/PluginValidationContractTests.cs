@@ -251,7 +251,7 @@ public sealed class PluginValidationContractTests
             Guid.NewGuid(),
             PluginPayload.FromJsonObject(data),
             assetIds.IsDefault ? [] : assetIds,
-            new PluginFallback("fallback"));
+            new PluginRecoveryPresentation("fallback"));
 
     private sealed class CapturingRegistry : IPluginContributionRegistry
     {

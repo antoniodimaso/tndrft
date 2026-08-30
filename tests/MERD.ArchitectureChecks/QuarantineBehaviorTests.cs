@@ -56,7 +56,7 @@ public sealed class QuarantineBehaviorTests
             TypeId = "block",
             Data = PluginPayload.EmptyObject,
             AssetIds = [asset.Id],
-            Fallback = new PluginContentFallback
+            Fallback = new PluginRecoveryRepresentation
             {
                 Label = "Invalid block",
                 PlainText = "Block fallback",
@@ -78,7 +78,7 @@ public sealed class QuarantineBehaviorTests
                         TypeId = "inline",
                         Data = PluginPayload.EmptyObject,
                         AssetIds = [asset.Id],
-                        Fallback = new PluginContentFallback
+                        Fallback = new PluginRecoveryRepresentation
                         {
                             Label = "Invalid inline",
                             PlainText = "Inline fallback"
@@ -93,7 +93,7 @@ public sealed class QuarantineBehaviorTests
                         PluginId = "missing.plugin",
                         TypeId = "opaque-inline",
                         Data = PluginPayload.EmptyObject,
-                        Fallback = new PluginContentFallback { Label = "Unavailable inline" }
+                        Fallback = new PluginRecoveryRepresentation { Label = "Unavailable inline" }
                     }
                 }
             ]
@@ -103,7 +103,7 @@ public sealed class QuarantineBehaviorTests
             PluginId = "missing.plugin",
             TypeId = "opaque",
             Data = PluginPayload.EmptyObject,
-            Fallback = new PluginContentFallback { Label = "Unavailable" }
+            Fallback = new PluginRecoveryRepresentation { Label = "Unavailable" }
         };
         var pageNode = DocumentNode.PageNode("Page") with
         {
@@ -213,7 +213,7 @@ public sealed class QuarantineBehaviorTests
                             Reason = "invalid fixture",
                             Data = PluginPayload.FromJson("{\"preserve\":true}"),
                             AssetIds = [asset.Id],
-                            Fallback = new PluginContentFallback
+                            Fallback = new PluginRecoveryRepresentation
                             {
                                 Label = "Fallback",
                                 PlainText = "Preserved text",

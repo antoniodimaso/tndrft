@@ -1,5 +1,6 @@
 {
   "manifestVersion": 1,
+  "sdkMajorVersion": 3,
   "id": "antoniodim.merd.lectern",
   "name": "Lectern",
   "author": "antoniodim",

@@ -84,8 +84,8 @@ public sealed class MathPlugin : IPluginContributionProvider
         => $"${content.Data["latex"]?.GetValue<string>() ?? content.Fallback?.PlainText ?? string.Empty}$";
 
     private static PluginContentValue? ParseBlock(string text)
-        => new(Guid.Empty, Payload(new { latex = text.Trim() }), [], new PluginFallback("Math Formula", text.Trim()));
+        => new(Guid.Empty, Payload(new { latex = text.Trim() }), [], new PluginRecoveryPresentation("Math Formula", text.Trim()));
 
     private static PluginContentValue? ParseInline(string text)
-        => new(Guid.Empty, Payload(new { latex = text.Trim() }), [], new PluginFallback("Inline Math", $"${text.Trim()}$"));
+        => new(Guid.Empty, Payload(new { latex = text.Trim() }), [], new PluginRecoveryPresentation("Inline Math", $"${text.Trim()}$"));
 }

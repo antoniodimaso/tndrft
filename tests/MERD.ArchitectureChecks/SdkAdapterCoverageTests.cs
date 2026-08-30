@@ -31,7 +31,7 @@ public sealed partial class ArchitectureComplianceTests
         var blockContract = Xunit.Assert.Single(registry.DocumentBlocks).Contribution;
         var block = PluginBlock.Create("test.sdk", "block", 2,
             PluginPayload.FromJsonObject(new JsonObject { ["value"] = 1 }),
-            fallback: PluginContentFallback.Create("Block", "fallback"));
+            fallback: PluginRecoveryRepresentation.Create("Block", "fallback"));
         var editorNode = blockContract.ToEditorNode!(block);
         var restoredBlock = blockContract.FromEditorNode!(editorNode);
         Xunit.Assert.Equal("test.sdk", restoredBlock.PluginId);
@@ -90,14 +90,14 @@ public sealed partial class ArchitectureComplianceTests
             registry.AddBlock(new PluginContentContribution(
                 "test.sdk.block", "block", 2, "testSdkBlock",
                 value => value.Data,
-                payload => new PluginContentValue(Guid.Empty, payload, [], new PluginFallback()),
+                payload => new PluginContentValue(Guid.Empty, payload, [], new PluginRecoveryPresentation()),
                 MinimumReadableSchemaVersion: 1,
                 Migrations: migration,
                 Validate: _ => PluginValidationResult.Valid));
             registry.AddInline(new PluginContentContribution(
                 "test.sdk.inline", "inline", 1, "testSdkInline",
                 value => value.Data,
-                payload => new PluginContentValue(Guid.Empty, payload, [], new PluginFallback("Inline", "text")),
+                payload => new PluginContentValue(Guid.Empty, payload, [], new PluginRecoveryPresentation("Inline", "text")),
                 Validate: _ => PluginValidationResult.Valid));
             registry.AddDocumentState(new PluginStateContribution(
                 "test.sdk.state", "state", 2, Migrations: migration,

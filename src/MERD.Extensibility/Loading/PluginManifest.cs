@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using MERD.Extensibility.Contracts;
+using MERD.Plugin.SDK;
 
 namespace MERD.Extensibility.Loading;
 
@@ -8,11 +9,13 @@ public sealed class PluginManifest
     public const int CurrentManifestVersion = 1;
 
     public int ManifestVersion { get; set; } = CurrentManifestVersion;
+    public int SdkMajorVersion { get; set; }
     public string Id { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string Author { get; set; } = string.Empty;
     public string Version { get; set; } = "1.0.0";
-    public string MinimumMerdVersion { get; set; } = "0.4.0";
+    [JsonPropertyName("minimumMerdVersion")]
+    public string MinimumHostVersion { get; set; } = "0.4.0";
     public string Origin { get; set; } = "external";
     public ProjectPackageManifestEntryPoint EntryPoint { get; set; } = new();
     public string? Description { get; set; }
@@ -41,13 +44,18 @@ public sealed class PluginManifest
         {
             throw new InvalidDataException($"Unsupported plug-in manifest version {ManifestVersion}.");
         }
+        if (SdkMajorVersion != PluginSdkContract.MajorVersion)
+        {
+            throw new InvalidDataException(
+                $"Plug-in '{Id}' targets SDK major {SdkMajorVersion}; this host requires SDK major {PluginSdkContract.MajorVersion}.");
+        }
         Metadata.Validate();
         if (ParsedOrigin != expectedOrigin)
         {
             throw new InvalidDataException(
                 $"Plug-in '{Id}' declares origin '{Origin}' but is installed in the {expectedOrigin.ToString().ToLowerInvariant()} plug-in location.");
         }
-        _ = ParseVersion(MinimumMerdVersion, "minimum MERD");
+        _ = ParseVersion(MinimumHostVersion, "minimum host");
         if (string.IsNullOrWhiteSpace(EntryPoint.Assembly) || string.IsNullOrWhiteSpace(EntryPoint.Type))
         {
             throw new InvalidDataException($"Plug-in '{Id}' must define entryPoint.assembly and entryPoint.type.");
@@ -64,8 +72,8 @@ public sealed class PluginManifest
         foreach (var extension in EditorExtensions) extension.Validate(pluginDirectory, Id);
     }
 
-    public bool IsCompatibleWith(System.Version applicationVersion)
-        => applicationVersion >= ParseVersion(MinimumMerdVersion, "minimum MERD");
+    public bool IsCompatibleWithHost(System.Version applicationVersion)
+        => applicationVersion >= ParseVersion(MinimumHostVersion, "minimum host");
 
     public static string ResolveContainedPath(string root, string relativePath)
     {

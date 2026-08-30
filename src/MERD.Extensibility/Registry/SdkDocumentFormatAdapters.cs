@@ -72,17 +72,30 @@ internal sealed class PluginAssetSink(PluginContext context) : IDocumentFormatAs
         }
         finally
         {
-            try { if (File.Exists(temporary)) File.Delete(temporary); }
-            catch { }
+            DeleteTemporaryAsset(temporary);
+        }
+    }
+
+    private static void DeleteTemporaryAsset(string path)
+    {
+        try
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new IOException($"The temporary plug-in asset '{path}' could not be removed.", exception);
         }
     }
 }
 
 internal sealed class PluginAssetSource(PluginContext context) : IDocumentFormatAssetSource
 {
-    public ExchangeAsset? Find(Guid assetId)
+    public async ValueTask<ExchangeAsset?> FindAsync(
+        Guid assetId,
+        CancellationToken cancellationToken = default)
     {
-        var asset = context.Assets.FindAsync(assetId).AsTask().GetAwaiter().GetResult();
+        var asset = await context.Assets.FindAsync(assetId, cancellationToken).ConfigureAwait(false);
         return asset is null ? null : new(asset.Id, asset.FileName, asset.MediaType, asset.Length, asset.Sha256);
     }
 
@@ -209,10 +222,13 @@ internal static class ExchangeProjectConverter
     private static PluginDocumentState ToDomainState(ExchangePluginState state)
         => PluginDocumentState.Create(state.PluginId, state.TypeId, state.SchemaVersion, state.Payload, state.AssetIds, state.ExtensionData);
 
-    private static PluginContentFallback? ToDomainFallback(ExchangePluginRecoveryRepresentation? fallback)
-        => fallback is null ? null : PluginContentFallback.Create(fallback.Label, fallback.PlainText, fallback.PreviewAssetId, fallback.ExtensionData);
+    private static MERD.Domain.Blocks.PluginRecoveryRepresentation? ToDomainFallback(
+        ExchangePluginRecoveryRepresentation? fallback)
+        => fallback is null ? null : MERD.Domain.Blocks.PluginRecoveryRepresentation.Create(
+            fallback.Label, fallback.PlainText, fallback.PreviewAssetId, fallback.ExtensionData);
 
-    private static ExchangePluginRecoveryRepresentation? FromDomainFallback(PluginContentFallback? fallback)
+    private static ExchangePluginRecoveryRepresentation? FromDomainFallback(
+        MERD.Domain.Blocks.PluginRecoveryRepresentation? fallback)
         => fallback is null ? null : new(fallback.Label, fallback.PlainText, fallback.PreviewAssetId, fallback.ExtensionData);
 
     private static ParagraphRole ParseRole(string role)

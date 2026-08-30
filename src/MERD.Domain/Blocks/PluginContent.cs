@@ -12,7 +12,7 @@ public sealed record PluginBlock : DocumentBlock
     public int SchemaVersion { get; internal init; } = 1;
     public PluginPayload Data { get; internal init; } = PluginPayload.EmptyObject;
     public ImmutableArray<Guid> AssetIds { get; internal init; } = [];
-    public PluginContentFallback? Fallback { get; internal init; }
+    public PluginRecoveryRepresentation? Fallback { get; internal init; }
     public PluginPayload? ExtensionData { get; internal init; }
 
     public static PluginBlock Create(
@@ -22,7 +22,7 @@ public sealed record PluginBlock : DocumentBlock
         int schemaVersion,
         PluginPayload data,
         IEnumerable<Guid>? assetIds = null,
-        PluginContentFallback? fallback = null,
+        PluginRecoveryRepresentation? fallback = null,
         PluginPayload? extensionData = null)
     {
         if (id == Guid.Empty) throw new ArgumentException("The block identifier cannot be empty.", nameof(id));
@@ -47,7 +47,7 @@ public sealed record PluginBlock : DocumentBlock
     public PluginBlock WithContent(
         PluginPayload data,
         IEnumerable<Guid> assetIds,
-        PluginContentFallback? fallback,
+        PluginRecoveryRepresentation? fallback,
         PluginPayload? extensionData)
         => Create(Id, PluginId, TypeId, SchemaVersion, data, assetIds, fallback, extensionData);
 
@@ -57,7 +57,7 @@ public sealed record PluginBlock : DocumentBlock
         int schemaVersion,
         PluginPayload data,
         IEnumerable<Guid>? assetIds = null,
-        PluginContentFallback? fallback = null,
+        PluginRecoveryRepresentation? fallback = null,
         PluginPayload? extensionData = null)
         => Create(Guid.NewGuid(), pluginId, typeId, schemaVersion, data, assetIds, fallback, extensionData);
 
@@ -79,7 +79,7 @@ public sealed record PluginInlineContent
     public int SchemaVersion { get; internal init; } = 1;
     public PluginPayload Data { get; internal init; } = PluginPayload.EmptyObject;
     public ImmutableArray<Guid> AssetIds { get; internal init; } = [];
-    public PluginContentFallback? Fallback { get; internal init; }
+    public PluginRecoveryRepresentation? Fallback { get; internal init; }
     public PluginPayload? ExtensionData { get; internal init; }
 
     public static PluginInlineContent Create(
@@ -88,7 +88,7 @@ public sealed record PluginInlineContent
         int schemaVersion,
         PluginPayload data,
         IEnumerable<Guid>? assetIds = null,
-        PluginContentFallback? fallback = null,
+        PluginRecoveryRepresentation? fallback = null,
         PluginPayload? extensionData = null)
     {
         PluginBlock.ValidateIdentity(pluginId, typeId, schemaVersion, data);
@@ -111,28 +111,28 @@ public sealed record PluginInlineContent
     public PluginInlineContent WithContent(
         PluginPayload data,
         IEnumerable<Guid> assetIds,
-        PluginContentFallback? fallback,
+        PluginRecoveryRepresentation? fallback,
         PluginPayload? extensionData)
         => Create(PluginId, TypeId, SchemaVersion, data, assetIds, fallback, extensionData);
 }
 
-public sealed record PluginContentFallback
+public sealed record PluginRecoveryRepresentation
 {
-    internal PluginContentFallback() { }
+    internal PluginRecoveryRepresentation() { }
 
     public string Label { get; internal init; } = "Plug-in content";
     public string? PlainText { get; internal init; }
     public Guid? PreviewAssetId { get; internal init; }
     public PluginPayload? ExtensionData { get; internal init; }
 
-    public static PluginContentFallback Create(
+    public static PluginRecoveryRepresentation Create(
         string label,
         string? plainText = null,
         Guid? previewAssetId = null,
         PluginPayload? extensionData = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(label);
-        return new PluginContentFallback
+        return new PluginRecoveryRepresentation
         {
             Label = label,
             PlainText = plainText,

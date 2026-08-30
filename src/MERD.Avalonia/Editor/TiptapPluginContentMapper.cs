@@ -450,7 +450,7 @@ internal sealed class TiptapPluginContentMapper
         return result.ToImmutableArray();
     }
 
-    private static JsonObject? ToFallback(PluginContentFallback? fallback)
+    private static JsonObject? ToFallback(PluginRecoveryRepresentation? fallback)
     {
         if (fallback is null)
         {
@@ -491,7 +491,7 @@ internal sealed class TiptapPluginContentMapper
             JsonSerializer.SerializeToUtf8Bytes(extensionData));
     }
 
-    private static PluginContentFallback? ParseFallback(JsonObject? fallback)
+    private static PluginRecoveryRepresentation? ParseFallback(JsonObject? fallback)
     {
         if (fallback is null)
         {
@@ -502,7 +502,7 @@ internal sealed class TiptapPluginContentMapper
         extensionData.Remove("label");
         extensionData.Remove("plainText");
         extensionData.Remove("previewAssetId");
-        return PluginContentFallback.Create(
+        return PluginRecoveryRepresentation.Create(
             fallback["label"]?.GetValue<string>() ?? "Plug-in content",
             fallback["plainText"]?.GetValue<string>(),
             Guid.TryParse(fallback["previewAssetId"]?.GetValue<string>(), out var id) ? id : null,

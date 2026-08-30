@@ -419,7 +419,7 @@ public static partial class DomainRules
         int schemaVersion,
         PluginPayload? data,
         ImmutableArray<Guid> assetIds,
-        PluginContentFallback? fallback,
+        PluginRecoveryRepresentation? fallback,
         PluginPayload? extensionData,
         DocumentProject project,
         List<string> errors)

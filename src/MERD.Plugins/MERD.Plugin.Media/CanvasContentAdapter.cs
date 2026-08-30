@@ -84,7 +84,7 @@ internal static class CanvasContentAdapter
                 ["strokes"] = JsonSerializer.SerializeToNode(strokes, Json)
             }),
             [],
-            new PluginFallback("Canvas"));
+            new PluginRecoveryPresentation("Canvas"));
     }
 
     private static List<DrawingStroke> ReadStrokes(JsonNode? node)

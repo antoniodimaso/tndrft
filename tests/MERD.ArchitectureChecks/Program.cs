@@ -206,7 +206,7 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
                 ["nodes"] = new JsonArray(new JsonObject { ["id"] = "a", ["future"] = 42 }),
                 ["unknown"] = new JsonObject { ["enabled"] = true }
             }),
-            Fallback = new PluginContentFallback
+            Fallback = new PluginRecoveryRepresentation
             {
                 Label = "Flowchart",
                 PlainText = "A -> B",
@@ -401,6 +401,7 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
             WriteTestPluginPackage(root, "b-duplicate", "test.duplicate", typeof(ValidTestPlugin));
             WriteTestPluginPackage(root, "c-incompatible", "test.incompatible", typeof(ValidTestPlugin), minimumMerdVersion: "99.0.0");
             WriteTestPluginPackage(root, "d-disabled", "test.disabled", typeof(ValidTestPlugin));
+            WriteTestPluginPackage(root, "e-sdk-2", "test.sdk-2", typeof(ValidTestPlugin), sdkMajorVersion: 2);
             var store = new MemoryPluginSettingsStore(new PluginSettings
             {
                 Enabled = new Dictionary<string, bool>(StringComparer.Ordinal) { ["test.disabled"] = false }
@@ -415,6 +416,8 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
                 "Disabled plug-in was activated.");
             Assert(catalog.Entries.Count(item => item.Metadata.Id == "test.duplicate") == 1 && errors.Count >= 2,
                 "Duplicate identifier was not rejected and logged.");
+            Assert(errors.Any(error => error.ToString().Contains("targets SDK major 2", StringComparison.Ordinal)),
+                "An SDK 2.x package was not rejected with an explicit compatibility diagnostic.");
             await catalog.SetEnabledAsync("test.disabled", true);
             Assert(catalog.Entries.Single(item => item.Metadata.Id == "test.disabled").RestartRequired,
                 "Configuration change took effect without restart.");
@@ -629,7 +632,7 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
             {
                 PluginId = "com.example.unknown", TypeId = "diagram", SchemaVersion = 7,
                 Data = Payload(opaque.DeepClone().AsObject()),
-                Fallback = new PluginContentFallback { Label = "Diagram", PlainText = "A -> B" }
+                Fallback = new PluginRecoveryRepresentation { Label = "Diagram", PlainText = "A -> B" }
             }
             ]);
             var project = new DocumentProject
@@ -1822,7 +1825,8 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
         bool copyAssembly = true,
         string? entryType = null,
         string minimumMerdVersion = "0.4.0",
-        string origin = "external")
+        string origin = "external",
+        int sdkMajorVersion = PluginSdkContract.MajorVersion)
     {
         var package = Path.Combine(root, folder);
         Directory.CreateDirectory(package);
@@ -1832,6 +1836,7 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
         File.WriteAllText(Path.Combine(package, "plugin.json"), JsonSerializer.Serialize(new
         {
             manifestVersion = 1,
+            sdkMajorVersion,
             id,
             name = id,
             author = "architecture-checks",
@@ -1869,7 +1874,7 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
         SchemaVersion = 1,
         Data = Payload(new JsonObject { ["assetId"] = assetId.ToString("D") }),
         AssetIds = [assetId],
-        Fallback = new PluginContentFallback { Label = "Image", PreviewAssetId = assetId }
+        Fallback = new PluginRecoveryRepresentation { Label = "Image", PreviewAssetId = assetId }
     };
 
     static DocumentNode WithBlocks(DocumentNode pageNode, params DocumentBlock[] blocks)

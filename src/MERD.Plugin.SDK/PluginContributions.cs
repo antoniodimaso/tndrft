@@ -110,13 +110,13 @@ public sealed record PluginInlineMarkValue(
     int SchemaVersion,
     PluginPayload Payload);
 
-public sealed record PluginFallback(string? Label = null, string? PlainText = null);
+public sealed record PluginRecoveryPresentation(string? Label = null, string? PlainText = null);
 
 public sealed record PluginContentValue(
     Guid Id,
     PluginPayload Data,
     ImmutableArray<Guid> AssetIds,
-    PluginFallback? Fallback = null,
+    PluginRecoveryPresentation? Fallback = null,
     PluginPayload? ExtensionData = null);
 
 public readonly record struct PluginValidationResult

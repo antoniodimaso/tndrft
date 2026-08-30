@@ -40,7 +40,7 @@ public sealed class PluginLoader : IAsyncDisposable
     {
         var cacheDirectory = Path.GetFullPath(verifiedCacheDirectory ?? Path.Combine(
             Path.GetTempPath(),
-            "MERD",
+            "DocumentHost",
             "VerifiedPlugins",
             Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         _verifiedCache = new VerifiedPluginCache(
@@ -75,16 +75,7 @@ public sealed class PluginLoader : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(settingsStore);
         _reportError = reportError;
 
-        PluginSettings settings;
-        try
-        {
-            settings = await settingsStore.LoadAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (PluginExceptionPolicy.IsRecoverable(exception))
-        {
-            reportError?.Invoke(exception, "read plug-in settings");
-            settings = new PluginSettings();
-        }
+        var settings = await settingsStore.LoadAsync(cancellationToken).ConfigureAwait(false);
 
         var entries = new List<PluginCatalogEntry>();
         var discoveredIds = new HashSet<string>(StringComparer.Ordinal);
@@ -132,9 +123,9 @@ public sealed class PluginLoader : IAsyncDisposable
                     }
 
                     var configuredEnabled = IsConfiguredEnabled(settings, manifest.Id, source.Origin, packagePath);
-                    if (!manifest.IsCompatibleWith(applicationVersion))
+                    if (!manifest.IsCompatibleWithHost(applicationVersion))
                     {
-                        var diagnostic = $"Requires MERD {manifest.MinimumMerdVersion} or newer; installed version is {applicationVersion}.";
+                        var diagnostic = $"Requires host version {manifest.MinimumHostVersion} or newer; installed version is {applicationVersion}.";
                         registry.RecordUnavailable(
                             manifest.Metadata,
                             PluginState.Incompatible,
@@ -557,7 +548,12 @@ public sealed class PluginLoader : IAsyncDisposable
                     string.Equals(assembly.GetName().Name, name, StringComparison.Ordinal));
                 if (shared is not null) return shared;
                 try { return AssemblyLoadContext.Default.LoadFromAssemblyName(assemblyName); }
-                catch (FileNotFoundException) { }
+                catch (FileNotFoundException exception)
+                {
+                    throw new FileLoadException(
+                        $"Required shared assembly '{assemblyName.FullName}' is not available in the host load context.",
+                        exception);
+                }
             }
             var path = _resolver.ResolveAssemblyToPath(assemblyName);
             return path is null ? null : LoadFromAssemblyPath(path);

@@ -63,11 +63,12 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
         return warnings;
     }
 
-    public Task ExportAsync(DocumentProject project, string path, CancellationToken cancellationToken = default)
+    public async Task ExportAsync(DocumentProject project, string path, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         QuestPDF.Settings.License = LicenseType.Community;
         EnsurePortableFonts();
+        var materializedAssets = await MaterializeAssetsAsync(project, cancellationToken).ConfigureAwait(false);
 
         var pages = project.Document.Traverse()
             .Where(node => node.IsPage && node.Page is not null)
@@ -78,19 +79,19 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
             foreach (var node in pages)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                ComposePage(container, node, project, _projections);
+                ComposePage(container, node, project, _projections, materializedAssets);
             }
         });
 
         document.GeneratePdf(path);
-        return Task.CompletedTask;
     }
 
     private static void ComposePage(
         IDocumentContainer container,
         DocumentNode node,
         DocumentProject project,
-        IReadOnlyDictionary<(string PluginId, string TypeId), PdfProjection> projections)
+        IReadOnlyDictionary<(string PluginId, string TypeId), PdfProjection> projections,
+        IReadOnlyDictionary<Guid, byte[]> materializedAssets)
     {
         var pageContent = node.Page!;
         container.Page(page =>
@@ -110,7 +111,7 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
                 column.Spacing(5, Unit.Millimetre);
                 foreach (var block in pageContent.Blocks)
                 {
-                    ComposeBlock(column, block, project, projections);
+                    ComposeBlock(column, block, project, projections, materializedAssets);
                 }
             });
 
@@ -126,7 +127,8 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
         ColumnDescriptor column,
         DocumentBlock block,
         DocumentProject project,
-        IReadOnlyDictionary<(string PluginId, string TypeId), PdfProjection> projections)
+        IReadOnlyDictionary<(string PluginId, string TypeId), PdfProjection> projections,
+        IReadOnlyDictionary<Guid, byte[]> materializedAssets)
     {
         switch (block)
         {
@@ -167,14 +169,14 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
                 var fragment = projection?.RenderBlock?.Invoke(ToExchange(plugin));
                 if (fragment is not null)
                 {
-                    ComposeFragment(column, fragment, project);
+                    ComposeFragment(column, fragment, project, materializedAssets);
                     break;
                 }
                 if (plugin.Fallback?.PreviewAssetId is Guid previewId
                     && project.FindAsset(previewId) is { } previewAsset
                     && previewAsset.MediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
                 {
-                    column.Item().AlignCenter().Image(Materialize(previewAsset)).FitWidth();
+                    column.Item().AlignCenter().Image(materializedAssets[previewAsset.Id]).FitWidth();
                 }
                 else
                 {
@@ -254,13 +256,17 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
         yield return block;
     }
 
-    private static void ComposeFragment(ColumnDescriptor column, PdfRenderFragment fragment, DocumentProject project)
+    private static void ComposeFragment(
+        ColumnDescriptor column,
+        PdfRenderFragment fragment,
+        DocumentProject project,
+        IReadOnlyDictionary<Guid, byte[]> materializedAssets)
     {
         switch (fragment.Kind)
         {
             case PdfFragmentKind.Image when fragment.AssetId is Guid assetId
                 && project.FindAsset(assetId) is { } asset:
-                column.Item().AlignCenter().Image(Materialize(asset)).FitArea();
+                column.Item().AlignCenter().Image(materializedAssets[asset.Id]).FitArea();
                 break;
             case PdfFragmentKind.Box:
                 column.Item().Border(1).Background(Colors.Grey.Lighten4).Padding(8)
@@ -284,14 +290,29 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
                 plugin.Fallback.Label, plugin.Fallback.PlainText, plugin.Fallback.PreviewAssetId),
             plugin.ExtensionData);
 
-    private static byte[] Materialize(MERD.Domain.Assets.ProjectAsset asset)
+    private static async Task<IReadOnlyDictionary<Guid, byte[]>> MaterializeAssetsAsync(
+        DocumentProject project,
+        CancellationToken cancellationToken)
+    {
+        var assets = new Dictionary<Guid, byte[]>();
+        foreach (var asset in project.Assets.Values)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            assets.Add(asset.Id, await MaterializeAsync(asset, cancellationToken).ConfigureAwait(false));
+        }
+        return assets;
+    }
+
+    private static async Task<byte[]> MaterializeAsync(
+        MERD.Domain.Assets.ProjectAsset asset,
+        CancellationToken cancellationToken)
     {
         if (asset.Length > MERD.Domain.Validation.DomainRules.MaxAssetBytes)
             throw new InvalidDataException("The PDF image exceeds the asset limit.");
         if (asset.Content.TryGetMemory() is { } memory) return memory.ToArray();
-        using var stream = asset.Content.OpenReadAsync().AsTask().GetAwaiter().GetResult();
+        await using var stream = await asset.Content.OpenReadAsync(cancellationToken).ConfigureAwait(false);
         var bytes = GC.AllocateUninitializedArray<byte>(checked((int)asset.Length));
-        stream.ReadExactly(bytes);
+        await stream.ReadExactlyAsync(bytes, cancellationToken).ConfigureAwait(false);
         return bytes;
     }
 

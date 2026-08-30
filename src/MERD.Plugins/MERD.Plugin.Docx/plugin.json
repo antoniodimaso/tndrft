@@ -1,5 +1,6 @@
 {
   "manifestVersion": 1,
+  "sdkMajorVersion": 3,
   "id": "antoniodim.merd.docx",
   "name": "DOCX Importer",
   "author": "antoniodim",
