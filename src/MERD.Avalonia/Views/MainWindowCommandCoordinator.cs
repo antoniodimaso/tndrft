@@ -15,8 +15,8 @@ internal sealed class MainWindowCommandCoordinator : IDisposable
     private readonly Window _owner;
     private readonly WorkspacePanelManager _toolPanels;
     private readonly PluginUiCoordinator _pluginUi;
-    private readonly IMerdToolPanelService _toolPanelRequests;
-    private readonly IMerdPluginCatalog _pluginCatalog;
+    private readonly IToolPanelService _toolPanelRequests;
+    private readonly IPluginCatalog _pluginCatalog;
     private readonly IErrorHandler _errors;
     private readonly IMessageService _messages;
     private bool _disposed;
@@ -25,8 +25,8 @@ internal sealed class MainWindowCommandCoordinator : IDisposable
         Window owner,
         WorkspacePanelManager toolPanels,
         PluginUiCoordinator pluginUi,
-        IMerdToolPanelService toolPanelRequests,
-        IMerdPluginCatalog pluginCatalog,
+        IToolPanelService toolPanelRequests,
+        IPluginCatalog pluginCatalog,
         IErrorHandler errors,
         IMessageService messages)
     {
@@ -62,7 +62,7 @@ internal sealed class MainWindowCommandCoordinator : IDisposable
         _pluginCatalog.Dispose();
     }
 
-    private void OnToolPanelRequested(object? sender, MerdToolPanelRequestedEventArgs e)
+    private void OnToolPanelRequested(object? sender, ToolPanelRequestedEventArgs e)
     {
         void Show() => _toolPanels.Show(e.PanelId);
         if (Dispatcher.UIThread.CheckAccess()) Show();

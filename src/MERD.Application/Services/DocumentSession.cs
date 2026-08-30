@@ -36,7 +36,7 @@ public sealed class DocumentSession
     public DocumentSession(IClock? clock = null, IProjectWorkspace? workspace = null)
     {
         _clock = clock ?? new UtcClock();
-        _store = new DocumentStore(MerdProject.CreateNew());
+        _store = new DocumentStore(DocumentProject.CreateNew());
         _commands = new DocumentCommandDispatcher(_store, _clock);
         _queries = new DocumentQueries(_store);
         _lifecycle = new DocumentLifecycle(_clock);
@@ -50,7 +50,7 @@ public sealed class DocumentSession
         _workspace?.Open(null, _store.Project, _store.Revision);
     }
 
-    public void LoadDocument(MerdProject project, string? path, bool isDirty)
+    public void LoadDocument(DocumentProject project, string? path, bool isDirty)
     {
         ArgumentNullException.ThrowIfNull(project);
         _workspace?.Open(path, project, _store.Revision + 1);
@@ -61,7 +61,7 @@ public sealed class DocumentSession
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    internal MerdProject CreatePersistenceProjection()
+    internal DocumentProject CreatePersistenceProjection()
         => DocumentLifecycle.CreatePersistenceProjection(_store.Project, _selection.CurrentPageNodeId);
 
     public PageContent? LoadPageContent(Guid pageNodeId)
@@ -71,13 +71,13 @@ public sealed class DocumentSession
         return _store.Index.TryGetNode(pageNodeId, out var node) ? node!.Page : null;
     }
 
-    internal void CommitWorkingCopy(MerdProject projection)
+    internal void CommitWorkingCopy(DocumentProject projection)
     {
         ArgumentNullException.ThrowIfNull(projection);
         _workspace?.Commit(projection, _store.Revision);
     }
 
-    internal MerdProject? TryRecoverWorkingCopy(string path)
+    internal DocumentProject? TryRecoverWorkingCopy(string path)
         => _workspace?.TryRecover(path);
 
     internal void SetPackageStatus(PackagePublicationStatus status)
@@ -144,7 +144,7 @@ public sealed class DocumentSession
         string path,
         DateTimeOffset modifiedUtc,
         long savedChangeVersion,
-        MerdProject persistedProject)
+        DocumentProject persistedProject)
     {
         var savedCurrentRevision = _store.Revision == savedChangeVersion;
         _store.RebindPersistedAssets(persistedProject);

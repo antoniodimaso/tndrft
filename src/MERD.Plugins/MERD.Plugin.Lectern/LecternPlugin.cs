@@ -32,6 +32,6 @@ public sealed class LecternPlugin : IPluginContributionProvider, IPluginUiContri
         {
             var panel = new LecternPanel(context);
             _panel = panel;
-            return new MerdPluginPanelInstance(panel, null, panel);
+            return new PluginPanelInstance(panel, null, panel);
         }));
 }

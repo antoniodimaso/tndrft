@@ -15,11 +15,11 @@ public sealed class DocumentExporterSafetyCoverageTests
         {
             var target = Path.Combine(root, "document.txt");
             await Assert.ThrowsAsync<InvalidDataException>(() =>
-                DocumentExporterSafety.ExportAtomicallyAsync(new MissingOutputExporter(), MerdProject.CreateNew(), target));
+                DocumentExporterSafety.ExportAtomicallyAsync(new MissingOutputExporter(), DocumentProject.CreateNew(), target));
             await Assert.ThrowsAsync<InvalidDataException>(() =>
-                DocumentExporterSafety.ExportAtomicallyAsync(new DuplicateArtifactExporter(), MerdProject.CreateNew(), target));
+                DocumentExporterSafety.ExportAtomicallyAsync(new DuplicateArtifactExporter(), DocumentProject.CreateNew(), target));
             await Assert.ThrowsAsync<InvalidDataException>(() =>
-                DocumentExporterSafety.ExportAtomicallyAsync(new EscapedArtifactExporter(), MerdProject.CreateNew(), target));
+                DocumentExporterSafety.ExportAtomicallyAsync(new EscapedArtifactExporter(), DocumentProject.CreateNew(), target));
             Assert.False(File.Exists(target));
         }
         finally { Directory.Delete(root, recursive: true); }
@@ -34,7 +34,7 @@ public sealed class DocumentExporterSafetyCoverageTests
             var errors = new List<string>();
             var target = Path.Combine(root, "document.txt");
             await DocumentExporterSafety.ExportAtomicallyAsync(
-                new FailingCleanerExporter(), MerdProject.CreateNew(), target,
+                new FailingCleanerExporter(), DocumentProject.CreateNew(), target,
                 (_, operation) => errors.Add(operation));
             Assert.Equal("committed", await File.ReadAllTextAsync(target));
             Assert.Contains("clean obsolete export artifacts", errors);
@@ -45,14 +45,14 @@ public sealed class DocumentExporterSafetyCoverageTests
     private sealed class MissingOutputExporter : IDocumentExporter
     {
         public IReadOnlyCollection<string> SupportedExtensions => [".txt"];
-        public Task ExportAsync(MerdProject project, string path, CancellationToken cancellationToken = default)
+        public Task ExportAsync(DocumentProject project, string path, CancellationToken cancellationToken = default)
             => Task.CompletedTask;
     }
 
     private sealed class DuplicateArtifactExporter : IDocumentExporter, IDocumentExportArtifactProvider
     {
         public IReadOnlyCollection<string> SupportedExtensions => [".txt"];
-        public async Task ExportAsync(MerdProject project, string path, CancellationToken cancellationToken = default)
+        public async Task ExportAsync(DocumentProject project, string path, CancellationToken cancellationToken = default)
             => await File.WriteAllTextAsync(path, "staged", cancellationToken);
         public IReadOnlyList<string> GetAuxiliaryDirectoryPaths(string documentPath)
         {
@@ -64,7 +64,7 @@ public sealed class DocumentExporterSafetyCoverageTests
     private sealed class EscapedArtifactExporter : IDocumentExporter, IDocumentExportArtifactProvider
     {
         public IReadOnlyCollection<string> SupportedExtensions => [".txt"];
-        public async Task ExportAsync(MerdProject project, string path, CancellationToken cancellationToken = default)
+        public async Task ExportAsync(DocumentProject project, string path, CancellationToken cancellationToken = default)
             => await File.WriteAllTextAsync(path, "staged", cancellationToken);
         public IReadOnlyList<string> GetAuxiliaryDirectoryPaths(string documentPath)
             => [Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(documentPath)!)!, "escaped")];
@@ -74,7 +74,7 @@ public sealed class DocumentExporterSafetyCoverageTests
         IDocumentExporter, IDocumentExportArtifactCleaner
     {
         public IReadOnlyCollection<string> SupportedExtensions => [".txt"];
-        public async Task ExportAsync(MerdProject project, string path, CancellationToken cancellationToken = default)
+        public async Task ExportAsync(DocumentProject project, string path, CancellationToken cancellationToken = default)
             => await File.WriteAllTextAsync(path, "committed", cancellationToken);
         public void CleanupObsoleteArtifacts(string documentPath, IReadOnlyList<string> committedDirectoryPaths)
             => throw new IOException("cleanup failed");

@@ -3,7 +3,7 @@ using Xunit;
 
 namespace MERD.ArchitectureChecks;
 
-public sealed partial class MerdArchitectureTests
+public sealed partial class ArchitectureComplianceTests
 {
     [Fact] public void ProjectDependencyBoundaries() => CheckProjectBoundaries();
     [Fact] public void EditorPluginOwnershipBoundaries() => CheckEditorPluginOwnership();

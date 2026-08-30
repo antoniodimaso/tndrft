@@ -10,48 +10,48 @@ using MERD.Plugin.SDK;
 namespace MERD.Extensibility.Registry;
 
 internal sealed class SdkDocumentImporterAdapter(
-    IMerdFormatImporter importer,
+    IDocumentFormatImporter importer,
     PluginContext pluginContext) : IDocumentImporter
 {
     public IReadOnlyCollection<string> SupportedExtensions => importer.SupportedExtensions;
 
-    public async Task<MerdProject> ImportAsync(string path, CancellationToken cancellationToken = default)
+    public async Task<DocumentProject> ImportAsync(string path, CancellationToken cancellationToken = default)
     {
         await using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
             64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
-        var metadata = new MerdFormatFileMetadata(
+        var metadata = new DocumentFormatFileMetadata(
             Path.GetFileName(path), Path.GetExtension(path), null, input.Length);
         var exchange = await importer.ImportAsync(
             input,
-            new MerdFormatImportContext(metadata, new PluginAssetSink(pluginContext), new(), cancellationToken),
+            new DocumentFormatImportContext(metadata, new PluginAssetSink(pluginContext), new(), cancellationToken),
             cancellationToken).ConfigureAwait(false);
-        MerdExchangeDocumentValidator.EnsureValid(exchange);
-        return MerdExchangeProjectConverter.ToDomain(exchange);
+        ExchangeDocumentValidator.EnsureValid(exchange);
+        return ExchangeProjectConverter.ToDomain(exchange);
     }
 }
 
 internal sealed class SdkDocumentExporterAdapter(
-    IMerdFormatExporter exporter,
+    IDocumentFormatExporter exporter,
     PluginContext pluginContext) : IDocumentExporter
 {
     public IReadOnlyCollection<string> SupportedExtensions => exporter.SupportedExtensions;
 
-    public async Task ExportAsync(MerdProject project, string path, CancellationToken cancellationToken = default)
+    public async Task ExportAsync(DocumentProject project, string path, CancellationToken cancellationToken = default)
     {
-        var exchange = MerdExchangeProjectConverter.FromDomain(project);
+        var exchange = ExchangeProjectConverter.FromDomain(project);
         await using var output = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None,
             64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
-        var metadata = new MerdFormatFileMetadata(Path.GetFileName(path), Path.GetExtension(path), null, null);
+        var metadata = new DocumentFormatFileMetadata(Path.GetFileName(path), Path.GetExtension(path), null, null);
         await exporter.ExportAsync(
             exchange, output,
-            new MerdFormatExportContext(metadata, new PluginAssetSource(pluginContext), new(), cancellationToken),
+            new DocumentFormatExportContext(metadata, new PluginAssetSource(pluginContext), new(), cancellationToken),
             cancellationToken).ConfigureAwait(false);
     }
 }
 
-internal sealed class PluginAssetSink(PluginContext context) : IMerdFormatAssetSink
+internal sealed class PluginAssetSink(PluginContext context) : IDocumentFormatAssetSink
 {
-    public async ValueTask<MerdExchangeAsset> AddAsync(
+    public async ValueTask<ExchangeAsset> AddAsync(
         string fileName, string mediaType, Stream content, CancellationToken cancellationToken = default)
     {
         var temporary = Path.Combine(Path.GetTempPath(), $"merd-plugin-asset-{Guid.NewGuid():N}");
@@ -68,7 +68,7 @@ internal sealed class PluginAssetSink(PluginContext context) : IMerdFormatAssetS
                 throw new InvalidDataException(result.Error ?? "The plugin asset could not be imported.");
             var info = await context.Assets.FindAsync(result.Value, cancellationToken).ConfigureAwait(false)
                 ?? throw new InvalidDataException("The imported plugin asset could not be inspected.");
-            return new MerdExchangeAsset(info.Id, info.FileName, info.MediaType, info.Length, info.Sha256);
+            return new ExchangeAsset(info.Id, info.FileName, info.MediaType, info.Length, info.Sha256);
         }
         finally
         {
@@ -78,9 +78,9 @@ internal sealed class PluginAssetSink(PluginContext context) : IMerdFormatAssetS
     }
 }
 
-internal sealed class PluginAssetSource(PluginContext context) : IMerdFormatAssetSource
+internal sealed class PluginAssetSource(PluginContext context) : IDocumentFormatAssetSource
 {
-    public MerdExchangeAsset? Find(Guid assetId)
+    public ExchangeAsset? Find(Guid assetId)
     {
         var asset = context.Assets.FindAsync(assetId).AsTask().GetAwaiter().GetResult();
         return asset is null ? null : new(asset.Id, asset.FileName, asset.MediaType, asset.Length, asset.Sha256);
@@ -90,31 +90,31 @@ internal sealed class PluginAssetSource(PluginContext context) : IMerdFormatAsse
         => context.Assets.OpenReadAsync(assetId, cancellationToken);
 }
 
-internal static class MerdExchangeProjectConverter
+internal static class ExchangeProjectConverter
 {
-    public static MerdProject ToDomain(MerdExchangeDocument exchange)
+    public static DocumentProject ToDomain(ExchangeDocument exchange)
     {
         ArgumentNullException.ThrowIfNull(exchange);
         var nodes = (exchange.Nodes.IsDefault ? [] : exchange.Nodes).Select(ToDomainNode).ToArray();
         if (nodes.Length == 0) nodes = [DocumentNode.PageNode("Page 1")];
-        var document = MerdDocument.Rehydrate(
+        var document = ProjectDocument.Rehydrate(
             Guid.NewGuid(), exchange.Title, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow,
             DocumentSettings.Create(), (exchange.PluginStates.IsDefault ? [] : exchange.PluginStates).Select(ToDomainState), [], null, nodes: nodes);
-        return MerdProject.Rehydrate(document);
+        return DocumentProject.Rehydrate(document);
     }
 
-    public static MerdExchangeDocument FromDomain(MerdProject project)
+    public static ExchangeDocument FromDomain(DocumentProject project)
         => new(
-            MerdExchangeSchema.CurrentVersion,
+            ExchangeSchema.CurrentVersion,
             project.Document.Title,
             project.Document.Nodes.Select(FromDomainNode).ToImmutableArray(),
-            project.Document.PluginStates.Select(state => new MerdExchangePluginState(
+            project.Document.PluginStates.Select(state => new ExchangePluginState(
                 state.PluginId, state.TypeId, state.SchemaVersion, state.Data, state.AssetIds, state.ExtensionData)).ToImmutableArray(),
-            project.Assets.Values.Select(asset => new MerdExchangeAsset(
+            project.Assets.Values.Select(asset => new ExchangeAsset(
                 asset.Id, asset.FileName, asset.MediaType, asset.Length, asset.Sha256)).ToImmutableArray());
 
-    private static DocumentNode ToDomainNode(MerdExchangeNode node)
-        => node.Kind == MerdExchangeNodeKind.Page
+    private static DocumentNode ToDomainNode(ExchangeNode node)
+        => node.Kind == ExchangeNodeKind.Page
             ? DocumentNode.Rehydrate(node.Id == Guid.Empty ? Guid.NewGuid() : node.Id,
                 DocumentNodeKind.Page, string.IsNullOrWhiteSpace(node.Title) ? "Page" : node.Title,
                 page: PageContent.Rehydrate(Guid.NewGuid(), PageSettings.Create(),
@@ -124,15 +124,15 @@ internal static class MerdExchangeProjectConverter
                 DocumentNodeKind.Chapter, string.IsNullOrWhiteSpace(node.Title) ? "Section" : node.Title,
                 (node.Children.IsDefault ? [] : node.Children).Select(ToDomainNode));
 
-    private static DocumentBlock ToDomainBlock(MerdExchangeBlock block)
+    private static DocumentBlock ToDomainBlock(ExchangeBlock block)
     {
         if (block.PluginContent is { } plugin)
             return PluginBlock.Create(block.Id == Guid.Empty ? Guid.NewGuid() : block.Id,
                 plugin.PluginId, plugin.TypeId, plugin.SchemaVersion, plugin.Payload,
                 plugin.AssetIds.IsDefault ? [] : plugin.AssetIds, ToDomainFallback(plugin.Fallback), plugin.ExtensionData);
-        if (block.Kind == MerdExchangeBlockKind.HorizontalRule)
+        if (block.Kind == ExchangeBlockKind.HorizontalRule)
             return HorizontalRuleBlock.Create();
-        if (block.Kind == MerdExchangeBlockKind.List && block.List is { } list)
+        if (block.Kind == ExchangeBlockKind.List && block.List is { } list)
             return ListBlock.Create(
                 block.Id == Guid.Empty ? Guid.NewGuid() : block.Id,
                 list.Ordered,
@@ -141,15 +141,15 @@ internal static class MerdExchangeProjectConverter
                     item.Id == Guid.Empty ? Guid.NewGuid() : item.Id,
                     ParagraphStyle.Default,
                     (item.Runs.IsDefault ? [] : item.Runs).Select(ToDomainRun))));
-        var paragraph = block.Paragraph ?? new MerdExchangeParagraph(
-            "Normal", new MerdExchangeTextStyle(), [new MerdExchangeInlineRun(Guid.NewGuid(), "", new())]);
+        var paragraph = block.Paragraph ?? new ExchangeParagraph(
+            "Normal", new ExchangeTextStyle(), [new ExchangeInlineRun(Guid.NewGuid(), "", new())]);
         return ParagraphBlock.Create(
             block.Id == Guid.Empty ? Guid.NewGuid() : block.Id,
             ParseRole(paragraph.Role), ParagraphStyle.Default,
             (paragraph.Runs.IsDefault ? [] : paragraph.Runs).Select(ToDomainRun));
     }
 
-    private static InlineRun ToDomainRun(MerdExchangeInlineRun run)
+    private static InlineRun ToDomainRun(ExchangeInlineRun run)
     {
         var style = run.Style;
         return InlineRun.Create(
@@ -171,48 +171,48 @@ internal static class MerdExchangeProjectConverter
                 mark.Payload)));
     }
 
-    private static MerdExchangeNode FromDomainNode(DocumentNode node)
+    private static ExchangeNode FromDomainNode(DocumentNode node)
         => new(
             node.Id, node.Title,
-            node.IsPage ? MerdExchangeNodeKind.Page : MerdExchangeNodeKind.Section,
+            node.IsPage ? ExchangeNodeKind.Page : ExchangeNodeKind.Section,
             node.IsPage
-                ? new MerdExchangePage(node.Page!.Blocks.Select(FromDomainBlock).ToImmutableArray())
+                ? new ExchangePage(node.Page!.Blocks.Select(FromDomainBlock).ToImmutableArray())
                 : null,
             node.Children.Select(FromDomainNode).ToImmutableArray());
 
-    private static MerdExchangeBlock FromDomainBlock(DocumentBlock block)
+    private static ExchangeBlock FromDomainBlock(DocumentBlock block)
         => block switch
         {
-            PluginBlock plugin => new(block.Id, MerdExchangeBlockKind.Plugin,
+            PluginBlock plugin => new(block.Id, ExchangeBlockKind.Plugin,
                 PluginContent: new(plugin.PluginId, plugin.TypeId, plugin.SchemaVersion, plugin.Data,
                     plugin.AssetIds, FromDomainFallback(plugin.Fallback), plugin.ExtensionData)),
-            ParagraphBlock paragraph => new(block.Id, MerdExchangeBlockKind.Paragraph,
+            ParagraphBlock paragraph => new(block.Id, ExchangeBlockKind.Paragraph,
                 Paragraph: new(paragraph.Role.ToString(), new(), paragraph.Runs.Select(FromDomainRun).ToImmutableArray())),
-            ListBlock list => new(block.Id, MerdExchangeBlockKind.List,
-                List: new(list.Ordered, list.StartIndex, list.Items.Select(item => new MerdExchangeListItem(
+            ListBlock list => new(block.Id, ExchangeBlockKind.List,
+                List: new(list.Ordered, list.StartIndex, list.Items.Select(item => new ExchangeListItem(
                     item.Id, new(), item.Runs.Select(FromDomainRun).ToImmutableArray())).ToImmutableArray())),
-            HorizontalRuleBlock => new(block.Id, MerdExchangeBlockKind.HorizontalRule),
-            _ => new(block.Id, MerdExchangeBlockKind.Fallback,
+            HorizontalRuleBlock => new(block.Id, ExchangeBlockKind.HorizontalRule),
+            _ => new(block.Id, ExchangeBlockKind.Fallback,
                 Paragraph: new("Normal", new(), [new(Guid.NewGuid(), "", new())]))
         };
 
-    private static MerdExchangeInlineRun FromDomainRun(InlineRun run)
+    private static ExchangeInlineRun FromDomainRun(InlineRun run)
         => new(run.Id, run.Text, new(run.Style.FontFamily, run.Style.FontSizePt, run.Style.ForegroundHex,
             run.Style.Bold, run.Style.Italic, run.Style.Underline, run.Style.Strikethrough,
             run.Style.HighlightHex), run.PluginContent is { } plugin
             ? new(plugin.PluginId, plugin.TypeId, plugin.SchemaVersion, plugin.Data,
                 plugin.AssetIds, FromDomainFallback(plugin.Fallback), plugin.ExtensionData)
             : null,
-            run.Marks.Select(mark => new MerdExchangeInlineMark(
+            run.Marks.Select(mark => new ExchangeInlineMark(
                 mark.Id, mark.PluginId, mark.TypeId, mark.SchemaVersion, mark.Payload)).ToImmutableArray());
 
-    private static PluginDocumentState ToDomainState(MerdExchangePluginState state)
+    private static PluginDocumentState ToDomainState(ExchangePluginState state)
         => PluginDocumentState.Create(state.PluginId, state.TypeId, state.SchemaVersion, state.Payload, state.AssetIds, state.ExtensionData);
 
-    private static PluginContentFallback? ToDomainFallback(MerdExchangeFallback? fallback)
+    private static PluginContentFallback? ToDomainFallback(ExchangePluginRecoveryRepresentation? fallback)
         => fallback is null ? null : PluginContentFallback.Create(fallback.Label, fallback.PlainText, fallback.PreviewAssetId, fallback.ExtensionData);
 
-    private static MerdExchangeFallback? FromDomainFallback(PluginContentFallback? fallback)
+    private static ExchangePluginRecoveryRepresentation? FromDomainFallback(PluginContentFallback? fallback)
         => fallback is null ? null : new(fallback.Label, fallback.PlainText, fallback.PreviewAssetId, fallback.ExtensionData);
 
     private static ParagraphRole ParseRole(string role)

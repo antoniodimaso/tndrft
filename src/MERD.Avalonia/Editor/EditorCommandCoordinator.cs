@@ -51,7 +51,7 @@ internal sealed class EditorCommandCoordinator(
     public void InsertContent(
         JsonObject node,
         JsonObject? assets,
-        MerdEditorInsertionPlacement placement,
+        EditorInsertionPlacement placement,
         int generation)
     {
         ArgumentNullException.ThrowIfNull(node);

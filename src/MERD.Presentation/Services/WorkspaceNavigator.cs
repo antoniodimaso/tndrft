@@ -5,7 +5,7 @@ using MERD.Presentation.Abstractions;
 
 namespace MERD.Presentation.Services;
 
-public sealed class WorkspaceNavigator : IMerdWorkspaceNavigator, IDisposable
+public sealed class WorkspaceNavigator : IWorkspaceNavigator, IDisposable
 {
     private readonly DocumentSession _session;
     private readonly IPageEditorGateway _editor;
@@ -29,8 +29,8 @@ public sealed class WorkspaceNavigator : IMerdWorkspaceNavigator, IDisposable
     public Guid? SelectedNodeId { get; private set; }
     public bool IsPageSelected { get; private set; }
 
-    public event EventHandler<MerdWorkspaceNavigationChangedEventArgs>? NavigationChanged;
-    public event EventHandler<MerdWorkspacePageOpenRequestedEventArgs>? PageOpenRequested;
+    public event EventHandler<WorkspaceNavigationChangedEventArgs>? NavigationChanged;
+    public event EventHandler<WorkspacePageOpenRequestedEventArgs>? PageOpenRequested;
 
     public async Task OpenPageAsync(
         Guid? nodeId,
@@ -41,7 +41,7 @@ public sealed class WorkspaceNavigator : IMerdWorkspaceNavigator, IDisposable
         {
             PageOpenRequested?.Invoke(
                 this,
-                new MerdWorkspacePageOpenRequestedEventArgs(pageNodeId, true));
+                new WorkspacePageOpenRequestedEventArgs(pageNodeId, true));
         }
         await NavigateAsync(nodeId, cancellationToken).ConfigureAwait(true);
     }
@@ -89,7 +89,7 @@ public sealed class WorkspaceNavigator : IMerdWorkspaceNavigator, IDisposable
             }
 
             NavigationChanged?.Invoke(this,
-                new MerdWorkspaceNavigationChangedEventArgs(SelectedNodeId, node?.Title, IsPageSelected));
+                new WorkspaceNavigationChangedEventArgs(SelectedNodeId, node?.Title, IsPageSelected));
         }
         finally
         {
@@ -102,7 +102,7 @@ public sealed class WorkspaceNavigator : IMerdWorkspaceNavigator, IDisposable
         SelectedNodeId = null;
         IsPageSelected = false;
         _editor.Clear();
-        NavigationChanged?.Invoke(this, new MerdWorkspaceNavigationChangedEventArgs(null, null, false));
+        NavigationChanged?.Invoke(this, new WorkspaceNavigationChangedEventArgs(null, null, false));
     }
 
     private void OnStructureChanged(object? sender, EventArgs e)
@@ -120,7 +120,7 @@ public sealed class WorkspaceNavigator : IMerdWorkspaceNavigator, IDisposable
         SelectedNodeId = null;
         IsPageSelected = false;
         _editor.Clear();
-        NavigationChanged?.Invoke(this, new MerdWorkspaceNavigationChangedEventArgs(null, null, false));
+        NavigationChanged?.Invoke(this, new WorkspaceNavigationChangedEventArgs(null, null, false));
     }
 
     public void Dispose()

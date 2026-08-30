@@ -60,13 +60,13 @@ public sealed class TiptapPluginContentMapperCoverageTests
     [Fact]
     public void MapperSeesContributionsRegisteredAfterEditorConstruction()
     {
-        var registry = new MerdPluginRegistry();
+        var registry = new PluginRegistry();
         var documentMapper = new TiptapDocumentMapper(registry);
         var mapper = new TiptapPluginContentMapper(registry, null, documentMapper);
 
         registry.Register(
-            new MerdPluginMetadata("test.late-mapping", "Late mapping", "tests", new Version(1, 0)),
-            MerdPluginOrigin.Native,
+            new PluginMetadata("test.late-mapping", "Late mapping", "tests", new Version(1, 0)),
+            PluginOrigin.Native,
             "tests",
             ["document-content"],
             new LateMappingProvider());
@@ -148,25 +148,25 @@ public sealed class TiptapPluginContentMapperCoverageTests
             TiptapPluginContentMapper.FromPluginBlockNode(invalidGuid));
     }
 
-    private static MerdPluginRegistry Registry(IMerdContributionProvider provider)
+    private static PluginRegistry Registry(IHostContributionProvider provider)
     {
-        var registry = new MerdPluginRegistry();
+        var registry = new PluginRegistry();
         registry.Register(
-            new MerdPluginMetadata("test.mapping", "Mapping", "tests", new Version(1, 0)),
-            MerdPluginOrigin.Native, "tests", ["document-content"], provider);
+            new PluginMetadata("test.mapping", "Mapping", "tests", new Version(1, 0)),
+            PluginOrigin.Native, "tests", ["document-content"], provider);
         return registry;
     }
 
-    private sealed class EmptyProvider : IMerdContributionProvider
+    private sealed class EmptyProvider : IHostContributionProvider
     {
-        public void RegisterContributions(IMerdPluginRegistry registry) { }
+        public void RegisterContributions(IPluginRegistry registry) { }
     }
 
-    private sealed class MappingProvider : IMerdContributionProvider
+    private sealed class MappingProvider : IHostContributionProvider
     {
-        public void RegisterContributions(IMerdPluginRegistry registry)
+        public void RegisterContributions(IPluginRegistry registry)
         {
-            registry.AddDocumentBlock(new MerdDocumentBlockContribution(
+            registry.AddDocumentBlock(new ProjectDocumentBlockContribution(
                 "test.mapping.block", "block", 2, "mappedBlock",
                 ToEditorNode: block => new JsonObject
                 {
@@ -179,7 +179,7 @@ public sealed class TiptapPluginContentMapperCoverageTests
                     {
                         ["value"] = node["attrs"]?["value"]?.DeepClone()
                     }))));
-            registry.AddInlineContent(new MerdInlineContentContribution(
+            registry.AddInlineContent(new HostInlineContentContribution(
                 "test.mapping.inline", "inline", 2, "mappedInline",
                 ToEditorNode: content => new JsonObject
                 {
@@ -195,20 +195,20 @@ public sealed class TiptapPluginContentMapperCoverageTests
         }
     }
 
-    private sealed class BrokenProvider : IMerdContributionProvider
+    private sealed class BrokenProvider : IHostContributionProvider
     {
-        public void RegisterContributions(IMerdPluginRegistry registry)
-            => registry.AddDocumentBlock(new MerdDocumentBlockContribution(
+        public void RegisterContributions(IPluginRegistry registry)
+            => registry.AddDocumentBlock(new ProjectDocumentBlockContribution(
                 "test.mapping.broken", "broken", 1, "brokenBlock",
                 ToEditorNode: _ => new JsonObject { ["type"] = "wrong" },
                 FromEditorNode: _ => PluginBlock.Create(
                     "placeholder", "placeholder", 1, PluginPayload.EmptyObject)));
     }
 
-    private sealed class LateMappingProvider : IMerdContributionProvider
+    private sealed class LateMappingProvider : IHostContributionProvider
     {
-        public void RegisterContributions(IMerdPluginRegistry registry)
-            => registry.AddDocumentBlock(new MerdDocumentBlockContribution(
+        public void RegisterContributions(IPluginRegistry registry)
+            => registry.AddDocumentBlock(new ProjectDocumentBlockContribution(
                 "test.late-mapping.block", "late-block", 1, "lateMappedBlock",
                 ToEditorNode: block => new JsonObject
                 {

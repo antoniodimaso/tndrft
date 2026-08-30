@@ -10,7 +10,7 @@ public sealed class PlainTextImporter : IDocumentImporter
 {
     public IReadOnlyCollection<string> SupportedExtensions { get; } = [".txt", ".text"];
 
-    public async Task<MerdProject> ImportAsync(string path, CancellationToken cancellationToken = default)
+    public async Task<DocumentProject> ImportAsync(string path, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         var text = await File.ReadAllTextAsync(path, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
@@ -20,10 +20,10 @@ public sealed class PlainTextImporter : IDocumentImporter
 
         var page = DocumentNode.PageNode("Page 1").WithPage(PageContent.Create(blocks));
         var chapter = DocumentNode.Chapter("Document").WithChildren([page]);
-        var document = MerdDocument.Rehydrate(
+        var document = ProjectDocument.Rehydrate(
             Guid.NewGuid(), Path.GetFileNameWithoutExtension(path), DateTimeOffset.UtcNow,
             DateTimeOffset.UtcNow, DocumentSettings.Create(), [], [], null, [chapter]);
-        return MerdProject.Rehydrate(document);
+        return DocumentProject.Rehydrate(document);
     }
 
     private static string[] SplitLines(string text)

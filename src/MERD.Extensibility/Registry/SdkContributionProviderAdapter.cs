@@ -10,73 +10,73 @@ namespace MERD.Extensibility.Registry;
 internal sealed class SdkContributionProviderAdapter(
     string pluginId,
     PluginContext context,
-    IPluginContributionProvider provider) : IMerdContributionProvider
+    IPluginContributionProvider provider) : IHostContributionProvider
 {
-    public void RegisterContributions(IMerdPluginRegistry registry)
+    public void RegisterContributions(IPluginRegistry registry)
         => provider.RegisterContributions(new Registry(pluginId, context, registry));
 
     private sealed class Registry(
         string pluginId,
         PluginContext context,
-        IMerdPluginRegistry registry) : IPluginContributionRegistry
+        IPluginRegistry registry) : IPluginContributionRegistry
     {
         public void AddCommand(PluginCommandContribution contribution)
-            => registry.AddCommand(new MerdCommandContribution(
+            => registry.AddCommand(new HostCommandContribution(
                 contribution.Id, contribution.Title,
                 cancellationToken => contribution.ExecuteAsync(context, cancellationToken),
                 contribution.CanExecute is null ? null : () => contribution.CanExecute(context),
                 contribution.Order));
 
         public void AddMenuItem(PluginMenuItemContribution contribution)
-            => registry.AddMenuItem(new MerdMenuItemContribution(
+            => registry.AddMenuItem(new HostMenuItemContribution(
                 contribution.Id,
                 contribution.Menu switch
                 {
-                    PluginMenuSlot.File => MerdMenuSlots.File,
-                    PluginMenuSlot.Edit => MerdMenuSlots.Edit,
-                    PluginMenuSlot.Insert => MerdMenuSlots.Insert,
-                    PluginMenuSlot.View => MerdMenuSlots.View,
-                    PluginMenuSlot.Plugins => MerdMenuSlots.Plugins,
+                    PluginMenuSlot.File => HostMenuSlots.File,
+                    PluginMenuSlot.Edit => HostMenuSlots.Edit,
+                    PluginMenuSlot.Insert => HostMenuSlots.Insert,
+                    PluginMenuSlot.View => HostMenuSlots.View,
+                    PluginMenuSlot.Plugins => HostMenuSlots.Plugins,
                     _ => throw new ArgumentOutOfRangeException(nameof(contribution))
                 },
                 contribution.Label, contribution.CommandId, contribution.Order,
                 contribution.Shortcut, contribution.BeginGroup));
 
         public void AddToolbarItem(PluginToolbarItemContribution contribution)
-            => registry.AddToolbarItem(new MerdToolbarItemContribution(
+            => registry.AddToolbarItem(new HostToolbarItemContribution(
                 contribution.Id, contribution.GroupId, contribution.CommandId,
                 contribution.Tooltip, contribution.Order, contribution.Icon,
                 contribution.Text, contribution.BeginGroup));
 
         public void AddPanel(PluginPanelContribution contribution)
-            => registry.AddPanel(new MerdPanelContribution(
+            => registry.AddPanel(new HostPanelContribution(
                 contribution.Id, contribution.Title,
-                (MerdPanelPlacement)contribution.DefaultPlacement,
+                (HostPanelPlacement)contribution.DefaultPlacement,
                 contribution.DefaultSize, contribution.Order));
 
         public void AddPanelAction(PluginPanelActionContribution contribution)
-            => registry.AddPanelAction(new MerdPanelActionContribution(
+            => registry.AddPanelAction(new HostPanelActionContribution(
                 contribution.Id, contribution.PanelId, contribution.Label,
                 contribution.CommandId, contribution.Order, contribution.BeginGroup));
 
         public void AddImporter(PluginImporterContribution contribution)
-            => registry.AddImporter(new MerdImporterContribution(
+            => registry.AddImporter(new HostImporterContribution(
                 contribution.Id, contribution.Title,
                 () => new SdkDocumentImporterAdapter(contribution.CreateImporter(), context),
                 contribution.Order));
 
         public void AddExporter(PluginExporterContribution contribution)
-            => registry.AddExporter(new MerdExporterContribution(
+            => registry.AddExporter(new HostExporterContribution(
                 contribution.Id, contribution.Title, contribution.DefaultExtension,
                 () => new SdkDocumentExporterAdapter(contribution.CreateExporter(), context),
                 contribution.Order));
 
         public void AddMarkdownProjection(PluginMarkdownProjectionContribution contribution)
-            => registry.AddMarkdownProjection(new MerdMarkdownProjectionContribution(
+            => registry.AddMarkdownProjection(new MarkdownProjectionContribution(
                 contribution.Id,
                 pluginId,
                 contribution.TypeId,
-                new MerdMarkdownProjection(
+                new MarkdownProjection(
                     pluginId,
                     contribution.TypeId,
                     contribution.RenderBlock is null ? null : content => contribution.RenderBlock(ToSdk(content)),
@@ -87,11 +87,11 @@ internal sealed class SdkContributionProviderAdapter(
                 contribution.Order));
 
         public void AddPdfProjection(PluginPdfProjectionContribution contribution)
-            => registry.AddPdfProjection(new MerdPdfProjectionContribution(
+            => registry.AddPdfProjection(new PdfProjectionContribution(
                 contribution.Id,
                 pluginId,
                 contribution.TypeId,
-                new MerdPdfProjection(
+                new PdfProjection(
                     pluginId,
                     contribution.TypeId,
                     contribution.RenderBlock is null ? null : content => contribution.RenderBlock(ToSdk(content)),
@@ -100,7 +100,7 @@ internal sealed class SdkContributionProviderAdapter(
                 contribution.Order));
 
         public void AddBlock(PluginContentContribution contribution)
-            => registry.AddDocumentBlock(new MerdDocumentBlockContribution(
+            => registry.AddDocumentBlock(new ProjectDocumentBlockContribution(
                 contribution.Id, contribution.TypeId, contribution.CurrentSchemaVersion,
                 contribution.EditorNodeType,
                 block => contribution.ToEditorNode(ToSdk(block)).ToJsonObject(),
@@ -117,7 +117,7 @@ internal sealed class SdkContributionProviderAdapter(
                     : block => contribution.SearchText(ToSdk(block))));
 
         public void AddInline(PluginContentContribution contribution)
-            => registry.AddInlineContent(new MerdInlineContentContribution(
+            => registry.AddInlineContent(new HostInlineContentContribution(
                 contribution.Id, contribution.TypeId, contribution.CurrentSchemaVersion,
                 contribution.EditorNodeType,
                 content => contribution.ToEditorNode(ToSdk(content)).ToJsonObject(),
@@ -134,7 +134,7 @@ internal sealed class SdkContributionProviderAdapter(
                     : content => contribution.SearchText(ToSdk(content))));
 
         public void AddInlineMark(PluginInlineMarkContribution contribution)
-            => registry.AddInlineMark(new MerdInlineMarkContribution(
+            => registry.AddInlineMark(new HostInlineMarkContribution(
                 contribution.Id, pluginId, contribution.TypeId, contribution.CurrentSchemaVersion,
                 contribution.MinimumReadableSchemaVersion,
                 CreateMigration(contribution),
@@ -146,12 +146,12 @@ internal sealed class SdkContributionProviderAdapter(
                 contribution.EditorMarkType));
 
         public void AddDocumentState(PluginStateContribution contribution)
-            => registry.AddDocumentState(new MerdDocumentStateContribution(
+            => registry.AddDocumentState(new ProjectDocumentStateContribution(
                 contribution.Id, contribution.TypeId, contribution.CurrentSchemaVersion,
                 contribution.MinimumReadableSchemaVersion,
                 contribution.Migrations.IsDefaultOrEmpty
                     ? null
-                    : contribution.Migrations.Select(step => new MerdJsonMigrationStep(
+                    : contribution.Migrations.Select(step => new HostJsonMigrationStep(
                         step.FromVersion,
                         payload => step.Apply(PluginPayload.FromJsonObject(payload)).ToJsonObject())).ToArray(),
                 contribution.Validate is null
@@ -160,11 +160,11 @@ internal sealed class SdkContributionProviderAdapter(
                 contribution.Order));
 
         public void AddEditorExtension(PluginEditorExtensionContribution contribution)
-            => registry.AddEditorExtension(new MerdEditorExtensionContribution(
+            => registry.AddEditorExtension(new HostEditorExtensionContribution(
                 contribution.Id, contribution.ScriptPath, contribution.StylePath, contribution.Order));
 
         public void AddFileDropHandler(PluginFileDropContribution contribution)
-            => registry.AddFileDropHandler(new MerdFileDropContribution(
+            => registry.AddFileDropHandler(new HostFileDropContribution(
                 contribution.Id, contribution.Extensions,
                 (path, cancellationToken) => contribution.HandleAsync(context, path, cancellationToken),
                 contribution.Order));
@@ -203,15 +203,15 @@ internal sealed class SdkContributionProviderAdapter(
                 content.Fallback is null ? null : new PluginFallback(content.Fallback.Label, content.Fallback.PlainText),
                 content.ExtensionData);
 
-        private static MerdExchangePluginContent? ToExchange(
+        private static ExchangePluginContent? ToExchange(
             PluginContentValue? content, string pluginId, string typeId)
             => content is null ? null : new(
                 pluginId, typeId, 1, content.Data, content.AssetIds,
-                content.Fallback is null ? null : new MerdExchangeFallback(
+                content.Fallback is null ? null : new ExchangePluginRecoveryRepresentation(
                     content.Fallback.Label ?? "Plug-in content", content.Fallback.PlainText),
                 content.ExtensionData);
 
-        private static PluginContentValue ToSdk(MerdExchangePluginContent content)
+        private static PluginContentValue ToSdk(ExchangePluginContent content)
             => new(
                 Guid.Empty,
                 content.Payload,
@@ -221,7 +221,7 @@ internal sealed class SdkContributionProviderAdapter(
                     : new PluginFallback(content.Fallback.Label, content.Fallback.PlainText),
                 content.ExtensionData);
 
-        private static PluginInlineMarkValue ToSdk(MerdExchangeInlineMark mark)
+        private static PluginInlineMarkValue ToSdk(ExchangeInlineMark mark)
             => new(mark.Id, mark.PluginId, mark.TypeId, mark.SchemaVersion, mark.Payload);
 
         private static PluginBlock ToDomainBlock(

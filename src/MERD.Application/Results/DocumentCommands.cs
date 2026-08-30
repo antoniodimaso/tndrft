@@ -3,22 +3,22 @@ using MERD.Domain.Documents;
 
 namespace MERD.Application.Results;
 
-public sealed record DocumentCommandResult<T>(MerdProject Project, OperationResult<T> Operation)
+public sealed record DocumentCommandResult<T>(DocumentProject Project, OperationResult<T> Operation)
 ;
 
 public static class DocumentCommandResult
 {
-    public static DocumentCommandResult<T> Success<T>(MerdProject project, T value)
+    public static DocumentCommandResult<T> Success<T>(DocumentProject project, T value)
         => new(project, OperationResult.Success(value));
 
-    public static DocumentCommandResult<T> Failure<T>(MerdProject project, string error)
+    public static DocumentCommandResult<T> Failure<T>(DocumentProject project, string error)
         => new(project, OperationResult.Failure<T>(error));
 }
 
 
 public interface IDocumentCommand<T>
 {
-    DocumentCommandResult<T> Execute(MerdProject project);
+    DocumentCommandResult<T> Execute(DocumentProject project);
     bool ChangesStructure => false;
     DocumentChangeSet Changes => ChangesStructure ? DocumentChangeSet.Structure : DocumentChangeSet.Document;
 }
@@ -28,7 +28,7 @@ public sealed class ReplacePageContentCommand(Guid pageContentId, PageContent co
     public DocumentChangeSet Changes { get; } = new(
         [], [pageContentId], [], [], System.Collections.Immutable.ImmutableHashSet.Create<string>(StringComparer.Ordinal));
 
-    public DocumentCommandResult<bool> Execute(MerdProject project)
+    public DocumentCommandResult<bool> Execute(DocumentProject project)
     {
         var current = project.Document.Traverse()
             .Select(node => node.Page)

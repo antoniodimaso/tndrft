@@ -12,14 +12,14 @@ public sealed class MainWindowEditorBinding : IDisposable
     private readonly DocumentSession _session;
     private readonly IPageEditorGateway _editor;
     private readonly IErrorHandler _errors;
-    private readonly IMerdWorkspaceNavigator _navigator;
+    private readonly IWorkspaceNavigator _navigator;
     private bool _disposed;
 
     public MainWindowEditorBinding(
         DocumentSession session,
         IPageEditorGateway editor,
         IErrorHandler errors,
-        IMerdWorkspaceNavigator navigator)
+        IWorkspaceNavigator navigator)
     {
         _session = session;
         _editor = editor;
@@ -33,7 +33,7 @@ public sealed class MainWindowEditorBinding : IDisposable
 
     public bool IsPageSelected => _navigator.IsPageSelected;
     public event EventHandler<EditorStatusChangedEventArgs>? StatusChanged;
-    public event EventHandler<MerdWorkspaceNavigationChangedEventArgs>? NavigationChanged;
+    public event EventHandler<WorkspaceNavigationChangedEventArgs>? NavigationChanged;
 
     public void ExecuteCommand(string command, object? argument = null)
         => _editor.ExecuteCommand(command, argument);
@@ -43,7 +43,7 @@ public sealed class MainWindowEditorBinding : IDisposable
     public void InsertContent(
         JsonObject node,
         JsonObject? assets,
-        MerdEditorInsertionPlacement placement)
+        EditorInsertionPlacement placement)
         => _editor.InsertContent(node, assets, placement);
 
     private void OnContentChanged(object? sender, EventArgs e)
@@ -69,7 +69,7 @@ public sealed class MainWindowEditorBinding : IDisposable
     private void OnStatusChanged(object? sender, EditorStatusChangedEventArgs e)
         => StatusChanged?.Invoke(this, e);
 
-    private void OnNavigationChanged(object? sender, MerdWorkspaceNavigationChangedEventArgs e)
+    private void OnNavigationChanged(object? sender, WorkspaceNavigationChangedEventArgs e)
         => NavigationChanged?.Invoke(this, e);
 
     public void Dispose()

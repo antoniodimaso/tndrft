@@ -31,7 +31,7 @@ public interface IPluginPanelVisibilityAware
 }
 
 /// <summary>Host-owned catalog for UI providers discovered from plugin packages.</summary>
-public sealed class MerdPluginUiContributionCatalog : IPluginUiContributionRegistry
+public sealed class PluginUiContributionCatalog : IPluginUiContributionRegistry
 {
     private readonly Dictionary<(string PluginId, string PanelId), (PluginPanelProviderContribution Contribution, PluginContext Context)> _panels = [];
     private readonly Dictionary<string, PluginContext> _pendingContexts = new(StringComparer.Ordinal);
@@ -55,7 +55,7 @@ public sealed class MerdPluginUiContributionCatalog : IPluginUiContributionRegis
         }
     }
 
-    public bool TryCreatePanel(string pluginId, string panelId, out MerdPluginPanelInstance? panel)
+    public bool TryCreatePanel(string pluginId, string panelId, out PluginPanelInstance? panel)
     {
         if (_panels.TryGetValue((pluginId, panelId), out var registration))
         {
@@ -88,7 +88,7 @@ public sealed class MerdPluginUiContributionCatalog : IPluginUiContributionRegis
     }
 
     private sealed class ScopedRegistry(
-        MerdPluginUiContributionCatalog owner,
+        PluginUiContributionCatalog owner,
         string pluginId) : IPluginUiContributionRegistry
     {
         public void AddPanel(PluginPanelProviderContribution contribution)
@@ -114,14 +114,14 @@ public sealed class MerdPluginUiContributionCatalog : IPluginUiContributionRegis
 /// <summary>Factory for the native view corresponding to an SDK panel contribution.</summary>
 public sealed record PluginPanelProviderContribution(
     string PanelId,
-    Func<PluginContext, MerdPluginPanelInstance> CreatePanel);
+    Func<PluginContext, PluginPanelInstance> CreatePanel);
 
 /// <summary>Native panel instance owned by a plugin and hosted by MERD.</summary>
-public sealed class MerdPluginPanelInstance : IDisposable
+public sealed class PluginPanelInstance : IDisposable
 {
     private bool _disposed;
 
-    public MerdPluginPanelInstance(Control view, object? viewModel, IDisposable lifetime)
+    public PluginPanelInstance(Control view, object? viewModel, IDisposable lifetime)
     {
         View = view ?? throw new ArgumentNullException(nameof(view));
         ViewModel = viewModel;

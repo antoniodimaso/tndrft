@@ -12,7 +12,7 @@ public sealed class ApplicationCommandCoverageTests
     [Fact]
     public void PluginStateCommandValidatesIdentityAndReplacesCanonicalState()
     {
-        var project = MerdProject.CreateNew("state");
+        var project = DocumentProject.CreateNew("state");
         var invalid = new UpsertPluginDocumentStateCommand("", "state", 1, new JsonObject())
             .Execute(project);
         Assert.False(invalid.Operation.Succeeded);
@@ -35,7 +35,7 @@ public sealed class ApplicationCommandCoverageTests
     public void AssetRemovalDistinguishesReferencedMissingAndRemovableAssets()
     {
         var asset = ProjectAsset.Create("data.bin", "application/octet-stream", [1]);
-        var project = MerdProject.CreateNew("assets").AddAsset(asset);
+        var project = DocumentProject.CreateNew("assets").AddAsset(asset);
         var referenced = new UpsertPluginDocumentStateCommand(
             "test.plugin", "state", 1, PluginPayload.EmptyObject, [asset.Id]).Execute(project).Project;
         Assert.False(new RemoveUnreferencedAssetCommand(asset.Id).Execute(referenced).Operation.Succeeded);

@@ -5,7 +5,7 @@ using MERD.Extensibility.Contracts;
 namespace MERD.Infrastructure.Platform;
 
 public sealed class JsonPluginSettingsStore(IAppPaths paths) :
-    IMerdPluginSettingsStore, IMerdPluginValueSettingsStore, IDisposable
+    IPluginSettingsStore, IPluginValueSettingsStore, IDisposable
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -13,10 +13,10 @@ public sealed class JsonPluginSettingsStore(IAppPaths paths) :
         MaxDepth = 16
     };
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private MerdPluginSettings? _cached;
+    private PluginSettings? _cached;
     private bool _disposed;
 
-    public async Task<MerdPluginSettings> LoadAsync(CancellationToken cancellationToken = default)
+    public async Task<PluginSettings> LoadAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -30,10 +30,10 @@ public sealed class JsonPluginSettingsStore(IAppPaths paths) :
         }
     }
 
-    private async Task<MerdPluginSettings> LoadCoreAsync(CancellationToken cancellationToken)
+    private async Task<PluginSettings> LoadCoreAsync(CancellationToken cancellationToken)
     {
         if (_cached is not null) return _cached;
-        if (!File.Exists(paths.PluginSettingsPath)) return _cached = new MerdPluginSettings();
+        if (!File.Exists(paths.PluginSettingsPath)) return _cached = new PluginSettings();
         if (new FileInfo(paths.PluginSettingsPath).Length > 1024L * 1024L)
         {
             throw new InvalidDataException("Plug-in settings are too large.");
@@ -41,13 +41,13 @@ public sealed class JsonPluginSettingsStore(IAppPaths paths) :
         await using var stream = new FileStream(
             paths.PluginSettingsPath, FileMode.Open, FileAccess.Read, FileShare.Read, 16 * 1024,
             FileOptions.Asynchronous | FileOptions.SequentialScan);
-        var settings = await JsonSerializer.DeserializeAsync<MerdPluginSettings>(stream, Json, cancellationToken)
+        var settings = await JsonSerializer.DeserializeAsync<PluginSettings>(stream, Json, cancellationToken)
             .ConfigureAwait(false) ?? throw new InvalidDataException("Plug-in settings are invalid.");
         ValidateAndNormalize(settings);
         return _cached = settings;
     }
 
-    private static void ValidateAndNormalize(MerdPluginSettings settings)
+    private static void ValidateAndNormalize(PluginSettings settings)
     {
         if (settings.Version is < 1 or > 2) throw new InvalidDataException($"Unsupported plug-in settings version {settings.Version}.");
         settings.Version = 2;
@@ -59,7 +59,7 @@ public sealed class JsonPluginSettingsStore(IAppPaths paths) :
                 item => new Dictionary<string, string?>(item.Value ?? [], StringComparer.Ordinal),
                 StringComparer.Ordinal);
         settings.LoadOrder = new Dictionary<string, int>(settings.LoadOrder ?? [], StringComparer.Ordinal);
-        if (settings.Enabled.Keys.Any(id => !MerdIdentifiers.IsValid(id)))
+        if (settings.Enabled.Keys.Any(id => !ExternalIdentifierPolicy.IsValid(id)))
         {
             throw new InvalidDataException("Plug-in settings contain an invalid identifier.");
         }
@@ -70,18 +70,18 @@ public sealed class JsonPluginSettingsStore(IAppPaths paths) :
         {
             throw new InvalidDataException("Plug-in settings contain too many entries.");
         }
-        if (settings.LoadOrder.Any(item => !MerdIdentifiers.IsValid(item.Key) || item.Value <= 0))
+        if (settings.LoadOrder.Any(item => !ExternalIdentifierPolicy.IsValid(item.Key) || item.Value <= 0))
         {
             throw new InvalidDataException("Plug-in settings contain an invalid load order.");
         }
         if (settings.Values.Any(item =>
-                !MerdIdentifiers.IsValid(item.Key)
+                !ExternalIdentifierPolicy.IsValid(item.Key)
                 || item.Value.Count > 1_000
                 || item.Value.Any(setting => !IsValidValueKey(setting.Key) || setting.Value?.Length > 1_048_576)))
         {
             throw new InvalidDataException("Plug-in settings contain an invalid namespaced value.");
         }
-        if (settings.TrustedPackageHashes.Any(item => !MerdIdentifiers.IsValid(item.Key)
+        if (settings.TrustedPackageHashes.Any(item => !ExternalIdentifierPolicy.IsValid(item.Key)
             || item.Value.Length != 64
             || item.Value.Any(character => !Uri.IsHexDigit(character))))
         {
@@ -139,7 +139,7 @@ public sealed class JsonPluginSettingsStore(IAppPaths paths) :
         }
     }
 
-    public async Task SaveAsync(MerdPluginSettings settings, CancellationToken cancellationToken = default)
+    public async Task SaveAsync(PluginSettings settings, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -166,7 +166,7 @@ public sealed class JsonPluginSettingsStore(IAppPaths paths) :
         }
     }
 
-    private async Task SaveCoreAsync(MerdPluginSettings settings, CancellationToken cancellationToken)
+    private async Task SaveCoreAsync(PluginSettings settings, CancellationToken cancellationToken)
     {
         _cached = settings;
         var path = Path.GetFullPath(paths.PluginSettingsPath);
@@ -190,7 +190,7 @@ public sealed class JsonPluginSettingsStore(IAppPaths paths) :
         }
     }
 
-    private static MerdPluginSettings Clone(MerdPluginSettings settings)
+    private static PluginSettings Clone(PluginSettings settings)
         => new()
         {
             Version = settings.Version,
@@ -206,7 +206,7 @@ public sealed class JsonPluginSettingsStore(IAppPaths paths) :
 
     private static void ValidateValueKey(string pluginId, string key)
     {
-        if (!MerdIdentifiers.IsValid(pluginId))
+        if (!ExternalIdentifierPolicy.IsValid(pluginId))
         {
             throw new ArgumentException("The plug-in identifier is invalid.", nameof(pluginId));
         }

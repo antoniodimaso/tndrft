@@ -11,14 +11,14 @@ public static class DocumentExporterSafety
     private const int ValidationBufferBytes = 64 * 1024;
     public static Task ExportAtomicallyAsync(
         IDocumentExporter exporter,
-        MerdProject project,
+        DocumentProject project,
         string path,
         CancellationToken cancellationToken = default)
         => ExportAtomicallyCoreAsync(exporter, project, path, null, cancellationToken);
 
     public static Task ExportAtomicallyAsync(
         IDocumentExporter exporter,
-        MerdProject project,
+        DocumentProject project,
         string path,
         Action<Exception, string>? reportCleanupError,
         CancellationToken cancellationToken = default)
@@ -26,7 +26,7 @@ public static class DocumentExporterSafety
 
     private static async Task ExportAtomicallyCoreAsync(
         IDocumentExporter exporter,
-        MerdProject project,
+        DocumentProject project,
         string path,
         Action<Exception, string>? reportCleanupError,
         CancellationToken cancellationToken)

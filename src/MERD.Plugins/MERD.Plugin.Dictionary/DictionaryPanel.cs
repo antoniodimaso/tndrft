@@ -49,7 +49,7 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
 
     private Grid BuildView()
     {
-        var borderBrush = this.FindResource("MerdBorderBrush") is IBrush brush
+        var borderBrush = this.FindResource("BorderBrush") is IBrush brush
             ? brush
             : Brushes.LightGray;
         var header = new Border

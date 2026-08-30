@@ -129,7 +129,7 @@ internal sealed class EditorTransferCoordinator(
             new JsonObject
             {
                 ["node"] = insertion.Node.DeepClone(),
-                ["placement"] = insertion.Placement == MerdEditorInsertionPlacement.TopLevelAfterSelection
+                ["placement"] = insertion.Placement == EditorInsertionPlacement.TopLevelAfterSelection
                     ? "topLevelAfterSelection"
                     : "selection"
             }),

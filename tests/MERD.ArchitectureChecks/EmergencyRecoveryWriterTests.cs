@@ -20,7 +20,7 @@ public sealed class EmergencyRecoveryWriterTests
         var recovery = new CapturingRecovery();
         var editor = new RecoveryEditor(_ =>
         {
-            session.LoadDocument(MerdProject.CreateNew("flushed editor"), null, isDirty: true);
+            session.LoadDocument(DocumentProject.CreateNew("flushed editor"), null, isDirty: true);
             return Task.CompletedTask;
         });
         var errors = new RecordingErrors();
@@ -52,8 +52,8 @@ public sealed class EmergencyRecoveryWriterTests
 
     private sealed class CapturingRecovery : IDocumentRecoveryService
     {
-        public MerdProject? Project { get; private set; }
-        public Task SaveAsync(MerdProject project, CancellationToken cancellationToken = default)
+        public DocumentProject? Project { get; private set; }
+        public Task SaveAsync(DocumentProject project, CancellationToken cancellationToken = default)
         {
             Project = project;
             return Task.CompletedTask;
@@ -70,13 +70,13 @@ public sealed class EmergencyRecoveryWriterTests
         public event EventHandler? ContentChanged { add { } remove { } }
         public event EventHandler<EditorPageSnapshotEventArgs>? SnapshotCommitted { add { } remove { } }
         public event EventHandler<EditorStatusChangedEventArgs>? StatusChanged { add { } remove { } }
-        public event EventHandler<MerdEditorPluginMessageEventArgs>? MessageReceived { add { } remove { } }
+        public event EventHandler<EditorPluginMessageEventArgs>? MessageReceived { add { } remove { } }
         public Task FlushAsync(CancellationToken cancellationToken = default) => flush(cancellationToken);
         public void ShowPage(PageContent page, DocumentSnapshot snapshot) { }
         public void Clear() { }
         public void Focus() { }
         public void InsertContent(JsonObject node, JsonObject? assets = null,
-            MerdEditorInsertionPlacement placement = MerdEditorInsertionPlacement.Selection) { }
+            EditorInsertionPlacement placement = EditorInsertionPlacement.Selection) { }
         public void ExecuteCommand(string command, object? argument = null) { }
         public void SetZoom(double zoomFactor) { }
         public void Send(string pluginId, string messageType, JsonNode? payload = null, int contractVersion = 1) { }

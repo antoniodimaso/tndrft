@@ -258,8 +258,8 @@ public interface IPluginInteractionCapability
 {
     ValueTask<string?> PromptAsync(PluginPromptRequest request, CancellationToken cancellationToken = default);
     ValueTask<string?> PickFileAsync(PluginFilePickerRequest request, CancellationToken cancellationToken = default);
-    ValueTask ShowInfoAsync(string message, string title = "MERD", CancellationToken cancellationToken = default);
-    ValueTask<bool> ConfirmAsync(string message, string title = "MERD", CancellationToken cancellationToken = default);
+    ValueTask ShowInfoAsync(string message, string? title = null, CancellationToken cancellationToken = default);
+    ValueTask<bool> ConfirmAsync(string message, string? title = null, CancellationToken cancellationToken = default);
     ValueTask ShowPanelAsync(string panelId, CancellationToken cancellationToken = default);
     ValueTask<PluginOperationResult> OpenExternalUriAsync(
         string uri,
@@ -271,7 +271,7 @@ public interface IPluginInteractionCapability
 public sealed record PluginPromptRequest(
     string Message,
     string InitialValue = "",
-    string Title = "MERD",
+    string? Title = null,
     bool Multiline = false);
 public sealed record PluginFileFilter(string Name, ImmutableArray<string> Extensions);
 public sealed record PluginFilePickerRequest(

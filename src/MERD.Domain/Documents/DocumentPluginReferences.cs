@@ -17,7 +17,7 @@ public readonly record struct PluginContentRequirement(
 
 public static class DocumentPluginReferences
 {
-    public static IReadOnlyList<PluginContentRequirement> Collect(MerdDocument document)
+    public static IReadOnlyList<PluginContentRequirement> Collect(ProjectDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
         var result = new Dictionary<string, PluginContentRequirement>(StringComparer.Ordinal);

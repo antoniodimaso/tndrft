@@ -85,7 +85,7 @@ public sealed class LecternWebBoundaryTests
     {
         var root = FindRepositoryRoot();
         var contextFactory = File.ReadAllText(Path.Combine(
-            root, "src", "MERD.Avalonia", "Composition", "MerdPluginContextFactory.cs"));
+            root, "src", "MERD.Avalonia", "Composition", "PluginCapabilityFactory.cs"));
         var lectern = File.ReadAllText(Path.Combine(
             root, "src", "MERD.Plugins", "MERD.Plugin.Lectern", "LecternPanel.cs"));
 

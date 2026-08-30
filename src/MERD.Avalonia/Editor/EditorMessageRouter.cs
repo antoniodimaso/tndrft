@@ -60,7 +60,7 @@ internal sealed class EditorMessageRouter
     public event EventHandler? ContentChanged;
     public event EventHandler<EditorPageSnapshotEventArgs>? SnapshotCommitted;
     public event EventHandler<EditorStatusChangedEventArgs>? StatusChanged;
-    public event EventHandler<MerdEditorPluginMessageEventArgs>? MessageReceived;
+    public event EventHandler<EditorPluginMessageEventArgs>? MessageReceived;
 
     public void OnWebMessageReceived(object? sender, WebMessageReceivedEventArgs e)
     {
@@ -297,7 +297,7 @@ internal sealed class EditorMessageRouter
         if ((data?.ToJsonString().Length ?? 0) > EditorProtocol.MaxPluginPayloadCharacters)
             throw new InvalidDataException("The editor plug-in payload exceeds the allowed size.");
 
-        MessageReceived?.Invoke(this, new MerdEditorPluginMessageEventArgs(
+        MessageReceived?.Invoke(this, new EditorPluginMessageEventArgs(
             pluginId,
             messageType,
             data,

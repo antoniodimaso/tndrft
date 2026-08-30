@@ -16,7 +16,7 @@ namespace MERD.Infrastructure.Storage;
 /// the application session or plug-in registry; it only stores validated
 /// immutable records and the latest commit index.
 /// </summary>
-internal static class MerdV12Container
+internal static class AppendOnlyProjectContainer
 {
     private static readonly JsonSerializerOptions Json = JsonConfiguration.Create(indented: false);
     private const byte BrotliCompression = 1;
@@ -31,7 +31,7 @@ internal static class MerdV12Container
             && magic.SequenceEqual(Encoding.ASCII.GetBytes(PersistenceFormatV12.HeaderMagic));
     }
 
-    public static async Task<MerdProject> LoadAsync(
+    public static async Task<DocumentProject> LoadAsync(
         string path,
         CancellationToken cancellationToken = default)
     {
@@ -39,7 +39,7 @@ internal static class MerdV12Container
             BufferSize, FileOptions.Asynchronous | FileOptions.RandomAccess);
         var state = await ReadStateAsync(stream, cancellationToken).ConfigureAwait(false);
         var metadataBytes = await ReadRecordPayloadAsync(stream, state.Index.Metadata, cancellationToken).ConfigureAwait(false);
-        var metadata = Deserialize<MerdV12Metadata>(metadataBytes, "v12 metadata");
+        var metadata = Deserialize<AppendOnlyProjectMetadata>(metadataBytes, "v12 metadata");
         ValidateMetadata(metadata, state.Index.DocumentId);
 
         var pages = new Dictionary<Guid, PersistencePageV10>();
@@ -49,7 +49,7 @@ internal static class MerdV12Container
             if (!node.PageContentId.HasValue) continue;
             if (!state.Index.Pages.TryGetValue(node.Id, out var reference))
                 throw new InvalidDataException($"The v12 package is missing page chunk '{node.Id:D}'.");
-            var page = Deserialize<MerdV12PageChunk>(
+            var page = Deserialize<AppendOnlyPageChunk>(
                 await ReadRecordPayloadAsync(stream, reference, cancellationToken).ConfigureAwait(false),
                 "v12 page chunk");
             if (page.NodeId != node.Id || page.Page.Id != node.PageContentId.Value)
@@ -75,25 +75,25 @@ internal static class MerdV12Container
         {
             if (!state.Index.Assets.TryGetValue(asset.Sha256, out var reference))
                 throw new InvalidDataException($"The v12 package is missing asset '{asset.Sha256}'.");
-            if (reference.Type != MerdV12RecordType.Asset || reference.UncompressedLength != asset.Length)
+            if (reference.Type != AppendOnlyRecordType.Asset || reference.UncompressedLength != asset.Length)
                 throw new InvalidDataException($"The v12 asset declaration for '{asset.Sha256}' is invalid.");
             return ProjectAsset.FromContent(
                 asset.Id,
                 asset.FileName,
                 asset.MediaType,
-                new MerdV12AssetContent(path, reference, new ContentHash(asset.Sha256)));
+                new AppendOnlyAssetContent(path, reference, new ContentHash(asset.Sha256)));
         }).ToImmutableArray();
 
-        var project = MerdProject.Rehydrate(PersistenceProjectV10Mapper.ToDomain(persistence), assets);
+        var project = DocumentProject.Rehydrate(PersistenceProjectV10Mapper.ToDomain(persistence), assets);
         if (project.Document.Id != state.Index.DocumentId)
             throw new InvalidDataException("The v12 package document identifier changed during validation.");
         ValidatePluginInventory(metadata.Plugins, project.Document);
         return project;
     }
 
-    public static async Task<MerdProject> RebindAssetsAsync(
+    public static async Task<DocumentProject> RebindAssetsAsync(
         string path,
-        MerdProject project,
+        DocumentProject project,
         CancellationToken cancellationToken = default)
     {
         await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
@@ -109,13 +109,13 @@ internal static class MerdV12Container
                     pair.Value.Id,
                     pair.Value.FileName,
                     pair.Value.MediaType,
-                    new MerdV12AssetContent(path, reference, pair.Value.Hash));
+                    new AppendOnlyAssetContent(path, reference, pair.Value.Hash));
             }));
     }
 
     public static async Task SaveAsync(
         string path,
-        MerdProject project,
+        DocumentProject project,
         long revision,
         CancellationToken cancellationToken = default)
     {
@@ -137,7 +137,7 @@ internal static class MerdV12Container
 
     public static async Task AppendAsync(
         string path,
-        MerdProject project,
+        DocumentProject project,
         long revision,
         CancellationToken cancellationToken = default)
     {
@@ -168,7 +168,7 @@ internal static class MerdV12Container
 
     public static async Task CompactAsync(
         string temporaryPath,
-        MerdProject project,
+        DocumentProject project,
         long revision,
         CancellationToken cancellationToken = default)
     {
@@ -177,7 +177,7 @@ internal static class MerdV12Container
         await ValidateAsync(temporaryPath, project, cancellationToken).ConfigureAwait(false);
     }
 
-    public static async Task ValidateAsync(string path, MerdProject expected, CancellationToken cancellationToken = default)
+    public static async Task ValidateAsync(string path, DocumentProject expected, CancellationToken cancellationToken = default)
     {
         var loaded = await LoadAsync(path, cancellationToken).ConfigureAwait(false);
         if (loaded.Document.Id != expected.Document.Id)
@@ -212,27 +212,27 @@ internal static class MerdV12Container
     private static async Task AppendCommitAsync(
         FileStream stream,
         V12PackageState? previous,
-        MerdProject project,
+        DocumentProject project,
         long revision,
         CancellationToken cancellationToken)
     {
         var persistence = PersistenceProjectV10Mapper.FromDomain(project.Document);
         var metadata = CreateMetadata(project, persistence);
         var metadataBytes = Serialize(metadata);
-        var references = previous?.Records ?? new Dictionary<string, MerdV12RecordReference>(StringComparer.OrdinalIgnoreCase);
-        var metadataReference = await AppendOrReuseAsync(stream, references, MerdV12RecordType.Metadata, metadataBytes, revision, cancellationToken).ConfigureAwait(false);
-        var pageReferences = new Dictionary<Guid, MerdV12RecordReference>();
+        var references = previous?.Records ?? new Dictionary<string, AppendOnlyRecordReference>(StringComparer.OrdinalIgnoreCase);
+        var metadataReference = await AppendOrReuseAsync(stream, references, AppendOnlyRecordType.Metadata, metadataBytes, revision, cancellationToken).ConfigureAwait(false);
+        var pageReferences = new Dictionary<Guid, AppendOnlyRecordReference>();
         foreach (var node in Flatten(metadata.Nodes))
         {
             if (!node.PageContentId.HasValue) continue;
             var page = FindPersistencePage(persistence.Nodes, node.Id);
             if (page is null) throw new InvalidDataException($"Missing page content for node '{node.Id:D}'.");
-            var chunk = new MerdV12PageChunk { NodeId = node.Id, Page = page };
+            var chunk = new AppendOnlyPageChunk { NodeId = node.Id, Page = page };
             pageReferences[node.Id] = await AppendOrReuseAsync(
-                stream, references, MerdV12RecordType.Page, Serialize(chunk), revision, cancellationToken).ConfigureAwait(false);
+                stream, references, AppendOnlyRecordType.Page, Serialize(chunk), revision, cancellationToken).ConfigureAwait(false);
         }
 
-        var assetReferences = new Dictionary<string, MerdV12RecordReference>(StringComparer.OrdinalIgnoreCase);
+        var assetReferences = new Dictionary<string, AppendOnlyRecordReference>(StringComparer.OrdinalIgnoreCase);
         foreach (var asset in project.Assets.Values.GroupBy(value => value.Sha256, StringComparer.OrdinalIgnoreCase).Select(group => group.First()).OrderBy(value => value.Sha256, StringComparer.OrdinalIgnoreCase))
         {
             if (!references.TryGetValue(asset.Sha256, out var assetReference))
@@ -240,12 +240,12 @@ internal static class MerdV12Container
                 await using var source = await asset.Content.OpenReadAsync(cancellationToken).ConfigureAwait(false);
                 var bytes = await ReadLimitedAsync(source, asset.Length, cancellationToken).ConfigureAwait(false);
                 ValidateHash(bytes, asset.Sha256, asset.FileName);
-                assetReference = await AppendOrReuseAsync(stream, references, MerdV12RecordType.Asset, bytes, revision, cancellationToken).ConfigureAwait(false);
+                assetReference = await AppendOrReuseAsync(stream, references, AppendOnlyRecordType.Asset, bytes, revision, cancellationToken).ConfigureAwait(false);
             }
             assetReferences[asset.Sha256.ToLowerInvariant()] = assetReference;
         }
 
-        var index = new MerdV12CommitIndex
+        var index = new AppendOnlyCommitIndex
         {
             DocumentId = project.Document.Id,
             Revision = revision,
@@ -254,13 +254,13 @@ internal static class MerdV12Container
             Assets = assetReferences
         };
         var indexBytes = Serialize(index);
-        var indexReference = await AppendRecordAsync(stream, MerdV12RecordType.CommitIndex, indexBytes, revision, cancellationToken).ConfigureAwait(false);
+        var indexReference = await AppendRecordAsync(stream, AppendOnlyRecordType.CommitIndex, indexBytes, revision, cancellationToken).ConfigureAwait(false);
         await AppendFooterAsync(stream, indexReference, revision, indexBytes, cancellationToken).ConfigureAwait(false);
         if (stream.Length > PersistenceFormatV12.MaxPackageBytes)
             throw new InvalidDataException("The v12 package exceeds the 512 MiB physical limit.");
     }
 
-    private static MerdV12Metadata CreateMetadata(MerdProject project, PersistenceProjectV10 persistence)
+    private static AppendOnlyProjectMetadata CreateMetadata(DocumentProject project, PersistenceProjectV10 persistence)
         => new()
         {
             DocumentId = persistence.Id,
@@ -272,7 +272,7 @@ internal static class MerdV12Container
             PluginQuarantine = persistence.PluginQuarantine,
             LastActivePageNodeId = persistence.LastActivePageNodeId,
             Nodes = persistence.Nodes.Select(ToMetadataNode).ToList(),
-            Assets = project.Assets.Values.OrderBy(value => value.Id).Select(value => new MerdAssetEntryV12
+            Assets = project.Assets.Values.OrderBy(value => value.Id).Select(value => new AppendOnlyAssetEntry
             {
                 Id = value.Id, FileName = Path.GetFileName(value.FileName), MediaType = value.MediaType,
                 Sha256 = value.Sha256.ToLowerInvariant(), Length = value.Length
@@ -282,7 +282,7 @@ internal static class MerdV12Container
                 .Select(group => group.OrderBy(value => value.SchemaVersion).First())
                 .OrderBy(value => value.PluginId, StringComparer.Ordinal)
                 .ThenBy(value => value.TypeId, StringComparer.Ordinal)
-                .Select(value => new MerdPluginRequirementEntryV11
+                .Select(value => new LegacyPluginRequirementEntryV11
                 {
                     PluginId = value.PluginId, TypeId = value.TypeId, SchemaVersion = value.SchemaVersion,
                     Scope = value.Scope switch
@@ -296,7 +296,7 @@ internal static class MerdV12Container
             ExtensionData = persistence.ExtensionData
         };
 
-    private static MerdV12NodeMetadata ToMetadataNode(PersistenceNodeV10 node)
+    private static AppendOnlyNodeMetadata ToMetadataNode(PersistenceNodeV10 node)
         => new()
         {
             Id = node.Id,
@@ -307,7 +307,7 @@ internal static class MerdV12Container
             ExtensionData = node.ExtensionData
         };
 
-    private static PersistenceNodeV10 ToPersistenceNode(MerdV12NodeMetadata node, IReadOnlyDictionary<Guid, PersistencePageV10> pages)
+    private static PersistenceNodeV10 ToPersistenceNode(AppendOnlyNodeMetadata node, IReadOnlyDictionary<Guid, PersistencePageV10> pages)
         => new()
         {
             Id = node.Id,
@@ -329,7 +329,7 @@ internal static class MerdV12Container
         return null;
     }
 
-    private static IEnumerable<MerdV12NodeMetadata> Flatten(IEnumerable<MerdV12NodeMetadata> nodes)
+    private static IEnumerable<AppendOnlyNodeMetadata> Flatten(IEnumerable<AppendOnlyNodeMetadata> nodes)
     {
         foreach (var node in nodes)
         {
@@ -338,10 +338,10 @@ internal static class MerdV12Container
         }
     }
 
-    private static async Task<MerdV12RecordReference> AppendOrReuseAsync(
+    private static async Task<AppendOnlyRecordReference> AppendOrReuseAsync(
         FileStream stream,
-        Dictionary<string, MerdV12RecordReference> records,
-        MerdV12RecordType type,
+        Dictionary<string, AppendOnlyRecordReference> records,
+        AppendOnlyRecordType type,
         byte[] payload,
         long revision,
         CancellationToken cancellationToken)
@@ -354,9 +354,9 @@ internal static class MerdV12Container
         return reference;
     }
 
-    private static async Task<MerdV12RecordReference> AppendRecordAsync(
+    private static async Task<AppendOnlyRecordReference> AppendRecordAsync(
         FileStream stream,
-        MerdV12RecordType type,
+        AppendOnlyRecordType type,
         byte[] payload,
         long revision,
         CancellationToken cancellationToken)
@@ -377,7 +377,7 @@ internal static class MerdV12Container
         BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(60), checksum);
         await stream.WriteAsync(header, cancellationToken).ConfigureAwait(false);
         await stream.WriteAsync(compressed, cancellationToken).ConfigureAwait(false);
-        return new MerdV12RecordReference
+        return new AppendOnlyRecordReference
         {
             Type = type,
             Offset = offset,
@@ -390,7 +390,7 @@ internal static class MerdV12Container
 
     private static async Task AppendFooterAsync(
         FileStream stream,
-        MerdV12RecordReference index,
+        AppendOnlyRecordReference index,
         long revision,
         byte[] indexPayload,
         CancellationToken cancellationToken)
@@ -429,8 +429,8 @@ internal static class MerdV12Container
         if (BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(8)) != PersistenceFormatV12.Version)
             throw new InvalidDataException("Unsupported MERD v12 container version.");
         var documentId = new Guid(header.AsSpan(16, 16));
-        var records = new Dictionary<string, MerdV12RecordReference>(StringComparer.OrdinalIgnoreCase);
-        MerdV12CommitIndex? latest = null;
+        var records = new Dictionary<string, AppendOnlyRecordReference>(StringComparer.OrdinalIgnoreCase);
+        AppendOnlyCommitIndex? latest = null;
         long validEnd = PersistenceFormatV12.HeaderSize;
         long position = validEnd;
         while (position < stream.Length)
@@ -457,13 +457,13 @@ internal static class MerdV12Container
                         throw new InvalidDataException("A v12 commit footer points outside the package.");
                     stream.Position = indexOffset;
                     var indexHeader = await ReadRecordHeaderAsync(stream, cancellationToken).ConfigureAwait(false);
-                    if (indexHeader.Type != MerdV12RecordType.CommitIndex || indexHeader.TotalLength != indexLength)
+                    if (indexHeader.Type != AppendOnlyRecordType.CommitIndex || indexHeader.TotalLength != indexLength)
                         throw new InvalidDataException("A v12 commit footer does not point to a commit index.");
                     var indexReference = ToReference(indexOffset, indexHeader);
                     var indexPayload = await ReadRecordPayloadAsync(stream, indexReference, cancellationToken).ConfigureAwait(false);
                     if (!SHA256.HashData(indexPayload).AsSpan().SequenceEqual(footer.AsSpan(32, 32)))
                         throw new InvalidDataException("A committed v12 index is corrupt.");
-                    var candidate = Deserialize<MerdV12CommitIndex>(indexPayload, "v12 commit index");
+                    var candidate = Deserialize<AppendOnlyCommitIndex>(indexPayload, "v12 commit index");
                     ValidateIndex(candidate, documentId, revision);
                     latest = candidate;
                     validEnd = position + PersistenceFormatV12.FooterSize;
@@ -493,22 +493,22 @@ internal static class MerdV12Container
         return new V12PackageState(latest, records, validEnd);
     }
 
-    private static IEnumerable<MerdV12RecordReference> References(MerdV12CommitIndex index)
+    private static IEnumerable<AppendOnlyRecordReference> References(AppendOnlyCommitIndex index)
     {
         yield return index.Metadata;
         foreach (var page in index.Pages.Values) yield return page;
         foreach (var asset in index.Assets.Values) yield return asset;
     }
 
-    private static void ValidateIndex(MerdV12CommitIndex index, Guid documentId, long footerRevision)
+    private static void ValidateIndex(AppendOnlyCommitIndex index, Guid documentId, long footerRevision)
     {
-        if (index.DocumentId != documentId || index.Revision != footerRevision || index.Metadata.Type != MerdV12RecordType.Metadata
-            || index.Metadata.Offset < PersistenceFormatV12.HeaderSize || index.Pages.Values.Any(reference => reference.Type != MerdV12RecordType.Page)
-            || index.Assets.Values.Any(reference => reference.Type != MerdV12RecordType.Asset))
+        if (index.DocumentId != documentId || index.Revision != footerRevision || index.Metadata.Type != AppendOnlyRecordType.Metadata
+            || index.Metadata.Offset < PersistenceFormatV12.HeaderSize || index.Pages.Values.Any(reference => reference.Type != AppendOnlyRecordType.Page)
+            || index.Assets.Values.Any(reference => reference.Type != AppendOnlyRecordType.Asset))
             throw new InvalidDataException("The v12 commit index is invalid.");
     }
 
-    private static async Task<byte[]> ReadRecordPayloadAsync(FileStream stream, MerdV12RecordReference reference, CancellationToken cancellationToken)
+    private static async Task<byte[]> ReadRecordPayloadAsync(FileStream stream, AppendOnlyRecordReference reference, CancellationToken cancellationToken)
     {
         stream.Position = reference.Offset;
         var header = await ReadRecordHeaderAsync(stream, cancellationToken).ConfigureAwait(false);
@@ -532,7 +532,7 @@ internal static class MerdV12Container
     {
         var header = new byte[PersistenceFormatV12.RecordHeaderSize];
         await ReadExactlyAsync(stream, header, cancellationToken).ConfigureAwait(false);
-        var type = (MerdV12RecordType)header[0];
+        var type = (AppendOnlyRecordType)header[0];
         if (!Enum.IsDefined(type) || header[1] != BrotliCompression || header[2] != 0 || header[3] != 0)
             throw new InvalidDataException("A v12 record header is invalid.");
         var uncompressed = BinaryPrimitives.ReadInt64LittleEndian(header.AsSpan(12));
@@ -548,7 +548,7 @@ internal static class MerdV12Container
             BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(60)));
     }
 
-    private static MerdV12RecordReference ToReference(long offset, V12RecordHeader header)
+    private static AppendOnlyRecordReference ToReference(long offset, V12RecordHeader header)
         => new()
         {
             Type = header.Type,
@@ -625,7 +625,7 @@ internal static class MerdV12Container
         return node.DeepClone();
     }
 
-    private static void ValidateMetadata(MerdV12Metadata metadata, Guid documentId)
+    private static void ValidateMetadata(AppendOnlyProjectMetadata metadata, Guid documentId)
     {
         if (!string.Equals(metadata.Format, PersistenceFormatV12.Identifier, StringComparison.Ordinal)
             || metadata.Version != PersistenceFormatV12.Version || metadata.DocumentId != documentId
@@ -641,8 +641,8 @@ internal static class MerdV12Container
     }
 
     private static void ValidatePluginInventory(
-        IEnumerable<MerdPluginRequirementEntryV11> declarations,
-        MerdDocument document)
+        IEnumerable<LegacyPluginRequirementEntryV11> declarations,
+        ProjectDocument document)
     {
         var declared = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var item in declarations)
@@ -676,7 +676,7 @@ internal static class MerdV12Container
     private static void TryDelete(string path) { try { if (File.Exists(path)) File.Delete(path); } catch { } }
 
     private readonly record struct V12RecordHeader(
-        MerdV12RecordType Type,
+        AppendOnlyRecordType Type,
         long Revision,
         long UncompressedLength,
         long CompressedLength,
@@ -687,14 +687,14 @@ internal static class MerdV12Container
     }
 
     internal sealed record V12PackageState(
-        MerdV12CommitIndex Index,
-        Dictionary<string, MerdV12RecordReference> Records,
+        AppendOnlyCommitIndex Index,
+        Dictionary<string, AppendOnlyRecordReference> Records,
         long ValidEndOffset);
 }
 
-internal sealed class MerdV12AssetContent(
+internal sealed class AppendOnlyAssetContent(
     string packagePath,
-    MerdV12RecordReference reference,
+    AppendOnlyRecordReference reference,
     ContentHash hash) : IAssetContent
 {
     public long Length => reference.UncompressedLength;

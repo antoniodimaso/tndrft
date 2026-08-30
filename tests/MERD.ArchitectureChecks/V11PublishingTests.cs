@@ -11,11 +11,11 @@ public sealed class V11PublishingTests
     public async Task PublisherProcessesTheNewestPendingRevisionAfterTheCurrentPackage()
     {
         var repository = new BlockingRepository();
-        var publisher = new MerdPackagePublisher(repository);
-        var first = publisher.PublishAsync("first.merd", MerdProject.CreateNew("first"), 1);
+        var publisher = new ProjectPackagePublisher(repository);
+        var first = publisher.PublishAsync("first.merd", DocumentProject.CreateNew("first"), 1);
 
         await repository.FirstStarted.Task;
-        var second = publisher.PublishAsync("second.merd", MerdProject.CreateNew("second"), 2);
+        var second = publisher.PublishAsync("second.merd", DocumentProject.CreateNew("second"), 2);
         repository.Release.TrySetResult(true);
 
         await Task.WhenAll(first, second);
@@ -28,10 +28,10 @@ public sealed class V11PublishingTests
     public async Task PublisherDoesNotRepublishAnAlreadyPublishedRevision()
     {
         var repository = new CountingRepository();
-        var publisher = new MerdPackagePublisher(repository);
-        await publisher.PublishAsync("same.merd", MerdProject.CreateNew("same"), 7);
+        var publisher = new ProjectPackagePublisher(repository);
+        await publisher.PublishAsync("same.merd", DocumentProject.CreateNew("same"), 7);
         await publisher.WaitForIdleAsync();
-        await publisher.PublishAsync("same.merd", MerdProject.CreateNew("same"), 7);
+        await publisher.PublishAsync("same.merd", DocumentProject.CreateNew("same"), 7);
 
         Assert.Equal(1, repository.SaveCount);
     }
@@ -42,10 +42,10 @@ public sealed class V11PublishingTests
         public TaskCompletionSource<bool> Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public List<string> Paths { get; } = [];
 
-        public Task<MerdProject> LoadAsync(string path, CancellationToken cancellationToken = default)
+        public Task<DocumentProject> LoadAsync(string path, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
-        public async Task<ProjectSaveResult> SaveAsync(string path, MerdProject project, CancellationToken cancellationToken = default)
+        public async Task<ProjectSaveResult> SaveAsync(string path, DocumentProject project, CancellationToken cancellationToken = default)
         {
             var isFirst = false;
             lock (Paths)
@@ -68,10 +68,10 @@ public sealed class V11PublishingTests
     {
         public int SaveCount { get; private set; }
 
-        public Task<MerdProject> LoadAsync(string path, CancellationToken cancellationToken = default)
+        public Task<DocumentProject> LoadAsync(string path, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
-        public Task<ProjectSaveResult> SaveAsync(string path, MerdProject project, CancellationToken cancellationToken = default)
+        public Task<ProjectSaveResult> SaveAsync(string path, DocumentProject project, CancellationToken cancellationToken = default)
         {
             SaveCount++;
             return Task.FromResult(new ProjectSaveResult(project));

@@ -1,6 +1,6 @@
 namespace MERD.Extensibility.Contracts;
 
-public sealed record MerdPluginMetadata(
+public sealed record PluginMetadata(
     string Id,
     string Name,
     string Author,
@@ -9,7 +9,7 @@ public sealed record MerdPluginMetadata(
 {
     public void Validate()
     {
-        if (!MerdIdentifiers.IsValid(Id))
+        if (!ExternalIdentifierPolicy.IsValid(Id))
             throw new InvalidDataException($"Invalid plug-in identifier '{Id}'.");
         if (string.IsNullOrWhiteSpace(Name))
             throw new InvalidDataException($"Plug-in '{Id}' has no display name.");
@@ -22,7 +22,7 @@ public sealed record MerdPluginMetadata(
     }
 }
 
-public static class MerdIdentifiers
+public static class ExternalIdentifierPolicy
 {
     public static bool IsValid(string? value)
     {

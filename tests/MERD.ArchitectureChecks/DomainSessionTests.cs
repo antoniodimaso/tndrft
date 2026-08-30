@@ -4,14 +4,14 @@ using Xunit;
 
 namespace MERD.ArchitectureChecks;
 
-public sealed partial class MerdArchitectureTests
+public sealed partial class ArchitectureComplianceTests
 {
     [Fact] public void DomainNumericValidation() => CheckDomainNumericValidation();
     [Fact] public void DomainPublicApiCannotConstructOrMutateState() => CheckDomainConstructionBoundary();
     [Fact]
     public void DomainInternalsAreVisibleOnlyToTestAssemblies()
     {
-        var friends = typeof(MerdProject).Assembly
+        var friends = typeof(DocumentProject).Assembly
             .GetCustomAttributes(typeof(InternalsVisibleToAttribute), inherit: false)
             .Cast<InternalsVisibleToAttribute>()
             .Select(attribute => attribute.AssemblyName)

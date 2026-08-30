@@ -85,8 +85,8 @@ public sealed class ImportExportCoverageTests
             await using var input = File.OpenRead(path);
             var exchange = await new DocxFormatImporter().ImportAsync(
                 input,
-                new MerdFormatImportContext(
-                    new MerdFormatFileMetadata("formatted.docx", ".docx", null, input.Length),
+                new DocumentFormatImportContext(
+                    new DocumentFormatFileMetadata("formatted.docx", ".docx", null, input.Length),
                     new NoopAssetSink(), new(), CancellationToken.None));
             Assert.Contains(exchange.Nodes, node => node.Children.Any(child => child.Title == "Chapter"));
             var paragraphs = exchange.Nodes.SelectMany(FlattenNodes)
@@ -111,8 +111,8 @@ public sealed class ImportExportCoverageTests
             {
                 await Assert.ThrowsAnyAsync<Exception>(() => importer.ImportAsync(
                     input,
-                    new MerdFormatImportContext(
-                        new MerdFormatFileMetadata("invalid.docx", ".docx", null, input.Length),
+                    new DocumentFormatImportContext(
+                        new DocumentFormatFileMetadata("invalid.docx", ".docx", null, input.Length),
                         new NoopAssetSink(), new(), CancellationToken.None)).AsTask());
             }
             using var cancelled = new CancellationTokenSource();
@@ -121,8 +121,8 @@ public sealed class ImportExportCoverageTests
             {
                 await Assert.ThrowsAnyAsync<OperationCanceledException>(() => importer.ImportAsync(
                     input,
-                    new MerdFormatImportContext(
-                        new MerdFormatFileMetadata("invalid.docx", ".docx", null, input.Length),
+                    new DocumentFormatImportContext(
+                        new DocumentFormatFileMetadata("invalid.docx", ".docx", null, input.Length),
                         new NoopAssetSink(), new(), cancelled.Token), cancelled.Token).AsTask());
             }
 
@@ -187,24 +187,24 @@ public sealed class ImportExportCoverageTests
             var page = PageContent.Create(blocks);
             var pageNode = DocumentNode.PageNode("Page").WithPage(page);
             var chapter = DocumentNode.Chapter("Chapter").WithChildren([pageNode]);
-            var created = MerdProject.CreateNew("Export branches");
+            var created = DocumentProject.CreateNew("Export branches");
             var project = created.WithDocument(created.Document.WithNodes([chapter]))
                 .AddAsset(image).AddAsset(preview);
             var path = Path.Combine(root, "complete.md");
 
-            string? PayloadValue(MerdExchangePluginContent content, string key)
+            string? PayloadValue(ExchangePluginContent content, string key)
                 => content.Payload[key]?.GetValue<string>();
 
             var projections = new[]
             {
-                new MerdMarkdownProjection(
+                new MarkdownProjection(
                     "antoniodim.merd.math", "formula",
                     RenderBlock: content => "$$\n" + PayloadValue(content, "latex") + "\n$$",
                     RenderInline: content => "$" + PayloadValue(content, "latex") + "$"),
-                new MerdMarkdownProjection(
+                new MarkdownProjection(
                     "antoniodim.merd.dictionary", "definition",
                     RenderBlock: content => "> **" + PayloadValue(content, "term") + "**\n> " + content.Fallback?.PlainText),
-                new MerdMarkdownProjection(
+                new MarkdownProjection(
                     "antoniodim.merd.media", "canvas",
                     RenderBlock: _ => "[Drawing cannot be represented in Markdown]")
             };
@@ -272,7 +272,7 @@ public sealed class ImportExportCoverageTests
             };
             var page = PageContent.Create(blocks, PageSettings.Create(backgroundHex: "#FFFDFDFD"));
             var node = DocumentNode.PageNode("PDF page").WithPage(page);
-            var created = MerdProject.CreateNew("PDF coverage");
+            var created = DocumentProject.CreateNew("PDF coverage");
             var document = created.Document.WithNodes([DocumentNode.Chapter("Chapter").WithChildren([node])])
                 .WithPluginStates([PluginDocumentState.Create("test.plugin", "state", 1, PluginPayload.EmptyObject)]);
             var project = created.WithDocument(document).AddAsset(image).AddAsset(preview);
@@ -315,13 +315,13 @@ public sealed class ImportExportCoverageTests
                     InlineRun.Create(Guid.NewGuid(), "external", TextStyle.Default, marks: [external]),
                     InlineRun.Create(Guid.NewGuid(), " internal", TextStyle.Default, marks: [internalTarget])
                 ]);
-            var created = MerdProject.CreateNew("Hyperlink projections");
+            var created = DocumentProject.CreateNew("Hyperlink projections");
             var page = DocumentNode.PageNode("Page").WithPage(PageContent.Create([paragraph]));
             var project = created.WithDocument(created.Document.WithNodes([page]));
 
             var markdownPath = Path.Combine(root, "hyperlinks.md");
             await new MarkdownExporter([
-                new MerdMarkdownProjection(
+                new MarkdownProjection(
                     "test.plugin",
                     "hyperlink",
                     RenderMark: (mark, text) => mark.Payload["url"]?.GetValue<string>() is { } url
@@ -336,12 +336,12 @@ public sealed class ImportExportCoverageTests
             var pdfMarkSeen = false;
             var pdfPath = Path.Combine(root, "hyperlinks.pdf");
             await new PdfExporter([
-                new MerdPdfProjection(
+                new PdfProjection(
                     "test.plugin",
                     "hyperlink",
                     RenderMark: (mark, text) => mark.Payload["url"]?.GetValue<string>() is { } url
                         ? MarkPdfUrl(url, text, ref pdfMarkSeen)
-                        : new MerdPdfRenderFragment(MerdPdfFragmentKind.Text, text))
+                        : new PdfRenderFragment(PdfFragmentKind.Text, text))
             ]).ExportAsync(project, pdfPath);
             Assert.True(pdfMarkSeen);
             Assert.True(new FileInfo(pdfPath).Length > 1000);
@@ -349,26 +349,26 @@ public sealed class ImportExportCoverageTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
-    private static MerdPdfRenderFragment MarkPdfUrl(string url, string text, ref bool seen)
+    private static PdfRenderFragment MarkPdfUrl(string url, string text, ref bool seen)
     {
         seen = true;
-        return new MerdPdfRenderFragment(
-            MerdPdfFragmentKind.Text,
+        return new PdfRenderFragment(
+            PdfFragmentKind.Text,
             text,
             Foreground: "#FF315F8F",
             Underlined: true,
             LinkUri: url);
     }
 
-    private static IEnumerable<MerdExchangeNode> FlattenNodes(MerdExchangeNode node)
+    private static IEnumerable<ExchangeNode> FlattenNodes(ExchangeNode node)
     {
         yield return node;
         foreach (var child in (node.Children.IsDefault ? [] : node.Children).SelectMany(FlattenNodes)) yield return child;
     }
 
-    private sealed class NoopAssetSink : IMerdFormatAssetSink
+    private sealed class NoopAssetSink : IDocumentFormatAssetSink
     {
-        public ValueTask<MerdExchangeAsset> AddAsync(
+        public ValueTask<ExchangeAsset> AddAsync(
             string fileName,
             string mediaType,
             Stream content,

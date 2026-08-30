@@ -16,13 +16,13 @@ namespace MERD.Avalonia.Editor;
 
 
 
-public sealed class TiptapDocumentMapper : IMerdEditorMappingContext
+public sealed class TiptapDocumentMapper : IEditorMappingContext
 {
     private readonly TiptapPluginContentMapper _pluginContent;
     private readonly TiptapInlineMapper _inline;
     private readonly TiptapStructureMapper _structure;
 
-    public TiptapDocumentMapper(IReadOnlyMerdPluginRegistry plugins, IErrorHandler? errors = null)
+    public TiptapDocumentMapper(IReadOnlyPluginRegistry plugins, IErrorHandler? errors = null)
     {
         _pluginContent = new TiptapPluginContentMapper(plugins, errors, this);
         _inline = new TiptapInlineMapper(_pluginContent);
@@ -60,10 +60,10 @@ public sealed class TiptapDocumentMapper : IMerdEditorMappingContext
 
     public JsonObject ToNode(DocumentBlock block) => _structure.ToNode(block);
 
-    JsonObject IMerdEditorMappingContext.ToEditorNode(DocumentBlock block) => ToNode(block);
+    JsonObject IEditorMappingContext.ToEditorNode(DocumentBlock block) => ToNode(block);
 
     public DocumentBlock? FromNode(JsonObject node) => _structure.FromNode(node);
 
-    DocumentBlock? IMerdEditorMappingContext.FromEditorNode(JsonObject node) => FromNode(node);
+    DocumentBlock? IEditorMappingContext.FromEditorNode(JsonObject node) => FromNode(node);
 
 }

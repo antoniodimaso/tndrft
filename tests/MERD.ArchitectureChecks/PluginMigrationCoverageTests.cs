@@ -12,12 +12,12 @@ using Xunit;
 
 namespace MERD.ArchitectureChecks;
 
-public sealed partial class MerdArchitectureTests
+public sealed partial class ArchitectureComplianceTests
 {
     [Fact]
     public void PluginMigrationTraversesStatesBlocksParagraphsAndLists()
     {
-        var registry = new MerdPluginRegistry();
+        var registry = new PluginRegistry();
         Register(registry, "test.migrate", new SuccessfulMigrationProvider());
         var inline = PluginInlineContent.Create(
             "test.migrate", "inline", 1,
@@ -33,7 +33,7 @@ public sealed partial class MerdArchitectureTests
             HorizontalRuleBlock.Create()
         };
         var page = PageContent.Create(blocks);
-        var created = MerdProject.CreateNew("migration");
+        var created = DocumentProject.CreateNew("migration");
         var document = created.Document
             .WithNodes([DocumentNode.Chapter("Chapter").WithChildren([DocumentNode.PageNode("Page").WithPage(page)])])
             .WithPluginStates([PluginDocumentState.Create(
@@ -50,24 +50,24 @@ public sealed partial class MerdArchitectureTests
         Xunit.Assert.Empty(migrated.Document.PluginQuarantine);
     }
 
-    private sealed class SuccessfulMigrationProvider : IMerdContributionProvider
+    private sealed class SuccessfulMigrationProvider : IHostContributionProvider
     {
-        public void RegisterContributions(IMerdPluginRegistry registry)
+        public void RegisterContributions(IPluginRegistry registry)
         {
             static JsonObject Upgrade(int _, JsonObject payload)
             {
                 payload["version"] = 2;
                 return payload;
             }
-            registry.AddDocumentBlock(new MerdDocumentBlockContribution(
+            registry.AddDocumentBlock(new ProjectDocumentBlockContribution(
                 "test.migrate.block", "block", 2, MinimumReadableSchemaVersion: 1, Migrate: Upgrade));
-            registry.AddInlineContent(new MerdInlineContentContribution(
+            registry.AddInlineContent(new HostInlineContentContribution(
                 "test.migrate.inline", "inline", 2, MinimumReadableSchemaVersion: 1, Migrate: Upgrade));
-            registry.AddDocumentState(new MerdDocumentStateContribution(
+            registry.AddDocumentState(new ProjectDocumentStateContribution(
                 "test.migrate.state", "state", 3, 1,
                 [
-                    new MerdJsonMigrationStep(1, payload => { payload["version"] = 2; return payload; }),
-                    new MerdJsonMigrationStep(2, payload => { payload["version"] = 3; return payload; })
+                    new HostJsonMigrationStep(1, payload => { payload["version"] = 2; return payload; }),
+                    new HostJsonMigrationStep(2, payload => { payload["version"] = 3; return payload; })
                 ]));
         }
     }

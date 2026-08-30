@@ -26,7 +26,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private readonly IEmbeddedWebAssetProvider _webAssets;
     private readonly DesktopDocumentRecoveryCoordinator _documentRecovery;
     private readonly WorkspacePanelManager _toolPanels;
-    private readonly IReadOnlyMerdPluginRegistry _plugins;
+    private readonly IReadOnlyPluginRegistry _plugins;
     private readonly PluginUiCoordinator _pluginUi;
     private readonly MainWindowLifecycleCoordinator _lifecycle;
     private readonly MainWindowBindingCoordinator _bindings;
@@ -176,7 +176,7 @@ public sealed partial class MainWindow : Window, IDisposable
 
     private void OnClosed(object? sender, EventArgs e) => Dispose();
 
-    private static EditorPluginAssets CreateEditorPluginAssets(IReadOnlyMerdPluginRegistry plugins)
+    private static EditorPluginAssets CreateEditorPluginAssets(IReadOnlyPluginRegistry plugins)
         => new(
             plugins.DocumentBlocks
                 .Select(item => item.Contribution.EditorNodeType)

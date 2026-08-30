@@ -19,16 +19,16 @@ public sealed class DocumentService(
     private readonly DocumentOperationGate _operations = operations ?? new DocumentOperationGate();
     private readonly IApplicationDispatcher _dispatcher = dispatcher ?? InlineApplicationDispatcher.Instance;
 
-    public MerdProject New(string title = "Untitled document")
+    public DocumentProject New(string title = "Untitled document")
     {
         var now = clock.UtcNow;
-        var created = MerdProject.CreateNew(title);
+        var created = DocumentProject.CreateNew(title);
         var project = created.WithDocument(created.Document.WithTimestamps(now, now));
         session.LoadDocument(project, null, false);
         return project;
     }
 
-    public async Task<OperationResult<MerdProject>> OpenAsync(string path, CancellationToken cancellationToken = default)
+    public async Task<OperationResult<DocumentProject>> OpenAsync(string path, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -39,7 +39,7 @@ public sealed class DocumentService(
                 var validationErrors = DomainRules.Validate(project);
                 if (validationErrors.Count != 0)
                 {
-                    return OperationResult.Failure<MerdProject>(string.Join(Environment.NewLine, validationErrors));
+                    return OperationResult.Failure<DocumentProject>(string.Join(Environment.NewLine, validationErrors));
                 }
 
                 await _dispatcher.InvokeAsync(
@@ -55,7 +55,7 @@ public sealed class DocumentService(
         catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
         {
             errors?.Report(exception, "open a MERD document", notifyUser: false);
-            return OperationResult.Failure<MerdProject>(
+            return OperationResult.Failure<DocumentProject>(
                 exception is InvalidDataException ? exception.Message : "Could not open the document.");
         }
     }

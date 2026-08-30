@@ -14,12 +14,12 @@ namespace MERD.Extensibility.Services;
 
 public sealed class PluginAwareProjectRepository(
     IProjectRepository inner,
-    IReadOnlyMerdPluginRegistry plugins,
+    IReadOnlyPluginRegistry plugins,
     IErrorHandler? errors = null) : IProjectRepository
 {
     private const int MaxQuarantineReasonLength = 4_096;
 
-    public async Task<MerdProject> LoadAsync(string path, CancellationToken cancellationToken = default)
+    public async Task<DocumentProject> LoadAsync(string path, CancellationToken cancellationToken = default)
     {
         var project = await inner.LoadAsync(path, cancellationToken).ConfigureAwait(false);
         project = PluginContentMigration.Apply(project, plugins,
@@ -29,20 +29,20 @@ public sealed class PluginAwareProjectRepository(
         return project;
     }
 
-    public Task<ProjectSaveResult> SaveAsync(string path, MerdProject project, CancellationToken cancellationToken = default)
+    public Task<ProjectSaveResult> SaveAsync(string path, DocumentProject project, CancellationToken cancellationToken = default)
     {
         ThrowIfInvalid(project);
         return inner.SaveAsync(path, project, cancellationToken);
     }
 
-    private static void ThrowIfInvalid(MerdProject project)
+    private static void ThrowIfInvalid(DocumentProject project)
     {
         var validationErrors = DomainRules.Validate(project);
         if (validationErrors.Count != 0) throw new InvalidDataException(string.Join(Environment.NewLine, validationErrors));
     }
 
-    private static MerdProject QuarantineInvalidRegisteredContent(
-        MerdProject project, IReadOnlyMerdPluginRegistry plugins, IErrorHandler? errors)
+    private static DocumentProject QuarantineInvalidRegisteredContent(
+        DocumentProject project, IReadOnlyPluginRegistry plugins, IErrorHandler? errors)
     {
         var quarantine = new PluginQuarantineAccumulator(project.Document.PluginQuarantine);
         var states = ImmutableArray.CreateBuilder<PluginDocumentState>();
@@ -82,7 +82,7 @@ public sealed class PluginAwareProjectRepository(
 
     private static DocumentNode QuarantineNode(
         DocumentNode node,
-        IReadOnlyMerdPluginRegistry plugins,
+        IReadOnlyPluginRegistry plugins,
         PluginQuarantineAccumulator quarantine,
         IErrorHandler? errors)
         => node.WithTree(
@@ -92,7 +92,7 @@ public sealed class PluginAwareProjectRepository(
 
     private static DocumentBlock QuarantineBlock(
         DocumentBlock block,
-        IReadOnlyMerdPluginRegistry plugins,
+        IReadOnlyPluginRegistry plugins,
         PluginQuarantineAccumulator quarantine,
         IErrorHandler? errors)
         => block switch
@@ -107,7 +107,7 @@ public sealed class PluginAwareProjectRepository(
 
     private static DocumentBlock QuarantinePluginBlock(
         PluginBlock block,
-        IReadOnlyMerdPluginRegistry plugins,
+        IReadOnlyPluginRegistry plugins,
         PluginQuarantineAccumulator quarantine,
         IErrorHandler? errors)
     {
@@ -137,14 +137,14 @@ public sealed class PluginAwareProjectRepository(
 
     private static ImmutableArray<InlineRun> QuarantineRuns(
         ImmutableArray<InlineRun> runs,
-        IReadOnlyMerdPluginRegistry plugins,
+        IReadOnlyPluginRegistry plugins,
         PluginQuarantineAccumulator quarantine,
         IErrorHandler? errors)
         => runs.Select(run => QuarantineRun(run, plugins, quarantine, errors)).ToImmutableArray();
 
     private static InlineRun QuarantineRun(
         InlineRun run,
-        IReadOnlyMerdPluginRegistry plugins,
+        IReadOnlyPluginRegistry plugins,
         PluginQuarantineAccumulator quarantine,
         IErrorHandler? errors)
     {
@@ -186,7 +186,7 @@ public sealed class PluginAwareProjectRepository(
                 ? null
                 : NormalizeReason(string.Join(Environment.NewLine, result.Issues));
         }
-        catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
+        catch (Exception exception) when (PluginExceptionPolicy.IsRecoverable(exception))
         {
             return NormalizeReason($"Plug-in validation failed: {exception.Message}");
         }
@@ -262,8 +262,8 @@ internal sealed class PluginQuarantineAccumulator
 
 public static class PluginContentMigration
 {
-    public static MerdProject Apply(
-        MerdProject project, IReadOnlyMerdPluginRegistry plugins,
+    public static DocumentProject Apply(
+        DocumentProject project, IReadOnlyPluginRegistry plugins,
         Action<Exception, string>? reportError = null)
     {
         ArgumentNullException.ThrowIfNull(project);
@@ -280,7 +280,7 @@ public static class PluginContentMigration
     }
 
     private static PluginDocumentState MigrateState(
-        PluginDocumentState state, IReadOnlyMerdPluginRegistry plugins,
+        PluginDocumentState state, IReadOnlyPluginRegistry plugins,
         PluginQuarantineAccumulator quarantine, Action<Exception, string>? reportError)
     {
         if (!plugins.TryGetDocumentState(state.PluginId, state.TypeId, out var registration)
@@ -300,7 +300,7 @@ public static class PluginContentMigration
             }
             return state.WithPayload(PluginPayload.FromJsonObject(current), version);
         }
-        catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
+        catch (Exception exception) when (PluginExceptionPolicy.IsRecoverable(exception))
         {
             PluginAwareProjectRepository.AddQuarantine(
                 quarantine, PluginQuarantineScope.DocumentState, null,
@@ -312,7 +312,7 @@ public static class PluginContentMigration
     }
 
     private static DocumentNode MigrateNode(
-        DocumentNode node, IReadOnlyMerdPluginRegistry plugins,
+        DocumentNode node, IReadOnlyPluginRegistry plugins,
         PluginQuarantineAccumulator quarantine, Action<Exception, string>? reportError)
         => node.WithTree(
             node.Children.Select(child => MigrateNode(child, plugins, quarantine, reportError)),
@@ -320,7 +320,7 @@ public static class PluginContentMigration
                 block => MigrateBlock(block, plugins, quarantine, reportError))));
 
     private static DocumentBlock MigrateBlock(
-        DocumentBlock block, IReadOnlyMerdPluginRegistry plugins,
+        DocumentBlock block, IReadOnlyPluginRegistry plugins,
         PluginQuarantineAccumulator quarantine, Action<Exception, string>? reportError)
         => block switch
         {
@@ -332,7 +332,7 @@ public static class PluginContentMigration
         };
 
     private static ImmutableArray<InlineRun> MigrateRuns(
-        ImmutableArray<InlineRun> runs, IReadOnlyMerdPluginRegistry plugins,
+        ImmutableArray<InlineRun> runs, IReadOnlyPluginRegistry plugins,
         PluginQuarantineAccumulator quarantine, Action<Exception, string>? reportError)
         => runs.Select(run => run.PluginContent is null
             ? run
@@ -340,7 +340,7 @@ public static class PluginContentMigration
             .ToImmutableArray();
 
     private static PluginBlock MigratePluginBlock(
-        PluginBlock block, IReadOnlyMerdPluginRegistry plugins,
+        PluginBlock block, IReadOnlyPluginRegistry plugins,
         PluginQuarantineAccumulator quarantine, Action<Exception, string>? reportError)
     {
         if (!plugins.TryGetDocumentBlock(block.PluginId, block.TypeId, out var registration) || registration is null
@@ -355,7 +355,7 @@ public static class PluginContentMigration
             return block.WithPayload(
                 PluginPayload.FromJsonObject(migrated), registration.Contribution.CurrentSchemaVersion);
         }
-        catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
+        catch (Exception exception) when (PluginExceptionPolicy.IsRecoverable(exception))
         {
             PluginAwareProjectRepository.AddQuarantine(
                 quarantine, PluginQuarantineScope.Block, block.Id,
@@ -368,7 +368,7 @@ public static class PluginContentMigration
 
     private static PluginInlineContent MigrateInline(
         Guid contentId,
-        PluginInlineContent content, IReadOnlyMerdPluginRegistry plugins,
+        PluginInlineContent content, IReadOnlyPluginRegistry plugins,
         PluginQuarantineAccumulator quarantine, Action<Exception, string>? reportError)
     {
         if (!plugins.TryGetInlineContent(content.PluginId, content.TypeId, out var registration) || registration is null
@@ -383,7 +383,7 @@ public static class PluginContentMigration
             return content.WithPayload(
                 PluginPayload.FromJsonObject(migrated), registration.Contribution.CurrentSchemaVersion);
         }
-        catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
+        catch (Exception exception) when (PluginExceptionPolicy.IsRecoverable(exception))
         {
             PluginAwareProjectRepository.AddQuarantine(
                 quarantine, PluginQuarantineScope.Inline, contentId,

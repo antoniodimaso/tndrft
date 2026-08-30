@@ -21,7 +21,7 @@ public sealed class DocumentRecoveryCoverageTests
             await File.WriteAllTextAsync(valid, "valid");
             File.SetLastWriteTimeUtc(valid, DateTime.UtcNow.AddMinutes(-1));
             File.SetLastWriteTimeUtc(corrupt, DateTime.UtcNow);
-            var expected = MerdProject.CreateNew("Recovered");
+            var expected = DocumentProject.CreateNew("Recovered");
             var repository = new Repository(path =>
                 path == corrupt ? throw new InvalidDataException("corrupt") : expected);
             var errors = new Errors();
@@ -53,10 +53,10 @@ public sealed class DocumentRecoveryCoverageTests
                 await File.WriteAllTextAsync(old, "old");
                 File.SetLastWriteTimeUtc(old, new DateTime(2020, 1, 1).AddMinutes(index));
             }
-            var repository = new Repository(_ => MerdProject.CreateNew());
+            var repository = new Repository(_ => DocumentProject.CreateNew());
             var service = new DocumentRecoveryService(
                 repository, paths, clock: new Clock(new DateTimeOffset(2026, 8, 20, 0, 0, 0, TimeSpan.Zero)));
-            var active = MerdProject.CreateNew("Active");
+            var active = DocumentProject.CreateNew("Active");
 
             await service.SaveAsync(active);
 
@@ -84,13 +84,13 @@ public sealed class DocumentRecoveryCoverageTests
         return root;
     }
 
-    private sealed class Repository(Func<string, MerdProject> load) : IProjectRepository
+    private sealed class Repository(Func<string, DocumentProject> load) : IProjectRepository
     {
-        public Task<MerdProject> LoadAsync(string path, CancellationToken cancellationToken = default)
+        public Task<DocumentProject> LoadAsync(string path, CancellationToken cancellationToken = default)
             => Task.FromResult(load(path));
 
         public async Task<ProjectSaveResult> SaveAsync(
-            string path, MerdProject project, CancellationToken cancellationToken = default)
+            string path, DocumentProject project, CancellationToken cancellationToken = default)
         {
             await File.WriteAllTextAsync(path, "recovery", cancellationToken);
             return new ProjectSaveResult(project);

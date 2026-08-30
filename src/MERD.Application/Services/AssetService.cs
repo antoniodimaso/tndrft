@@ -115,7 +115,7 @@ public sealed class AssetService(
     {
         public DocumentChangeSet Changes => DocumentChangeSet.ForAsset(asset.Id);
 
-        public DocumentCommandResult<ProjectAsset> Execute(MERD.Domain.MerdProject project)
+        public DocumentCommandResult<ProjectAsset> Execute(MERD.Domain.DocumentProject project)
             => DocumentCommandResult.Success(project.AddAsset(asset), asset);
     }
 }

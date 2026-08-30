@@ -29,7 +29,7 @@ public sealed class ImportExportCoordinator(
             .OrderBy(extension => extension, StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
-    public async Task<OperationResult<MerdProject>> ImportAsync(string path, CancellationToken cancellationToken = default)
+    public async Task<OperationResult<DocumentProject>> ImportAsync(string path, CancellationToken cancellationToken = default)
     {
         var extension = Path.GetExtension(path);
         var importer = _importers.FirstOrDefault(candidate =>
@@ -37,7 +37,7 @@ public sealed class ImportExportCoordinator(
 
         if (importer is null)
         {
-            return OperationResult.Failure<MerdProject>($"Unsupported import format: {extension}.");
+            return OperationResult.Failure<DocumentProject>($"Unsupported import format: {extension}.");
         }
 
         try
@@ -67,7 +67,7 @@ public sealed class ImportExportCoordinator(
         catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
         {
             errors?.Report(exception, $"import document '{Path.GetFileName(path)}'", notifyUser: false);
-            return OperationResult.Failure<MerdProject>("Could not import the document.");
+            return OperationResult.Failure<DocumentProject>("Could not import the document.");
         }
     }
 

@@ -71,14 +71,14 @@ public sealed class ApplicationErrorHandlerTests
 
     private sealed class NoOpMessageService : IMessageService
     {
-        public Task ShowInfoAsync(string message, string title = "MERD") => Task.CompletedTask;
-        public Task ShowErrorAsync(string message, string title = "MERD") => Task.CompletedTask;
-        public Task<bool> ConfirmAsync(string message, string title = "MERD") => Task.FromResult(false);
-        public Task<UnsavedChangesChoice> AskSaveChangesAsync(string message = "Save changes before continuing?", string title = "MERD")
+        public Task ShowInfoAsync(string message, string? title = null) => Task.CompletedTask;
+        public Task ShowErrorAsync(string message, string? title = null) => Task.CompletedTask;
+        public Task<bool> ConfirmAsync(string message, string? title = null) => Task.FromResult(false);
+        public Task<UnsavedChangesChoice> AskSaveChangesAsync(string message = "Save changes before continuing?", string? title = null)
             => Task.FromResult(UnsavedChangesChoice.Cancel);
-        public Task<string?> PromptAsync(string message, string initialValue = "", string title = "MERD")
+        public Task<string?> PromptAsync(string message, string initialValue = "", string? title = null)
             => Task.FromResult<string?>(null);
-        public Task<string?> PromptMultilineAsync(string message, string initialValue = "", string title = "MERD")
+        public Task<string?> PromptMultilineAsync(string message, string initialValue = "", string? title = null)
             => Task.FromResult<string?>(null);
     }
 }

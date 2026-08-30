@@ -5,66 +5,66 @@ using MERD.Extensibility.Contributions;
 
 namespace MERD.Extensibility.Registry;
 
-public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
+public sealed class PluginRegistry : IReadOnlyPluginRegistry
 {
-    private readonly Dictionary<string, RegisteredContribution<MerdCommandContribution>> _commands = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, RegisteredContribution<MerdMenuItemContribution>> _menuItems = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, RegisteredContribution<MerdToolbarItemContribution>> _toolbarItems = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, RegisteredContribution<MerdPanelContribution>> _panels = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, RegisteredContribution<MerdPanelActionContribution>> _panelActions = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, RegisteredContribution<MerdImporterContribution>> _importers = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, RegisteredContribution<MerdExporterContribution>> _exporters = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, RegisteredContribution<MerdMarkdownProjectionContribution>> _markdownProjections = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, RegisteredContribution<MerdPdfProjectionContribution>> _pdfProjections = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, RegisteredContribution<MerdDocumentBlockContribution>> _blocks = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, RegisteredContribution<MerdInlineContentContribution>> _inline = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, RegisteredContribution<MerdInlineMarkContribution>> _inlineMarks = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, RegisteredContribution<MerdDocumentStateContribution>> _states = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, RegisteredContribution<MerdEditorExtensionContribution>> _editorExtensions = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, RegisteredContribution<MerdFileDropContribution>> _fileDropHandlers = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, MerdPluginStatus> _plugins = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RegisteredContribution<HostCommandContribution>> _commands = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RegisteredContribution<HostMenuItemContribution>> _menuItems = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RegisteredContribution<HostToolbarItemContribution>> _toolbarItems = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RegisteredContribution<HostPanelContribution>> _panels = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RegisteredContribution<HostPanelActionContribution>> _panelActions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RegisteredContribution<HostImporterContribution>> _importers = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RegisteredContribution<HostExporterContribution>> _exporters = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RegisteredContribution<MarkdownProjectionContribution>> _markdownProjections = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RegisteredContribution<PdfProjectionContribution>> _pdfProjections = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RegisteredContribution<ProjectDocumentBlockContribution>> _blocks = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RegisteredContribution<HostInlineContentContribution>> _inline = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RegisteredContribution<HostInlineMarkContribution>> _inlineMarks = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RegisteredContribution<ProjectDocumentStateContribution>> _states = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RegisteredContribution<HostEditorExtensionContribution>> _editorExtensions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RegisteredContribution<HostFileDropContribution>> _fileDropHandlers = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, PluginStatus> _plugins = new(StringComparer.Ordinal);
     private readonly HashSet<string> _contributionIds = new(StringComparer.Ordinal);
-    private RegisteredContribution<MerdCommandContribution>[]? _orderedCommands;
-    private RegisteredContribution<MerdMenuItemContribution>[]? _orderedMenuItems;
-    private RegisteredContribution<MerdToolbarItemContribution>[]? _orderedToolbarItems;
-    private RegisteredContribution<MerdPanelContribution>[]? _orderedPanels;
-    private RegisteredContribution<MerdPanelActionContribution>[]? _orderedPanelActions;
-    private RegisteredContribution<MerdImporterContribution>[]? _orderedImporters;
-    private RegisteredContribution<MerdExporterContribution>[]? _orderedExporters;
-    private RegisteredContribution<MerdMarkdownProjectionContribution>[]? _orderedMarkdownProjections;
-    private RegisteredContribution<MerdPdfProjectionContribution>[]? _orderedPdfProjections;
-    private RegisteredContribution<MerdDocumentBlockContribution>[]? _orderedDocumentBlocks;
-    private RegisteredContribution<MerdInlineContentContribution>[]? _orderedInlineContents;
-    private RegisteredContribution<MerdInlineMarkContribution>[]? _orderedInlineMarks;
-    private RegisteredContribution<MerdDocumentStateContribution>[]? _orderedDocumentStates;
-    private RegisteredContribution<MerdEditorExtensionContribution>[]? _orderedEditorExtensions;
-    private RegisteredContribution<MerdFileDropContribution>[]? _orderedFileDropHandlers;
-    private MerdPluginStatus[]? _orderedPlugins;
+    private RegisteredContribution<HostCommandContribution>[]? _orderedCommands;
+    private RegisteredContribution<HostMenuItemContribution>[]? _orderedMenuItems;
+    private RegisteredContribution<HostToolbarItemContribution>[]? _orderedToolbarItems;
+    private RegisteredContribution<HostPanelContribution>[]? _orderedPanels;
+    private RegisteredContribution<HostPanelActionContribution>[]? _orderedPanelActions;
+    private RegisteredContribution<HostImporterContribution>[]? _orderedImporters;
+    private RegisteredContribution<HostExporterContribution>[]? _orderedExporters;
+    private RegisteredContribution<MarkdownProjectionContribution>[]? _orderedMarkdownProjections;
+    private RegisteredContribution<PdfProjectionContribution>[]? _orderedPdfProjections;
+    private RegisteredContribution<ProjectDocumentBlockContribution>[]? _orderedDocumentBlocks;
+    private RegisteredContribution<HostInlineContentContribution>[]? _orderedInlineContents;
+    private RegisteredContribution<HostInlineMarkContribution>[]? _orderedInlineMarks;
+    private RegisteredContribution<ProjectDocumentStateContribution>[]? _orderedDocumentStates;
+    private RegisteredContribution<HostEditorExtensionContribution>[]? _orderedEditorExtensions;
+    private RegisteredContribution<HostFileDropContribution>[]? _orderedFileDropHandlers;
+    private PluginStatus[]? _orderedPlugins;
     private bool _sealed;
 
-    public IReadOnlyList<RegisteredContribution<MerdCommandContribution>> Commands => Ordered(_commands.Values, ref _orderedCommands);
-    public IReadOnlyList<RegisteredContribution<MerdMenuItemContribution>> MenuItems => Ordered(_menuItems.Values, ref _orderedMenuItems);
-    public IReadOnlyList<RegisteredContribution<MerdToolbarItemContribution>> ToolbarItems => Ordered(_toolbarItems.Values, ref _orderedToolbarItems);
-    public IReadOnlyList<RegisteredContribution<MerdPanelContribution>> Panels => Ordered(_panels.Values, ref _orderedPanels);
-    public IReadOnlyList<RegisteredContribution<MerdPanelActionContribution>> PanelActions => Ordered(_panelActions.Values, ref _orderedPanelActions);
-    public IReadOnlyList<RegisteredContribution<MerdImporterContribution>> Importers => Ordered(_importers.Values, ref _orderedImporters);
-    public IReadOnlyList<RegisteredContribution<MerdExporterContribution>> Exporters => Ordered(_exporters.Values, ref _orderedExporters);
-    public IReadOnlyList<RegisteredContribution<MerdMarkdownProjectionContribution>> MarkdownProjections => Ordered(_markdownProjections.Values, ref _orderedMarkdownProjections);
-    public IReadOnlyList<RegisteredContribution<MerdPdfProjectionContribution>> PdfProjections => Ordered(_pdfProjections.Values, ref _orderedPdfProjections);
-    public IReadOnlyList<RegisteredContribution<MerdDocumentBlockContribution>> DocumentBlocks => Ordered(_blocks.Values, ref _orderedDocumentBlocks);
-    public IReadOnlyList<RegisteredContribution<MerdInlineContentContribution>> InlineContents => Ordered(_inline.Values, ref _orderedInlineContents);
-    public IReadOnlyList<RegisteredContribution<MerdInlineMarkContribution>> InlineMarks => Ordered(_inlineMarks.Values, ref _orderedInlineMarks);
-    public IReadOnlyList<RegisteredContribution<MerdDocumentStateContribution>> DocumentStates => Ordered(_states.Values, ref _orderedDocumentStates);
-    public IReadOnlyList<RegisteredContribution<MerdEditorExtensionContribution>> EditorExtensions => Ordered(_editorExtensions.Values, ref _orderedEditorExtensions);
-    public IReadOnlyList<RegisteredContribution<MerdFileDropContribution>> FileDropHandlers => Ordered(_fileDropHandlers.Values, ref _orderedFileDropHandlers);
-    public IReadOnlyList<MerdPluginStatus> Plugins => OrderedPlugins();
+    public IReadOnlyList<RegisteredContribution<HostCommandContribution>> Commands => Ordered(_commands.Values, ref _orderedCommands);
+    public IReadOnlyList<RegisteredContribution<HostMenuItemContribution>> MenuItems => Ordered(_menuItems.Values, ref _orderedMenuItems);
+    public IReadOnlyList<RegisteredContribution<HostToolbarItemContribution>> ToolbarItems => Ordered(_toolbarItems.Values, ref _orderedToolbarItems);
+    public IReadOnlyList<RegisteredContribution<HostPanelContribution>> Panels => Ordered(_panels.Values, ref _orderedPanels);
+    public IReadOnlyList<RegisteredContribution<HostPanelActionContribution>> PanelActions => Ordered(_panelActions.Values, ref _orderedPanelActions);
+    public IReadOnlyList<RegisteredContribution<HostImporterContribution>> Importers => Ordered(_importers.Values, ref _orderedImporters);
+    public IReadOnlyList<RegisteredContribution<HostExporterContribution>> Exporters => Ordered(_exporters.Values, ref _orderedExporters);
+    public IReadOnlyList<RegisteredContribution<MarkdownProjectionContribution>> MarkdownProjections => Ordered(_markdownProjections.Values, ref _orderedMarkdownProjections);
+    public IReadOnlyList<RegisteredContribution<PdfProjectionContribution>> PdfProjections => Ordered(_pdfProjections.Values, ref _orderedPdfProjections);
+    public IReadOnlyList<RegisteredContribution<ProjectDocumentBlockContribution>> DocumentBlocks => Ordered(_blocks.Values, ref _orderedDocumentBlocks);
+    public IReadOnlyList<RegisteredContribution<HostInlineContentContribution>> InlineContents => Ordered(_inline.Values, ref _orderedInlineContents);
+    public IReadOnlyList<RegisteredContribution<HostInlineMarkContribution>> InlineMarks => Ordered(_inlineMarks.Values, ref _orderedInlineMarks);
+    public IReadOnlyList<RegisteredContribution<ProjectDocumentStateContribution>> DocumentStates => Ordered(_states.Values, ref _orderedDocumentStates);
+    public IReadOnlyList<RegisteredContribution<HostEditorExtensionContribution>> EditorExtensions => Ordered(_editorExtensions.Values, ref _orderedEditorExtensions);
+    public IReadOnlyList<RegisteredContribution<HostFileDropContribution>> FileDropHandlers => Ordered(_fileDropHandlers.Values, ref _orderedFileDropHandlers);
+    public IReadOnlyList<PluginStatus> Plugins => OrderedPlugins();
 
     public void Register(
-        MerdPluginMetadata metadata,
-        MerdPluginOrigin origin,
+        PluginMetadata metadata,
+        PluginOrigin origin,
         string packagePath,
         IReadOnlyList<string> capabilities,
-        IMerdContributionProvider provider)
+        IHostContributionProvider provider)
     {
         ArgumentNullException.ThrowIfNull(provider);
         EnsureMutable();
@@ -74,33 +74,33 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
             throw new InvalidOperationException($"Plug-in '{metadata.Id}' is already registered.");
         }
 
-        _plugins.Add(metadata.Id, new MerdPluginStatus(
-            metadata, MerdPluginState.Discovered, origin, packagePath, capabilities));
+        _plugins.Add(metadata.Id, new PluginStatus(
+            metadata, PluginState.Discovered, origin, packagePath, capabilities));
         try
         {
-            provider.RegisterContributions(new ScopedRegistry(this, MerdContributionOwner.FromPlugin(metadata)));
+            provider.RegisterContributions(new ScopedRegistry(this, ContributionOwner.FromPlugin(metadata)));
             ValidateContributions(metadata.Id);
             ValidateDeclaredCapabilities(metadata.Id, capabilities);
             ValidateReferences(metadata.Id);
             ValidateEditorNodeTypes();
             ValidateFileDropExtensions();
-            _plugins[metadata.Id] = new MerdPluginStatus(
-                metadata, MerdPluginState.Active, origin, packagePath, capabilities);
+            _plugins[metadata.Id] = new PluginStatus(
+                metadata, PluginState.Active, origin, packagePath, capabilities);
         }
-        catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
+        catch (Exception exception) when (PluginExceptionPolicy.IsRecoverable(exception))
         {
             RemoveContributions(metadata.Id);
-            _plugins[metadata.Id] = new MerdPluginStatus(
-                metadata, MerdPluginState.Failed, origin, packagePath, capabilities, exception.Message);
+            _plugins[metadata.Id] = new PluginStatus(
+                metadata, PluginState.Failed, origin, packagePath, capabilities, exception.Message);
             throw new InvalidOperationException($"Plug-in '{metadata.Id}' could not be registered.", exception);
         }
     }
 
-    public void RegisterCore(Action<IMerdPluginRegistry> register)
+    public void RegisterCore(Action<IPluginRegistry> register)
     {
         ArgumentNullException.ThrowIfNull(register);
         EnsureMutable();
-        register(new ScopedRegistry(this, MerdContributionOwner.Core));
+        register(new ScopedRegistry(this, ContributionOwner.Core));
         ValidateContributions();
         ValidateReferences();
         ValidateEditorNodeTypes();
@@ -108,8 +108,8 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
     }
 
     public void RecordDisabled(
-        MerdPluginMetadata metadata,
-        MerdPluginOrigin origin,
+        PluginMetadata metadata,
+        PluginOrigin origin,
         string packagePath,
         IReadOnlyList<string> capabilities,
         string diagnostic)
@@ -120,25 +120,25 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
         {
             throw new InvalidOperationException($"Plug-in '{metadata.Id}' is already registered.");
         }
-        _plugins.Add(metadata.Id, new MerdPluginStatus(
-            metadata, MerdPluginState.Disabled, origin, packagePath, capabilities, diagnostic));
+        _plugins.Add(metadata.Id, new PluginStatus(
+            metadata, PluginState.Disabled, origin, packagePath, capabilities, diagnostic));
     }
 
     public void RecordUnavailable(
-        MerdPluginMetadata metadata,
-        MerdPluginState state,
-        MerdPluginOrigin origin,
+        PluginMetadata metadata,
+        PluginState state,
+        PluginOrigin origin,
         string packagePath,
         IReadOnlyList<string> capabilities,
         string diagnostic)
     {
         EnsureMutable();
-        if (state is not (MerdPluginState.Failed or MerdPluginState.Incompatible))
+        if (state is not (PluginState.Failed or PluginState.Incompatible))
         {
             throw new ArgumentOutOfRangeException(nameof(state));
         }
         metadata.Validate();
-        if (!_plugins.TryAdd(metadata.Id, new MerdPluginStatus(
+        if (!_plugins.TryAdd(metadata.Id, new PluginStatus(
                 metadata, state, origin, packagePath, capabilities, diagnostic)))
         {
             throw new InvalidOperationException($"Plug-in '{metadata.Id}' is already registered.");
@@ -150,7 +150,7 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
         EnsureMutable();
         if (!_plugins.TryGetValue(pluginId, out var status)) return;
         RemoveContributions(pluginId);
-        _plugins[pluginId] = status with { State = MerdPluginState.Failed, Diagnostic = diagnostic };
+        _plugins[pluginId] = status with { State = PluginState.Failed, Diagnostic = diagnostic };
     }
 
     public void Seal()
@@ -162,19 +162,19 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
         _sealed = true;
     }
 
-    public bool TryGetCommand(string id, out RegisteredContribution<MerdCommandContribution>? command)
+    public bool TryGetCommand(string id, out RegisteredContribution<HostCommandContribution>? command)
         => _commands.TryGetValue(id, out command);
 
-    public bool TryGetDocumentBlock(string pluginId, string typeId, out RegisteredContribution<MerdDocumentBlockContribution>? contribution)
+    public bool TryGetDocumentBlock(string pluginId, string typeId, out RegisteredContribution<ProjectDocumentBlockContribution>? contribution)
         => _blocks.TryGetValue(ContentKey(pluginId, typeId), out contribution);
 
-    public bool TryGetInlineContent(string pluginId, string typeId, out RegisteredContribution<MerdInlineContentContribution>? contribution)
+    public bool TryGetInlineContent(string pluginId, string typeId, out RegisteredContribution<HostInlineContentContribution>? contribution)
         => _inline.TryGetValue(ContentKey(pluginId, typeId), out contribution);
 
-    public bool TryGetInlineMark(string pluginId, string typeId, out RegisteredContribution<MerdInlineMarkContribution>? contribution)
+    public bool TryGetInlineMark(string pluginId, string typeId, out RegisteredContribution<HostInlineMarkContribution>? contribution)
         => _inlineMarks.TryGetValue(ContentKey(pluginId, typeId), out contribution);
 
-    public bool TryGetDocumentState(string pluginId, string typeId, out RegisteredContribution<MerdDocumentStateContribution>? contribution)
+    public bool TryGetDocumentState(string pluginId, string typeId, out RegisteredContribution<ProjectDocumentStateContribution>? contribution)
         => _states.TryGetValue(ContentKey(pluginId, typeId), out contribution);
 
     public string CreateDiagnosticSnapshot()
@@ -213,7 +213,7 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
     }
 
     private static void AppendContributions<T>(StringBuilder builder, string label, IReadOnlyList<RegisteredContribution<T>> values)
-        where T : MerdContribution
+        where T : HostContribution
     {
         builder.Append(label).Append(':');
         foreach (var value in values)
@@ -236,7 +236,7 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
         foreach (var item in _menuItems.Values.Where(item => Included(item.Owner.Id)))
         {
             RequireIdentifier(item.Contribution.MenuId, item.Contribution.Id, "menu");
-            if (!MerdMenuSlots.IsKnown(item.Contribution.MenuId))
+            if (!HostMenuSlots.IsKnown(item.Contribution.MenuId))
             {
                 throw new InvalidDataException($"Menu item '{item.Contribution.Id}' uses unknown menu slot '{item.Contribution.MenuId}'.");
             }
@@ -391,11 +391,11 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
 
         return;
 
-        bool IsOwned<T>(RegisteredContribution<T> contribution) where T : MerdContribution
+        bool IsOwned<T>(RegisteredContribution<T> contribution) where T : HostContribution
             => string.Equals(contribution.Owner.Id, pluginId, StringComparison.Ordinal);
 
         void RequireCapability<T>(IEnumerable<RegisteredContribution<T>> contributions, string capability)
-            where T : MerdContribution
+            where T : HostContribution
         {
             if (contributions.Any(IsOwned) && !declared.Contains(capability))
             {
@@ -422,9 +422,9 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
         }
     }
 
-    private static void ValidateStateContribution(MerdDocumentStateContribution contribution)
+    private static void ValidateStateContribution(ProjectDocumentStateContribution contribution)
     {
-        if (!MerdIdentifiers.IsValid(contribution.TypeId)
+        if (!ExternalIdentifierPolicy.IsValid(contribution.TypeId)
             || contribution.MinimumReadableSchemaVersion < 1
             || contribution.CurrentSchemaVersion < contribution.MinimumReadableSchemaVersion)
         {
@@ -452,7 +452,7 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
         string id,
         int minimumReadableSchemaVersion,
         int currentSchemaVersion,
-        IReadOnlyList<MerdJsonMigrationStep>? migrations)
+        IReadOnlyList<HostJsonMigrationStep>? migrations)
     {
         if (minimumReadableSchemaVersion < 1 || currentSchemaVersion < minimumReadableSchemaVersion)
             throw new InvalidDataException($"Contribution '{id}' has an invalid schema range.");
@@ -471,7 +471,7 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
 
     private static void RequireIdentifier(string value, string ownerId, string label)
     {
-        if (!MerdIdentifiers.IsValid(value))
+        if (!ExternalIdentifierPolicy.IsValid(value))
         {
             throw new InvalidDataException($"Contribution '{ownerId}' has an invalid {label} identifier '{value}'.");
         }
@@ -614,7 +614,7 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
         Dictionary<string, RegisteredContribution<T>> dictionary,
         string pluginId,
         HashSet<string> contributionIds)
-        where T : MerdContribution
+        where T : HostContribution
     {
         foreach (var pair in dictionary.Where(pair => pair.Value.Owner.Id == pluginId).ToArray())
         {
@@ -623,8 +623,8 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
         }
     }
 
-    private void Add<T>(Dictionary<string, RegisteredContribution<T>> target, MerdContributionOwner owner, T contribution, string kind, string? key = null)
-        where T : MerdContribution
+    private void Add<T>(Dictionary<string, RegisteredContribution<T>> target, ContributionOwner owner, T contribution, string kind, string? key = null)
+        where T : HostContribution
     {
         EnsureMutable();
         contribution.Validate(kind);
@@ -654,7 +654,7 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
     private static RegisteredContribution<T>[] Ordered<T>(
         IEnumerable<RegisteredContribution<T>> values,
         ref RegisteredContribution<T>[]? cache)
-        where T : MerdContribution
+        where T : HostContribution
     {
         if (cache is not null) return cache;
 
@@ -665,7 +665,7 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
         return ordered;
     }
 
-    private MerdPluginStatus[] OrderedPlugins()
+    private PluginStatus[] OrderedPlugins()
     {
         if (_orderedPlugins is not null) return _orderedPlugins;
 
@@ -698,45 +698,45 @@ public sealed class MerdPluginRegistry : IReadOnlyMerdPluginRegistry
 
     private static string ContentKey(string pluginId, string typeId) => $"{pluginId}:{typeId}";
 
-    private sealed class ScopedRegistry(MerdPluginRegistry owner, MerdContributionOwner metadata) : IMerdPluginRegistry
+    private sealed class ScopedRegistry(PluginRegistry owner, ContributionOwner metadata) : IPluginRegistry
     {
-        public void AddCommand(MerdCommandContribution contribution) => owner.Add(owner._commands, metadata, contribution, "command");
-        public void AddMenuItem(MerdMenuItemContribution contribution) => owner.Add(owner._menuItems, metadata, contribution, "menu item");
-        public void AddToolbarItem(MerdToolbarItemContribution contribution) => owner.Add(owner._toolbarItems, metadata, contribution, "toolbar item");
-        public void AddPanel(MerdPanelContribution contribution) => owner.Add(owner._panels, metadata, contribution, "panel");
-        public void AddPanelAction(MerdPanelActionContribution contribution) => owner.Add(owner._panelActions, metadata, contribution, "panel action");
-        public void AddImporter(MerdImporterContribution contribution) => owner.Add(owner._importers, metadata, contribution, "importer");
-        public void AddExporter(MerdExporterContribution contribution) => owner.Add(owner._exporters, metadata, contribution, "exporter");
-        public void AddMarkdownProjection(MerdMarkdownProjectionContribution contribution)
+        public void AddCommand(HostCommandContribution contribution) => owner.Add(owner._commands, metadata, contribution, "command");
+        public void AddMenuItem(HostMenuItemContribution contribution) => owner.Add(owner._menuItems, metadata, contribution, "menu item");
+        public void AddToolbarItem(HostToolbarItemContribution contribution) => owner.Add(owner._toolbarItems, metadata, contribution, "toolbar item");
+        public void AddPanel(HostPanelContribution contribution) => owner.Add(owner._panels, metadata, contribution, "panel");
+        public void AddPanelAction(HostPanelActionContribution contribution) => owner.Add(owner._panelActions, metadata, contribution, "panel action");
+        public void AddImporter(HostImporterContribution contribution) => owner.Add(owner._importers, metadata, contribution, "importer");
+        public void AddExporter(HostExporterContribution contribution) => owner.Add(owner._exporters, metadata, contribution, "exporter");
+        public void AddMarkdownProjection(MarkdownProjectionContribution contribution)
             => owner.Add(owner._markdownProjections, metadata, contribution, "markdown projection");
-        public void AddPdfProjection(MerdPdfProjectionContribution contribution)
+        public void AddPdfProjection(PdfProjectionContribution contribution)
             => owner.Add(owner._pdfProjections, metadata, contribution, "pdf projection");
-        public void AddDocumentBlock(MerdDocumentBlockContribution contribution)
+        public void AddDocumentBlock(ProjectDocumentBlockContribution contribution)
         {
             ValidateContentType(contribution.TypeId, contribution.CurrentSchemaVersion);
             owner.Add(owner._blocks, metadata, contribution, "document block", ContentKey(metadata.Id, contribution.TypeId));
         }
-        public void AddInlineContent(MerdInlineContentContribution contribution)
+        public void AddInlineContent(HostInlineContentContribution contribution)
         {
             ValidateContentType(contribution.TypeId, contribution.CurrentSchemaVersion);
             owner.Add(owner._inline, metadata, contribution, "inline content", ContentKey(metadata.Id, contribution.TypeId));
         }
-        public void AddInlineMark(MerdInlineMarkContribution contribution)
+        public void AddInlineMark(HostInlineMarkContribution contribution)
         {
             ValidateContentType(contribution.TypeId, contribution.CurrentSchemaVersion);
             owner.Add(owner._inlineMarks, metadata, contribution with { PluginId = metadata.Id }, "inline mark", ContentKey(metadata.Id, contribution.TypeId));
         }
-        public void AddDocumentState(MerdDocumentStateContribution contribution)
+        public void AddDocumentState(ProjectDocumentStateContribution contribution)
         {
             ValidateContentType(contribution.TypeId, contribution.CurrentSchemaVersion);
             owner.Add(owner._states, metadata, contribution, "document state", ContentKey(metadata.Id, contribution.TypeId));
         }
-        public void AddEditorExtension(MerdEditorExtensionContribution contribution) => owner.Add(owner._editorExtensions, metadata, contribution, "editor extension");
-        public void AddFileDropHandler(MerdFileDropContribution contribution) => owner.Add(owner._fileDropHandlers, metadata, contribution, "file-drop handler");
+        public void AddEditorExtension(HostEditorExtensionContribution contribution) => owner.Add(owner._editorExtensions, metadata, contribution, "editor extension");
+        public void AddFileDropHandler(HostFileDropContribution contribution) => owner.Add(owner._fileDropHandlers, metadata, contribution, "file-drop handler");
 
         private static void ValidateContentType(string typeId, int schemaVersion)
         {
-            if (!MerdIdentifiers.IsValid(typeId))
+            if (!ExternalIdentifierPolicy.IsValid(typeId))
             {
                 throw new InvalidDataException($"Invalid content type identifier '{typeId}'.");
             }

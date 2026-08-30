@@ -8,8 +8,8 @@ namespace MERD.Infrastructure.Storage;
 
 internal static class PersistenceProjectV10Mapper
 {
-    public static MerdDocument ToDomain(PersistenceProjectV10 source)
-        => MerdDocument.Rehydrate(
+    public static ProjectDocument ToDomain(PersistenceProjectV10 source)
+        => ProjectDocument.Rehydrate(
             source.Id,
             source.Title,
             source.CreatedUtc,
@@ -26,7 +26,7 @@ internal static class PersistenceProjectV10Mapper
             source.Nodes.Select(ToDomain),
             ToPayload(source.ExtensionData));
 
-    public static PersistenceProjectV10 FromDomain(MerdDocument source) => new()
+    public static PersistenceProjectV10 FromDomain(ProjectDocument source) => new()
     {
         Id = source.Id,
         Title = source.Title,

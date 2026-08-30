@@ -13,8 +13,8 @@ public sealed class MainWindowDocumentWorkflow(
     IMessageService messages,
     IDocumentStateCoordinator stateCoordinator,
     DocumentClosePipeline closePipeline,
-    IMerdWorkspaceNavigator navigator,
-    IMerdFileDropRouter fileDrops)
+    IWorkspaceNavigator navigator,
+    IFileDropRouter fileDrops)
 {
     public bool IsBusy { get; private set; }
     public string StatusText { get; private set; } = "Ready";

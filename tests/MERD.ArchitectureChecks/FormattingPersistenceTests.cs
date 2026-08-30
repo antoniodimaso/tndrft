@@ -27,7 +27,7 @@ public sealed class FormattingPersistenceTests
         };
         var page = MERD.Domain.Documents.PageContent.Create(
             roles.Select(role => ParagraphBlock.FromText(role.ToString(), role)));
-        var mapper = new TiptapDocumentMapper(new MerdPluginRegistry());
+        var mapper = new TiptapDocumentMapper(new PluginRegistry());
 
         var document = mapper.ToTiptapDocument(page);
         var nodes = Assert.IsType<JsonArray>(document["content"]);
@@ -63,7 +63,7 @@ public sealed class FormattingPersistenceTests
             ParagraphRole.Heading2,
             ParagraphStyle.Create(ParagraphAlignment.Right),
             [InlineRun.FromText("Custom", custom)]);
-        var mapper = new TiptapDocumentMapper(new MerdPluginRegistry());
+        var mapper = new TiptapDocumentMapper(new PluginRegistry());
         var editorNode = mapper.ToNode(paragraph);
         var text = Assert.IsType<JsonObject>(Assert.IsType<JsonArray>(editorNode["content"])[0]);
         var marks = Assert.IsType<JsonArray>(text["marks"]);
@@ -86,7 +86,7 @@ public sealed class FormattingPersistenceTests
         var path = Path.Combine(Path.GetTempPath(), $"merd-formatting-{Guid.NewGuid():N}.merd");
         try
         {
-            var repository = new MerdPackageRepository();
+            var repository = new ProjectPackageRepository();
             await repository.SaveAsync(path, session.CreatePersistenceProjection());
             var loaded = await repository.LoadAsync(path);
             var loadedParagraph = Assert.IsType<ParagraphBlock>(

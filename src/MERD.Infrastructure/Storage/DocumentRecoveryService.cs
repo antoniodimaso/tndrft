@@ -15,7 +15,7 @@ public sealed class DocumentRecoveryService(
     private const long MaximumRecoveryBytes = 1024L * 1024L * 1024L;
     private readonly IClock _clock = clock ?? new SystemClock();
 
-    public async Task SaveAsync(MerdProject project, CancellationToken cancellationToken = default)
+    public async Task SaveAsync(DocumentProject project, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(project);
         Directory.CreateDirectory(paths.RecoveryDirectory);

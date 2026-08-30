@@ -14,10 +14,10 @@ public sealed class FileDropRouterCoverageTests
     public async Task RouterMatchesCaseInsensitivelyAndReportsRecoverablePluginFailures()
     {
         var handled = new List<string>();
-        var registry = new MerdPluginRegistry();
+        var registry = new PluginRegistry();
         registry.Register(
-            new MerdPluginMetadata("test.drop", "Drop", "tests", new Version(1, 0)),
-            MerdPluginOrigin.Native,
+            new PluginMetadata("test.drop", "Drop", "tests", new Version(1, 0)),
+            PluginOrigin.Native,
             "test",
             ["file-drop"],
             new Provider((path, _) =>
@@ -28,7 +28,7 @@ public sealed class FileDropRouterCoverageTests
                 return ValueTask.CompletedTask;
             }));
         var errors = new RecordingErrors();
-        var router = new MerdFileDropRouter(registry, errors);
+        var router = new PluginFileDropRouter(registry, errors);
 
         Assert.False(router.CanHandle("README"));
         Assert.False(await router.HandleAsync("file.txt"));
@@ -40,10 +40,10 @@ public sealed class FileDropRouterCoverageTests
     }
 
     private sealed class Provider(
-        Func<string, CancellationToken, ValueTask> handle) : IMerdContributionProvider
+        Func<string, CancellationToken, ValueTask> handle) : IHostContributionProvider
     {
-        public void RegisterContributions(IMerdPluginRegistry registry)
-            => registry.AddFileDropHandler(new MerdFileDropContribution(
+        public void RegisterContributions(IPluginRegistry registry)
+            => registry.AddFileDropHandler(new HostFileDropContribution(
                 "test.drop.handler", [".drop"], handle));
     }
 

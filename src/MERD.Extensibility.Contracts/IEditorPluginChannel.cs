@@ -2,15 +2,15 @@ using System.Text.Json.Nodes;
 
 namespace MERD.Extensibility.Contracts;
 
-public interface IMerdEditorPluginChannel
+public interface IEditorPluginChannel
 {
     bool IsAttached { get; }
-    event EventHandler<MerdEditorPluginMessageEventArgs>? MessageReceived;
+    event EventHandler<EditorPluginMessageEventArgs>? MessageReceived;
 
     void Send(string pluginId, string messageType, JsonNode? payload = null, int contractVersion = 1);
 }
 
-public sealed class MerdEditorPluginMessageEventArgs(
+public sealed class EditorPluginMessageEventArgs(
     string pluginId,
     string messageType,
     JsonNode? payload,

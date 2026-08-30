@@ -2,9 +2,9 @@ using System.Collections.Immutable;
 
 namespace MERD.Domain.Documents;
 
-public sealed record MerdDocument
+public sealed record ProjectDocument
 {
-    internal MerdDocument() { }
+    internal ProjectDocument() { }
 
     public Guid Id { get; internal init; } = Guid.NewGuid();
     public string Title { get; internal init; } = "Untitled document";
@@ -17,14 +17,14 @@ public sealed record MerdDocument
     public ImmutableArray<DocumentNode> Nodes { get; internal init; } = [];
     public PluginPayload? ExtensionData { get; internal init; }
 
-    public static MerdDocument CreateNew(string title = "Untitled document")
+    public static ProjectDocument CreateNew(string title = "Untitled document")
     {
         var page = DocumentNode.PageNode("Page 1");
         var chapter = DocumentNode.Chapter("Chapter 1") with { Children = [page] };
-        return new MerdDocument { Title = title, Nodes = [chapter] };
+        return new ProjectDocument { Title = title, Nodes = [chapter] };
     }
 
-    public static MerdDocument Rehydrate(
+    public static ProjectDocument Rehydrate(
         Guid id,
         string title,
         DateTimeOffset createdUtc,
@@ -39,7 +39,7 @@ public sealed record MerdDocument
         if (id == Guid.Empty) throw new InvalidDataException("The document identifier cannot be empty.");
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         ArgumentNullException.ThrowIfNull(settings);
-        return new MerdDocument
+        return new ProjectDocument
         {
             Id = id,
             Title = title,
@@ -54,13 +54,13 @@ public sealed record MerdDocument
         };
     }
 
-    public MerdDocument WithNodes(IEnumerable<DocumentNode> nodes)
+    public ProjectDocument WithNodes(IEnumerable<DocumentNode> nodes)
         => this with { Nodes = nodes.ToImmutableArray() };
-    public MerdDocument WithPluginStates(IEnumerable<PluginDocumentState> states)
+    public ProjectDocument WithPluginStates(IEnumerable<PluginDocumentState> states)
         => this with { PluginStates = states.ToImmutableArray() };
-    public MerdDocument WithPluginQuarantine(IEnumerable<PluginQuarantineEntry> entries)
+    public ProjectDocument WithPluginQuarantine(IEnumerable<PluginQuarantineEntry> entries)
         => this with { PluginQuarantine = entries.ToImmutableArray() };
-    public MerdDocument WithPluginContent(
+    public ProjectDocument WithPluginContent(
         IEnumerable<PluginDocumentState> states,
         IEnumerable<DocumentNode> nodes,
         IEnumerable<PluginQuarantineEntry> quarantine)
@@ -70,11 +70,11 @@ public sealed record MerdDocument
             Nodes = nodes.ToImmutableArray(),
             PluginQuarantine = quarantine.ToImmutableArray()
         };
-    public MerdDocument WithLastActivePage(Guid? pageNodeId)
+    public ProjectDocument WithLastActivePage(Guid? pageNodeId)
         => this with { LastActivePageNodeId = pageNodeId };
-    public MerdDocument WithTimestamps(DateTimeOffset createdUtc, DateTimeOffset modifiedUtc)
+    public ProjectDocument WithTimestamps(DateTimeOffset createdUtc, DateTimeOffset modifiedUtc)
         => this with { CreatedUtc = createdUtc, ModifiedUtc = modifiedUtc };
-    public MerdDocument WithModifiedUtc(DateTimeOffset modifiedUtc)
+    public ProjectDocument WithModifiedUtc(DateTimeOffset modifiedUtc)
         => this with { ModifiedUtc = modifiedUtc };
 
     public IEnumerable<DocumentNode> Traverse()

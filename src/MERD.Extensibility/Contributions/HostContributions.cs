@@ -10,7 +10,7 @@ using MERD.Kernel;
 
 namespace MERD.Extensibility.Contributions;
 
-public static class MerdMenuSlots
+public static class HostMenuSlots
 {
     public const string File = "file";
     public const string Edit = "edit";
@@ -21,40 +21,40 @@ public static class MerdMenuSlots
     public static bool IsKnown(string value) => value is File or Edit or Insert or View or Plugins;
 }
 
-public static class MerdToolbarGroups
+public static class HostToolbarGroups
 {
     public const string Insert = "insert";
 }
 
-public abstract record MerdContribution(string Id, int Order = 0)
+public abstract record HostContribution(string Id, int Order = 0)
 {
     public void Validate(string kind)
     {
-        if (!MerdIdentifiers.IsValid(Id))
+        if (!ExternalIdentifierPolicy.IsValid(Id))
         {
             throw new InvalidDataException($"Invalid {kind} identifier '{Id}'.");
         }
     }
 }
 
-public sealed record MerdCommandContribution(
+public sealed record HostCommandContribution(
     string Id,
     string Title,
     Func<CancellationToken, ValueTask> ExecuteAsync,
     Func<bool>? CanExecute = null,
     int Order = 0,
-    Func<bool>? IsVisible = null) : MerdContribution(Id, Order);
+    Func<bool>? IsVisible = null) : HostContribution(Id, Order);
 
-public sealed record MerdMenuItemContribution(
+public sealed record HostMenuItemContribution(
     string Id,
     string MenuId,
     string Label,
     string CommandId,
     int Order = 0,
     string? Shortcut = null,
-    bool BeginGroup = false) : MerdContribution(Id, Order);
+    bool BeginGroup = false) : HostContribution(Id, Order);
 
-public sealed record MerdToolbarItemContribution(
+public sealed record HostToolbarItemContribution(
     string Id,
     string GroupId,
     string CommandId,
@@ -62,43 +62,43 @@ public sealed record MerdToolbarItemContribution(
     int Order = 0,
     string? Icon = null,
     string? Text = null,
-    bool BeginGroup = false) : MerdContribution(Id, Order);
+    bool BeginGroup = false) : HostContribution(Id, Order);
 
-public enum MerdPanelPlacement { Left, Top, Right, Bottom, Hidden }
+public enum HostPanelPlacement { Left, Top, Right, Bottom, Hidden }
 
-public sealed record MerdPanelContribution(
+public sealed record HostPanelContribution(
     string Id,
     string Title,
-    MerdPanelPlacement DefaultPlacement,
+    HostPanelPlacement DefaultPlacement,
     double DefaultSize,
-    int Order = 0) : MerdContribution(Id, Order);
+    int Order = 0) : HostContribution(Id, Order);
 
-public sealed record MerdPanelActionContribution(
+public sealed record HostPanelActionContribution(
     string Id,
     string PanelId,
     string Label,
     string CommandId,
     int Order = 0,
-    bool BeginGroup = false) : MerdContribution(Id, Order);
+    bool BeginGroup = false) : HostContribution(Id, Order);
 
-public sealed record MerdImporterContribution(
+public sealed record HostImporterContribution(
     string Id,
     string Title,
     Func<IDocumentImporter> CreateImporter,
-    int Order = 0) : MerdContribution(Id, Order);
+    int Order = 0) : HostContribution(Id, Order);
 
-public sealed record MerdExporterContribution(
+public sealed record HostExporterContribution(
     string Id,
     string Title,
     string DefaultExtension,
     Func<IDocumentExporter> CreateExporter,
-    int Order = 0) : MerdContribution(Id, Order);
+    int Order = 0) : HostContribution(Id, Order);
 
 
 
 
 
-public sealed record MerdDocumentBlockContribution(
+public sealed record ProjectDocumentBlockContribution(
     string Id,
     string TypeId,
     int CurrentSchemaVersion,
@@ -108,16 +108,16 @@ public sealed record MerdDocumentBlockContribution(
     int Order = 0,
     int MinimumReadableSchemaVersion = 1,
     Func<int, JsonObject, JsonObject>? Migrate = null,
-    Func<PluginBlock, IMerdEditorMappingContext, JsonObject>? ToEditorNodeWithContext = null,
-    Func<JsonObject, IMerdEditorMappingContext, PluginBlock>? FromEditorNodeWithContext = null,
+    Func<PluginBlock, IEditorMappingContext, JsonObject>? ToEditorNodeWithContext = null,
+    Func<JsonObject, IEditorMappingContext, PluginBlock>? FromEditorNodeWithContext = null,
     Func<PluginBlock, PluginValidationResult>? ValidateContent = null,
-    Func<PluginBlock, string?>? SearchText = null) : MerdContribution(Id, Order);
+    Func<PluginBlock, string?>? SearchText = null) : HostContribution(Id, Order);
 
 
 
 
 
-public sealed record MerdInlineContentContribution(
+public sealed record HostInlineContentContribution(
     string Id,
     string TypeId,
     int CurrentSchemaVersion,
@@ -127,12 +127,12 @@ public sealed record MerdInlineContentContribution(
     int Order = 0,
     int MinimumReadableSchemaVersion = 1,
     Func<int, JsonObject, JsonObject>? Migrate = null,
-    Func<PluginInlineContent, IMerdEditorMappingContext, JsonObject>? ToEditorNodeWithContext = null,
-    Func<JsonObject, IMerdEditorMappingContext, PluginInlineContent>? FromEditorNodeWithContext = null,
+    Func<PluginInlineContent, IEditorMappingContext, JsonObject>? ToEditorNodeWithContext = null,
+    Func<JsonObject, IEditorMappingContext, PluginInlineContent>? FromEditorNodeWithContext = null,
     Func<PluginInlineContent, PluginValidationResult>? ValidateContent = null,
-    Func<PluginInlineContent, string?>? SearchText = null) : MerdContribution(Id, Order);
+    Func<PluginInlineContent, string?>? SearchText = null) : HostContribution(Id, Order);
 
-public sealed record MerdInlineMarkContribution(
+public sealed record HostInlineMarkContribution(
     string Id,
     string PluginId,
     string TypeId,
@@ -141,52 +141,52 @@ public sealed record MerdInlineMarkContribution(
     Func<int, JsonObject, JsonObject>? Migrate = null,
     Func<PluginInlineMark, PluginValidationResult>? ValidateMark = null,
     int Order = 0,
-    string EditorMarkType = "pluginMark") : MerdContribution(Id, Order);
+    string EditorMarkType = "pluginMark") : HostContribution(Id, Order);
 
-public sealed record MerdMarkdownProjectionContribution(
+public sealed record MarkdownProjectionContribution(
     string Id,
     string PluginId,
     string TypeId,
-    MerdMarkdownProjection Projection,
-    int Order = 0) : MerdContribution(Id, Order);
+    MarkdownProjection Projection,
+    int Order = 0) : HostContribution(Id, Order);
 
-public sealed record MerdPdfProjectionContribution(
+public sealed record PdfProjectionContribution(
     string Id,
     string PluginId,
     string TypeId,
-    MerdPdfProjection Projection,
-    int Order = 0) : MerdContribution(Id, Order);
+    PdfProjection Projection,
+    int Order = 0) : HostContribution(Id, Order);
 
-public sealed record MerdJsonMigrationStep(
+public sealed record HostJsonMigrationStep(
     int FromVersion,
     Func<JsonObject, JsonObject> Apply);
 
-public sealed record MerdDocumentStateContribution(
+public sealed record ProjectDocumentStateContribution(
     string Id,
     string TypeId,
     int CurrentSchemaVersion,
     int MinimumReadableSchemaVersion = 1,
-    IReadOnlyList<MerdJsonMigrationStep>? Migrations = null,
+    IReadOnlyList<HostJsonMigrationStep>? Migrations = null,
     Func<PluginDocumentState, PluginValidationResult>? ValidateState = null,
-    int Order = 0) : MerdContribution(Id, Order);
+    int Order = 0) : HostContribution(Id, Order);
 
-public interface IMerdEditorMappingContext
+public interface IEditorMappingContext
 {
     JsonObject ToEditorNode(DocumentBlock block);
     DocumentBlock? FromEditorNode(JsonObject node);
 }
 
-public sealed record MerdEditorExtensionContribution(
+public sealed record HostEditorExtensionContribution(
     string Id,
     string ScriptPath,
     string? StylePath = null,
-    int Order = 0) : MerdContribution(Id, Order);
+    int Order = 0) : HostContribution(Id, Order);
 
-public sealed record MerdFileDropContribution(
+public sealed record HostFileDropContribution(
     string Id,
     IReadOnlyCollection<string> Extensions,
     Func<string, CancellationToken, ValueTask> HandleAsync,
-    int Order = 0) : MerdContribution(Id, Order);
+    int Order = 0) : HostContribution(Id, Order);
 
-public sealed record RegisteredContribution<T>(MerdContributionOwner Owner, T Contribution)
-    where T : MerdContribution;
+public sealed record RegisteredContribution<T>(ContributionOwner Owner, T Contribution)
+    where T : HostContribution;

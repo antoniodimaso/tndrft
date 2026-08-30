@@ -67,7 +67,7 @@ public sealed class DocumentStructureService(DocumentSession session)
     private sealed class AddNodeCommand(Guid? parentId, string title, bool page) : IDocumentCommand<DocumentNode>
     {
         public bool ChangesStructure => true;
-        public DocumentCommandResult<DocumentNode> Execute(MerdProject project)
+        public DocumentCommandResult<DocumentNode> Execute(DocumentProject project)
         {
             var editor = DocumentTreeEditor.Create(project);
             var node = page ? DocumentNode.PageNode(title) : DocumentNode.Chapter(title);
@@ -79,7 +79,7 @@ public sealed class DocumentStructureService(DocumentSession session)
     private sealed class RenameNodeCommand(Guid nodeId, string title) : IDocumentCommand<bool>
     {
         public bool ChangesStructure => true;
-        public DocumentCommandResult<bool> Execute(MerdProject project)
+        public DocumentCommandResult<bool> Execute(DocumentProject project)
         {
             var editor = DocumentTreeEditor.Create(project);
             if (!editor.TryGet(nodeId, out var node)) return DocumentCommandResult.Failure<bool>(project, "The document node no longer exists.");
@@ -92,7 +92,7 @@ public sealed class DocumentStructureService(DocumentSession session)
     private sealed class DeleteNodeCommand(Guid nodeId) : IDocumentCommand<bool>
     {
         public bool ChangesStructure => true;
-        public DocumentCommandResult<bool> Execute(MerdProject project)
+        public DocumentCommandResult<bool> Execute(DocumentProject project)
         {
             var editor = DocumentTreeEditor.Create(project);
             if (!editor.TryGet(nodeId, out var node)) return DocumentCommandResult.Failure<bool>(project, "The document node no longer exists.");
@@ -105,7 +105,7 @@ public sealed class DocumentStructureService(DocumentSession session)
     private sealed class MoveNodeCommand(Guid nodeId, Guid? targetId, DocumentNodeMovePlacement placement) : IDocumentCommand<bool>
     {
         public bool ChangesStructure => true;
-        public DocumentCommandResult<bool> Execute(MerdProject project)
+        public DocumentCommandResult<bool> Execute(DocumentProject project)
         {
             var editor = DocumentTreeEditor.Create(project);
             if (!editor.CanMove(nodeId, targetId, placement))
@@ -131,7 +131,7 @@ public sealed class DocumentStructureService(DocumentSession session)
         }
 
         public int PageCount => _nodes.Values.Count(node => node.Source.IsPage);
-        public static DocumentTreeEditor Create(MerdProject project)
+        public static DocumentTreeEditor Create(DocumentProject project)
             => new(project.Document.Nodes.Select(MutableNode.From).ToList());
         public bool TryGet(Guid id, out MutableNode node) => _nodes.TryGetValue(id, out node!);
 
@@ -195,7 +195,7 @@ public sealed class DocumentStructureService(DocumentSession session)
             return true;
         }
 
-        public MerdProject Apply(MerdProject project)
+        public DocumentProject Apply(DocumentProject project)
             => project.WithDocument(project.Document.WithNodes(_roots.Select(node => node.Freeze())));
 
         private MutableNode ResolveContainer(Guid? requested)

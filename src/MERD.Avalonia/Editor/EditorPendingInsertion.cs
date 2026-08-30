@@ -7,5 +7,5 @@ namespace MERD.Avalonia.Editor;
 internal sealed record EditorPendingInsertion(
     JsonObject Node,
     JsonObject? Assets,
-    MerdEditorInsertionPlacement Placement,
+    EditorInsertionPlacement Placement,
     int Generation);

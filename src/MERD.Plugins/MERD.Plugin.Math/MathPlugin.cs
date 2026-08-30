@@ -44,18 +44,18 @@ public sealed class MathPlugin : IPluginContributionProvider
             ParseInline: ParseInline));
         registry.AddPdfProjection(new PluginPdfProjectionContribution(
             "antoniodim.merd.math.pdf", "formula",
-            RenderBlock: content => new MERD.ImportExport.Contracts.MerdPdfRenderFragment(
-                MERD.ImportExport.Contracts.MerdPdfFragmentKind.Box,
+            RenderBlock: content => new MERD.ImportExport.Contracts.PdfRenderFragment(
+                MERD.ImportExport.Contracts.PdfFragmentKind.Box,
                 content.Data["latex"]?.GetValue<string>() ?? content.Fallback?.PlainText ?? string.Empty),
-            RenderInline: content => new MERD.ImportExport.Contracts.MerdPdfRenderFragment(
-                MERD.ImportExport.Contracts.MerdPdfFragmentKind.Text,
+            RenderInline: content => new MERD.ImportExport.Contracts.PdfRenderFragment(
+                MERD.ImportExport.Contracts.PdfFragmentKind.Text,
                 $"${content.Data["latex"]?.GetValue<string>() ?? content.Fallback?.PlainText ?? string.Empty}$")));
     }
 
     private static async ValueTask InsertFormulaAsync(PluginContext context, CancellationToken cancellationToken)
     {
         var latex = await context.Interactions.PromptAsync(new PluginPromptRequest(
-            "LaTeX formula:", @"f(x) = \frac{x^2 + 1}{x - 3}", "MERD", Multiline: true), cancellationToken);
+            "LaTeX formula:", @"f(x) = \frac{x^2 + 1}{x - 3}", Multiline: true), cancellationToken);
         if (string.IsNullOrWhiteSpace(latex)) return;
         var node = Payload(new
         {

@@ -48,6 +48,6 @@ public sealed class NavigationPlugin : IPluginContributionProvider, IPluginUiCon
         {
             var panel = new NavigationPanel(context);
             _panel = panel;
-            return new MerdPluginPanelInstance(panel, null, panel);
+            return new PluginPanelInstance(panel, null, panel);
         }));
 }

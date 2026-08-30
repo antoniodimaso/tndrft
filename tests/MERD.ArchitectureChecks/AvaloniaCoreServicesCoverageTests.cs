@@ -95,7 +95,7 @@ public sealed class AvaloniaCoreServicesCoverageTests
 
         var insertion = new EditorPendingInsertion(
             new JsonObject { ["type"] = "paragraph" }, null,
-            MerdEditorInsertionPlacement.TopLevelAfterSelection, 3);
+            EditorInsertionPlacement.TopLevelAfterSelection, 3);
         Assert.Equal(3, insertion.Generation);
     }
 

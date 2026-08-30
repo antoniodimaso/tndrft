@@ -9,7 +9,7 @@ public sealed class PlainTextExporter : IDocumentExporter
 {
     public IReadOnlyCollection<string> SupportedExtensions { get; } = [".txt", ".text"];
 
-    public Task ExportAsync(MerdProject project, string path, CancellationToken cancellationToken = default)
+    public Task ExportAsync(DocumentProject project, string path, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentException.ThrowIfNullOrWhiteSpace(path);

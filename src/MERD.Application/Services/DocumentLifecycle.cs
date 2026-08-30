@@ -28,7 +28,7 @@ internal sealed class DocumentLifecycle(IClock clock)
         if (savedCurrentRevision) IsDirty = false;
     }
 
-    public static MerdProject CreatePersistenceProjection(MerdProject target, Guid? selectedPageNodeId)
+    public static DocumentProject CreatePersistenceProjection(DocumentProject target, Guid? selectedPageNodeId)
     {
         ArgumentNullException.ThrowIfNull(target);
         var selected = selectedPageNodeId is { } pageId ? target.Document.FindNode(pageId) : null;

@@ -7,7 +7,7 @@ internal sealed class DocumentSelectionState
 {
     public Guid? CurrentPageNodeId { get; private set; }
 
-    public void Reset(MerdProject project, DocumentIndex index)
+    public void Reset(DocumentProject project, DocumentIndex index)
         => CurrentPageNodeId = ResolveSavedPage(project, index);
 
     public OperationResult Select(DocumentIndex index, Guid pageNodeId, out bool changed)
@@ -35,7 +35,7 @@ internal sealed class DocumentSelectionState
         CurrentPageNodeId = index.FirstPageId;
     }
 
-    private static Guid? ResolveSavedPage(MerdProject project, DocumentIndex index)
+    private static Guid? ResolveSavedPage(DocumentProject project, DocumentIndex index)
     {
         if (project.Document.LastActivePageNodeId is { } savedId
             && index.TryGetNode(savedId, out var savedNode)

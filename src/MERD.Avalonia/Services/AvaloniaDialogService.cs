@@ -7,15 +7,15 @@ using MERD.Application.Abstractions;
 
 namespace MERD.Avalonia.Services;
 
-public sealed class AvaloniaDialogService(DesktopWindowContext windows) : IFileDialogService, IMessageService
+public sealed class AvaloniaDialogService(DesktopWindowContext windows, ProductIdentity identity) : IFileDialogService, IMessageService
 {
-    private static IBrush DialogBackgroundBrush => UiThemeService.GetBrush("MerdSurfaceBrush", "#FFFFFF");
-    private static IBrush DialogTextBrush => UiThemeService.GetBrush("MerdTextBrush", "#202020");
-    private static IBrush DialogInputBrush => UiThemeService.GetBrush("MerdInputBrush", "#FFFFFF");
-    private static IBrush DialogBorderBrush => UiThemeService.GetBrush("MerdBorderBrush", "#D1D1D1");
-    private static IBrush DialogErrorBrush => UiThemeService.GetBrush("MerdErrorBrush", "#B42318");
+    private static IBrush DialogBackgroundBrush => UiThemeService.GetBrush("SurfaceBrush", "#FFFFFF");
+    private static IBrush DialogTextBrush => UiThemeService.GetBrush("TextBrush", "#202020");
+    private static IBrush DialogInputBrush => UiThemeService.GetBrush("InputBrush", "#FFFFFF");
+    private static IBrush DialogBorderBrush => UiThemeService.GetBrush("BorderBrush", "#D1D1D1");
+    private static IBrush DialogErrorBrush => UiThemeService.GetBrush("ErrorBrush", "#B42318");
 
-    private static readonly FilePickerFileType MerdFiles = new("MERD documents")
+    private readonly FilePickerFileType _projectFiles = new(identity.DocumentTypeLabel)
     {
         Patterns = ["*.merd"],
         AppleUniformTypeIdentifiers = ["public.data"],
@@ -50,10 +50,10 @@ public sealed class AvaloniaDialogService(DesktopWindowContext windows) : IFileD
         => SaveAsync(suggestedFileName, NormalizeExtension(defaultExtension), ToPickerTypes(filters), cancellationToken, title);
 
     public Task<string?> OpenProjectAsync(CancellationToken cancellationToken = default)
-        => OpenAsync([MerdFiles], cancellationToken);
+        => OpenAsync([_projectFiles], cancellationToken);
 
     public Task<string?> SaveProjectAsync(string suggestedFileName, CancellationToken cancellationToken = default)
-        => SaveAsync(suggestedFileName, "merd", [MerdFiles], cancellationToken);
+        => SaveAsync(suggestedFileName, "merd", [_projectFiles], cancellationToken);
 
     public Task<string?> OpenImageAsync(CancellationToken cancellationToken = default)
         => OpenAsync([ImageFiles], cancellationToken);
@@ -61,24 +61,24 @@ public sealed class AvaloniaDialogService(DesktopWindowContext windows) : IFileD
     public Task<string?> OpenPdfAsync(CancellationToken cancellationToken = default)
         => OpenAsync([PdfFiles], cancellationToken);
 
-    public Task ShowInfoAsync(string message, string title = "MERD")
-        => ShowMessageAsync(title, message, MessageButtons.Ok);
+    public Task ShowInfoAsync(string message, string? title = null)
+        => ShowMessageAsync(title ?? identity.DisplayName, message, MessageButtons.Ok);
 
-    public Task ShowErrorAsync(string message, string title = "MERD")
-        => ShowMessageAsync(title, message, MessageButtons.Ok, isError: true);
+    public Task ShowErrorAsync(string message, string? title = null)
+        => ShowMessageAsync(title ?? identity.DisplayName, message, MessageButtons.Ok, isError: true);
 
-    public async Task<bool> ConfirmAsync(string message, string title = "MERD")
-        => await ShowMessageAsync(title, message, MessageButtons.YesNo) == MessageResult.Yes;
+    public async Task<bool> ConfirmAsync(string message, string? title = null)
+        => await ShowMessageAsync(title ?? identity.DisplayName, message, MessageButtons.YesNo) == MessageResult.Yes;
 
-    public Task<string?> PromptAsync(string message, string initialValue = "", string title = "MERD")
-        => ShowPromptAsync(title, message, initialValue, multiline: false);
+    public Task<string?> PromptAsync(string message, string initialValue = "", string? title = null)
+        => ShowPromptAsync(title ?? identity.DisplayName, message, initialValue, multiline: false);
 
-    public Task<string?> PromptMultilineAsync(string message, string initialValue = "", string title = "MERD")
-        => ShowPromptAsync(title, message, initialValue, multiline: true);
+    public Task<string?> PromptMultilineAsync(string message, string initialValue = "", string? title = null)
+        => ShowPromptAsync(title ?? identity.DisplayName, message, initialValue, multiline: true);
 
     public async Task<UnsavedChangesChoice> AskSaveChangesAsync(
         string message = "Save changes before continuing?",
-        string title = "MERD")
+        string? title = null)
     {
         var yes = CreateDialogButton("Yes", isDefault: true);
         var no = CreateDialogButton("No");
@@ -91,7 +91,7 @@ public sealed class AvaloniaDialogService(DesktopWindowContext windows) : IFileD
             Children = { yes, no, cancel }
         };
 
-        var dialog = CreateDialogWindow(title, 500, canResize: false);
+        var dialog = CreateDialogWindow(title ?? identity.DisplayName, 500, canResize: false);
         dialog.Content = new Border
         {
             Padding = new Thickness(20),

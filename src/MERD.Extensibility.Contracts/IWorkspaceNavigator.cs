@@ -1,10 +1,10 @@
 namespace MERD.Extensibility.Contracts;
 
-public interface IMerdWorkspaceNavigator
+public interface IWorkspaceNavigator
 {
     Guid? SelectedNodeId { get; }
     bool IsPageSelected { get; }
-    event EventHandler<MerdWorkspaceNavigationChangedEventArgs>? NavigationChanged;
+    event EventHandler<WorkspaceNavigationChangedEventArgs>? NavigationChanged;
     Task NavigateAsync(Guid? nodeId, CancellationToken cancellationToken = default);
 
     Task OpenPageAsync(
@@ -14,7 +14,7 @@ public interface IMerdWorkspaceNavigator
         => NavigateAsync(nodeId, cancellationToken);
 }
 
-public sealed class MerdWorkspacePageOpenRequestedEventArgs(
+public sealed class WorkspacePageOpenRequestedEventArgs(
     Guid pageNodeId,
     bool openInNewTab) : EventArgs
 {
@@ -22,7 +22,7 @@ public sealed class MerdWorkspacePageOpenRequestedEventArgs(
     public bool OpenInNewTab { get; } = openInNewTab;
 }
 
-public sealed class MerdWorkspaceNavigationChangedEventArgs(
+public sealed class WorkspaceNavigationChangedEventArgs(
     Guid? nodeId,
     string? title,
     bool isPage) : EventArgs

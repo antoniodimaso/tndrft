@@ -43,10 +43,10 @@ public sealed class PresentationWorkflowTests
         Assert.Equal(1.25, fixture.Editor.Zoom);
         Assert.Contains(fixture.Editor.Commands, value => value.Command == "unsetHighlight");
 
-        fixture.Navigator.Raise(new MerdWorkspaceNavigationChangedEventArgs(Guid.NewGuid(), "Chapter", false));
+        fixture.Navigator.Raise(new WorkspaceNavigationChangedEventArgs(Guid.NewGuid(), "Chapter", false));
         Assert.Equal(0, viewModel.WordCount);
         Assert.Equal("Chapter — chapter", viewModel.StatusText);
-        fixture.Navigator.Raise(new MerdWorkspaceNavigationChangedEventArgs(Guid.NewGuid(), "Page", true));
+        fixture.Navigator.Raise(new WorkspaceNavigationChangedEventArgs(Guid.NewGuid(), "Page", true));
         Assert.Equal("Page", viewModel.StatusText);
         foreach (var (role, display) in new[]
                  {
@@ -59,7 +59,7 @@ public sealed class PresentationWorkflowTests
             Assert.Equal(display, viewModel.SelectedParagraphRole);
         }
         viewModel.EditorCommand.Execute(" ");
-        fixture.Navigator.Raise(new MerdWorkspaceNavigationChangedEventArgs(null, null, false));
+        fixture.Navigator.Raise(new WorkspaceNavigationChangedEventArgs(null, null, false));
         Assert.Equal("No page", viewModel.StatusText);
 
         viewModel.Dispose();
@@ -132,7 +132,7 @@ public sealed class PresentationWorkflowTests
         var changed = current.Page!.WithBlocks([ParagraphBlock.FromText("committed")]);
         fixture.Editor.RaiseSnapshot(new EditorPageSnapshotEventArgs(current.Page.Id, changed));
         fixture.Editor.RaiseStatus(new EditorStatusChangedEventArgs(1, 9, 1));
-        fixture.Navigator.Raise(new MerdWorkspaceNavigationChangedEventArgs(current.Id, current.Title, true));
+        fixture.Navigator.Raise(new WorkspaceNavigationChangedEventArgs(current.Id, current.Title, true));
 
         Assert.Equal("committed", Assert.IsType<ParagraphBlock>(
             fixture.Session.Snapshot.FindFirstPage()!.Page!.Blocks[0]).PlainText);
@@ -142,7 +142,7 @@ public sealed class PresentationWorkflowTests
         binding.ExecuteCommand("toggleBold", true);
         binding.SetZoom(1.5);
         binding.InsertContent(new JsonObject { ["type"] = "paragraph" }, null,
-            MerdEditorInsertionPlacement.TopLevelAfterSelection);
+            EditorInsertionPlacement.TopLevelAfterSelection);
         Assert.Equal(1.5, fixture.Editor.Zoom);
         Assert.Single(fixture.Editor.Insertions);
 
@@ -170,7 +170,7 @@ public sealed class PresentationWorkflowTests
         Assert.True(fixture.State.FlushCount >= 2);
 
         fixture.Files.OpenProjectResult = "opened.merd";
-        fixture.Repository.Loaded = MerdProject.CreateNew("Opened");
+        fixture.Repository.Loaded = DocumentProject.CreateNew("Opened");
         await workflow.OpenAsync();
         Assert.Equal("Document opened", workflow.StatusText);
 
@@ -201,7 +201,7 @@ public sealed class PresentationWorkflowTests
         await emptyWorkflow.ImportAsync();
         Assert.Contains("No importer is available.", fixture.Messages.Info);
 
-        fixture.Session.LoadDocument(MerdProject.CreateNew("failure"), "existing.merd", false);
+        fixture.Session.LoadDocument(DocumentProject.CreateNew("failure"), "existing.merd", false);
         fixture.Repository.ThrowOnSave = true;
         Assert.False(await fixture.Workflow.SaveAsync());
         fixture.Repository.ThrowOnSave = false;
@@ -237,7 +237,7 @@ public sealed class PresentationWorkflowTests
         Assert.True(editor.ClearCount > 0);
 
         await navigator.NavigateAsync(added.Id);
-        session.LoadDocument(MerdProject.CreateNew("replacement"), null, false);
+        session.LoadDocument(DocumentProject.CreateNew("replacement"), null, false);
         Assert.False(navigator.IsPageSelected);
         navigator.Dispose();
         await Assert.ThrowsAsync<ObjectDisposedException>(() => navigator.NavigateAsync(Guid.NewGuid()));
@@ -292,19 +292,24 @@ public sealed class PresentationWorkflowTests
         public MainWindowEditorBinding Binding { get; }
 
         public MainWindowViewModel CreateViewModel()
-            => new(Session, Workflow, Binding, Errors);
+            => new(new MainWindowViewModelDependencies(
+                Session,
+                Workflow,
+                Binding,
+                Errors,
+                new ProductIdentity("Test Product", "Test documents", "Test Core", "Test.Assembly")));
     }
 
     private sealed class FixedClock : IClock { public DateTimeOffset UtcNow => DateTimeOffset.UnixEpoch; }
     private sealed class MemoryRepository : IProjectRepository
     {
-        public MerdProject Loaded { get; set; } = MerdProject.CreateNew("Loaded");
+        public DocumentProject Loaded { get; set; } = DocumentProject.CreateNew("Loaded");
         public bool ThrowOnLoad { get; set; }
         public bool ThrowOnSave { get; set; }
-        public Task<MerdProject> LoadAsync(string path, CancellationToken cancellationToken = default)
-            => ThrowOnLoad ? Task.FromException<MerdProject>(new IOException("load failed")) : Task.FromResult(Loaded);
+        public Task<DocumentProject> LoadAsync(string path, CancellationToken cancellationToken = default)
+            => ThrowOnLoad ? Task.FromException<DocumentProject>(new IOException("load failed")) : Task.FromResult(Loaded);
         public Task<ProjectSaveResult> SaveAsync(
-            string path, MerdProject project, CancellationToken cancellationToken = default)
+            string path, DocumentProject project, CancellationToken cancellationToken = default)
             => ThrowOnSave
                 ? Task.FromException<ProjectSaveResult>(new IOException("save failed"))
                 : Task.FromResult(new ProjectSaveResult(project));
@@ -312,8 +317,8 @@ public sealed class PresentationWorkflowTests
     private sealed class MarkdownImporterFake : IDocumentImporter
     {
         public IReadOnlyCollection<string> SupportedExtensions { get; } = [".md"];
-        public Task<MerdProject> ImportAsync(string path, CancellationToken cancellationToken = default)
-            => Task.FromResult(MerdProject.CreateNew("Imported"));
+        public Task<DocumentProject> ImportAsync(string path, CancellationToken cancellationToken = default)
+            => Task.FromResult(DocumentProject.CreateNew("Imported"));
     }
     private sealed class RecordingStateCoordinator : IDocumentStateCoordinator
     {
@@ -329,17 +334,17 @@ public sealed class PresentationWorkflowTests
     {
         public List<string> Info { get; } = [];
         public List<string> Errors { get; } = [];
-        public Task ShowInfoAsync(string message, string title = "MERD") { Info.Add(message); return Task.CompletedTask; }
-        public Task ShowErrorAsync(string message, string title = "MERD") { Errors.Add(message); return Task.CompletedTask; }
-        public Task<bool> ConfirmAsync(string message, string title = "MERD") => Task.FromResult(true);
-        public Task<UnsavedChangesChoice> AskSaveChangesAsync(string message = "Save changes before continuing?", string title = "MERD")
+        public Task ShowInfoAsync(string message, string? title = null) { Info.Add(message); return Task.CompletedTask; }
+        public Task ShowErrorAsync(string message, string? title = null) { Errors.Add(message); return Task.CompletedTask; }
+        public Task<bool> ConfirmAsync(string message, string? title = null) => Task.FromResult(true);
+        public Task<UnsavedChangesChoice> AskSaveChangesAsync(string message = "Save changes before continuing?", string? title = null)
             => Task.FromResult(UnsavedChangesChoice.Discard);
-        public Task<string?> PromptAsync(string message, string initialValue = "", string title = "MERD") => Task.FromResult<string?>(null);
-        public Task<string?> PromptMultilineAsync(string message, string initialValue = "", string title = "MERD") => Task.FromResult<string?>(null);
+        public Task<string?> PromptAsync(string message, string initialValue = "", string? title = null) => Task.FromResult<string?>(null);
+        public Task<string?> PromptMultilineAsync(string message, string initialValue = "", string? title = null) => Task.FromResult<string?>(null);
     }
     private sealed class NullRecovery : IDocumentRecoveryService
     {
-        public Task SaveAsync(MerdProject project, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task SaveAsync(DocumentProject project, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<DocumentRecoverySnapshot?> GetLatestAsync(CancellationToken cancellationToken = default)
             => Task.FromResult<DocumentRecoverySnapshot?>(null);
         public Task DeleteAsync(Guid documentId, CancellationToken cancellationToken = default) => Task.CompletedTask;
@@ -356,26 +361,26 @@ public sealed class PresentationWorkflowTests
         public Task<string?> OpenImageAsync(CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
         public Task<string?> OpenPdfAsync(CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
     }
-    private sealed class NavigatorFake : IMerdWorkspaceNavigator
+    private sealed class NavigatorFake : IWorkspaceNavigator
     {
         public Guid? SelectedNodeId { get; private set; }
         public bool IsPageSelected { get; private set; }
-        public event EventHandler<MerdWorkspaceNavigationChangedEventArgs>? NavigationChanged;
+        public event EventHandler<WorkspaceNavigationChangedEventArgs>? NavigationChanged;
         public Task NavigateAsync(Guid? nodeId, CancellationToken cancellationToken = default)
         {
             SelectedNodeId = nodeId;
             IsPageSelected = nodeId is not null;
-            NavigationChanged?.Invoke(this, new MerdWorkspaceNavigationChangedEventArgs(nodeId, "Page", IsPageSelected));
+            NavigationChanged?.Invoke(this, new WorkspaceNavigationChangedEventArgs(nodeId, "Page", IsPageSelected));
             return Task.CompletedTask;
         }
-        public void Raise(MerdWorkspaceNavigationChangedEventArgs value)
+        public void Raise(WorkspaceNavigationChangedEventArgs value)
         {
             SelectedNodeId = value.NodeId;
             IsPageSelected = value.IsPage;
             NavigationChanged?.Invoke(this, value);
         }
     }
-    private sealed class FileDropsFake : IMerdFileDropRouter
+    private sealed class FileDropsFake : IFileDropRouter
     {
         public bool Handled { get; set; }
         public bool CanHandle(string path) => Handled;
@@ -395,7 +400,7 @@ public sealed class PresentationWorkflowTests
         public event EventHandler? ContentChanged;
         public event EventHandler<EditorPageSnapshotEventArgs>? SnapshotCommitted;
         public event EventHandler<EditorStatusChangedEventArgs>? StatusChanged;
-        public event EventHandler<MerdEditorPluginMessageEventArgs>? MessageReceived { add { } remove { } }
+        public event EventHandler<EditorPluginMessageEventArgs>? MessageReceived { add { } remove { } }
         public void ShowPage(PageContent page, DocumentSnapshot snapshot) => ShowCount++;
         public void Clear() => ClearCount++;
         public Task FlushAsync(CancellationToken cancellationToken = default)
@@ -409,7 +414,7 @@ public sealed class PresentationWorkflowTests
                 ? EditorSynchronizationState.Clean
                 : EditorSynchronizationState.Pending;
         public void Focus() => FocusCount++;
-        public void InsertContent(JsonObject node, JsonObject? assets = null, MerdEditorInsertionPlacement placement = MerdEditorInsertionPlacement.Selection) => Insertions.Add(node);
+        public void InsertContent(JsonObject node, JsonObject? assets = null, EditorInsertionPlacement placement = EditorInsertionPlacement.Selection) => Insertions.Add(node);
         public void ExecuteCommand(string command, object? argument = null) => Commands.Add((command, argument));
         public void SetZoom(double zoomFactor) => Zoom = zoomFactor;
         public void Send(string pluginId, string messageType, JsonNode? payload = null, int contractVersion = 1) { }

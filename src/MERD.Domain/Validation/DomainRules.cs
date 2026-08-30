@@ -18,7 +18,7 @@ public static partial class DomainRules
     public const int MaxTextLength = 1_000_000;
     public const int MaxPluginDataBytes = 16 * 1024 * 1024;
 
-    public static IReadOnlyList<string> Validate(MerdProject project)
+    public static IReadOnlyList<string> Validate(DocumentProject project)
     {
         ArgumentNullException.ThrowIfNull(project);
 
@@ -208,7 +208,7 @@ public static partial class DomainRules
 
     private static void ValidatePage(
         PageContent page,
-        MerdProject project,
+        DocumentProject project,
         List<string> errors,
         HashSet<Guid> ids,
         Dictionary<Guid, MERD.Kernel.PluginInlineMark> inlineAnnotations,
@@ -260,7 +260,7 @@ public static partial class DomainRules
 
     private static void ValidateBlocks(
         IEnumerable<DocumentBlock> blocks,
-        MerdProject project,
+        DocumentProject project,
         List<string> errors,
         HashSet<Guid> ids,
         Dictionary<Guid, MERD.Kernel.PluginInlineMark> inlineAnnotations,
@@ -349,7 +349,7 @@ public static partial class DomainRules
 
     private static void ValidateRuns(
         IEnumerable<InlineRun> runs,
-        MerdProject project,
+        DocumentProject project,
         List<string> errors,
         HashSet<Guid> ids,
         Dictionary<Guid, MERD.Kernel.PluginInlineMark> annotations,
@@ -421,7 +421,7 @@ public static partial class DomainRules
         ImmutableArray<Guid> assetIds,
         PluginContentFallback? fallback,
         PluginPayload? extensionData,
-        MerdProject project,
+        DocumentProject project,
         List<string> errors)
     {
         if (!PluginIdentifierRegex().IsMatch(pluginId ?? string.Empty)
@@ -474,7 +474,7 @@ public static partial class DomainRules
 
     private static void ValidatePluginStates(
         ImmutableArray<PluginDocumentState> states,
-        MerdProject project,
+        DocumentProject project,
         List<string> errors)
     {
         if (states.IsDefault)
@@ -531,7 +531,7 @@ public static partial class DomainRules
 
     private static void ValidateQuarantine(
         ImmutableArray<PluginQuarantineEntry> entries,
-        MerdProject project,
+        DocumentProject project,
         List<string> errors,
         HashSet<Guid> ids)
     {

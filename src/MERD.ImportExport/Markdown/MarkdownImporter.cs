@@ -16,15 +16,15 @@ using MdCodeBlock = Markdig.Syntax.CodeBlock;
 using MdListBlock = Markdig.Syntax.ListBlock;
 using MdMathBlock = Markdig.Extensions.Mathematics.MathBlock;
 using MdParagraphBlock = Markdig.Syntax.ParagraphBlock;
-using MerdParagraphBlock = MERD.Domain.Blocks.ParagraphBlock;
+using DomainParagraphBlock = MERD.Domain.Blocks.ParagraphBlock;
 
 namespace MERD.ImportExport.Markdown;
 
 public sealed class MarkdownImporter : IDocumentImporter
 {
-    private readonly IReadOnlyList<MerdMarkdownProjection> _projections;
+    private readonly IReadOnlyList<MarkdownProjection> _projections;
 
-    public MarkdownImporter(IEnumerable<MerdMarkdownProjection>? projections = null)
+    public MarkdownImporter(IEnumerable<MarkdownProjection>? projections = null)
         => _projections = (projections ?? []).ToArray();
 
     private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder()
@@ -33,7 +33,7 @@ public sealed class MarkdownImporter : IDocumentImporter
 
     public IReadOnlyCollection<string> SupportedExtensions { get; } = [".md", ".markdown"];
 
-    public async Task<MerdProject> ImportAsync(string path, CancellationToken cancellationToken = default)
+    public async Task<DocumentProject> ImportAsync(string path, CancellationToken cancellationToken = default)
     {
         ImportSafety.ValidateSourceFile(path, ImportSafety.MaxTextDocumentBytes);
         var markdown = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
@@ -60,7 +60,7 @@ public sealed class MarkdownImporter : IDocumentImporter
     private static async Task AddBlockAsync(
         MdBlock block,
         ImportContext context,
-        IReadOnlyList<MerdMarkdownProjection> projections,
+        IReadOnlyList<MarkdownProjection> projections,
         CancellationToken cancellationToken,
         bool quote = false)
     {
@@ -72,7 +72,7 @@ public sealed class MarkdownImporter : IDocumentImporter
                         Guid.NewGuid(), mathContent.PluginId, mathContent.TypeId, mathContent.SchemaVersion,
                         mathContent.Payload, mathContent.AssetIds, ToFallback(mathContent.Fallback), mathContent.ExtensionData));
                 else
-                    context.Blocks.Add(MerdParagraphBlock.FromText(math.Lines.ToString().Trim()));
+                    context.Blocks.Add(DomainParagraphBlock.FromText(math.Lines.ToString().Trim()));
                 return;
 
             case MdParagraphBlock paragraph when TryGetStandaloneImage(paragraph, out var image):
@@ -80,7 +80,7 @@ public sealed class MarkdownImporter : IDocumentImporter
                 return;
 
             case MdParagraphBlock paragraph:
-                context.Blocks.Add(MerdParagraphBlock.Create(
+                context.Blocks.Add(DomainParagraphBlock.Create(
                     quote ? ParagraphRole.Quote : ParagraphRole.Normal,
                     ParagraphStyle.Default,
                     ConvertInlines(paragraph.Inline, projections)));
@@ -123,7 +123,7 @@ public sealed class MarkdownImporter : IDocumentImporter
                         Guid.NewGuid(), codeContent.PluginId, codeContent.TypeId, codeContent.SchemaVersion,
                         codeContent.Payload, codeContent.AssetIds, ToFallback(codeContent.Fallback), codeContent.ExtensionData));
                 else
-                    context.Blocks.Add(MerdParagraphBlock.FromText(code.Lines.ToString().TrimEnd(), ParagraphRole.Code));
+                    context.Blocks.Add(DomainParagraphBlock.FromText(code.Lines.ToString().TrimEnd(), ParagraphRole.Code));
                 return;
 
             case ContainerBlock container:
@@ -134,7 +134,7 @@ public sealed class MarkdownImporter : IDocumentImporter
                 return;
 
             case LeafBlock leaf when leaf.Lines.Count != 0:
-                context.Blocks.Add(MerdParagraphBlock.Create(
+                context.Blocks.Add(DomainParagraphBlock.Create(
                     quote ? ParagraphRole.Quote : ParagraphRole.Normal,
                     ParagraphStyle.Default,
                     [InlineRun.FromText(leaf.Lines.ToString())]));
@@ -159,12 +159,12 @@ public sealed class MarkdownImporter : IDocumentImporter
                 GetMediaType(imagePath),
                 data);
             context.AddAsset(asset);
-            context.Blocks.Add(MerdParagraphBlock.FromText(
+            context.Blocks.Add(DomainParagraphBlock.FromText(
                 $"[Image: {alt}] ({Path.Combine(Path.GetFileName(context.BaseDirectory), Path.GetFileName(imagePath))})"));
             return;
         }
 
-        context.Blocks.Add(MerdParagraphBlock.FromText(
+        context.Blocks.Add(DomainParagraphBlock.FromText(
             Uri.TryCreate(source, UriKind.Absolute, out _)
                 ? $"[External image omitted: {source}]"
                 : $"[Image not found: {source}]"));
@@ -172,7 +172,7 @@ public sealed class MarkdownImporter : IDocumentImporter
 
     private static List<InlineRun> ConvertInlines(
         ContainerInline? container,
-        IReadOnlyList<MerdMarkdownProjection> projections)
+        IReadOnlyList<MarkdownProjection> projections)
     {
         var result = new List<InlineRun>();
         AppendInlines(container?.FirstChild, TextStyle.Default, result, projections);
@@ -183,7 +183,7 @@ public sealed class MarkdownImporter : IDocumentImporter
         Inline? current,
         TextStyle style,
         List<InlineRun> result,
-        IReadOnlyList<MerdMarkdownProjection> projections)
+        IReadOnlyList<MarkdownProjection> projections)
     {
         while (current is not null)
         {
@@ -345,9 +345,9 @@ public sealed class MarkdownImporter : IDocumentImporter
         public List<DocumentBlock> Blocks => CurrentPage.Blocks;
         public void AddAsset(ProjectAsset asset) => _assets.Add(asset.Id, asset);
 
-        public MerdProject Build()
+        public DocumentProject Build()
         {
-            var created = MerdProject.CreateNew(Title);
+            var created = DocumentProject.CreateNew(Title);
             return created
                 .WithDocument(created.Document.WithNodes(_roots.Select(node => node.Freeze())))
                 .WithAssets(_assets.ToImmutableDictionary());
@@ -372,7 +372,7 @@ public sealed class MarkdownImporter : IDocumentImporter
             }
             else
             {
-                Blocks.Add(MerdParagraphBlock.Create(
+                Blocks.Add(DomainParagraphBlock.Create(
                     level switch
                     {
                         3 => ParagraphRole.Heading1,
@@ -408,17 +408,17 @@ public sealed class MarkdownImporter : IDocumentImporter
         }
     }
 
-    private static MerdExchangePluginContent? TryParseBlock(
-        IReadOnlyList<MerdMarkdownProjection> projections, string text)
+    private static ExchangePluginContent? TryParseBlock(
+        IReadOnlyList<MarkdownProjection> projections, string text)
         => projections.Select(projection => projection.ParseBlock?.Invoke(text))
             .FirstOrDefault(content => content is not null);
 
-    private static MerdExchangePluginContent? TryParseInline(
-        IReadOnlyList<MerdMarkdownProjection> projections, string text)
+    private static ExchangePluginContent? TryParseInline(
+        IReadOnlyList<MarkdownProjection> projections, string text)
         => projections.Select(projection => projection.ParseInline?.Invoke(text))
             .FirstOrDefault(content => content is not null);
 
-    private static PluginContentFallback? ToFallback(MerdExchangeFallback? fallback)
+    private static PluginContentFallback? ToFallback(ExchangePluginRecoveryRepresentation? fallback)
         => fallback is null ? null : PluginContentFallback.Create(
             fallback.Label, fallback.PlainText, fallback.PreviewAssetId, fallback.ExtensionData);
 
@@ -435,7 +435,7 @@ public sealed class MarkdownImporter : IDocumentImporter
             Children.Select(child => child.Freeze()),
             IsPage
                 ? Source.Page!.WithBlocks(
-                    Blocks.Count == 0 ? [MerdParagraphBlock.FromText(string.Empty)] : Blocks)
+                    Blocks.Count == 0 ? [DomainParagraphBlock.FromText(string.Empty)] : Blocks)
                 : null);
     }
 }

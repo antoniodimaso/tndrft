@@ -127,7 +127,7 @@ public sealed class NativeWebEditorGateway : IPageEditorGateway, IEditorTranspor
     public event EventHandler? ContentChanged;
     public event EventHandler<EditorPageSnapshotEventArgs>? SnapshotCommitted;
     public event EventHandler<EditorStatusChangedEventArgs>? StatusChanged;
-    public event EventHandler<MerdEditorPluginMessageEventArgs>? MessageReceived;
+    public event EventHandler<EditorPluginMessageEventArgs>? MessageReceived;
     public EditorSynchronizationState SynchronizationState => _synchronizationState;
 
     public void Attach(NativeWebView webView, Uri editorUri)
@@ -245,7 +245,7 @@ public sealed class NativeWebEditorGateway : IPageEditorGateway, IEditorTranspor
     public void InsertContent(
         JsonObject node,
         JsonObject? assets = null,
-        MerdEditorInsertionPlacement placement = MerdEditorInsertionPlacement.Selection)
+        EditorInsertionPlacement placement = EditorInsertionPlacement.Selection)
         => _commands.InsertContent(node, assets, placement, _generation);
 
     public void ExecuteCommand(string command, object? argument = null)

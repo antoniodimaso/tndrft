@@ -15,20 +15,20 @@ namespace MERD.Avalonia.Editor;
 
 internal sealed class TiptapPluginContentMapper
 {
-    private readonly IReadOnlyMerdPluginRegistry _plugins;
+    private readonly IReadOnlyPluginRegistry _plugins;
     private readonly IErrorHandler? _errors;
-    private readonly IMerdEditorMappingContext _context;
+    private readonly IEditorMappingContext _context;
     private readonly object _lookupCacheGate = new();
-    private Dictionary<string, RegisteredContribution<MerdDocumentBlockContribution>> _documentBlocksByEditorNodeType = [];
-    private Dictionary<string, RegisteredContribution<MerdInlineContentContribution>> _inlineContentsByEditorNodeType = [];
+    private Dictionary<string, RegisteredContribution<ProjectDocumentBlockContribution>> _documentBlocksByEditorNodeType = [];
+    private Dictionary<string, RegisteredContribution<HostInlineContentContribution>> _inlineContentsByEditorNodeType = [];
     private long _lookupVersion;
 
     internal long LookupVersion => Volatile.Read(ref _lookupVersion);
 
     public TiptapPluginContentMapper(
-        IReadOnlyMerdPluginRegistry plugins,
+        IReadOnlyPluginRegistry plugins,
         IErrorHandler? errors,
-        IMerdEditorMappingContext context)
+        IEditorMappingContext context)
     {
         _plugins = plugins;
         _errors = errors;
@@ -282,7 +282,7 @@ internal sealed class TiptapPluginContentMapper
 
     private bool TryGetDocumentBlockRegistration(
         string nodeType,
-        out RegisteredContribution<MerdDocumentBlockContribution> registration)
+        out RegisteredContribution<ProjectDocumentBlockContribution> registration)
     {
         lock (_lookupCacheGate)
         {
@@ -302,7 +302,7 @@ internal sealed class TiptapPluginContentMapper
 
     private bool TryGetInlineContentRegistration(
         string nodeType,
-        out RegisteredContribution<MerdInlineContentContribution> registration)
+        out RegisteredContribution<HostInlineContentContribution> registration)
     {
         lock (_lookupCacheGate)
         {

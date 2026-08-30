@@ -30,13 +30,13 @@ public sealed class SqliteWorkspaceStore(
     public string? WorkspaceDirectory { get; private set; }
     public int CachedPageCount => _pageCache.Count;
 
-    public void Open(string? sourcePath, MerdProject project, long revision)
+    public void Open(string? sourcePath, DocumentProject project, long revision)
     {
         ArgumentNullException.ThrowIfNull(project);
         lock (_gate) OpenCore(sourcePath, project, revision);
     }
 
-    private void OpenCore(string? sourcePath, MerdProject project, long revision)
+    private void OpenCore(string? sourcePath, DocumentProject project, long revision)
     {
         var directory = Path.Combine(paths.WorkspacesDirectory, project.Document.Id.ToString("N"));
         var databasePath = Path.Combine(directory, "workspace.db");
@@ -57,20 +57,20 @@ public sealed class SqliteWorkspaceStore(
         WriteMetadata();
     }
 
-    public void Commit(MerdProject project, long revision)
+    public void Commit(DocumentProject project, long revision)
     {
         ArgumentNullException.ThrowIfNull(project);
         lock (_gate) CommitCore(project, revision, changes: null);
     }
 
-    public void Commit(MerdProject project, long revision, DocumentChangeSet changes)
+    public void Commit(DocumentProject project, long revision, DocumentChangeSet changes)
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(changes);
         lock (_gate) CommitCore(project, revision, changes);
     }
 
-    private void CommitCore(MerdProject project, long revision, DocumentChangeSet? changes)
+    private void CommitCore(DocumentProject project, long revision, DocumentChangeSet? changes)
     {
         EnsureOpen(project.Document.Id);
         if (TryGetSinglePageChange(changes, project, out var pageContentId))
@@ -104,13 +104,13 @@ public sealed class SqliteWorkspaceStore(
         WriteMetadata();
     }
 
-    public MerdProject? TryRecover(string sourcePath)
+    public DocumentProject? TryRecover(string sourcePath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
         lock (_gate) return TryRecoverCore(sourcePath);
     }
 
-    private MerdProject? TryRecoverCore(string sourcePath)
+    private DocumentProject? TryRecoverCore(string sourcePath)
     {
         if (!Directory.Exists(paths.WorkspacesDirectory)) return null;
         var requested = Path.GetFullPath(sourcePath);
@@ -174,12 +174,12 @@ public sealed class SqliteWorkspaceStore(
         WriteMetadata();
     }
 
-    public MerdProject LoadWorkingCopy()
+    public DocumentProject LoadWorkingCopy()
     {
         lock (_gate) return LoadWorkingCopyCore();
     }
 
-    private MerdProject LoadWorkingCopyCore()
+    private DocumentProject LoadWorkingCopyCore()
     {
         if (_databasePath is null || _assetsDirectory is null) throw new InvalidOperationException("No MERD workspace is open.");
         return SqliteProjectDatabase.Load(_databasePath, _assetsDirectory);
@@ -226,7 +226,7 @@ public sealed class SqliteWorkspaceStore(
 
     private static bool TryGetSinglePageChange(
         DocumentChangeSet? changes,
-        MerdProject project,
+        DocumentProject project,
         out Guid pageContentId)
     {
         pageContentId = Guid.Empty;

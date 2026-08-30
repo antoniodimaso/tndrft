@@ -12,6 +12,12 @@ namespace MERD.Avalonia;
 
 public sealed partial class App : global::Avalonia.Application
 {
+    private static readonly ProductIdentity Identity = new(
+        "MERD",
+        "MERD documents",
+        "MERD Core",
+        "MERD");
+
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
     public override void OnFrameworkInitializationCompleted()
@@ -19,17 +25,17 @@ public sealed partial class App : global::Avalonia.Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            var bootstrap = CreateBootstrapWindow();
+            var bootstrap = CreateBootstrapWindow(Identity);
             desktop.MainWindow = bootstrap;
             CompleteInitializationAsync(desktop, bootstrap);
         }
         base.OnFrameworkInitializationCompleted();
     }
 
-    private static Window CreateBootstrapWindow()
+    private static Window CreateBootstrapWindow(ProductIdentity identity)
         => new()
         {
-            Title = "MERD",
+            Title = identity.DisplayName,
             Width = 360,
             Height = 120,
             CanResize = false,
@@ -41,7 +47,7 @@ public sealed partial class App : global::Avalonia.Application
                 VerticalAlignment = VerticalAlignment.Center,
                 Children =
                 {
-                    new TextBlock { Text = "Loading MERD…", HorizontalAlignment = HorizontalAlignment.Center },
+                    new TextBlock { Text = $"Loading {identity.DisplayName}…", HorizontalAlignment = HorizontalAlignment.Center },
                     new ProgressBar { IsIndeterminate = true, Height = 4 }
                 }
             }
@@ -53,7 +59,7 @@ public sealed partial class App : global::Avalonia.Application
     {
         try
         {
-            var mainWindow = await MerdApplicationComposition.CreateMainWindowAsync();
+            var mainWindow = await DesktopComposition.CreateMainWindowAsync(Identity);
             desktop.MainWindow = mainWindow;
             mainWindow.Show();
             bootstrap.Close();
@@ -66,7 +72,7 @@ public sealed partial class App : global::Avalonia.Application
             bootstrap.Content = new TextBlock
             {
                 Margin = new Thickness(24),
-                Text = "MERD could not start. See the diagnostic log.",
+                Text = $"{Identity.DisplayName} could not start. See the diagnostic log.",
                 TextWrapping = global::Avalonia.Media.TextWrapping.Wrap,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center

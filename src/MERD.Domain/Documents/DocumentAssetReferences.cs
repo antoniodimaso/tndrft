@@ -4,7 +4,7 @@ namespace MERD.Domain.Documents;
 
 public static class DocumentAssetReferences
 {
-    public static IReadOnlySet<Guid> Collect(MerdDocument document)
+    public static IReadOnlySet<Guid> Collect(ProjectDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
         var result = new HashSet<Guid>();
@@ -39,7 +39,7 @@ public static class DocumentAssetReferences
         return result.ToImmutable();
     }
 
-    public static MerdProject RemoveUnreferenced(MerdProject project)
+    public static DocumentProject RemoveUnreferenced(DocumentProject project)
     {
         ArgumentNullException.ThrowIfNull(project);
         var referenced = Collect(project.Document);

@@ -42,8 +42,8 @@ public sealed class DictionaryPlugin :
             }));
         registry.AddPdfProjection(new PluginPdfProjectionContribution(
             PluginId + ".pdf", "definition",
-            RenderBlock: content => new MERD.ImportExport.Contracts.MerdPdfRenderFragment(
-                MERD.ImportExport.Contracts.MerdPdfFragmentKind.Box,
+            RenderBlock: content => new MERD.ImportExport.Contracts.PdfRenderFragment(
+                MERD.ImportExport.Contracts.PdfFragmentKind.Box,
                 $"{content.Data["term"]?.GetValue<string>() ?? content.Fallback?.Label ?? "Definition"}\n{content.Fallback?.PlainText ?? string.Empty}",
                 Emphasized: true)));
     }
@@ -54,7 +54,7 @@ public sealed class DictionaryPlugin :
             var runtime = _runtime
                 ?? throw new InvalidOperationException("Dictionary has not completed initialization.");
             var panel = new DictionaryPanel(context, runtime);
-            return new MerdPluginPanelInstance(panel, null, new DisposableAction(panel.Dispose));
+            return new PluginPanelInstance(panel, null, new DisposableAction(panel.Dispose));
         }));
 
     public async ValueTask InitializeAsync(

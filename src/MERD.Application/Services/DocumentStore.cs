@@ -6,21 +6,21 @@ namespace MERD.Application.Services;
 
 internal sealed class DocumentStore
 {
-    private MerdProject _project;
+    private DocumentProject _project;
     private DocumentSnapshot? _snapshot;
 
-    public DocumentStore(MerdProject project)
+    public DocumentStore(DocumentProject project)
     {
         _project = project ?? throw new ArgumentNullException(nameof(project));
         Index = DocumentIndex.Build(project);
     }
 
     public long Revision { get; private set; }
-    public MerdProject Project => _project;
+    public DocumentProject Project => _project;
     public DocumentIndex Index { get; private set; }
     public DocumentSnapshot Snapshot => _snapshot ??= DocumentSnapshot.Create(_project, Revision);
 
-    public void Replace(MerdProject project)
+    public void Replace(DocumentProject project)
     {
         _project = project ?? throw new ArgumentNullException(nameof(project));
         Revision++;
@@ -29,7 +29,7 @@ internal sealed class DocumentStore
     }
 
     public (long PreviousRevision, long Revision) Apply(
-        MerdProject project,
+        DocumentProject project,
         DocumentChangeSet changes,
         bool changesStructure,
         DateTimeOffset modifiedUtc)
@@ -53,7 +53,7 @@ internal sealed class DocumentStore
         _snapshot = null;
     }
 
-    public void RebindPersistedAssets(MerdProject persisted)
+    public void RebindPersistedAssets(DocumentProject persisted)
     {
         ArgumentNullException.ThrowIfNull(persisted);
         var assets = _project.Assets.ToBuilder();
@@ -70,7 +70,7 @@ internal sealed class DocumentStore
         _snapshot = null;
     }
 
-    public void Restore(MerdProject project, long revision, DocumentIndex index)
+    public void Restore(DocumentProject project, long revision, DocumentIndex index)
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(index);

@@ -5,7 +5,7 @@ using MERD.Plugin.SDK;
 
 namespace MERD.Extensibility.Loading;
 
-internal static class MerdPluginManifestReader
+internal static class PluginManifestReader
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -15,27 +15,27 @@ internal static class MerdPluginManifestReader
         MaxDepth = 32
     };
 
-    public static MerdPluginManifest Read(string packagePath, MerdPluginOrigin origin)
+    public static PluginManifest Read(string packagePath, PluginOrigin origin)
     {
         var manifestPath = Path.Combine(packagePath, "plugin.json");
         if (!File.Exists(manifestPath))
             throw new FileNotFoundException("Plug-in manifest is missing.", manifestPath);
         if (new FileInfo(manifestPath).Length > 1024L * 1024L)
             throw new InvalidDataException("Plug-in manifest is too large.");
-        var manifest = JsonSerializer.Deserialize<MerdPluginManifest>(File.ReadAllText(manifestPath), Json)
+        var manifest = JsonSerializer.Deserialize<PluginManifest>(File.ReadAllText(manifestPath), Json)
             ?? throw new InvalidDataException("Plug-in manifest is invalid.");
         manifest.Validate(packagePath, origin);
         return manifest;
     }
 }
 
-internal sealed class MerdVerifiedPluginCache
+internal sealed class VerifiedPluginCache
 {
     private readonly string _root;
     private readonly IClock _clock;
     private readonly Action<Exception, string>? _reportError;
 
-    public MerdVerifiedPluginCache(
+    public VerifiedPluginCache(
         string root,
         IClock clock,
         Action<Exception, string>? reportError)
@@ -53,7 +53,7 @@ internal sealed class MerdVerifiedPluginCache
     {
         if (trustedHash.Length != 64 || trustedHash.Any(character => !Uri.IsHexDigit(character)))
             throw new InvalidDataException("The trusted plug-in fingerprint is invalid.");
-        if (!MerdIdentifiers.IsValid(pluginId))
+        if (!ExternalIdentifierPolicy.IsValid(pluginId))
             throw new InvalidDataException($"Invalid plug-in identifier '{pluginId}'.");
 
         var pluginCache = Path.Combine(_root, pluginId);
@@ -105,7 +105,7 @@ internal sealed class MerdVerifiedPluginCache
                 .Skip(1)
                 .ToArray();
         }
-        catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
+        catch (Exception exception) when (PluginExceptionPolicy.IsRecoverable(exception))
         {
             _reportError?.Invoke(exception, "scan the verified plug-in cache");
             return;
@@ -118,7 +118,7 @@ internal sealed class MerdVerifiedPluginCache
             foreach (var path in Directory.EnumerateDirectories(pluginCache, "*.tmp", SearchOption.TopDirectoryOnly))
                 if (Directory.GetLastWriteTimeUtc(path) < cutoff) TryDelete(path);
         }
-        catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
+        catch (Exception exception) when (PluginExceptionPolicy.IsRecoverable(exception))
         {
             _reportError?.Invoke(exception, "scan temporary verified plug-in cache entries");
         }
@@ -127,7 +127,7 @@ internal sealed class MerdVerifiedPluginCache
     private void TryDelete(string path)
     {
         try { Directory.Delete(path, recursive: true); }
-        catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
+        catch (Exception exception) when (PluginExceptionPolicy.IsRecoverable(exception))
         {
             _reportError?.Invoke(exception, "clean the verified plug-in cache");
         }

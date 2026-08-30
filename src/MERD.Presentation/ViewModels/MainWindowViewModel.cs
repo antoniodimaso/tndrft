@@ -9,24 +9,30 @@ using MERD.Presentation.Services;
 
 namespace MERD.Presentation.ViewModels;
 
-public sealed partial class MainWindowViewModel : ObservableObject, IMerdEditorHost, IDisposable
+public sealed record MainWindowViewModelDependencies(
+    DocumentSession Session,
+    MainWindowDocumentWorkflow Workflow,
+    MainWindowEditorBinding EditorBinding,
+    IErrorHandler Errors,
+    ProductIdentity ProductIdentity);
+
+public sealed partial class MainWindowViewModel : ObservableObject, IEditorHost, IDisposable
 {
     private readonly DocumentSession _session;
     private readonly MainWindowDocumentWorkflow _workflow;
     private readonly MainWindowEditorBinding _editorBinding;
     private readonly IErrorHandler _errors;
+    private readonly string _productDisplayName;
     private bool _disposed;
 
-    public MainWindowViewModel(
-        DocumentSession session,
-        MainWindowDocumentWorkflow workflow,
-        MainWindowEditorBinding editorBinding,
-        IErrorHandler errors)
+    public MainWindowViewModel(MainWindowViewModelDependencies dependencies)
     {
-        _session = session;
-        _workflow = workflow;
-        _editorBinding = editorBinding;
-        _errors = errors;
+        ArgumentNullException.ThrowIfNull(dependencies);
+        _session = dependencies.Session;
+        _workflow = dependencies.Workflow;
+        _editorBinding = dependencies.EditorBinding;
+        _errors = dependencies.Errors;
+        _productDisplayName = dependencies.ProductIdentity.DisplayName;
         _session.StateChanged += OnSessionStateChanged;
         _workflow.VisualStateChanged += OnWorkflowVisualStateChanged;
         _editorBinding.StatusChanged += OnEditorStatusChanged;
@@ -63,7 +69,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IMerdEditorH
     public IAsyncRelayCommand ImportCommand { get; }
     public IRelayCommand<string> EditorCommand { get; }
 
-    [ObservableProperty] private string _windowTitle = "MERD";
+    [ObservableProperty] private string _windowTitle = string.Empty;
     [ObservableProperty] private string _statusText = "Ready";
     [ObservableProperty] private string _packageStatusText = "Working copy saved";
     [ObservableProperty] private int _wordCount;
@@ -129,13 +135,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IMerdEditorH
         _editorBinding.ExecuteCommand(value is null ? "unsetHighlight" : "setHighlight", value);
     }
 
-    void IMerdEditorHost.InsertContent(
+    void IEditorHost.InsertContent(
         JsonObject node,
         JsonObject? assets,
-        MerdEditorInsertionPlacement placement)
+        EditorInsertionPlacement placement)
         => _editorBinding.InsertContent(node, assets, placement);
 
-    void IMerdEditorHost.ExecuteEditorCommand(string command, object? argument)
+    void IEditorHost.ExecuteEditorCommand(string command, object? argument)
         => _editorBinding.ExecuteCommand(command, argument);
 
     private AsyncRelayCommand Wrap(Func<Task> action, string operation)
@@ -176,7 +182,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IMerdEditorH
         IsOrderedList = e.OrderedList;
     }
 
-    private void OnNavigationChanged(object? sender, MerdWorkspaceNavigationChangedEventArgs e)
+    private void OnNavigationChanged(object? sender, WorkspaceNavigationChangedEventArgs e)
     {
         OnPropertyChanged(nameof(IsPageSelected));
         if (e.IsPage)
@@ -206,7 +212,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IMerdEditorH
             ? Path.GetFileNameWithoutExtension(path)
             : _session.Snapshot.Title;
         if (string.IsNullOrWhiteSpace(title)) title = "Untitled document";
-        WindowTitle = $"{(_session.IsDirty ? "*" : string.Empty)}{title} — MERD";
+        WindowTitle = $"{(_session.IsDirty ? "*" : string.Empty)}{title} — {_productDisplayName}";
     }
 
     private static string DisplayRole(string value) => value switch

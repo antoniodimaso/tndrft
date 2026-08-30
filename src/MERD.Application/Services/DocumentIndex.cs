@@ -50,7 +50,7 @@ public sealed class DocumentIndex
         return found;
     }
 
-    public static DocumentIndex Build(MerdProject project, long revision = 0)
+    public static DocumentIndex Build(DocumentProject project, long revision = 0)
     {
         ArgumentNullException.ThrowIfNull(project);
         var nodes = ImmutableDictionary.CreateBuilder<Guid, DocumentNode>();
@@ -66,7 +66,7 @@ public sealed class DocumentIndex
             assetReferences.ToImmutable(), project.Document.FindFirstPage()?.Id);
     }
 
-    public DocumentIndex Update(MerdProject project, DocumentChangeSet changes, long revision)
+    public DocumentIndex Update(DocumentProject project, DocumentChangeSet changes, long revision)
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(changes);

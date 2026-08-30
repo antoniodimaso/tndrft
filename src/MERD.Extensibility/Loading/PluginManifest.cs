@@ -3,7 +3,7 @@ using MERD.Extensibility.Contracts;
 
 namespace MERD.Extensibility.Loading;
 
-public sealed class MerdPluginManifest
+public sealed class PluginManifest
 {
     public const int CurrentManifestVersion = 1;
 
@@ -14,27 +14,27 @@ public sealed class MerdPluginManifest
     public string Version { get; set; } = "1.0.0";
     public string MinimumMerdVersion { get; set; } = "0.4.0";
     public string Origin { get; set; } = "external";
-    public MerdManifestEntryPoint EntryPoint { get; set; } = new();
+    public ProjectPackageManifestEntryPoint EntryPoint { get; set; } = new();
     public string? Description { get; set; }
     public List<string> Capabilities { get; set; } = [];
-    public List<MerdManifestEditorExtension> EditorExtensions { get; set; } = [];
+    public List<ProjectPackageManifestEditorExtension> EditorExtensions { get; set; } = [];
 
     [JsonIgnore]
-    public MerdPluginMetadata Metadata
+    public PluginMetadata Metadata
         => new(Id, Name, Author, ParseVersion(Version, "plug-in"), Description);
 
     [JsonIgnore]
-    public MerdPluginOrigin ParsedOrigin
+    public PluginOrigin ParsedOrigin
         => Origin.Trim().ToLowerInvariant() switch
         {
-            "native" => MerdPluginOrigin.Native,
-            "external" => MerdPluginOrigin.External,
+            "native" => PluginOrigin.Native,
+            "external" => PluginOrigin.External,
             _ => throw new InvalidDataException($"Plug-in '{Id}' has invalid origin '{Origin}'.")
         };
 
-    public void Validate(string pluginDirectory, MerdPluginOrigin expectedOrigin)
+    public void Validate(string pluginDirectory, PluginOrigin expectedOrigin)
     {
-        EntryPoint ??= new MerdManifestEntryPoint();
+        EntryPoint ??= new ProjectPackageManifestEntryPoint();
         Capabilities ??= [];
         EditorExtensions ??= [];
         if (ManifestVersion != CurrentManifestVersion)
@@ -53,7 +53,7 @@ public sealed class MerdPluginManifest
             throw new InvalidDataException($"Plug-in '{Id}' must define entryPoint.assembly and entryPoint.type.");
         }
         _ = ResolveContainedPath(pluginDirectory, EntryPoint.Assembly);
-        if (Capabilities.Count == 0 || Capabilities.Any(capability => !MerdIdentifiers.IsValid(capability)))
+        if (Capabilities.Count == 0 || Capabilities.Any(capability => !ExternalIdentifierPolicy.IsValid(capability)))
         {
             throw new InvalidDataException($"Plug-in '{Id}' must declare valid capabilities.");
         }
@@ -106,13 +106,13 @@ public sealed class MerdPluginManifest
             : throw new InvalidDataException($"Invalid {label} version '{value}'.");
 }
 
-public sealed class MerdManifestEntryPoint
+public sealed class ProjectPackageManifestEntryPoint
 {
     public string Assembly { get; set; } = string.Empty;
     public string Type { get; set; } = string.Empty;
 }
 
-public sealed class MerdManifestEditorExtension
+public sealed class ProjectPackageManifestEditorExtension
 {
     public string Id { get; set; } = string.Empty;
     public string Script { get; set; } = string.Empty;
@@ -121,14 +121,14 @@ public sealed class MerdManifestEditorExtension
 
     internal void Validate(string pluginDirectory, string pluginId)
     {
-        if (!MerdIdentifiers.IsValid(Id))
+        if (!ExternalIdentifierPolicy.IsValid(Id))
         {
             throw new InvalidDataException($"Plug-in '{pluginId}' has an invalid editor extension identifier '{Id}'.");
         }
-        _ = MerdPluginManifest.ResolveContainedPath(pluginDirectory, Script);
+        _ = PluginManifest.ResolveContainedPath(pluginDirectory, Script);
         if (!string.IsNullOrWhiteSpace(Style))
         {
-            _ = MerdPluginManifest.ResolveContainedPath(pluginDirectory, Style);
+            _ = PluginManifest.ResolveContainedPath(pluginDirectory, Style);
         }
     }
 }

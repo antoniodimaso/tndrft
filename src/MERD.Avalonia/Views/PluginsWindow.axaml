@@ -7,14 +7,14 @@
         MinWidth="640"
         MinHeight="360"
         WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource MerdWindowBackgroundBrush}">
+        Background="{DynamicResource WindowBackgroundBrush}">
   <Grid RowDefinitions="Auto,*,Auto" Margin="16">
     <StackPanel Grid.Row="0" Spacing="10">
       <TextBlock Text="Installed plug-ins" FontSize="20" FontWeight="SemiBold" />
       <TextBlock Text="Changes apply after restart. External plug-ins require explicit trust."
                  TextWrapping="Wrap"
-                 Foreground="{DynamicResource MerdMutedTextBrush}" />
-      <Border BorderBrush="{DynamicResource MerdBorderBrush}" BorderThickness="1" Padding="8,6">
+                 Foreground="{DynamicResource MutedTextBrush}" />
+      <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" Padding="8,6">
         <Grid ColumnDefinitions="70,*,100,170,100,140">
           <TextBlock Grid.Column="0" Text="Enabled" FontWeight="SemiBold" />
           <TextBlock Grid.Column="1" Text="Name" FontWeight="SemiBold" />
@@ -26,7 +26,7 @@
       </Border>
     </StackPanel>
 
-    <Border Grid.Row="1" Margin="0,8" BorderBrush="{DynamicResource MerdBorderBrush}" BorderThickness="1">
+    <Border Grid.Row="1" Margin="0,8" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
       <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel x:Name="PluginRows" />
       </ScrollViewer>
@@ -38,11 +38,11 @@
                    Text="Restart MERD to apply changes."
                    IsVisible="False"
                    FontWeight="SemiBold"
-                   Foreground="{DynamicResource MerdAccentBrush}" />
+                   Foreground="{DynamicResource AccentBrush}" />
         <TextBlock Text="*Load Order only affects the order in which plug-in contributions appear on the toolbar. It does not affect plug-in startup, dependencies, or command execution.*"
                    TextWrapping="Wrap"
                    FontStyle="Italic"
-                   Foreground="{DynamicResource MerdMutedTextBrush}" />
+                   Foreground="{DynamicResource MutedTextBrush}" />
       </StackPanel>
       <Button Grid.Column="1" Content="Close" MinWidth="90" IsDefault="True" Click="OnCloseClick" />
     </Grid>

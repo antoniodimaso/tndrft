@@ -38,7 +38,7 @@ using Xunit;
 
 namespace MERD.ArchitectureChecks;
 
-public sealed partial class MerdArchitectureTests : IDisposable
+public sealed partial class ArchitectureComplianceTests : IDisposable
 {
     private static readonly string[] NativeBlockTypeNames =
         ["MathBlock", "ImageBlock", "DrawingBlock", "DefinitionBlock"];
@@ -48,15 +48,15 @@ public sealed partial class MerdArchitectureTests : IDisposable
 
     static void CheckExplicitOrigin()
     {
-        var registry = new MerdPluginRegistry();
-        Register(registry, "test.origin", new EmptyProvider(), MerdPluginOrigin.Native);
-        Assert(registry.Plugins.Single().Origin == MerdPluginOrigin.Native,
+        var registry = new PluginRegistry();
+        Register(registry, "test.origin", new EmptyProvider(), PluginOrigin.Native);
+        Assert(registry.Plugins.Single().Origin == PluginOrigin.Native,
             "Origin must come from discovery, not author or folder naming.");
     }
 
     static void CheckDomainConstructionBoundary()
     {
-        var domainAssembly = typeof(MerdProject).Assembly;
+        var domainAssembly = typeof(DocumentProject).Assembly;
         var exportedStateTypes = domainAssembly.GetExportedTypes()
             .Where(type => type.IsClass && type.Namespace?.StartsWith("MERD.Domain", StringComparison.Ordinal) == true)
             .ToArray();
@@ -77,24 +77,24 @@ public sealed partial class MerdArchitectureTests : IDisposable
         Assert(publicParameterlessConstructors.Length == 0,
             $"Domain state can be constructed without invariant validation: {string.Join(", ", publicParameterlessConstructors)}");
 
-        Assert(typeof(MerdDocument).GetProperty("FormatVersion") is null,
+        Assert(typeof(ProjectDocument).GetProperty("FormatVersion") is null,
             "Persistence format versions must not leak into the Domain model.");
     }
 
     static void CheckRegistryIsolation()
     {
-        var registry = new MerdPluginRegistry();
+        var registry = new PluginRegistry();
         Register(registry, "test.first", new CommandProvider("duplicate.command", 10));
         AssertThrows<InvalidOperationException>(
             () => Register(registry, "test.second", new CommandProvider("duplicate.command", 20)),
             "Duplicate contributions must fail.");
         Assert(registry.Commands.Count == 1, "A failed registration changed prior contributions.");
 
-        var failing = new MerdPluginRegistry();
+        var failing = new PluginRegistry();
         AssertThrows<InvalidOperationException>(
             () => Register(failing, "test.failing", new ThrowingContributionProvider()),
             "A throwing contribution provider must fail.");
-        Assert(failing.Commands.Count == 0 && failing.Plugins.Single().State == MerdPluginState.Failed,
+        Assert(failing.Commands.Count == 0 && failing.Plugins.Single().State == PluginState.Failed,
             "Failed contributions were not rolled back.");
     }
 
@@ -103,9 +103,9 @@ public sealed partial class MerdArchitectureTests : IDisposable
         var first = DocumentNode.PageNode("First");
         var second = DocumentNode.PageNode("Second");
         var session = new DocumentSession(new FixedClock(DateTimeOffset.UtcNow));
-        session.LoadDocument(new MerdProject
+        session.LoadDocument(new DocumentProject
         {
-            Document = new MerdDocument { Nodes = [first, second] }
+            Document = new ProjectDocument { Nodes = [first, second] }
         }, path: null, isDirty: false);
         var revision = session.ChangeVersion;
         var index = session.Index;
@@ -122,34 +122,34 @@ public sealed partial class MerdArchitectureTests : IDisposable
 
     static void CheckRegistryValidation()
     {
-        var declarations = new MerdPluginRegistry();
+        var declarations = new PluginRegistry();
         AssertThrows<InvalidOperationException>(
             () => declarations.Register(
-                new MerdPluginMetadata("test.undeclared", "test.undeclared", "architecture-checks", new Version(1, 0)),
-                MerdPluginOrigin.External,
+                new PluginMetadata("test.undeclared", "test.undeclared", "architecture-checks", new Version(1, 0)),
+                PluginOrigin.External,
                 "test-package",
                 ["menus"],
                 new CommandProvider("undeclared.command", 1)),
             "A plug-in must not provide a capability omitted from its manifest.");
 
-        var ordered = new MerdPluginRegistry();
+        var ordered = new PluginRegistry();
         Register(ordered, "test.order", new OrderedProvider());
         ordered.Seal();
         Assert(ordered.Commands.Select(item => item.Contribution.Id).SequenceEqual(["command.a", "command.b"]),
             "Contribution ordering is not deterministic.");
 
-        var collisions = new MerdPluginRegistry();
+        var collisions = new PluginRegistry();
         Register(collisions, "test.node.one", new EditorNodeProvider("node.one", "sameNode"));
         AssertThrows<InvalidOperationException>(
             () => Register(collisions, "test.node.two", new EditorNodeProvider("node.two", "sameNode")),
             "Duplicate editor node types must fail.");
 
-        var reserved = new MerdPluginRegistry();
+        var reserved = new PluginRegistry();
         AssertThrows<InvalidOperationException>(
             () => Register(reserved, "test.reserved", new EditorNodeProvider("reserved", "paragraph")),
             "Plug-ins must not replace structural editor nodes.");
 
-        var fileDrops = new MerdPluginRegistry();
+        var fileDrops = new PluginRegistry();
         Register(fileDrops, "test.drop.one", new FileDropProvider("drop.one", ".fixture"));
         AssertThrows<InvalidOperationException>(
             () => Register(fileDrops, "test.drop.two", new FileDropProvider("drop.two", ".FIXTURE")),
@@ -235,11 +235,11 @@ public sealed partial class MerdArchitectureTests : IDisposable
             block,
             new ParagraphBlock { Runs = [inline] }
         ]);
-        var project = new MerdProject
+        var project = new DocumentProject
         {
-            Document = new MerdDocument { Nodes = [page] }
+            Document = new ProjectDocument { Nodes = [page] }
         };
-        var repository = new MerdPackageRepository();
+        var repository = new ProjectPackageRepository();
         repository.SaveAsync(path, project).GetAwaiter().GetResult();
         var restoredPage = repository.LoadAsync(path).GetAwaiter().GetResult().Document.FindFirstPage()!.Page!;
         var restored = restoredPage.Blocks.OfType<PluginBlock>().Single();
@@ -265,8 +265,8 @@ public sealed partial class MerdArchitectureTests : IDisposable
             Data = Payload(new JsonObject { ["preserve"] = 42 })
         };
         var page = WithBlocks(DocumentNode.PageNode("Page"), plugin);
-        var project = new MerdProject { Document = new MerdDocument { Nodes = [page] } };
-        var registry = new MerdPluginRegistry();
+        var project = new DocumentProject { Document = new ProjectDocument { Nodes = [page] } };
+        var registry = new PluginRegistry();
         Register(registry, "test.migration", new MigrationProvider());
         registry.Seal();
         PluginContentMigration.Apply(project, registry);
@@ -276,8 +276,8 @@ public sealed partial class MerdArchitectureTests : IDisposable
 
     static void CheckPluginContentContractBoundary()
     {
-        var names = typeof(MerdDocumentBlockContribution).GetProperties()
-            .Concat(typeof(MerdInlineContentContribution).GetProperties())
+        var names = typeof(ProjectDocumentBlockContribution).GetProperties()
+            .Concat(typeof(HostInlineContentContribution).GetProperties())
             .Select(property => property.Name)
             .ToHashSet(StringComparer.Ordinal);
         Assert(!names.Any(name => name.Contains("Native", StringComparison.Ordinal)),
@@ -308,7 +308,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
             }]
         }
         ]);
-        var document = new MerdDocument
+        var document = new ProjectDocument
         {
             Nodes = [page],
             PluginStates =
@@ -336,27 +336,27 @@ public sealed partial class MerdArchitectureTests : IDisposable
             WriteTestPluginPackage(root, "valid", "test.external", typeof(ValidTestPlugin));
             var store = new MemoryPluginSettingsStore();
             var errors = new List<Exception>();
-            await using (var discoveryLoader = new MerdPluginLoader())
-            using (var discovery = await LoadAsync(discoveryLoader, root, new MerdPluginRegistry(), store, errors))
+            await using (var discoveryLoader = new PluginLoader())
+            using (var discovery = await LoadAsync(discoveryLoader, root, new PluginRegistry(), store, errors))
             {
-                Assert(discovery.Entries.Single().State == MerdPluginState.Disabled,
+                Assert(discovery.Entries.Single().State == PluginState.Disabled,
                     "An untrusted external package activated by default.");
                 await discovery.SetEnabledAsync("test.external", true);
             }
 
             errors.Clear();
-            var registry = new MerdPluginRegistry();
-            await using var loader = new MerdPluginLoader();
+            var registry = new PluginRegistry();
+            await using var loader = new PluginLoader();
             using var catalog = await LoadAsync(loader, root, registry, store, errors);
-            Assert(errors.Count == 0 && catalog.Entries.Single().State == MerdPluginState.Active,
+            Assert(errors.Count == 0 && catalog.Entries.Single().State == PluginState.Active,
                 errors.FirstOrDefault()?.ToString() ?? "Explicitly trusted external package did not activate.");
             registry.Seal();
             Assert(registry.TryGetCommand("test.fixture.command", out _), "External contribution is missing.");
 
             File.AppendAllText(Path.Combine(root, "valid", "plugin.json"), Environment.NewLine);
-            await using var changedLoader = new MerdPluginLoader();
-            using var changed = await LoadAsync(changedLoader, root, new MerdPluginRegistry(), store, []);
-            Assert(changed.Entries.Single().State == MerdPluginState.Disabled,
+            await using var changedLoader = new PluginLoader();
+            using var changed = await LoadAsync(changedLoader, root, new PluginRegistry(), store, []);
+            Assert(changed.Entries.Single().State == PluginState.Disabled,
                 "A changed external package retained trust without confirmation.");
         }
         finally { DeletePluginTestDirectory(root); }
@@ -375,17 +375,17 @@ public sealed partial class MerdArchitectureTests : IDisposable
             WriteTestPluginPackage(root, "d-missing-entry", "test.missing-entry", typeof(ValidTestPlugin), entryType: "Missing.Type");
             var store = new MemoryPluginSettingsStore();
             var errors = new List<Exception>();
-            await using (var discoveryLoader = new MerdPluginLoader())
-            using (var discovery = await LoadAsync(discoveryLoader, root, new MerdPluginRegistry(), store, errors))
+            await using (var discoveryLoader = new PluginLoader())
+            using (var discovery = await LoadAsync(discoveryLoader, root, new PluginRegistry(), store, errors))
             {
                 await discovery.SetEnabledAsync("test.missing-assembly", true);
                 await discovery.SetEnabledAsync("test.missing-entry", true);
             }
-            var registry = new MerdPluginRegistry();
-            await using var loader = new MerdPluginLoader();
+            var registry = new PluginRegistry();
+            await using var loader = new PluginLoader();
             using var catalog = await LoadAsync(loader, root, registry, store, errors);
             Assert(errors.Count >= 4, "Invalid packages were not all logged.");
-            Assert(catalog.Entries.Count == 2 && catalog.Entries.All(item => item.State == MerdPluginState.Failed),
+            Assert(catalog.Entries.Count == 2 && catalog.Entries.All(item => item.State == PluginState.Failed),
                 "Loadable manifests with invalid entry assemblies/types were not recorded as failed.");
             registry.Seal();
         }
@@ -401,17 +401,17 @@ public sealed partial class MerdArchitectureTests : IDisposable
             WriteTestPluginPackage(root, "b-duplicate", "test.duplicate", typeof(ValidTestPlugin));
             WriteTestPluginPackage(root, "c-incompatible", "test.incompatible", typeof(ValidTestPlugin), minimumMerdVersion: "99.0.0");
             WriteTestPluginPackage(root, "d-disabled", "test.disabled", typeof(ValidTestPlugin));
-            var store = new MemoryPluginSettingsStore(new MerdPluginSettings
+            var store = new MemoryPluginSettingsStore(new PluginSettings
             {
                 Enabled = new Dictionary<string, bool>(StringComparer.Ordinal) { ["test.disabled"] = false }
             });
-            var registry = new MerdPluginRegistry();
+            var registry = new PluginRegistry();
             var errors = new List<Exception>();
-            await using var loader = new MerdPluginLoader();
+            await using var loader = new PluginLoader();
             using var catalog = await LoadAsync(loader, root, registry, store, errors);
-            Assert(catalog.Entries.Single(item => item.Metadata.Id == "test.incompatible").State == MerdPluginState.Incompatible,
+            Assert(catalog.Entries.Single(item => item.Metadata.Id == "test.incompatible").State == PluginState.Incompatible,
                 "Incompatible plug-in was not isolated.");
-            Assert(catalog.Entries.Single(item => item.Metadata.Id == "test.disabled").State == MerdPluginState.Disabled,
+            Assert(catalog.Entries.Single(item => item.Metadata.Id == "test.disabled").State == PluginState.Disabled,
                 "Disabled plug-in was activated.");
             Assert(catalog.Entries.Count(item => item.Metadata.Id == "test.duplicate") == 1 && errors.Count >= 2,
                 "Duplicate identifier was not rejected and logged.");
@@ -430,16 +430,16 @@ public sealed partial class MerdArchitectureTests : IDisposable
             WriteTestPluginPackage(root, "failing", "test.lifecycle", typeof(FailingLifecyclePlugin));
             var store = new MemoryPluginSettingsStore();
             var errors = new List<Exception>();
-            await using (var discoveryLoader = new MerdPluginLoader())
-            using (var discovery = await LoadAsync(discoveryLoader, root, new MerdPluginRegistry(), store, errors))
+            await using (var discoveryLoader = new PluginLoader())
+            using (var discovery = await LoadAsync(discoveryLoader, root, new PluginRegistry(), store, errors))
             {
                 await discovery.SetEnabledAsync("test.lifecycle", true);
             }
             errors.Clear();
-            var registry = new MerdPluginRegistry();
-            await using var loader = new MerdPluginLoader();
+            var registry = new PluginRegistry();
+            await using var loader = new PluginLoader();
             using var catalog = await LoadAsync(loader, root, registry, store, errors);
-            Assert(catalog.Entries.Single().State == MerdPluginState.Failed && registry.Commands.Count == 0,
+            Assert(catalog.Entries.Single().State == PluginState.Failed && registry.Commands.Count == 0,
                 "Initialization failure did not roll back contributions.");
             Assert(errors.Count == 1, "Initialization failure was not logged exactly once.");
             registry.Seal();
@@ -466,14 +466,14 @@ public sealed partial class MerdArchitectureTests : IDisposable
                 origin: "native");
             var tracker = new TrackingPluginCapabilities();
             var errors = new List<Exception>();
-            var registry = new MerdPluginRegistry();
+            var registry = new PluginRegistry();
             var stopwatch = Stopwatch.StartNew();
-            await using var loader = new MerdPluginLoader(
-                lifecycleOptions: new MerdPluginLifecycleOptions(
+            await using var loader = new PluginLoader(
+                lifecycleOptions: new PluginLifecycleOptions(
                     TimeSpan.FromMilliseconds(80),
                     TimeSpan.FromMilliseconds(120)));
             using var catalog = await loader.LoadAsync(
-                [new MerdPluginSource(root, MerdPluginOrigin.Native)],
+                [new PluginSource(root, PluginOrigin.Native)],
                 new Version(0, 4, 0),
                 registry,
                 new MemoryPluginSettingsStore(),
@@ -483,7 +483,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
 
             Assert(stopwatch.Elapsed < TimeSpan.FromSeconds(2), "A hanging plug-in blocked discovery beyond its budget.");
             Assert(catalog.Entries.Count == 2
-                   && catalog.Entries.All(entry => entry.State == MerdPluginState.Failed)
+                   && catalog.Entries.All(entry => entry.State == PluginState.Failed)
                    && registry.Commands.Count == 0,
                 "A timed-out plug-in remained active or retained contributions.");
             Assert(errors.Count == 2 && errors.All(HasInnerException<TimeoutException>),
@@ -509,10 +509,10 @@ public sealed partial class MerdArchitectureTests : IDisposable
         {
             WriteTestPluginPackage(root, "sdk", "test.sdk-context", typeof(SdkTestPlugin), origin: "native");
             var tracker = new TrackingPluginCapabilities();
-            var loader = new MerdPluginLoader();
+            var loader = new PluginLoader();
             using var catalog = await loader.LoadAsync(
-                [new MerdPluginSource(root, MerdPluginOrigin.Native)],
-                new Version(0, 4, 0), new MerdPluginRegistry(),
+                [new PluginSource(root, PluginOrigin.Native)],
+                new Version(0, 4, 0), new PluginRegistry(),
                 new MemoryPluginSettingsStore(), pluginContextFactory: id => new PluginContext(
                     id, tracker, tracker, tracker, tracker, tracker, tracker, tracker, CancellationToken.None));
             await loader.DisposeAsync();
@@ -531,15 +531,15 @@ public sealed partial class MerdArchitectureTests : IDisposable
             var invalidDirectory = Path.Combine(root, "a-file");
             File.WriteAllText(invalidDirectory, "file");
             var errors = new List<Exception>();
-            await using var loader = new MerdPluginLoader();
+            await using var loader = new PluginLoader();
             using var catalog = await loader.LoadAsync(
                     [
-                        new MerdPluginSource(missing, MerdPluginOrigin.External, true),
-                    new MerdPluginSource(invalidDirectory, MerdPluginOrigin.External, true)
+                        new PluginSource(missing, PluginOrigin.External, true),
+                    new PluginSource(invalidDirectory, PluginOrigin.External, true)
                     ],
                     new Version(0, 4, 0),
-                    new MerdPluginRegistry(),
-                    new MemoryPluginSettingsStore(new MerdPluginSettings
+                    new PluginRegistry(),
+                    new MemoryPluginSettingsStore(new PluginSettings
                     {
                         Enabled = new Dictionary<string, bool>(StringComparer.Ordinal) { ["test.removed"] = true }
                     }),
@@ -632,9 +632,9 @@ public sealed partial class MerdArchitectureTests : IDisposable
                 Fallback = new PluginContentFallback { Label = "Diagram", PlainText = "A -> B" }
             }
             ]);
-            var project = new MerdProject
+            var project = new DocumentProject
             {
-                Document = new MerdDocument
+                Document = new ProjectDocument
                 {
                     Nodes = [page],
                     PluginStates =
@@ -654,10 +654,10 @@ public sealed partial class MerdArchitectureTests : IDisposable
             {
                 Assets = project.Assets.Add(firstAsset.Id, firstAsset).Add(secondAsset.Id, secondAsset)
             };
-            var repository = new MerdPackageRepository();
+            var repository = new ProjectPackageRepository();
             repository.SaveAsync(path, project).GetAwaiter().GetResult();
             var firstLength = new FileInfo(path).Length;
-            Assert(MerdV12Container.LooksLikeV12(path), "The writer did not produce a v12 container.");
+            Assert(AppendOnlyProjectContainer.LooksLikeV12(path), "The writer did not produce a v12 container.");
             var loaded = repository.LoadAsync(path).GetAwaiter().GetResult();
             Assert(JsonNode.DeepEquals(opaque, loaded.Document.FindFirstPage()!.Page!.Blocks.OfType<PluginBlock>().Single().Data.ToJsonObject())
                 && JsonNode.DeepEquals(opaque, loaded.Document.PluginStates.Single().Data.ToJsonObject()),
@@ -683,7 +683,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
         var root = CreateTemporaryDirectory("merd-package-limits");
         try
         {
-            var project = MerdProject.CreateNew("Limits");
+            var project = DocumentProject.CreateNew("Limits");
             var assets = project.Assets.ToBuilder();
             for (var index = 0; index <= DomainRules.MaxAssets; index++)
             {
@@ -696,7 +696,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
             }
             project = project with { Assets = assets.ToImmutable() };
             AssertThrows<InvalidDataException>(
-                () => new MerdPackageRepository().SaveAsync(Path.Combine(root, "too-many.merd"), project).GetAwaiter().GetResult(),
+                () => new ProjectPackageRepository().SaveAsync(Path.Combine(root, "too-many.merd"), project).GetAwaiter().GetResult(),
                 "The writer accepted a project that exceeds the reader's package-entry limits.");
         }
         finally { Directory.Delete(root, true); }
@@ -708,7 +708,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
         try
         {
             var random = new Random(19770327);
-            var repository = new MerdPackageRepository();
+            var repository = new ProjectPackageRepository();
             for (var index = 0; index < 32; index++)
             {
                 var data = new byte[index * 37];
@@ -735,7 +735,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
         var path = Path.Combine(root, "compacted.merd");
         try
         {
-            var project = MerdProject.CreateNew("Compaction");
+            var project = DocumentProject.CreateNew("Compaction");
             project = project with
             {
                 Document = project.Document with
@@ -743,12 +743,12 @@ public sealed partial class MerdArchitectureTests : IDisposable
                     Settings = project.Document.Settings with { CreateBackupOnSave = false }
                 }
             };
-            var repository = new MerdPackageRepository();
+            var repository = new ProjectPackageRepository();
             repository.SaveAsync(path, project).GetAwaiter().GetResult();
             repository.SaveAsync(path, project).GetAwaiter().GetResult();
             repository.SaveAsync(path, project).GetAwaiter().GetResult();
 
-            Assert(MerdV12Container.LooksLikeV12(path),
+            Assert(AppendOnlyProjectContainer.LooksLikeV12(path),
                 "Append-only publication did not retain a valid v12 container.");
             var reopened = repository.LoadAsync(path).GetAwaiter().GetResult();
             Assert(reopened.Document.Id == project.Document.Id
@@ -764,7 +764,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
         try
         {
             var random = new Random(20260811);
-            var repository = new MerdPackageRepository();
+            var repository = new ProjectPackageRepository();
             for (var index = 0; index < 64; index++)
             {
                 var path = Path.Combine(root, $"fuzz-{index:D2}.merd");
@@ -794,7 +794,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
 
     static void CheckDomainNumericValidation()
     {
-        var project = MerdProject.CreateNew("Numeric validation");
+        var project = DocumentProject.CreateNew("Numeric validation");
         var page = project.Document.FindFirstPage()!;
         page = page with { Page = page.Page! with { Settings = page.Page.Settings with { WidthMm = double.NaN } } };
         project = project with
@@ -840,7 +840,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
     static void CheckEquivalentTiptapRoundTripKeepsPageInstance()
     {
         var page = new PageContent();
-        var mapper = new TiptapDocumentMapper(new MerdPluginRegistry());
+        var mapper = new TiptapDocumentMapper(new PluginRegistry());
         var roundTrip = mapper.ApplyTiptapDocument(mapper.ToTiptapDocument(page), page);
 
         Assert(ReferenceEquals(roundTrip, page),
@@ -880,9 +880,9 @@ public sealed partial class MerdArchitectureTests : IDisposable
     {
         var first = DocumentNode.PageNode("First");
         var second = DocumentNode.PageNode("Second");
-        var project = MerdProject.CreateNew("Indexed") with
+        var project = DocumentProject.CreateNew("Indexed") with
         {
-            Document = MerdProject.CreateNew("Indexed").Document with { Nodes = [first, second] }
+            Document = DocumentProject.CreateNew("Indexed").Document with { Nodes = [first, second] }
         };
         var session = new DocumentSession();
         session.LoadDocument(project, null, false);
@@ -911,29 +911,29 @@ public sealed partial class MerdArchitectureTests : IDisposable
         Assert(ReferenceEquals(snapshot, secondRead) && ReferenceEquals(snapshot.Document, secondRead.Document),
             "An unchanged immutable snapshot was needlessly recreated or deep-cloned.");
         Assert(typeof(DocumentSnapshot).GetProperty("Project") is null,
-            "DocumentSnapshot exposes the complete MerdProject aggregate.");
+            "DocumentSnapshot exposes the complete DocumentProject aggregate.");
         Assert(!typeof(DocumentSession).GetMethods().Any(method => method.IsPublic
-            && (method.ReturnType == typeof(MerdProject)
-                || method.GetParameters().Any(parameter => parameter.ParameterType == typeof(MerdProject))
+            && (method.ReturnType == typeof(DocumentProject)
+                || method.GetParameters().Any(parameter => parameter.ParameterType == typeof(DocumentProject))
                     && !string.Equals(method.Name, nameof(DocumentSession.LoadDocument), StringComparison.Ordinal))),
-            "DocumentSession publicly exposes the live MerdProject outside the explicit load boundary.");
+            "DocumentSession publicly exposes the live DocumentProject outside the explicit load boundary.");
         Assert(snapshot.Assets.Count == 0, "A document snapshot exposed mutable asset state.");
     }
 
     static void CheckPluginIdentifierPolicy()
     {
-        Assert(MerdIdentifiers.IsValid("com.example.plugin"),
+        Assert(ExternalIdentifierPolicy.IsValid("com.example.plugin"),
             "A normal plug-in identifier was rejected.");
-        Assert(!MerdIdentifiers.IsValid("invalid:plugin"),
+        Assert(!ExternalIdentifierPolicy.IsValid("invalid:plugin"),
             "The identifier policy accepted a Windows-incompatible plug-in ID.");
         AssertThrows<InvalidDataException>(
-            () => new MerdPluginMetadata("invalid:plugin", "Invalid", "Tests", new Version(1, 0)).Validate(),
+            () => new PluginMetadata("invalid:plugin", "Invalid", "Tests", new Version(1, 0)).Validate(),
             "Invalid plug-in metadata was accepted.");
     }
 
     static void CheckPluginQuarantineRoundTrip()
     {
-        var document = MerdDocument.CreateNew("Quarantine") with
+        var document = ProjectDocument.CreateNew("Quarantine") with
         {
             PluginQuarantine = [new PluginQuarantineEntry
             {
@@ -945,7 +945,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
             Data = Payload(new JsonObject { ["preserve"] = true })
             }]
         };
-        var restored = DocumentSnapshot.Create(new MerdProject { Document = document }).Document;
+        var restored = DocumentSnapshot.Create(new DocumentProject { Document = document }).Document;
         Assert(restored.PluginQuarantine.Length == 1
                && restored.PluginQuarantine[0].Data["preserve"]?.GetValue<bool>() == true,
             "Quarantined plug-in data was not preserved by persistence.");
@@ -993,9 +993,9 @@ public sealed partial class MerdArchitectureTests : IDisposable
         Assert(scoped.SetEquals([firstId]) && !scoped.Contains(secondId),
             "A page asset inventory included assets belonging only to another page.");
 
-        var project = MerdProject.CreateNew("Assets") with
+        var project = DocumentProject.CreateNew("Assets") with
         {
-            Document = MerdProject.CreateNew("Assets").Document with { Nodes = [first, second] },
+            Document = DocumentProject.CreateNew("Assets").Document with { Nodes = [first, second] },
             Assets = System.Collections.Immutable.ImmutableDictionary<Guid, ProjectAsset>.Empty
                 .Add(firstId, ProjectAsset.Create(firstId, "first.png", "image/png", [1]))
                 .Add(secondId, ProjectAsset.Create(secondId, "second.png", "image/png", [2]))
@@ -1015,8 +1015,8 @@ public sealed partial class MerdArchitectureTests : IDisposable
         try
         {
             var paths = new TestAppPaths(root);
-            var recovery = new DocumentRecoveryService(new MerdPackageRepository(), paths);
-            var project = MerdProject.CreateNew("Recoverable");
+            var recovery = new DocumentRecoveryService(new ProjectPackageRepository(), paths);
+            var project = DocumentProject.CreateNew("Recoverable");
             recovery.SaveAsync(project).GetAwaiter().GetResult();
             recovery.SaveAsync(project).GetAwaiter().GetResult();
             var snapshot = recovery.GetLatestAsync().GetAwaiter().GetResult();
@@ -1035,7 +1035,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
         var session = new DocumentSession();
         var assetId = Guid.NewGuid();
         var originalModifiedUtc = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
-        var project = MerdProject.CreateNew("Original");
+        var project = DocumentProject.CreateNew("Original");
         project = project with
         {
             Document = project.Document with { ModifiedUtc = originalModifiedUtc },
@@ -1062,7 +1062,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
     static void CheckConcurrentEditDuringSave()
     {
         var session = new DocumentSession();
-        session.LoadDocument(MerdProject.CreateNew("Concurrent"), path: null, isDirty: true);
+        session.LoadDocument(DocumentProject.CreateNew("Concurrent"), path: null, isDirty: true);
         var repository = new CallbackRepository(() => session.Execute(new AddPageCommand()));
         var service = new DocumentService(session, repository, new FixedClock(DateTimeOffset.UtcNow));
 
@@ -1073,7 +1073,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
 
     static void CheckLatestNavigationWins()
     {
-        var project = MerdProject.CreateNew("Navigation");
+        var project = DocumentProject.CreateNew("Navigation");
         var first = project.Document.FindFirstPage()!;
         var second = DocumentNode.PageNode("Second");
         project = project with { Document = project.Document with { Nodes = project.Document.Nodes.Add(second) } };
@@ -1095,7 +1095,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
 
     static void CheckStructuralDeletionInvalidatesEditorPage()
     {
-        var project = MerdProject.CreateNew("Delete");
+        var project = DocumentProject.CreateNew("Delete");
         var first = project.Document.FindFirstPage()!;
         var second = DocumentNode.PageNode("Second");
         project = project with { Document = project.Document with { Nodes = project.Document.Nodes.Add(second) } };
@@ -1150,7 +1150,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
         {
             var session = new DocumentSession();
             var assetId = Guid.NewGuid();
-            var project = MerdProject.CreateNew("Original");
+            var project = DocumentProject.CreateNew("Original");
             project = project with
             {
                 Assets = project.Assets.Add(assetId, ProjectAsset.Create(
@@ -1169,11 +1169,11 @@ public sealed partial class MerdArchitectureTests : IDisposable
 
     static void CheckEditorLoadPayloadExcludesAssets()
     {
-        var registry = new MerdPluginRegistry();
+        var registry = new PluginRegistry();
         Register(registry, "test.transfer", new EditorNodeProvider("transfer", "transferNode"));
         var mapper = new TiptapDocumentMapper(registry);
         var assetId = Guid.NewGuid();
-        var project = MerdProject.CreateNew("Transfer");
+        var project = DocumentProject.CreateNew("Transfer");
         project = project with
         {
             Assets = project.Assets.Add(assetId, ProjectAsset.Create(
@@ -1199,7 +1199,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
 
     static void CheckEditorMappingRejectsLossyContent()
     {
-        var mapper = new TiptapDocumentMapper(new MerdPluginRegistry());
+        var mapper = new TiptapDocumentMapper(new PluginRegistry());
         var page = new PageContent { Blocks = [ParagraphBlock.FromText("Keep")] };
 
         AssertThrows<InvalidDataException>(
@@ -1242,7 +1242,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
 
     static void CheckEditorListsRejectBlockContent()
     {
-        var mapper = new TiptapDocumentMapper(new MerdPluginRegistry());
+        var mapper = new TiptapDocumentMapper(new PluginRegistry());
         var page = new PageContent { Blocks = [ParagraphBlock.FromText("Keep")] };
         var listItem = new JsonObject
         {
@@ -1307,7 +1307,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
         {
             Items = [new ListItemContent { Id = itemId, Runs = [new InlineRun { Text = "Item" }] }]
         };
-        var mapper = new TiptapDocumentMapper(new MerdPluginRegistry());
+        var mapper = new TiptapDocumentMapper(new PluginRegistry());
         var target = mapper.ApplyTiptapDocument(EditorDocument(mapper.ToNode(source)), new PageContent());
         Assert(target.Blocks.Single() is ListBlock restored
                && restored.Items.Single().Id == itemId,
@@ -1316,7 +1316,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
 
     static void CheckEditorInlineIdentifiers()
     {
-        var mapper = new TiptapDocumentMapper(new MerdPluginRegistry());
+        var mapper = new TiptapDocumentMapper(new PluginRegistry());
         var run = new InlineRun { Text = "Stable inline content" };
         var paragraph = ParagraphBlock.FromText(string.Empty) with { Runs = [run] };
         var page = new PageContent { Blocks = [paragraph] };
@@ -1331,7 +1331,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
 
     static void CheckDictionaryDefinitionEditorRoundTrip()
     {
-        var registry = new MerdPluginRegistry();
+        var registry = new PluginRegistry();
         Register(registry, "antoniodim.merd.dictionary", new DictionaryDefinitionProvider());
         var mapper = new TiptapDocumentMapper(registry);
         var blockId = Guid.NewGuid();
@@ -1451,7 +1451,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
         var sourceBytes = new byte[8 * 1024 * 1024];
         sourceBytes[0] = 1;
         var asset = ProjectAsset.Create("asset.bin", "application/octet-stream", sourceBytes);
-        var project = MerdProject.CreateNew("Snapshot");
+        var project = DocumentProject.CreateNew("Snapshot");
         project = project with { Assets = project.Assets.Add(asset.Id, asset) };
 
         _ = DocumentSnapshot.Create(project);
@@ -1484,7 +1484,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
     {
         var incidentalId = Guid.NewGuid();
         var explicitId = Guid.NewGuid();
-        var project = MerdProject.CreateNew("References");
+        var project = DocumentProject.CreateNew("References");
         project = project with
         {
             Document = project.Document with
@@ -1568,7 +1568,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
         try
         {
             var assetId = Guid.NewGuid();
-            var project = MerdProject.CreateNew("Export");
+            var project = DocumentProject.CreateNew("Export");
             project = project with
             {
                 Assets = project.Assets.Add(assetId, ProjectAsset.Create(
@@ -1600,7 +1600,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
         {
             var path = Path.Combine(root, "portable.pdf");
             var project = WithFirstPageBlocks(
-                MerdProject.CreateNew("Portable PDF"),
+                DocumentProject.CreateNew("Portable PDF"),
                 ParagraphBlock.FromText("Portable text"));
             new PdfExporter().ExportAsync(project, path).GetAwaiter().GetResult();
 
@@ -1643,7 +1643,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
             File.WriteAllText(target, "previous generation");
             AssertThrows<InvalidDataException>(
                 () => DocumentExporterSafety.ExportAtomicallyAsync(
-                    new MalformedArtifactExporter(), MerdProject.CreateNew(), target).GetAwaiter().GetResult(),
+                    new MalformedArtifactExporter(), DocumentProject.CreateNew(), target).GetAwaiter().GetResult(),
                 "A file declared as an auxiliary directory was accepted.");
             Assert(File.ReadAllText(target) == "previous generation",
                 "An invalid sidecar generation replaced the committed document.");
@@ -1662,7 +1662,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
         File.Copy(source, copy);
         try
         {
-            var repository = new MerdPackageRepository();
+            var repository = new ProjectPackageRepository();
             var opened = repository.LoadAsync(copy).GetAwaiter().GetResult();
             var before = CanonicalInventory(opened);
             Assert(before.Pages > 0 && before.DictionaryDefinitions > 0,
@@ -1675,7 +1675,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
         finally { Directory.Delete(root, true); }
     }
 
-    static CanonicalDocumentInventory CanonicalInventory(MerdProject project)
+    static CanonicalDocumentInventory CanonicalInventory(DocumentProject project)
     {
         var pages = project.Document.Traverse().Where(node => node.Page is not null).ToArray();
         var definitions = pages.SelectMany(node => node.Page!.Blocks)
@@ -1699,11 +1699,11 @@ public sealed partial class MerdArchitectureTests : IDisposable
 
     static void CheckStorageBoundaries()
     {
-        var infrastructure = typeof(MerdPackageRepository).Assembly;
+        var infrastructure = typeof(ProjectPackageRepository).Assembly;
         Assert(infrastructure.GetTypes().All(type =>
                    !type.Name.Contains("RevisionStore", StringComparison.Ordinal)
                    && !type.Name.Contains("PersistenceProjectV9", StringComparison.Ordinal)
-                   && type.Name != "MerdAssetSource"),
+                   && type.Name != "ProjectAssetSource"),
             "Legacy v9 revision mechanics remain in Infrastructure.");
     }
 
@@ -1728,7 +1728,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
     static void CheckPluginPanelLifetime()
     {
         var lifetime = new CountingDisposable();
-        var panel = new MerdPluginPanelInstance(new global::Avalonia.Controls.Border(), new object(), lifetime);
+        var panel = new PluginPanelInstance(new global::Avalonia.Controls.Border(), new object(), lifetime);
         panel.Dispose();
         panel.Dispose();
         Assert(lifetime.DisposeCount == 1, "A plug-in panel lifetime was disposed more than once.");
@@ -1774,14 +1774,14 @@ public sealed partial class MerdArchitectureTests : IDisposable
         }
     }
 
-    static Task<MerdPluginCatalog> LoadAsync(
-        MerdPluginLoader loader,
+    static Task<PluginCatalog> LoadAsync(
+        PluginLoader loader,
         string root,
-        MerdPluginRegistry registry,
-        IMerdPluginSettingsStore settings,
+        PluginRegistry registry,
+        IPluginSettingsStore settings,
         List<Exception> errors)
         => loader.LoadAsync(
-                [new MerdPluginSource(root, MerdPluginOrigin.External)],
+                [new PluginSource(root, PluginOrigin.External)],
                 new Version(0, 4, 0), registry, settings,
                 (exception, _) => errors.Add(exception),
                 pluginContextFactory: id =>
@@ -1793,12 +1793,12 @@ public sealed partial class MerdArchitectureTests : IDisposable
                 });
 
     static void Register(
-        MerdPluginRegistry registry,
+        PluginRegistry registry,
         string id,
-        IMerdContributionProvider provider,
-        MerdPluginOrigin origin = MerdPluginOrigin.External)
+        IHostContributionProvider provider,
+        PluginOrigin origin = PluginOrigin.External)
         => registry.Register(
-            new MerdPluginMetadata(id, id, "architecture-checks", new Version(1, 0)),
+            new PluginMetadata(id, id, "architecture-checks", new Version(1, 0)),
             origin,
             "test-package",
             ["commands", "menus", "toolbar", "panels", "importers", "exporters", "document-content", "state", "editor", "file-drop"],
@@ -1875,7 +1875,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
     static DocumentNode WithBlocks(DocumentNode pageNode, params DocumentBlock[] blocks)
         => pageNode with { Page = pageNode.Page! with { Blocks = [.. blocks] } };
 
-    static MerdProject WithFirstPageBlocks(MerdProject project, params DocumentBlock[] blocks)
+    static DocumentProject WithFirstPageBlocks(DocumentProject project, params DocumentBlock[] blocks)
     {
         var replaced = false;
         DocumentNode Replace(DocumentNode node)
@@ -1928,7 +1928,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
     {
         public bool ChangesStructure => true;
 
-        public DocumentCommandResult<DocumentNode> Execute(MerdProject project)
+        public DocumentCommandResult<DocumentNode> Execute(DocumentProject project)
         {
             var chapter = project.Document.Nodes.FirstOrDefault(node => node.IsContainer);
             if (chapter is null)
@@ -1946,7 +1946,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
 
     private sealed class MutateThenFailCommand : IDocumentCommand<bool>
     {
-        public DocumentCommandResult<bool> Execute(MerdProject project)
+        public DocumentCommandResult<bool> Execute(DocumentProject project)
         {
             var candidate = project with { Document = project.Document with { Title = "This mutation must be discarded" } };
             return DocumentCommandResult.Failure<bool>(candidate, "Expected failure.");
@@ -1957,15 +1957,15 @@ public sealed partial class MerdArchitectureTests : IDisposable
     {
         public IReadOnlyCollection<string> SupportedExtensions { get; } = [".fixture"];
 
-        public Task<MerdProject> ImportAsync(string path, CancellationToken cancellationToken = default)
+        public Task<DocumentProject> ImportAsync(string path, CancellationToken cancellationToken = default)
         {
             var page = DocumentNode.PageNode("Invalid") with
             {
                 Page = new PageContent { Settings = new PageSettings { WidthMm = double.NaN } }
             };
-            return Task.FromResult(new MerdProject
+            return Task.FromResult(new DocumentProject
             {
-                Document = new MerdDocument { Title = "Invalid", Nodes = [DocumentNode.Chapter("Chapter") with { Children = [page] }] }
+                Document = new ProjectDocument { Title = "Invalid", Nodes = [DocumentNode.Chapter("Chapter") with { Children = [page] }] }
             });
         }
     }
@@ -1989,10 +1989,10 @@ public sealed partial class MerdArchitectureTests : IDisposable
 
     sealed class MutatingFailingRepository : IProjectRepository
     {
-        public Task<MerdProject> LoadAsync(string path, CancellationToken cancellationToken = default)
+        public Task<DocumentProject> LoadAsync(string path, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
-        public Task<ProjectSaveResult> SaveAsync(string path, MerdProject project, CancellationToken cancellationToken = default)
+        public Task<ProjectSaveResult> SaveAsync(string path, DocumentProject project, CancellationToken cancellationToken = default)
         {
             project = project with
             {
@@ -2005,10 +2005,10 @@ public sealed partial class MerdArchitectureTests : IDisposable
 
     sealed class CallbackRepository(Action onSave) : IProjectRepository
     {
-        public Task<MerdProject> LoadAsync(string path, CancellationToken cancellationToken = default)
+        public Task<DocumentProject> LoadAsync(string path, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
-        public Task<ProjectSaveResult> SaveAsync(string path, MerdProject project, CancellationToken cancellationToken = default)
+        public Task<ProjectSaveResult> SaveAsync(string path, DocumentProject project, CancellationToken cancellationToken = default)
         {
             onSave();
             return Task.FromResult(new ProjectSaveResult(project));
@@ -2019,7 +2019,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
     {
         public IReadOnlyCollection<string> SupportedExtensions { get; } = [".mutating"];
 
-        public Task ExportAsync(MerdProject project, string path, CancellationToken cancellationToken = default)
+        public Task ExportAsync(DocumentProject project, string path, CancellationToken cancellationToken = default)
         {
             project = project with { Document = project.Document with { Title = "Mutated local value" } };
             File.WriteAllText(path, "exported");
@@ -2050,7 +2050,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
     sealed class MalformedArtifactExporter : IDocumentExporter, IDocumentExportArtifactProvider
     {
         public IReadOnlyCollection<string> SupportedExtensions { get; } = [".txt"];
-        public Task ExportAsync(MerdProject project, string path, CancellationToken cancellationToken = default)
+        public Task ExportAsync(DocumentProject project, string path, CancellationToken cancellationToken = default)
         {
             File.WriteAllText(path, "new generation");
             File.WriteAllText(GetAuxiliaryDirectoryPaths(path).Single(), "not a directory");
@@ -2073,7 +2073,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
         public event EventHandler? ContentChanged { add { } remove { } }
         public event EventHandler<EditorPageSnapshotEventArgs>? SnapshotCommitted { add { } remove { } }
         public event EventHandler<EditorStatusChangedEventArgs>? StatusChanged { add { } remove { } }
-        public event EventHandler<MerdEditorPluginMessageEventArgs>? MessageReceived { add { } remove { } }
+        public event EventHandler<EditorPluginMessageEventArgs>? MessageReceived { add { } remove { } }
 
         public void ShowPage(PageContent page, DocumentSnapshot snapshot) => LastPageId = page.Id;
         public void Clear() => LastPageId = null;
@@ -2082,7 +2082,7 @@ public sealed partial class MerdArchitectureTests : IDisposable
         public void InsertContent(
             JsonObject node,
             JsonObject? assets = null,
-            MerdEditorInsertionPlacement placement = MerdEditorInsertionPlacement.Selection)
+            EditorInsertionPlacement placement = EditorInsertionPlacement.Selection)
         { }
         public void ExecuteCommand(string command, object? argument = null) { }
         public void SetZoom(double zoomFactor) { }
@@ -2098,48 +2098,48 @@ public sealed partial class MerdArchitectureTests : IDisposable
         public string RecoveryDirectory => Path.Combine(root, "recovery");
     }
 
-    sealed class EmptyProvider : IMerdContributionProvider
+    sealed class EmptyProvider : IHostContributionProvider
     {
-        public void RegisterContributions(IMerdPluginRegistry registry) { }
+        public void RegisterContributions(IPluginRegistry registry) { }
     }
 
-    sealed class CommandProvider(string id, int order) : IMerdContributionProvider
+    sealed class CommandProvider(string id, int order) : IHostContributionProvider
     {
-        public void RegisterContributions(IMerdPluginRegistry registry)
-            => registry.AddCommand(new MerdCommandContribution(id, id, _ => ValueTask.CompletedTask, Order: order));
+        public void RegisterContributions(IPluginRegistry registry)
+            => registry.AddCommand(new HostCommandContribution(id, id, _ => ValueTask.CompletedTask, Order: order));
     }
 
-    sealed class ThrowingContributionProvider : IMerdContributionProvider
+    sealed class ThrowingContributionProvider : IHostContributionProvider
     {
-        public void RegisterContributions(IMerdPluginRegistry registry)
+        public void RegisterContributions(IPluginRegistry registry)
         {
-            registry.AddCommand(new MerdCommandContribution("failing.command", "Fail", _ => ValueTask.CompletedTask));
+            registry.AddCommand(new HostCommandContribution("failing.command", "Fail", _ => ValueTask.CompletedTask));
             throw new InvalidOperationException("Expected registration failure.");
         }
     }
 
-    sealed class OrderedProvider : IMerdContributionProvider
+    sealed class OrderedProvider : IHostContributionProvider
     {
-        public void RegisterContributions(IMerdPluginRegistry registry)
+        public void RegisterContributions(IPluginRegistry registry)
         {
-            registry.AddCommand(new MerdCommandContribution("command.b", "B", _ => ValueTask.CompletedTask, Order: 20));
-            registry.AddCommand(new MerdCommandContribution("command.a", "A", _ => ValueTask.CompletedTask, Order: 10));
+            registry.AddCommand(new HostCommandContribution("command.b", "B", _ => ValueTask.CompletedTask, Order: 20));
+            registry.AddCommand(new HostCommandContribution("command.a", "A", _ => ValueTask.CompletedTask, Order: 10));
         }
     }
 
-    sealed class EditorNodeProvider(string typeId, string editorNodeType) : IMerdContributionProvider
+    sealed class EditorNodeProvider(string typeId, string editorNodeType) : IHostContributionProvider
     {
-        public void RegisterContributions(IMerdPluginRegistry registry)
-            => registry.AddDocumentBlock(new MerdDocumentBlockContribution(
+        public void RegisterContributions(IPluginRegistry registry)
+            => registry.AddDocumentBlock(new ProjectDocumentBlockContribution(
                 $"test.{typeId}", typeId, 1, editorNodeType,
                 block => new JsonObject { ["type"] = editorNodeType, ["attrs"] = block.Data.DeepClone() },
                 node => new PluginBlock { TypeId = typeId, Data = Payload(node.DeepClone().AsObject()) }));
     }
 
-    sealed class DictionaryDefinitionProvider : IMerdContributionProvider
+    sealed class DictionaryDefinitionProvider : IHostContributionProvider
     {
-        public void RegisterContributions(IMerdPluginRegistry registry)
-            => registry.AddDocumentBlock(new MerdDocumentBlockContribution(
+        public void RegisterContributions(IPluginRegistry registry)
+            => registry.AddDocumentBlock(new ProjectDocumentBlockContribution(
                 "antoniodim.merd.dictionary.definition", "definition", 1, "definitionBlock",
                 ToEditorNodeWithContext: (block, _) => new JsonObject
                 {
@@ -2151,26 +2151,26 @@ public sealed partial class MerdArchitectureTests : IDisposable
                     PluginPayload.FromJsonObject((node["attrs"] as JsonObject)?.DeepClone().AsObject() ?? []))));
     }
 
-    sealed class FileDropProvider(string id, string extension) : IMerdContributionProvider
+    sealed class FileDropProvider(string id, string extension) : IHostContributionProvider
     {
-        public void RegisterContributions(IMerdPluginRegistry registry)
-            => registry.AddFileDropHandler(new MerdFileDropContribution(
+        public void RegisterContributions(IPluginRegistry registry)
+            => registry.AddFileDropHandler(new HostFileDropContribution(
                 id, [extension], (_, _) => ValueTask.CompletedTask));
     }
 
-    sealed class MigrationProvider : IMerdContributionProvider
+    sealed class MigrationProvider : IHostContributionProvider
     {
-        public void RegisterContributions(IMerdPluginRegistry registry)
-            => registry.AddDocumentBlock(new MerdDocumentBlockContribution(
+        public void RegisterContributions(IPluginRegistry registry)
+            => registry.AddDocumentBlock(new ProjectDocumentBlockContribution(
                 "test.migration.block", "block", 2, MinimumReadableSchemaVersion: 1,
                 Migrate: (_, _) => throw new InvalidDataException("Expected migration failure.")));
     }
 
-    sealed class MemoryPluginSettingsStore(MerdPluginSettings? initial = null) : IMerdPluginSettingsStore
+    sealed class MemoryPluginSettingsStore(PluginSettings? initial = null) : IPluginSettingsStore
     {
-        private MerdPluginSettings _settings = initial ?? new MerdPluginSettings();
-        public Task<MerdPluginSettings> LoadAsync(CancellationToken cancellationToken = default) => Task.FromResult(_settings);
-        public Task SaveAsync(MerdPluginSettings settings, CancellationToken cancellationToken = default)
+        private PluginSettings _settings = initial ?? new PluginSettings();
+        public Task<PluginSettings> LoadAsync(CancellationToken cancellationToken = default) => Task.FromResult(_settings);
+        public Task SaveAsync(PluginSettings settings, CancellationToken cancellationToken = default)
         {
             _settings = settings;
             return Task.CompletedTask;
@@ -2250,9 +2250,9 @@ public sealed partial class MerdArchitectureTests : IDisposable
             => ValueTask.FromResult<string?>(null);
         public ValueTask<string?> PickFileAsync(PluginFilePickerRequest request, CancellationToken cancellationToken = default)
             => ValueTask.FromResult<string?>(null);
-        public ValueTask ShowInfoAsync(string message, string title = "MERD", CancellationToken cancellationToken = default)
+        public ValueTask ShowInfoAsync(string message, string? title = null, CancellationToken cancellationToken = default)
             => ValueTask.CompletedTask;
-        public ValueTask<bool> ConfirmAsync(string message, string title = "MERD", CancellationToken cancellationToken = default)
+        public ValueTask<bool> ConfirmAsync(string message, string? title = null, CancellationToken cancellationToken = default)
             => ValueTask.FromResult(false);
         public ValueTask ShowPanelAsync(string panelId, CancellationToken cancellationToken = default)
             => ValueTask.CompletedTask;

@@ -1,6 +1,6 @@
 namespace MERD.Extensibility;
 
-internal static class MerdPluginExceptionPolicy
+internal static class PluginExceptionPolicy
 {
     public static bool IsRecoverable(Exception exception)
         => exception is not OutOfMemoryException

@@ -182,9 +182,9 @@ public sealed class DictionaryLifecycleTests
             => ValueTask.FromResult<string?>(null);
         public ValueTask<string?> PickFileAsync(PluginFilePickerRequest request, CancellationToken cancellationToken = default)
             => ValueTask.FromResult<string?>(null);
-        public ValueTask ShowInfoAsync(string message, string title = "MERD", CancellationToken cancellationToken = default)
+        public ValueTask ShowInfoAsync(string message, string? title = null, CancellationToken cancellationToken = default)
             => ValueTask.CompletedTask;
-        public ValueTask<bool> ConfirmAsync(string message, string title = "MERD", CancellationToken cancellationToken = default)
+        public ValueTask<bool> ConfirmAsync(string message, string? title = null, CancellationToken cancellationToken = default)
             => ValueTask.FromResult(false);
         public ValueTask ShowPanelAsync(string panelId, CancellationToken cancellationToken = default)
         {

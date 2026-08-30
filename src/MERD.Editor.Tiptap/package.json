@@ -6,8 +6,10 @@
   "scripts": {
     "build": "node build.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "esbuild ./tests/index.ts --bundle --packages=external --platform=node --format=cjs --outfile=./.test-dist/tests.cjs && node --test ./.test-dist/tests.cjs",
-    "test:coverage": "npm run test:bundle && node --test --experimental-test-coverage --test-coverage-lines=85 --test-coverage-branches=75 ./.test-dist/tests.cjs",
+    "test": "npm run test:core && npm run test:plugins",
+    "test:core": "npm run test:bundle && node --test ./.test-dist/tests.cjs",
+    "test:plugins": "esbuild ../MERD.Plugins/editor-tests.ts --bundle --packages=external --platform=node --format=cjs --outfile=./.test-dist/plugin-tests.cjs && node --test ./.test-dist/plugin-tests.cjs",
+    "test:coverage": "npm run test:plugins && npm run test:bundle && node --test --experimental-test-coverage --test-coverage-lines=85 --test-coverage-branches=75 ./.test-dist/tests.cjs",
     "test:bundle": "esbuild ./tests/index.ts --bundle --packages=external --platform=node --format=cjs --outfile=./.test-dist/tests.cjs"
   },
   "dependencies": {

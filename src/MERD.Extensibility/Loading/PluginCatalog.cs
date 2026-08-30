@@ -2,25 +2,25 @@ using MERD.Extensibility.Contracts;
 
 namespace MERD.Extensibility.Loading;
 
-public sealed class MerdPluginCatalog : IMerdPluginCatalog
+public sealed class PluginCatalog : IPluginCatalog
 {
-    private readonly IMerdPluginSettingsStore _store;
-    private readonly MerdPluginSettings _settings;
+    private readonly IPluginSettingsStore _store;
+    private readonly PluginSettings _settings;
     private readonly SemaphoreSlim _writeLock = new(1, 1);
-    private MerdPluginCatalogEntry[] _entries;
+    private PluginCatalogEntry[] _entries;
     private bool _disposed;
 
-    internal MerdPluginCatalog(
-        IEnumerable<MerdPluginCatalogEntry> entries,
-        MerdPluginSettings settings,
-        IMerdPluginSettingsStore store)
+    internal PluginCatalog(
+        IEnumerable<PluginCatalogEntry> entries,
+        PluginSettings settings,
+        IPluginSettingsStore store)
     {
         _settings = settings;
         _store = store;
         _entries = OrderEntries(entries, settings.LoadOrder);
     }
 
-    public IReadOnlyList<MerdPluginCatalogEntry> Entries => _entries;
+    public IReadOnlyList<PluginCatalogEntry> Entries => _entries;
 
     public async Task SetEnabledAsync(string pluginId, bool enabled, CancellationToken cancellationToken = default)
     {
@@ -34,13 +34,13 @@ public sealed class MerdPluginCatalog : IMerdPluginCatalog
         try
         {
             var entry = _entries.Single(item => string.Equals(item.Metadata.Id, pluginId, StringComparison.Ordinal));
-            var trustedHash = entry.Origin == MerdPluginOrigin.External && enabled
+            var trustedHash = entry.Origin == PluginOrigin.External && enabled
                 ? ExternalPluginTrust.ComputeHash(entry.PackagePath)
                 : null;
             var hadEnabled = _settings.Enabled.TryGetValue(pluginId, out var previousEnabled);
             var hadHash = _settings.TrustedPackageHashes.TryGetValue(pluginId, out var previousHash);
             _settings.Enabled[pluginId] = enabled;
-            if (entry.Origin == MerdPluginOrigin.External)
+            if (entry.Origin == PluginOrigin.External)
             {
                 if (enabled)
                 {
@@ -118,8 +118,8 @@ public sealed class MerdPluginCatalog : IMerdPluginCatalog
         }
     }
 
-    private static MerdPluginCatalogEntry[] OrderEntries(
-        IEnumerable<MerdPluginCatalogEntry> entries,
+    private static PluginCatalogEntry[] OrderEntries(
+        IEnumerable<PluginCatalogEntry> entries,
         Dictionary<string, int> loadOrder)
         => entries
             .OrderBy(entry => loadOrder.TryGetValue(entry.Metadata.Id, out var order) ? order : int.MaxValue)

@@ -11,7 +11,7 @@ internal sealed class MainWindowLifecycleCoordinator(
     EmergencyRecoveryWriter emergencyRecovery,
     MainWindowViewModel viewModel,
     Action preparePanelsForClose,
-    MerdPluginLoader pluginRuntime)
+    PluginLoader pluginRuntime)
 {
     private bool _closeAllowed;
     private bool _closeInProgress;

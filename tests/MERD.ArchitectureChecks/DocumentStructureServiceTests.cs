@@ -46,8 +46,8 @@ public sealed class DocumentStructureServiceTests
     public void AddingAPageCreatesAContainerWhenTheDocumentHasOnlyARootPage()
     {
         var onlyPage = DocumentNode.PageNode("Only");
-        var project = MERD.Domain.MerdProject.CreateNew("flat").WithDocument(
-            MERD.Domain.MerdProject.CreateNew("flat").Document.WithNodes([onlyPage]));
+        var project = MERD.Domain.DocumentProject.CreateNew("flat").WithDocument(
+            MERD.Domain.DocumentProject.CreateNew("flat").Document.WithNodes([onlyPage]));
         var session = new DocumentSession();
         session.LoadDocument(project, null, false);
         var structure = new DocumentStructureService(session);

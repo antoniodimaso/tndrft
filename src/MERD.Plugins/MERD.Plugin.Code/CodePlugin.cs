@@ -42,8 +42,8 @@ public sealed class CodePlugin : IPluginContributionProvider
                 [], new PluginFallback("Code Block", text))));
         registry.AddPdfProjection(new PluginPdfProjectionContribution(
             "antoniodim.merd.code.pdf", "code",
-            RenderBlock: content => new MERD.ImportExport.Contracts.MerdPdfRenderFragment(
-                MERD.ImportExport.Contracts.MerdPdfFragmentKind.Box,
+            RenderBlock: content => new MERD.ImportExport.Contracts.PdfRenderFragment(
+                MERD.ImportExport.Contracts.PdfFragmentKind.Box,
                 content.Data["text"]?.GetValue<string>() ?? content.Fallback?.PlainText ?? string.Empty)));
     }
 }

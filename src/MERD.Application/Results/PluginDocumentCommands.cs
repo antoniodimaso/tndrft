@@ -35,7 +35,7 @@ public sealed class UpsertPluginDocumentStateCommand : IDocumentCommand<bool>
 
     public DocumentChangeSet Changes { get; }
 
-    public DocumentCommandResult<bool> Execute(MerdProject project)
+    public DocumentCommandResult<bool> Execute(DocumentProject project)
     {
         if (string.IsNullOrWhiteSpace(_pluginId) || string.IsNullOrWhiteSpace(_typeId) || _schemaVersion < 1)
             return DocumentCommandResult.Failure<bool>(project, "The plug-in state identity is invalid.");
@@ -57,7 +57,7 @@ public sealed class UpsertPluginDocumentStateCommand : IDocumentCommand<bool>
 public sealed class RemoveUnreferencedAssetCommand(Guid assetId) : IDocumentCommand<bool>
 {
     public DocumentChangeSet Changes => DocumentChangeSet.ForAsset(assetId);
-    public DocumentCommandResult<bool> Execute(MerdProject project)
+    public DocumentCommandResult<bool> Execute(DocumentProject project)
     {
         if (DocumentAssetReferences.Collect(project.Document).Contains(assetId))
             return DocumentCommandResult.Failure<bool>(project, "The asset is still referenced by the document.");

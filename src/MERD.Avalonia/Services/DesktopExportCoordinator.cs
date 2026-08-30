@@ -17,7 +17,7 @@ public sealed class DesktopExportCoordinator(
         => exporters.ContainsKey(contributionId);
 
     public async Task<bool> ExportAsync(
-        MerdExporterContribution contribution,
+        HostExporterContribution contribution,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(contribution);

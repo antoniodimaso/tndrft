@@ -17,9 +17,9 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
     private const string PortableFontFamily = "Lato";
     private static readonly object FontRegistrationLock = new();
     private static bool _fontsRegistered;
-    private readonly Dictionary<(string PluginId, string TypeId), MerdPdfProjection> _projections;
+    private readonly Dictionary<(string PluginId, string TypeId), PdfProjection> _projections;
 
-    public PdfExporter(IEnumerable<MerdPdfProjection>? projections = null)
+    public PdfExporter(IEnumerable<PdfProjection>? projections = null)
         => _projections = (projections ?? [])
             .GroupBy(item => (item.PluginId, item.TypeId))
             .ToDictionary(group => group.Key, group => group.First());
@@ -63,7 +63,7 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
         return warnings;
     }
 
-    public Task ExportAsync(MerdProject project, string path, CancellationToken cancellationToken = default)
+    public Task ExportAsync(DocumentProject project, string path, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         QuestPDF.Settings.License = LicenseType.Community;
@@ -89,8 +89,8 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
     private static void ComposePage(
         IDocumentContainer container,
         DocumentNode node,
-        MerdProject project,
-        IReadOnlyDictionary<(string PluginId, string TypeId), MerdPdfProjection> projections)
+        DocumentProject project,
+        IReadOnlyDictionary<(string PluginId, string TypeId), PdfProjection> projections)
     {
         var pageContent = node.Page!;
         container.Page(page =>
@@ -125,8 +125,8 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
     private static void ComposeBlock(
         ColumnDescriptor column,
         DocumentBlock block,
-        MerdProject project,
-        IReadOnlyDictionary<(string PluginId, string TypeId), MerdPdfProjection> projections)
+        DocumentProject project,
+        IReadOnlyDictionary<(string PluginId, string TypeId), PdfProjection> projections)
     {
         switch (block)
         {
@@ -196,7 +196,7 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
     private static void ComposeRuns(
         TextDescriptor text,
         IEnumerable<InlineRun> runs,
-        IReadOnlyDictionary<(string PluginId, string TypeId), MerdPdfProjection> projections)
+        IReadOnlyDictionary<(string PluginId, string TypeId), PdfProjection> projections)
     {
         foreach (var run in runs)
         {
@@ -204,7 +204,7 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
             {
                 projections.TryGetValue((pluginInline.PluginId, pluginInline.TypeId), out var projection);
                 var fragment = projection?.RenderInline?.Invoke(ToExchange(pluginInline));
-                if (fragment is { Kind: MerdPdfFragmentKind.Text } inlineText)
+                if (fragment is { Kind: PdfFragmentKind.Text } inlineText)
                 {
                     var projected = text.Span(inlineText.Text ?? string.Empty)
                         .FontFamily(PortableFontFamily)
@@ -233,16 +233,16 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
         }
     }
 
-    private static MerdPdfRenderFragment? RenderMark(
+    private static PdfRenderFragment? RenderMark(
         InlineRun run,
-        IReadOnlyDictionary<(string PluginId, string TypeId), MerdPdfProjection> projections)
+        IReadOnlyDictionary<(string PluginId, string TypeId), PdfProjection> projections)
     {
         if (run.Marks.IsDefaultOrEmpty) return null;
-        MerdPdfRenderFragment? rendered = null;
+        PdfRenderFragment? rendered = null;
         foreach (var mark in run.Marks)
         {
             projections.TryGetValue((mark.PluginId, mark.TypeId), out var projection);
-            var exchange = new MerdExchangeInlineMark(
+            var exchange = new ExchangeInlineMark(
                 mark.Id, mark.PluginId, mark.TypeId, mark.SchemaVersion, mark.Payload);
             rendered = projection?.RenderMark?.Invoke(exchange, rendered?.Text ?? run.Text) ?? rendered;
         }
@@ -254,15 +254,15 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
         yield return block;
     }
 
-    private static void ComposeFragment(ColumnDescriptor column, MerdPdfRenderFragment fragment, MerdProject project)
+    private static void ComposeFragment(ColumnDescriptor column, PdfRenderFragment fragment, DocumentProject project)
     {
         switch (fragment.Kind)
         {
-            case MerdPdfFragmentKind.Image when fragment.AssetId is Guid assetId
+            case PdfFragmentKind.Image when fragment.AssetId is Guid assetId
                 && project.FindAsset(assetId) is { } asset:
                 column.Item().AlignCenter().Image(Materialize(asset)).FitArea();
                 break;
-            case MerdPdfFragmentKind.Box:
+            case PdfFragmentKind.Box:
                 column.Item().Border(1).Background(Colors.Grey.Lighten4).Padding(8)
                     .Text(fragment.Text ?? string.Empty);
                 break;
@@ -272,15 +272,15 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
         }
     }
 
-    private static MerdExchangePluginContent ToExchange(PluginBlock plugin)
+    private static ExchangePluginContent ToExchange(PluginBlock plugin)
         => new(plugin.PluginId, plugin.TypeId, plugin.SchemaVersion, plugin.Data, plugin.AssetIds,
-            plugin.Fallback is null ? null : new MerdExchangeFallback(
+            plugin.Fallback is null ? null : new ExchangePluginRecoveryRepresentation(
                 plugin.Fallback.Label, plugin.Fallback.PlainText, plugin.Fallback.PreviewAssetId),
             plugin.ExtensionData);
 
-    private static MerdExchangePluginContent ToExchange(PluginInlineContent plugin)
+    private static ExchangePluginContent ToExchange(PluginInlineContent plugin)
         => new(plugin.PluginId, plugin.TypeId, plugin.SchemaVersion, plugin.Data, plugin.AssetIds,
-            plugin.Fallback is null ? null : new MerdExchangeFallback(
+            plugin.Fallback is null ? null : new ExchangePluginRecoveryRepresentation(
                 plugin.Fallback.Label, plugin.Fallback.PlainText, plugin.Fallback.PreviewAssetId),
             plugin.ExtensionData);
 

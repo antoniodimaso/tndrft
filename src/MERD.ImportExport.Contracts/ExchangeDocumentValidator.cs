@@ -3,11 +3,11 @@ using System.Collections.Immutable;
 namespace MERD.ImportExport.Contracts;
 
 /// <summary>Validates exchange documents before the host converts them into a MERD project.</summary>
-public static class MerdExchangeDocumentValidator
+public static class ExchangeDocumentValidator
 {
     public static void EnsureValid(
-        MerdExchangeDocument document,
-        MerdFormatLimits? limits = null)
+        ExchangeDocument document,
+        DocumentFormatLimits? limits = null)
     {
         var errors = Validate(document, limits);
         if (errors.Count != 0)
@@ -15,18 +15,18 @@ public static class MerdExchangeDocumentValidator
     }
 
     public static IReadOnlyList<string> Validate(
-        MerdExchangeDocument? document,
-        MerdFormatLimits? limits = null)
+        ExchangeDocument? document,
+        DocumentFormatLimits? limits = null)
     {
-        limits ??= new MerdFormatLimits();
+        limits ??= new DocumentFormatLimits();
         var errors = new List<string>();
         if (document is null)
         {
             errors.Add("The exchange document is null.");
             return errors;
         }
-        if (document.SchemaVersion != MerdExchangeSchema.CurrentVersion)
-            errors.Add($"Unsupported exchange schema {document.SchemaVersion}; expected {MerdExchangeSchema.CurrentVersion}.");
+        if (document.SchemaVersion != ExchangeSchema.CurrentVersion)
+            errors.Add($"Unsupported exchange schema {document.SchemaVersion}; expected {ExchangeSchema.CurrentVersion}.");
         if (string.IsNullOrWhiteSpace(document.Title) || document.Title.Length > 240)
             errors.Add("The exchange document title is invalid.");
 
@@ -60,7 +60,7 @@ public static class MerdExchangeDocumentValidator
         var nodes = document.Nodes.IsDefault ? [] : document.Nodes;
         var nodeCount = 0;
         var blockCount = 0;
-        var stack = new Stack<(MerdExchangeNode Node, int Depth)>();
+        var stack = new Stack<(ExchangeNode Node, int Depth)>();
         for (var index = nodes.Length - 1; index >= 0; index--) stack.Push((nodes[index], 1));
         while (stack.TryPop(out var item))
         {
@@ -78,7 +78,7 @@ public static class MerdExchangeDocumentValidator
             if (string.IsNullOrWhiteSpace(node.Title) || node.Title.Length > 240)
                 errors.Add("An exchange node has an invalid title.");
             var children = node.Children.IsDefault ? [] : node.Children;
-            if (node.Kind == MerdExchangeNodeKind.Page)
+            if (node.Kind == ExchangeNodeKind.Page)
             {
                 if (node.Page is null || children.Length != 0)
                     errors.Add($"Exchange page '{node.Title}' has invalid hierarchy data.");
@@ -96,7 +96,7 @@ public static class MerdExchangeDocumentValidator
                     }
                 }
             }
-            else if (node.Kind == MerdExchangeNodeKind.Section)
+            else if (node.Kind == ExchangeNodeKind.Section)
             {
                 if (node.Page is not null)
                     errors.Add($"Exchange section '{node.Title}' cannot contain page data.");
@@ -122,8 +122,8 @@ public static class MerdExchangeDocumentValidator
     }
 
     private static void ValidateBlock(
-        MerdExchangeBlock block,
-        MerdFormatLimits limits,
+        ExchangeBlock block,
+        DocumentFormatLimits limits,
         List<string> errors,
         HashSet<Guid> referencedAssets)
     {
@@ -134,11 +134,11 @@ public static class MerdExchangeDocumentValidator
         }
         switch (block.Kind)
         {
-            case MerdExchangeBlockKind.Paragraph:
+            case ExchangeBlockKind.Paragraph:
                 if (block.Paragraph is null) errors.Add("A paragraph block has no paragraph data.");
                 else ValidateParagraph(block.Paragraph, limits, errors, referencedAssets);
                 break;
-            case MerdExchangeBlockKind.Plugin:
+            case ExchangeBlockKind.Plugin:
                 if (block.PluginContent is null) errors.Add("A plugin block has no plugin content.");
                 else ValidatePlugin(block.PluginContent.PluginId, block.PluginContent.TypeId,
                     block.PluginContent.SchemaVersion, block.PluginContent.Payload,
@@ -146,7 +146,7 @@ public static class MerdExchangeDocumentValidator
                 if (block.PluginContent?.Fallback is { } fallback)
                     ValidateFallback(fallback, errors, referencedAssets);
                 break;
-            case MerdExchangeBlockKind.List:
+            case ExchangeBlockKind.List:
                 if (block.List is null) errors.Add("A list block has no list data.");
                 else
                 {
@@ -162,8 +162,8 @@ public static class MerdExchangeDocumentValidator
                     }
                 }
                 break;
-            case MerdExchangeBlockKind.HorizontalRule:
-            case MerdExchangeBlockKind.Fallback:
+            case ExchangeBlockKind.HorizontalRule:
+            case ExchangeBlockKind.Fallback:
                 break;
             default:
                 errors.Add("The exchange document contains an undefined block kind.");
@@ -172,8 +172,8 @@ public static class MerdExchangeDocumentValidator
     }
 
     private static void ValidateParagraph(
-        MerdExchangeParagraph paragraph,
-        MerdFormatLimits limits,
+        ExchangeParagraph paragraph,
+        DocumentFormatLimits limits,
         List<string> errors,
         HashSet<Guid> referencedAssets)
     {
@@ -181,8 +181,8 @@ public static class MerdExchangeDocumentValidator
     }
 
     private static void ValidateRuns(
-        ImmutableArray<MerdExchangeInlineRun> runs,
-        MerdFormatLimits limits,
+        ImmutableArray<ExchangeInlineRun> runs,
+        DocumentFormatLimits limits,
         List<string> errors,
         HashSet<Guid> referencedAssets)
     {
@@ -218,7 +218,7 @@ public static class MerdExchangeDocumentValidator
         int? schemaVersion,
         MERD.Kernel.PluginPayload? payload,
         ImmutableArray<Guid>? assetIds,
-        MerdFormatLimits limits,
+        DocumentFormatLimits limits,
         List<string> errors,
         HashSet<Guid> referencedAssets,
         string kind)
@@ -239,7 +239,7 @@ public static class MerdExchangeDocumentValidator
     }
 
     private static void ValidateFallback(
-        MerdExchangeFallback fallback,
+        ExchangePluginRecoveryRepresentation fallback,
         List<string> errors,
         HashSet<Guid> referencedAssets)
     {

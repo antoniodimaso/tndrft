@@ -5,9 +5,9 @@ using MERD.Extensibility.Registry;
 
 namespace MERD.Extensibility.Services;
 
-public sealed class MerdFileDropRouter(
-    IReadOnlyMerdPluginRegistry plugins,
-    IErrorHandler errors) : IMerdFileDropRouter
+public sealed class PluginFileDropRouter(
+    IReadOnlyPluginRegistry plugins,
+    IErrorHandler errors) : IFileDropRouter
 {
     public bool CanHandle(string path)
         => Find(path) is not null;
@@ -22,14 +22,14 @@ public sealed class MerdFileDropRouter(
             await handler.Contribution.HandleAsync(path, cancellationToken);
             return true;
         }
-        catch (Exception exception) when (MerdPluginExceptionPolicy.IsRecoverable(exception))
+        catch (Exception exception) when (PluginExceptionPolicy.IsRecoverable(exception))
         {
             errors.Report(exception, $"handle dropped file with '{handler.Contribution.Id}'");
             return true;
         }
     }
 
-    private RegisteredContribution<MerdFileDropContribution>? Find(string path)
+    private RegisteredContribution<HostFileDropContribution>? Find(string path)
     {
         var extension = Path.GetExtension(path);
         if (string.IsNullOrWhiteSpace(extension)) return null;

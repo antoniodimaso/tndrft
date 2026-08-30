@@ -14,7 +14,7 @@ internal sealed record EditorUiComposition(
     NativeWebEditorGateway Editor,
     DocumentStateCoordinator StateCoordinator,
     WorkspaceNavigator Navigator,
-    MerdToolPanelService ToolPanels,
+    ToolPanelService ToolPanels,
     IEmbeddedWebAssetProvider WebAssets);
 
 internal static class EditorUiCompositionFactory
@@ -23,7 +23,7 @@ internal static class EditorUiCompositionFactory
         AppPaths paths,
         IClock clock,
         IErrorHandler errors,
-        IReadOnlyMerdPluginRegistry plugins,
+        IReadOnlyPluginRegistry plugins,
         DocumentSession session,
         AssetService assets)
     {
@@ -32,7 +32,7 @@ internal static class EditorUiCompositionFactory
         var stateCoordinator = new DocumentStateCoordinator();
         stateCoordinator.Register(editor.FlushAsync);
         var navigator = new WorkspaceNavigator(session, editor, stateCoordinator);
-        var toolPanels = new MerdToolPanelService();
+        var toolPanels = new ToolPanelService();
         IEmbeddedWebAssetProvider webAssets = new EditorAssetLocator(paths, clock, errors);
         return new EditorUiComposition(mapper, editor, stateCoordinator, navigator, toolPanels, webAssets);
     }

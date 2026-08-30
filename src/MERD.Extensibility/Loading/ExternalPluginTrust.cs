@@ -9,7 +9,7 @@ internal static class ExternalPluginTrust
     private const int MaxFiles = 1_000;
     private const long MaxPackageBytes = 512L * 1024L * 1024L;
 
-    public static bool Matches(MerdPluginSettings settings, string pluginId, string packagePath)
+    public static bool Matches(PluginSettings settings, string pluginId, string packagePath)
         => settings.TrustedPackageHashes.TryGetValue(pluginId, out var trustedHash)
             && string.Equals(trustedHash, ComputeHash(packagePath), StringComparison.OrdinalIgnoreCase);
 

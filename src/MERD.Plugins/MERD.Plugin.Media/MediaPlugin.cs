@@ -43,8 +43,8 @@ public sealed class CanvasPlugin : IPluginContributionProvider
                 ?? "[Drawing cannot be represented in Markdown]"));
         registry.AddPdfProjection(new PluginPdfProjectionContribution(
             "antoniodim.merd.media.image.pdf", "image",
-            RenderBlock: content => new MERD.ImportExport.Contracts.MerdPdfRenderFragment(
-                MERD.ImportExport.Contracts.MerdPdfFragmentKind.Image,
+            RenderBlock: content => new MERD.ImportExport.Contracts.PdfRenderFragment(
+                MERD.ImportExport.Contracts.PdfFragmentKind.Image,
                 AssetId: content.AssetIds.FirstOrDefault())));
         registry.AddFileDropHandler(new PluginFileDropContribution(
             "antoniodim.merd.media.image.drop", ImageExtensions, InsertDroppedImageAsync, 100));

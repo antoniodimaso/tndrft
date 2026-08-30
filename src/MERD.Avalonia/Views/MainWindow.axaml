@@ -18,7 +18,7 @@
         CanResize="True"
         CanMinimize="True"
         CanMaximize="True"
-        Background="{DynamicResource MerdWindowBackgroundBrush}"
+        Background="{DynamicResource WindowBackgroundBrush}"
         KeyDown="OnWorkspaceKeyDown"
         Closing="OnClosing">
 
@@ -71,8 +71,8 @@
 
     <Border x:Name="ToolbarPanel"
             Grid.Row="1"
-            Background="{DynamicResource MerdChromeBrush}"
-            BorderBrush="{DynamicResource MerdBorderBrush}"
+            Background="{DynamicResource ChromeBrush}"
+            BorderBrush="{DynamicResource BorderBrush}"
             BorderThickness="0,0,0,1">
       <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
         <StackPanel Orientation="Horizontal" Margin="8,4" Spacing="0">
@@ -163,7 +163,7 @@
                     <Border x:Name="TextColorSwatch"
                             Grid.Row="1"
                             Classes="color-swatch"
-                            Background="{DynamicResource MerdTextBrush}" />
+                            Background="{DynamicResource TextBrush}" />
                   </Grid>
                 </Button.Content>
                 <Button.Flyout>
@@ -172,7 +172,7 @@
                       <StackPanel Spacing="10">
                         <TextBlock Text="Text color"
                                    FontWeight="SemiBold"
-                                   Foreground="{DynamicResource MerdTextBrush}" />
+                                   Foreground="{DynamicResource TextBrush}" />
                         <ColorView x:Name="TextColorPicker"
                                    Width="300"
                                    Color="#171717"
@@ -198,7 +198,7 @@
                     <Border x:Name="HighlightColorSwatch"
                             Grid.Row="1"
                             Classes="color-swatch"
-                            Background="{DynamicResource MerdDefaultHighlightBrush}" />
+                            Background="{DynamicResource DefaultHighlightBrush}" />
                   </Grid>
                 </Button.Content>
                 <Button.Flyout>
@@ -207,7 +207,7 @@
                       <StackPanel Spacing="10">
                         <TextBlock Text="Highlight color"
                                    FontWeight="SemiBold"
-                                   Foreground="{DynamicResource MerdTextBrush}" />
+                                   Foreground="{DynamicResource TextBrush}" />
                         <ColorView x:Name="HighlightColorPicker"
                                    Width="300"
                                    Color="#FFF59D"
@@ -315,37 +315,37 @@
     <Grid x:Name="EditorSurface"
           Grid.Row="1"
           RowDefinitions="Auto,*"
-          Background="{DynamicResource MerdWorkspaceBrush}">
+          Background="{DynamicResource WorkspaceBrush}">
       <docking:PageTabWorkspace x:Name="PageTabs" Grid.Row="0" />
       <NativeWebView x:Name="EditorWebView"
                      Grid.Row="1"
                      IsVisible="{Binding IsPageSelected}"
                      HorizontalAlignment="Stretch"
                      VerticalAlignment="Stretch" />
-      <Border Grid.Row="1" IsVisible="{Binding !IsPageSelected}" Background="{DynamicResource MerdWorkspaceBrush}">
+      <Border Grid.Row="1" IsVisible="{Binding !IsPageSelected}" Background="{DynamicResource WorkspaceBrush}">
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6">
           <TextBlock Text="Select a page."
-                     Foreground="{DynamicResource MerdMutedTextBrush}"
+                     Foreground="{DynamicResource MutedTextBrush}"
                      FontSize="16"
                      FontWeight="SemiBold"
                      HorizontalAlignment="Center" />
           <TextBlock Text="Chapters contain pages."
-                     Foreground="{DynamicResource MerdMutedTextBrush}"
+                     Foreground="{DynamicResource MutedTextBrush}"
                      HorizontalAlignment="Center" />
         </StackPanel>
       </Border>
-      <Border Grid.Row="1" IsVisible="{Binding IsBusy}" Background="{DynamicResource MerdBusyOverlayBrush}" Opacity="0.38">
+      <Border Grid.Row="1" IsVisible="{Binding IsBusy}" Background="{DynamicResource BusyOverlayBrush}" Opacity="0.38">
         <Border HorizontalAlignment="Center"
                 VerticalAlignment="Center"
                 Padding="24,18"
                 CornerRadius="8"
-                Background="{DynamicResource MerdSurfaceBrush}"
-                BorderBrush="{DynamicResource MerdBorderBrush}"
+                Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
                 BorderThickness="1">
           <StackPanel Spacing="10">
             <ProgressBar Width="220" IsIndeterminate="True" />
             <TextBlock Text="Working…"
-                       Foreground="{DynamicResource MerdTextBrush}"
+                       Foreground="{DynamicResource TextBrush}"
                        HorizontalAlignment="Center" />
           </StackPanel>
         </Border>
@@ -353,8 +353,8 @@
     </Grid>
 
     <Border Grid.Row="2"
-            Background="{DynamicResource MerdStatusBarBrush}"
-            BorderBrush="{DynamicResource MerdBorderBrush}"
+            Background="{DynamicResource StatusBarBrush}"
+            BorderBrush="{DynamicResource BorderBrush}"
             BorderThickness="0,1,0,0"
             Padding="6,2">
       <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto">
@@ -362,21 +362,21 @@
                    Margin="4,0,10,0"
                    FontSize="12"
                    Text="{Binding WordCount, StringFormat='Words  {0}'}"
-                   Foreground="{DynamicResource MerdChromeTextBrush}"
+                   Foreground="{DynamicResource ChromeTextBrush}"
                    VerticalAlignment="Center" />
 
         <TextBlock Grid.Column="1"
                    Margin="0,0,10,0"
                    FontSize="12"
                    Text="{Binding CharacterCount, StringFormat='Characters  {0}'}"
-                   Foreground="{DynamicResource MerdChromeTextBrush}"
+                   Foreground="{DynamicResource ChromeTextBrush}"
                    VerticalAlignment="Center" />
 
         <TextBlock Grid.Column="2"
                    Margin="0,0,10,0"
                    FontSize="12"
                    Text="{Binding PackageStatusText}"
-                   Foreground="{DynamicResource MerdChromeTextBrush}"
+                   Foreground="{DynamicResource ChromeTextBrush}"
                    Opacity="0.72"
                    VerticalAlignment="Center" />
 
@@ -387,7 +387,7 @@
                     VerticalAlignment="Center">
           <TextBlock FontSize="12"
                      Text="Zoom"
-                     Foreground="{DynamicResource MerdChromeTextBrush}"
+                     Foreground="{DynamicResource ChromeTextBrush}"
                      Opacity="0.72"
                      VerticalAlignment="Center" />
           <ComboBox x:Name="ZoomBox"

@@ -11,14 +11,14 @@ namespace MERD.Avalonia.Views;
 
 public sealed partial class PluginsWindow : Window
 {
-    private readonly IMerdPluginCatalog _catalog;
+    private readonly IPluginCatalog _catalog;
     private readonly IErrorHandler _errors;
     private readonly IMessageService _messages;
     private readonly Action? _onLoadOrderChanged;
     private bool _rebuilding;
 
     public PluginsWindow(
-        IMerdPluginCatalog catalog,
+        IPluginCatalog catalog,
         IErrorHandler errors,
         IMessageService messages,
         Action? onLoadOrderChanged = null)
@@ -235,7 +235,7 @@ public sealed partial class PluginsWindow : Window
         try
         {
             var entry = _catalog.Entries.First(item => item.Metadata.Id == pluginId);
-            if (enabled && entry.Origin == MerdPluginOrigin.External && !entry.ConfiguredEnabled)
+            if (enabled && entry.Origin == PluginOrigin.External && !entry.ConfiguredEnabled)
             {
                 var trusted = await _messages.ConfirmAsync(
                     $"Enable '{entry.Metadata.Name}'?\n\n{entry.PackagePath}\n\nThis code runs with your user permissions. Continue only if you trust its source.",

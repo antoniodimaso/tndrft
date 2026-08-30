@@ -140,9 +140,9 @@ public sealed class DomainRulesInvariantTests
     [Fact]
     public void UninitializedCollectionsProduceValidationErrorsInsteadOfExceptions()
     {
-        var project = MerdProject.CreateNew() with
+        var project = DocumentProject.CreateNew() with
         {
-            Document = MerdProject.CreateNew().Document with
+            Document = DocumentProject.CreateNew().Document with
             {
                 Nodes = default,
                 PluginStates = default,
@@ -161,9 +161,9 @@ public sealed class DomainRulesInvariantTests
     public void EveryExtensionPayloadIsSizeLimited()
     {
         var oversized = PluginPayload.FromJson($"{{\"value\":\"{new string('x', DomainRules.MaxPluginDataBytes)}\"}}");
-        var project = MerdProject.CreateNew() with
+        var project = DocumentProject.CreateNew() with
         {
-            Document = MerdProject.CreateNew().Document with { ExtensionData = oversized }
+            Document = DocumentProject.CreateNew().Document with { ExtensionData = oversized }
         };
 
         var errors = DomainRules.Validate(project);
@@ -184,7 +184,7 @@ public sealed class DomainRulesInvariantTests
             SchemaVersion = 0,
             Reason = string.Empty
         };
-        var project = MerdProject.CreateNew();
+        var project = DocumentProject.CreateNew();
         project = project with
         {
             Document = project.Document with
@@ -221,7 +221,7 @@ public sealed class DomainRulesInvariantTests
     {
         var firstId = Guid.NewGuid();
         var secondId = Guid.NewGuid();
-        var project = MerdProject.CreateNew() with
+        var project = DocumentProject.CreateNew() with
         {
             Assets = ImmutableDictionary<Guid, ProjectAsset>.Empty
                 .Add(firstId, ProjectAsset.FromContent(firstId, "first.bin", "application/octet-stream", new HugeAssetContent()))
@@ -257,9 +257,9 @@ public sealed class DomainRulesInvariantTests
             Page = new PageContent(),
             Children = default
         };
-        var project = MerdProject.CreateNew() with
+        var project = DocumentProject.CreateNew() with
         {
-            Document = MerdProject.CreateNew().Document with
+            Document = DocumentProject.CreateNew().Document with
             {
                 Title = string.Empty,
                 Settings = null!,
@@ -370,9 +370,9 @@ public sealed class DomainRulesInvariantTests
             }
         };
         var invalidAssetId = Guid.NewGuid();
-        var project = MerdProject.CreateNew() with
+        var project = DocumentProject.CreateNew() with
         {
-            Document = MerdProject.CreateNew().Document with
+            Document = DocumentProject.CreateNew().Document with
             {
                 PluginStates = [null!, state, state],
                 PluginQuarantine = [null!, quarantine]
@@ -397,15 +397,15 @@ public sealed class DomainRulesInvariantTests
         Assert.Contains(errors, error => error.Contains("exceeds", StringComparison.OrdinalIgnoreCase));
     }
 
-    private static MerdProject ProjectWithBlocks(params DocumentBlock[] blocks)
+    private static DocumentProject ProjectWithBlocks(params DocumentBlock[] blocks)
     {
         var page = DocumentNode.PageNode("Page") with
         {
             Page = new PageContent { Blocks = blocks.ToImmutableArray() }
         };
-        return MerdProject.CreateNew() with
+        return DocumentProject.CreateNew() with
         {
-            Document = MerdDocument.CreateNew() with { Nodes = [page] }
+            Document = ProjectDocument.CreateNew() with { Nodes = [page] }
         };
     }
 

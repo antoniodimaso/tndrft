@@ -1,12 +1,12 @@
 namespace MERD.Extensibility.Contracts;
 
-public enum MerdPluginOrigin
+public enum PluginOrigin
 {
     Native,
     External
 }
 
-public enum MerdPluginState
+public enum PluginState
 {
     Discovered,
     Active,
@@ -16,20 +16,20 @@ public enum MerdPluginState
     Missing
 }
 
-public sealed record MerdPluginStatus(
-    MerdPluginMetadata Metadata,
-    MerdPluginState State,
-    MerdPluginOrigin Origin,
+public sealed record PluginStatus(
+    PluginMetadata Metadata,
+    PluginState State,
+    PluginOrigin Origin,
     string PackagePath,
     IReadOnlyList<string> Capabilities,
     string? Diagnostic = null);
 
-public interface IMerdStateFlushParticipant
+public interface IStateFlushParticipant
 {
     Task FlushStateAsync(CancellationToken cancellationToken = default);
 }
 
-public interface IMerdThemeParticipant
+public interface IThemeParticipant
 {
     void SetTheme(IReadOnlyDictionary<string, string> colors);
 }

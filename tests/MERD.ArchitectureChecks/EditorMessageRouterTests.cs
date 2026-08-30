@@ -33,7 +33,7 @@ public sealed class EditorMessageRouterTests
             errors,
             lifecycle,
             pageSession,
-            new TiptapDocumentMapper(new MerdPluginRegistry()),
+            new TiptapDocumentMapper(new PluginRegistry()),
             new EditorOperationRegistry(),
             new EditorSnapshotTransferBuffer(2, 4096),
             () => Task.CompletedTask,
@@ -76,7 +76,7 @@ public sealed class EditorMessageRouterTests
     public void ChunkedTiptapSnapshotCommitsExactlyOnceToTheActivePage()
     {
         using var fixture = new RouterFixture();
-        var mapper = new TiptapDocumentMapper(new MerdPluginRegistry());
+        var mapper = new TiptapDocumentMapper(new PluginRegistry());
         var replacement = PageContent.Create([ParagraphBlock.FromText("from Tiptap")]);
         var payload = new JsonObject
         {
@@ -137,7 +137,7 @@ public sealed class EditorMessageRouterTests
         Assert.True(statuses[0].BulletList);
         Assert.False(statuses[0].OrderedList);
 
-        var mapper = new TiptapDocumentMapper(new MerdPluginRegistry());
+        var mapper = new TiptapDocumentMapper(new PluginRegistry());
         var replacement = PageContent.Create([ParagraphBlock.FromText("snapshot")]);
         var (requestId, completion) = fixture.Operations.BeginSnapshot();
         fixture.Send(EditorMessageTypes.ContentChanged, new JsonObject
@@ -282,7 +282,7 @@ public sealed class EditorMessageRouterTests
                 Errors,
                 Lifecycle,
                 Session,
-                new TiptapDocumentMapper(new MerdPluginRegistry()),
+                new TiptapDocumentMapper(new PluginRegistry()),
                 Operations,
                 new EditorSnapshotTransferBuffer(2, 4096),
                 () =>

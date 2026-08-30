@@ -20,7 +20,7 @@ public sealed class InfrastructurePlatformTests
             empty.Enabled["test.plugin"] = false;
             Assert.Empty((await store.LoadAsync()).Enabled);
 
-            await store.SaveAsync(new MerdPluginSettings
+            await store.SaveAsync(new PluginSettings
             {
                 Version = 2,
                 Enabled = new Dictionary<string, bool> { ["test.plugin"] = true },

@@ -14,18 +14,18 @@ namespace MERD.Avalonia.Composition;
 
 
 
-internal sealed class MerdPluginContextFactory(
+internal sealed class PluginCapabilityFactory(
     DocumentSession session,
     DocumentStructureService structure,
     IDocumentStateCoordinator stateCoordinator,
-    IMerdWorkspaceNavigator navigator,
+    IWorkspaceNavigator navigator,
     AssetService assets,
-    IMerdEditorPluginChannel editor,
-    Func<IMerdEditorHost> editorHost,
+    IEditorPluginChannel editor,
+    Func<IEditorHost> editorHost,
     IMessageService messages,
     IFileDialogService files,
-    IMerdToolPanelService toolPanels,
-    IMerdPluginValueSettingsStore settings,
+    IToolPanelService toolPanels,
+    IPluginValueSettingsStore settings,
     IErrorHandler errors,
     IDiagnosticLog diagnosticLog,
     IClock clock)
@@ -145,7 +145,7 @@ internal sealed class MerdPluginContextFactory(
         private readonly DocumentSession _session;
         private readonly DocumentStructureService _structure;
         private readonly IDocumentStateCoordinator _stateCoordinator;
-        private readonly IMerdWorkspaceNavigator _navigator;
+        private readonly IWorkspaceNavigator _navigator;
         private readonly SnapshotCache _snapshotCache;
         private long _observedRevision;
         private bool _disposed;
@@ -155,7 +155,7 @@ internal sealed class MerdPluginContextFactory(
             DocumentSession session,
             DocumentStructureService structure,
             IDocumentStateCoordinator stateCoordinator,
-            IMerdWorkspaceNavigator navigator,
+            IWorkspaceNavigator navigator,
             SnapshotCache snapshotCache)
         {
             _pluginId = pluginId;
@@ -435,8 +435,8 @@ internal sealed class MerdPluginContextFactory(
     {
         private readonly string _pluginId;
         private readonly DocumentSession _session;
-        private readonly IMerdEditorPluginChannel _editor;
-        private readonly Func<IMerdEditorHost> _editorHost;
+        private readonly IEditorPluginChannel _editor;
+        private readonly Func<IEditorHost> _editorHost;
         private bool _disposed;
 
         private EventHandler<PluginEditorMessageReceivedEventArgs>? _messageReceived;
@@ -457,8 +457,8 @@ internal sealed class MerdPluginContextFactory(
         public EditorHost(
             string pluginId,
             DocumentSession session,
-            IMerdEditorPluginChannel editor,
-            Func<IMerdEditorHost> editorHost)
+            IEditorPluginChannel editor,
+            Func<IEditorHost> editorHost)
         {
             _pluginId = pluginId;
             _session = session;
@@ -526,7 +526,7 @@ internal sealed class MerdPluginContextFactory(
             }
         }
 
-        private void OnMessageReceived(object? sender, MerdEditorPluginMessageEventArgs message)
+        private void OnMessageReceived(object? sender, EditorPluginMessageEventArgs message)
         {
             if (string.Equals(message.PluginId, _pluginId, StringComparison.Ordinal)
                 && message.Payload is System.Text.Json.Nodes.JsonObject payload)
@@ -561,8 +561,8 @@ internal sealed class MerdPluginContextFactory(
                         insert.EditorNode.ToJsonObject(),
                         assetBindings,
                         placement: insert.Placement == PluginEditorInsertionPlacement.TopLevelAfterSelection
-                            ? MerdEditorInsertionPlacement.TopLevelAfterSelection
-                            : MerdEditorInsertionPlacement.Selection);
+                            ? EditorInsertionPlacement.TopLevelAfterSelection
+                            : EditorInsertionPlacement.Selection);
                     break;
                 case ExecutePluginEditorActionRequest action:
                     _editorHost().ExecuteEditorCommand(action.ActionId, action.Argument?.ToJsonObject());
@@ -680,7 +680,7 @@ internal sealed class MerdPluginContextFactory(
     private sealed class InteractionHost(
         IMessageService messages,
         IFileDialogService files,
-        IMerdToolPanelService toolPanels) : IPluginInteractionCapability
+        IToolPanelService toolPanels) : IPluginInteractionCapability
     {
         public async ValueTask<string?> PromptAsync(
             PluginPromptRequest request,
@@ -702,7 +702,7 @@ internal sealed class MerdPluginContextFactory(
 
         public async ValueTask ShowInfoAsync(
             string message,
-            string title = "MERD",
+            string? title = null,
             CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -711,7 +711,7 @@ internal sealed class MerdPluginContextFactory(
 
         public async ValueTask<bool> ConfirmAsync(
             string message,
-            string title = "MERD",
+            string? title = null,
             CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -752,7 +752,7 @@ internal sealed class MerdPluginContextFactory(
 
     private sealed class SettingsHost(
         string pluginId,
-        IMerdPluginValueSettingsStore settings) : IPluginSettingsCapability
+        IPluginValueSettingsStore settings) : IPluginSettingsCapability
     {
         public ValueTask<string?> GetAsync(string key, CancellationToken cancellationToken = default)
             => new(settings.GetValueAsync(pluginId, key, cancellationToken));

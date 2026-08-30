@@ -5,7 +5,7 @@ using MERD.Application.Abstractions;
 
 namespace MERD.Avalonia.Services;
 
-public enum MerdUiTheme
+public enum UiTheme
 {
     Modern,
     Customized
@@ -14,7 +14,7 @@ public enum MerdUiTheme
 public sealed record UiColorDefinition(string Key, string Label, string Group);
 
 public sealed record UiThemeSnapshot(
-    MerdUiTheme Theme,
+    UiTheme Theme,
     IReadOnlyDictionary<string, string> Colors,
     string FontFamily,
     double CornerRadius);
@@ -35,7 +35,7 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
 
     public event EventHandler? ThemeChanged;
 
-    public MerdUiTheme CurrentTheme { get; private set; } = MerdUiTheme.Modern;
+    public UiTheme CurrentTheme { get; private set; } = UiTheme.Modern;
 
     public bool HasCustomizedPalette => _customizedPalette is not null;
 
@@ -58,12 +58,12 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
                     loadedSettings = settings;
                     _customizedPalette = ReadCustomizedPalette(settings);
                     var requestedTheme = ParseStoredTheme(settings.Theme);
-                    if (requestedTheme == MerdUiTheme.Customized && _customizedPalette is not null)
+                    if (requestedTheme == UiTheme.Customized && _customizedPalette is not null)
                     {
                         ApplyPalette(_customizedPalette.Brushes, _customizedPalette.FontFamily, _customizedPalette.CornerRadius);
-                        CurrentTheme = MerdUiTheme.Customized;
+                        CurrentTheme = UiTheme.Customized;
                         ThemeChanged?.Invoke(this, EventArgs.Empty);
-                        if (!string.Equals(settings.Theme, nameof(MerdUiTheme.Customized), StringComparison.Ordinal))
+                        if (!string.Equals(settings.Theme, nameof(UiTheme.Customized), StringComparison.Ordinal))
                         {
                             PersistState();
                         }
@@ -77,21 +77,21 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
             errors?.Report(exception, "load UI settings", notifyUser: false);
         }
 
-        Apply(MerdUiTheme.Modern, persist: false);
+        Apply(UiTheme.Modern, persist: false);
         if (loadedSettings is not null &&
-            !string.Equals(loadedSettings.Theme, nameof(MerdUiTheme.Modern), StringComparison.Ordinal))
+            !string.Equals(loadedSettings.Theme, nameof(UiTheme.Modern), StringComparison.Ordinal))
         {
             PersistState();
         }
     }
 
-    public void Apply(MerdUiTheme theme, bool persist = true)
+    public void Apply(UiTheme theme, bool persist = true)
     {
         var palette = theme switch
         {
-            MerdUiTheme.Modern => ModernPalette,
-            MerdUiTheme.Customized when _customizedPalette is not null => _customizedPalette!,
-            MerdUiTheme.Customized => throw new InvalidOperationException(
+            UiTheme.Modern => ModernPalette,
+            UiTheme.Customized when _customizedPalette is not null => _customizedPalette!,
+            UiTheme.Customized => throw new InvalidOperationException(
                 "No Customized palette has been saved yet."),
             _ => throw new ArgumentOutOfRangeException(nameof(theme), theme, null)
         };
@@ -122,7 +122,7 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
 
         _customizedPalette = new ThemePalette(effectiveFont, effectiveCorner, merged);
         ApplyPalette(merged, effectiveFont, effectiveCorner);
-        CurrentTheme = MerdUiTheme.Customized;
+        CurrentTheme = UiTheme.Customized;
         ThemeChanged?.Invoke(this, EventArgs.Empty);
 
         if (persist)
@@ -137,7 +137,7 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
         var fontFamily = _customizedPalette?.FontFamily ?? ModernPalette.FontFamily;
         var cornerRadius = _customizedPalette?.CornerRadius ?? ModernPalette.CornerRadius;
         ApplyPalette(merged, fontFamily, cornerRadius);
-        CurrentTheme = MerdUiTheme.Customized;
+        CurrentTheme = UiTheme.Customized;
         ThemeChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -159,12 +159,12 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
 
 
 
-        if (string.Equals(key, "MerdSelectionBrush", StringComparison.Ordinal))
+        if (string.Equals(key, "SelectionBrush", StringComparison.Ordinal))
         {
             SetSystemAccentColors(resources, parsed);
         }
 
-        CurrentTheme = MerdUiTheme.Customized;
+        CurrentTheme = UiTheme.Customized;
         ThemeChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -182,7 +182,7 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
             return;
         }
 
-        if (snapshot.Theme == MerdUiTheme.Customized)
+        if (snapshot.Theme == UiTheme.Customized)
         {
             _customizedPalette = new ThemePalette(
                 snapshot.FontFamily,
@@ -216,24 +216,24 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
         var colors = GetCurrentColors();
         return new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["workspace"] = colors["MerdWorkspaceBrush"],
-            ["page"] = colors["MerdPageBrush"],
-            ["ink"] = colors["MerdTextBrush"],
-            ["muted"] = colors["MerdMutedTextBrush"],
-            ["subtle"] = colors["MerdSurfaceBrush"],
-            ["surface"] = colors["MerdSurfaceBrush"],
-            ["input"] = colors["MerdInputBrush"],
-            ["border"] = colors["MerdBorderBrush"],
-            ["strongBorder"] = colors["MerdBorderBrush"],
-            ["selection"] = colors["MerdSelectionBrush"],
-            ["selectionText"] = colors["MerdSelectionTextBrush"],
-            ["accent"] = colors["MerdSelectionBrush"],
-            ["accentSubtle"] = colors["MerdSelectionBrush"],
-            ["danger"] = colors["MerdErrorBrush"],
-            ["dangerSubtle"] = colors["MerdSurfaceBrush"],
-            ["link"] = colors["MerdSelectionBrush"],
-            ["placeholder"] = colors["MerdMutedTextBrush"],
-            ["shadow"] = colors["MerdShadowBrush"]
+            ["workspace"] = colors["WorkspaceBrush"],
+            ["page"] = colors["PageBrush"],
+            ["ink"] = colors["TextBrush"],
+            ["muted"] = colors["MutedTextBrush"],
+            ["subtle"] = colors["SurfaceBrush"],
+            ["surface"] = colors["SurfaceBrush"],
+            ["input"] = colors["InputBrush"],
+            ["border"] = colors["BorderBrush"],
+            ["strongBorder"] = colors["BorderBrush"],
+            ["selection"] = colors["SelectionBrush"],
+            ["selectionText"] = colors["SelectionTextBrush"],
+            ["accent"] = colors["SelectionBrush"],
+            ["accentSubtle"] = colors["SelectionBrush"],
+            ["danger"] = colors["ErrorBrush"],
+            ["dangerSubtle"] = colors["SurfaceBrush"],
+            ["link"] = colors["SelectionBrush"],
+            ["placeholder"] = colors["MutedTextBrush"],
+            ["shadow"] = colors["ShadowBrush"]
         };
     }
 
@@ -287,8 +287,8 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
             SetBrushColor(resources, definition.Key, Color.Parse(value));
         }
 
-        resources["MerdUiFontFamily"] = new FontFamily(fontFamily);
-        resources["MerdControlCornerRadius"] = new CornerRadius(Math.Clamp(cornerRadius, 0, 16));
+        resources["UiFontFamily"] = new FontFamily(fontFamily);
+        resources["ControlCornerRadius"] = new CornerRadius(Math.Clamp(cornerRadius, 0, 16));
         ApplyFluentResourceAliases(resources);
     }
 
@@ -328,13 +328,13 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
 
     private static void ApplyFluentResourceAliases(global::Avalonia.Controls.IResourceDictionary resources)
     {
-        var selection = GetResourceBrush(resources, "MerdSelectionBrush", "#315F8F");
-        var selectionText = GetResourceBrush(resources, "MerdSelectionTextBrush", "#FFFFFF");
-        var surface = GetResourceBrush(resources, "MerdSurfaceBrush", "#FFFFFF");
-        var input = GetResourceBrush(resources, "MerdInputBrush", "#FFFFFF");
-        var border = GetResourceBrush(resources, "MerdBorderBrush", "#D1D1D1");
-        var text = GetResourceBrush(resources, "MerdTextBrush", "#202020");
-        var muted = GetResourceBrush(resources, "MerdMutedTextBrush", "#666666");
+        var selection = GetResourceBrush(resources, "SelectionBrush", "#315F8F");
+        var selectionText = GetResourceBrush(resources, "SelectionTextBrush", "#FFFFFF");
+        var surface = GetResourceBrush(resources, "SurfaceBrush", "#FFFFFF");
+        var input = GetResourceBrush(resources, "InputBrush", "#FFFFFF");
+        var border = GetResourceBrush(resources, "BorderBrush", "#D1D1D1");
+        var text = GetResourceBrush(resources, "TextBrush", "#202020");
+        var muted = GetResourceBrush(resources, "MutedTextBrush", "#666666");
 
         if (selection is ISolidColorBrush solidSelection)
         {
@@ -394,7 +394,7 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
     {
         var resources = global::Avalonia.Application.Current?.Resources;
         if (resources is not null &&
-            resources.TryGetResource("MerdUiFontFamily", null, out var resource) &&
+            resources.TryGetResource("UiFontFamily", null, out var resource) &&
             resource is FontFamily fontFamily)
         {
             return fontFamily.ToString();
@@ -407,7 +407,7 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
     {
         var resources = global::Avalonia.Application.Current?.Resources;
         if (resources is not null &&
-            resources.TryGetResource("MerdControlCornerRadius", null, out var resource) &&
+            resources.TryGetResource("ControlCornerRadius", null, out var resource) &&
             resource is CornerRadius radius)
         {
             return radius.TopLeft;
@@ -439,13 +439,13 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
     private static Dictionary<string, string> MigrateLegacyColors(IReadOnlyDictionary<string, string> stored)
     {
         var migrated = stored.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-        CopyLegacyColor(migrated, stored, "MerdChromeBrush", "MerdToolbarBrush", "MerdMenuBrush");
-        CopyLegacyColor(migrated, stored, "MerdChromeControlBrush", "MerdToolbarButtonBrush");
-        CopyLegacyColor(migrated, stored, "MerdInputBrush", "MerdToolbarInputBrush", "MerdDialogInputBrush");
-        CopyLegacyColor(migrated, stored, "MerdSurfaceBrush", "MerdSurfaceBrush", "MerdDialogBackgroundBrush", "MerdMenuPopupBrush");
-        CopyLegacyColor(migrated, stored, "MerdBorderBrush", "MerdBorderBrush", "MerdStrongBorderBrush", "MerdTreeGuideBrush");
-        CopyLegacyColor(migrated, stored, "MerdSelectionBrush", "MerdHighlightBrush", "MerdAccentBrush");
-        CopyLegacyColor(migrated, stored, "MerdSelectionTextBrush", "MerdHighlightTextBrush");
+        CopyLegacyColor(migrated, stored, "ChromeBrush", "ToolbarBrush", "MenuBrush");
+        CopyLegacyColor(migrated, stored, "ChromeControlBrush", "ToolbarButtonBrush");
+        CopyLegacyColor(migrated, stored, "InputBrush", "ToolbarInputBrush", "DialogInputBrush");
+        CopyLegacyColor(migrated, stored, "SurfaceBrush", "SurfaceBrush", "DialogBackgroundBrush", "MenuPopupBrush");
+        CopyLegacyColor(migrated, stored, "BorderBrush", "BorderBrush", "StrongBorderBrush", "TreeGuideBrush");
+        CopyLegacyColor(migrated, stored, "SelectionBrush", "HighlightBrush", "AccentBrush");
+        CopyLegacyColor(migrated, stored, "SelectionTextBrush", "HighlightTextBrush");
         return migrated;
     }
 
@@ -470,16 +470,16 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
         }
     }
 
-    private static MerdUiTheme ParseStoredTheme(string? value)
+    private static UiTheme ParseStoredTheme(string? value)
     {
         if (string.Equals(value, "Customized", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(value, "Custom", StringComparison.OrdinalIgnoreCase))
         {
-            return MerdUiTheme.Customized;
+            return UiTheme.Customized;
         }
 
 
-        return MerdUiTheme.Modern;
+        return UiTheme.Modern;
     }
 
     private void PersistState()
@@ -540,26 +540,26 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
 
     private static readonly UiColorDefinition[] Definitions =
     [
-        new("MerdWindowBackgroundBrush", "Application background", "General"),
-        new("MerdChromeBrush", "Menu and formatting bars", "Bars"),
-        new("MerdChromeControlBrush", "Toolbar controls and icon buttons", "Bars"),
-        new("MerdStatusBarBrush", "Bottom status bar", "Bars"),
-        new("MerdSurfaceBrush", "Menus, dialogs and surfaces", "Surfaces"),
-        new("MerdInputBrush", "Input fields", "Surfaces"),
-        new("MerdWorkspaceBrush", "Background around the sheet", "Editor"),
-        new("MerdPageBrush", "A4 sheet", "Editor"),
-        new("MerdPanelBrush", "Chapters and pages panel", "Navigator"),
-        new("MerdPanelTextBrush", "Navigator text", "Navigator"),
-        new("MerdBorderBrush", "All borders and dividers", "Structure"),
-        new("MerdTextBrush", "Primary text", "Text"),
-        new("MerdMutedTextBrush", "Secondary and disabled text", "Text"),
-        new("MerdChromeTextBrush", "Text on bars and toolbar controls", "Text"),
-        new("MerdSelectionBrush", "Hover, selection and accent", "Interaction"),
-        new("MerdSelectionTextBrush", "Text on hover and selection", "Interaction"),
-        new("MerdErrorBrush", "Errors and destructive actions", "Feedback"),
-        new("MerdBusyOverlayBrush", "Busy overlay", "Feedback"),
-        new("MerdShadowBrush", "Sheet shadow", "Editor"),
-        new("MerdDefaultHighlightBrush", "Default text highlighter", "Editor")
+        new("WindowBackgroundBrush", "Application background", "General"),
+        new("ChromeBrush", "Menu and formatting bars", "Bars"),
+        new("ChromeControlBrush", "Toolbar controls and icon buttons", "Bars"),
+        new("StatusBarBrush", "Bottom status bar", "Bars"),
+        new("SurfaceBrush", "Menus, dialogs and surfaces", "Surfaces"),
+        new("InputBrush", "Input fields", "Surfaces"),
+        new("WorkspaceBrush", "Background around the sheet", "Editor"),
+        new("PageBrush", "A4 sheet", "Editor"),
+        new("PanelBrush", "Chapters and pages panel", "Navigator"),
+        new("PanelTextBrush", "Navigator text", "Navigator"),
+        new("BorderBrush", "All borders and dividers", "Structure"),
+        new("TextBrush", "Primary text", "Text"),
+        new("MutedTextBrush", "Secondary and disabled text", "Text"),
+        new("ChromeTextBrush", "Text on bars and toolbar controls", "Text"),
+        new("SelectionBrush", "Hover, selection and accent", "Interaction"),
+        new("SelectionTextBrush", "Text on hover and selection", "Interaction"),
+        new("ErrorBrush", "Errors and destructive actions", "Feedback"),
+        new("BusyOverlayBrush", "Busy overlay", "Feedback"),
+        new("ShadowBrush", "Sheet shadow", "Editor"),
+        new("DefaultHighlightBrush", "Default text highlighter", "Editor")
     ];
 
     private static readonly string[] SystemAccentColors =
@@ -620,25 +620,25 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
         4,
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["MerdWindowBackgroundBrush"] = "#F3F3F3",
-            ["MerdChromeBrush"] = "#FFFFFF",
-            ["MerdChromeControlBrush"] = "#F3F3F3",
-            ["MerdStatusBarBrush"] = "#FFFFFF",
-            ["MerdSurfaceBrush"] = "#FFFFFF",
-            ["MerdInputBrush"] = "#FFFFFF",
-            ["MerdWorkspaceBrush"] = "#E1E1E1",
-            ["MerdPageBrush"] = "#FFFFFF",
-            ["MerdPanelBrush"] = "#FFFFFF",
-            ["MerdPanelTextBrush"] = "#202020",
-            ["MerdBorderBrush"] = "#D1D1D1",
-            ["MerdTextBrush"] = "#202020",
-            ["MerdMutedTextBrush"] = "#666666",
-            ["MerdChromeTextBrush"] = "#202020",
-            ["MerdSelectionBrush"] = "#315F8F",
-            ["MerdSelectionTextBrush"] = "#FFFFFF",
-            ["MerdErrorBrush"] = "#A4262C",
-            ["MerdBusyOverlayBrush"] = "#000000",
-            ["MerdShadowBrush"] = "#000000",
-            ["MerdDefaultHighlightBrush"] = "#FFF59D"
+            ["WindowBackgroundBrush"] = "#F3F3F3",
+            ["ChromeBrush"] = "#FFFFFF",
+            ["ChromeControlBrush"] = "#F3F3F3",
+            ["StatusBarBrush"] = "#FFFFFF",
+            ["SurfaceBrush"] = "#FFFFFF",
+            ["InputBrush"] = "#FFFFFF",
+            ["WorkspaceBrush"] = "#E1E1E1",
+            ["PageBrush"] = "#FFFFFF",
+            ["PanelBrush"] = "#FFFFFF",
+            ["PanelTextBrush"] = "#202020",
+            ["BorderBrush"] = "#D1D1D1",
+            ["TextBrush"] = "#202020",
+            ["MutedTextBrush"] = "#666666",
+            ["ChromeTextBrush"] = "#202020",
+            ["SelectionBrush"] = "#315F8F",
+            ["SelectionTextBrush"] = "#FFFFFF",
+            ["ErrorBrush"] = "#A4262C",
+            ["BusyOverlayBrush"] = "#000000",
+            ["ShadowBrush"] = "#000000",
+            ["DefaultHighlightBrush"] = "#FFF59D"
         });
 }

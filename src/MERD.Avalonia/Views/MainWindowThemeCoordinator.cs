@@ -49,7 +49,7 @@ internal sealed class MainWindowThemeCoordinator : IDisposable
 
     public void HandleModernThemeClick(object? sender, RoutedEventArgs e)
     {
-        _themeService.Apply(MerdUiTheme.Modern);
+        _themeService.Apply(UiTheme.Modern);
         UpdateThemeMenuHeaders();
     }
 
@@ -57,7 +57,7 @@ internal sealed class MainWindowThemeCoordinator : IDisposable
     {
         if (_themeService.HasCustomizedPalette)
         {
-            _themeService.Apply(MerdUiTheme.Customized);
+            _themeService.Apply(UiTheme.Customized);
             UpdateThemeMenuHeaders();
             return;
         }
@@ -70,10 +70,10 @@ internal sealed class MainWindowThemeCoordinator : IDisposable
 
     public void UpdateThemeMenuHeaders()
     {
-        _modernThemeMenuItem.Header = _themeService.CurrentTheme == MerdUiTheme.Modern
+        _modernThemeMenuItem.Header = _themeService.CurrentTheme == UiTheme.Modern
             ? "✓ Modern"
             : "Modern";
-        _customizedThemeMenuItem.Header = _themeService.CurrentTheme == MerdUiTheme.Customized
+        _customizedThemeMenuItem.Header = _themeService.CurrentTheme == UiTheme.Customized
             ? "✓ Customized"
             : "Customized";
     }

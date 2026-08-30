@@ -76,7 +76,7 @@ public sealed class HyperlinksPlugin :
         => registry.AddPanel(new PluginPanelProviderContribution("hyperlinks", context =>
         {
             var panel = new HyperlinksPanel(context, _panelCoordinator);
-            return new MerdPluginPanelInstance(panel, null, panel);
+            return new PluginPanelInstance(panel, null, panel);
         }));
 
     public ValueTask InitializeAsync(
@@ -122,18 +122,18 @@ public sealed class HyperlinksPlugin :
             : text;
     }
 
-    private static MerdPdfRenderFragment? RenderPdfMark(PluginInlineMarkValue mark, string text)
+    private static PdfRenderFragment? RenderPdfMark(PluginInlineMarkValue mark, string text)
     {
         if (!HyperlinkPayload.TryRead(mark.Payload, out var value))
-            return new MerdPdfRenderFragment(MerdPdfFragmentKind.Text, text);
+            return new PdfRenderFragment(PdfFragmentKind.Text, text);
         return value is { Kind: "link", Target: "url" }
-            ? new MerdPdfRenderFragment(
-                MerdPdfFragmentKind.Text,
+            ? new PdfRenderFragment(
+                PdfFragmentKind.Text,
                 text,
                 Foreground: "#FF315F8F",
                 Underlined: true,
                 LinkUri: value.Url)
-            : new MerdPdfRenderFragment(MerdPdfFragmentKind.Text, text);
+            : new PdfRenderFragment(PdfFragmentKind.Text, text);
     }
 
     private void OnEditorMessageReceived(object? sender, PluginEditorMessageReceivedEventArgs message)

@@ -4,45 +4,45 @@ using MERD.Domain.Documents;
 
 namespace MERD.Domain;
 
-public sealed record MerdProject
+public sealed record DocumentProject
 {
-    internal MerdProject() { }
+    internal DocumentProject() { }
 
-    public MerdDocument Document { get; internal init; } = MerdDocument.CreateNew();
+    public ProjectDocument Document { get; internal init; } = ProjectDocument.CreateNew();
     public ImmutableDictionary<Guid, ProjectAsset> Assets { get; internal init; } = ImmutableDictionary<Guid, ProjectAsset>.Empty;
 
-    public static MerdProject CreateNew(string title = "Untitled document") => new()
+    public static DocumentProject CreateNew(string title = "Untitled document") => new()
     {
-        Document = MerdDocument.CreateNew(title)
+        Document = ProjectDocument.CreateNew(title)
     };
 
-    public static MerdProject Rehydrate(
-        MerdDocument document,
+    public static DocumentProject Rehydrate(
+        ProjectDocument document,
         IEnumerable<ProjectAsset>? assets = null)
     {
         ArgumentNullException.ThrowIfNull(document);
         var assetMap = (assets ?? []).ToImmutableDictionary(asset => asset.Id);
-        var project = new MerdProject { Document = document, Assets = assetMap };
+        var project = new DocumentProject { Document = document, Assets = assetMap };
         var validation = Validation.DomainRules.Validate(project);
         if (validation.Count != 0)
             throw new InvalidDataException(string.Join(Environment.NewLine, validation));
         return project;
     }
 
-    public MerdProject WithDocument(MerdDocument document)
+    public DocumentProject WithDocument(ProjectDocument document)
         => this with { Document = document ?? throw new ArgumentNullException(nameof(document)) };
 
-    public MerdProject WithAssets(ImmutableDictionary<Guid, ProjectAsset> assets)
+    public DocumentProject WithAssets(ImmutableDictionary<Guid, ProjectAsset> assets)
         => this with { Assets = assets ?? throw new ArgumentNullException(nameof(assets)) };
 
-    public MerdProject AddAsset(ProjectAsset asset)
+    public DocumentProject AddAsset(ProjectAsset asset)
     {
         ArgumentNullException.ThrowIfNull(asset);
         return WithAssets(Assets.Add(asset.Id, asset));
     }
 
-    public MerdProject RemoveAsset(Guid assetId) => WithAssets(Assets.Remove(assetId));
-    public MerdProject RemoveAssets(IEnumerable<Guid> assetIds) => WithAssets(Assets.RemoveRange(assetIds));
+    public DocumentProject RemoveAsset(Guid assetId) => WithAssets(Assets.Remove(assetId));
+    public DocumentProject RemoveAssets(IEnumerable<Guid> assetIds) => WithAssets(Assets.RemoveRange(assetIds));
 
     public ProjectAsset? FindAsset(Guid id) => Assets.GetValueOrDefault(id);
 }

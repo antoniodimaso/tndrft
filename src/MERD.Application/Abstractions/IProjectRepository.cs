@@ -5,11 +5,11 @@ namespace MERD.Application.Abstractions;
 
 public interface IProjectRepository
 {
-    Task<MerdProject> LoadAsync(string path, CancellationToken cancellationToken = default);
-    Task<ProjectSaveResult> SaveAsync(string path, MerdProject project, CancellationToken cancellationToken = default);
+    Task<DocumentProject> LoadAsync(string path, CancellationToken cancellationToken = default);
+    Task<ProjectSaveResult> SaveAsync(string path, DocumentProject project, CancellationToken cancellationToken = default);
 }
 
-public sealed record ProjectSaveResult(MerdProject Project);
+public sealed record ProjectSaveResult(DocumentProject Project);
 
 public interface IPluginSearchTextProvider
 {
@@ -31,7 +31,7 @@ public interface IProjectPackagePublisher
     event EventHandler<PackagePublicationStatusChangedEventArgs>? StatusChanged;
     Task<ProjectSaveResult> PublishAsync(
         string path,
-        MerdProject project,
+        DocumentProject project,
         long revision,
         CancellationToken cancellationToken = default);
     Task WaitForIdleAsync(CancellationToken cancellationToken = default);

@@ -30,14 +30,14 @@ try
 {
     var project = CreateProject(pageCount: 200, paragraphsPerPage: 24);
     var pluginProject = CreateProject(pageCount: 100, paragraphsPerPage: 12, pluginBlocksPerPage: 8);
-    var repository = new MerdPackageRepository();
+    var repository = new ProjectPackageRepository();
     var mediumPackage = Path.Combine(root, "medium.merd");
     var largeAssetPath = Path.Combine(root, "large-asset.bin");
     var largeHash = await CreateZeroFileAsync(largeAssetPath, largeAssetBytes);
     var largeAsset = ProjectAsset.FromContent(
         Guid.NewGuid(), "large-asset.bin", "application/octet-stream",
         new FileAssetContent(largeAssetPath, largeAssetBytes, largeHash));
-    var largeProject = MerdProject.CreateNew("64 MiB benchmark").AddAsset(largeAsset);
+    var largeProject = DocumentProject.CreateNew("64 MiB benchmark").AddAsset(largeAsset);
     var largePackage = Path.Combine(root, "large.merd");
     await repository.SaveAsync(largePackage, largeProject);
 
@@ -148,7 +148,7 @@ static Metric Measure(string name, int iterations, Action action)
         (GC.GetTotalAllocatedBytes(precise: true) - allocatedBefore) / iterations);
 }
 
-static MerdProject CreateProject(int pageCount, int paragraphsPerPage, int pluginBlocksPerPage = 0)
+static DocumentProject CreateProject(int pageCount, int paragraphsPerPage, int pluginBlocksPerPage = 0)
 {
     var pages = ImmutableArray.CreateBuilder<DocumentNode>(pageCount);
     for (var pageIndex = 0; pageIndex < pageCount; pageIndex++)
@@ -171,7 +171,7 @@ static MerdProject CreateProject(int pageCount, int paragraphsPerPage, int plugi
         pages.Add(page);
     }
     var chapter = DocumentNode.Chapter("Benchmark") with { Children = pages.ToImmutable() };
-    return MerdProject.Rehydrate(new MerdDocument { Title = "Benchmark", Nodes = [chapter] }, []);
+    return DocumentProject.Rehydrate(new ProjectDocument { Title = "Benchmark", Nodes = [chapter] }, []);
 }
 
 static JsonObject CreateAssetIdNode(int count)

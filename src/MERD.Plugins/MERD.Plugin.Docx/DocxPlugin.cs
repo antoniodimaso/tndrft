@@ -16,13 +16,13 @@ public sealed class DocxPlugin : IPluginContributionProvider
             200));
 }
 
-public sealed class DocxFormatImporter : IMerdFormatImporter
+public sealed class DocxFormatImporter : IDocumentFormatImporter
 {
     public IReadOnlyCollection<string> SupportedExtensions { get; } = [".docx"];
 
-    public ValueTask<MerdExchangeDocument> ImportAsync(
+    public ValueTask<ExchangeDocument> ImportAsync(
         Stream input,
-        MerdFormatImportContext context,
+        DocumentFormatImportContext context,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -30,18 +30,18 @@ public sealed class DocxFormatImporter : IMerdFormatImporter
         using var document = WordprocessingDocument.Open(input, false);
         var body = document.MainDocumentPart?.Document?.Body
             ?? throw new InvalidDataException("The DOCX document has no body.");
-        var roots = new List<MerdExchangeNode>();
-        var pages = new List<MerdExchangeNode>();
-        var blocks = new List<MerdExchangeBlock>();
+        var roots = new List<ExchangeNode>();
+        var pages = new List<ExchangeNode>();
+        var blocks = new List<ExchangeBlock>();
         var sectionTitle = "Document";
         var pageTitle = "Page 1";
 
         void FlushPage()
         {
             if (blocks.Count == 0 && pages.Count != 0) return;
-            pages.Add(new MerdExchangeNode(
-                Guid.NewGuid(), pageTitle, MerdExchangeNodeKind.Page,
-                new MerdExchangePage(blocks.ToImmutableArray())));
+            pages.Add(new ExchangeNode(
+                Guid.NewGuid(), pageTitle, ExchangeNodeKind.Page,
+                new ExchangePage(blocks.ToImmutableArray())));
             blocks.Clear();
         }
 
@@ -49,8 +49,8 @@ public sealed class DocxFormatImporter : IMerdFormatImporter
         {
             FlushPage();
             if (pages.Count == 0) return;
-            roots.Add(new MerdExchangeNode(
-                Guid.NewGuid(), sectionTitle, MerdExchangeNodeKind.Section,
+            roots.Add(new ExchangeNode(
+                Guid.NewGuid(), sectionTitle, ExchangeNodeKind.Section,
                 Children: pages.ToImmutableArray()));
             pages.Clear();
         }
@@ -74,16 +74,16 @@ public sealed class DocxFormatImporter : IMerdFormatImporter
                 pageTitle = string.IsNullOrWhiteSpace(text) ? "Page" : text.Trim();
                 continue;
             }
-            blocks.Add(new MerdExchangeBlock(
-                Guid.NewGuid(), MerdExchangeBlockKind.Paragraph,
-                new MerdExchangeParagraph(role, new(), [
-                    new MerdExchangeInlineRun(Guid.NewGuid(), text, new())])));
+            blocks.Add(new ExchangeBlock(
+                Guid.NewGuid(), ExchangeBlockKind.Paragraph,
+                new ExchangeParagraph(role, new(), [
+                    new ExchangeInlineRun(Guid.NewGuid(), text, new())])));
         }
         if (blocks.Count == 0 && pages.Count == 0)
-            blocks.Add(new MerdExchangeBlock(Guid.NewGuid(), MerdExchangeBlockKind.Paragraph,
-                new MerdExchangeParagraph("Normal", new(), [new(Guid.NewGuid(), "", new())])));
+            blocks.Add(new ExchangeBlock(Guid.NewGuid(), ExchangeBlockKind.Paragraph,
+                new ExchangeParagraph("Normal", new(), [new(Guid.NewGuid(), "", new())])));
         FlushSection();
-        return ValueTask.FromResult(MerdExchangeDocument.Create(
+        return ValueTask.FromResult(ExchangeDocument.Create(
             string.IsNullOrWhiteSpace(context.File.FileName) ? "Imported DOCX" : context.File.FileName,
             roots));
     }

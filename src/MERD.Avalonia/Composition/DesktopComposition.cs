@@ -20,13 +20,14 @@ using MERD.UI.Contracts;
 
 namespace MERD.Avalonia.Composition;
 
-public static class MerdApplicationComposition
+public static class DesktopComposition
 {
-    public static async Task<MainWindow> CreateMainWindowAsync()
+    public static async Task<MainWindow> CreateMainWindowAsync(ProductIdentity identity)
     {
         var windows = new DesktopWindowContext();
         var paths = new AppPaths();
-        var dialogs = new AvaloniaDialogService(windows);
+        ArgumentNullException.ThrowIfNull(identity);
+        var dialogs = new AvaloniaDialogService(windows, identity);
         var dispatcher = new AvaloniaApplicationDispatcher();
         var clock = new SystemClock();
         var diagnosticLog = new FileDiagnosticLog(paths, DiagnosticLogPaths.ApplicationVersion, clock);
@@ -34,18 +35,18 @@ public static class MerdApplicationComposition
         var theme = new UiThemeService(errors);
         theme.ApplyStoredTheme();
 
-        var plugins = new MerdPluginRegistry();
+        var plugins = new PluginRegistry();
         plugins.RegisterCore(core =>
         {
-            core.AddImporter(new MerdImporterContribution(
+            core.AddImporter(new HostImporterContribution(
                 "merd.core.import.markdown", "Markdown", () => new MarkdownImporter(), 100));
-            core.AddImporter(new MerdImporterContribution(
+            core.AddImporter(new HostImporterContribution(
                 "merd.core.import.plaintext", "Plain text", () => new PlainTextImporter(), 110));
-            core.AddExporter(new MerdExporterContribution(
+            core.AddExporter(new HostExporterContribution(
                 "merd.core.export.markdown", "Markdown", ".md", () => new MarkdownExporter(), 100));
-            core.AddExporter(new MerdExporterContribution(
+            core.AddExporter(new HostExporterContribution(
                 "merd.core.export.plaintext", "Plain text", ".txt", () => new PlainTextExporter(), 110));
-            core.AddExporter(new MerdExporterContribution(
+            core.AddExporter(new HostExporterContribution(
                 "merd.core.export.pdf", "PDF", ".pdf", () => new PdfExporter(), 200));
         });
         var documentComposition = DocumentCompositionFactory.Create(paths, errors, clock, dispatcher, plugins);
@@ -55,7 +56,7 @@ public static class MerdApplicationComposition
         var documents = documentComposition.Documents;
         var structure = documentComposition.Structure;
         var assets = documentComposition.Assets;
-        IMerdEditorHost? editorHost = null;
+        IEditorHost? editorHost = null;
         var editorComposition = EditorUiCompositionFactory.Create(
             paths, clock, errors, plugins, session, assets);
         var mapper = editorComposition.Mapper;
@@ -78,8 +79,8 @@ public static class MerdApplicationComposition
             () => editorHost ?? throw new InvalidOperationException("The editor host is not ready."));
         var catalog = await pluginComposition.Runtime.LoadAsync(
                 [
-                    new MerdPluginSource(Path.Combine(AppContext.BaseDirectory, "plugins"), MerdPluginOrigin.Native),
-                    new MerdPluginSource(paths.PluginsDirectory, MerdPluginOrigin.External, CreateIfMissing: true)
+                    new PluginSource(Path.Combine(AppContext.BaseDirectory, "plugins"), PluginOrigin.Native),
+                    new PluginSource(paths.PluginsDirectory, PluginOrigin.External, CreateIfMissing: true)
                 ],
                 applicationVersion,
                 plugins,
@@ -104,7 +105,7 @@ public static class MerdApplicationComposition
             dialogs,
             dialogs,
             errors);
-        var fileDrops = new MerdFileDropRouter(plugins, errors);
+        var fileDrops = new PluginFileDropRouter(plugins, errors);
         var closePipeline = new DocumentClosePipeline(
             session, stateCoordinator, dialogs, recovery, documentComposition.PackagePublisher);
         var documentWorkflow = new MainWindowDocumentWorkflow(
@@ -118,11 +119,12 @@ public static class MerdApplicationComposition
             navigator,
             fileDrops);
         var editorBinding = new MainWindowEditorBinding(session, editor, errors, navigator);
-        var viewModel = new MainWindowViewModel(
+        var viewModel = new MainWindowViewModel(new MainWindowViewModelDependencies(
             session,
             documentWorkflow,
             editorBinding,
-            errors);
+            errors,
+            identity));
         editorHost = viewModel;
 
         WritePluginDiagnostics(plugins, errors);
@@ -149,7 +151,7 @@ public static class MerdApplicationComposition
         return window;
     }
 
-    private static void WritePluginDiagnostics(MerdPluginRegistry plugins, ApplicationErrorHandler errors)
+    private static void WritePluginDiagnostics(PluginRegistry plugins, ApplicationErrorHandler errors)
     {
         try
         {

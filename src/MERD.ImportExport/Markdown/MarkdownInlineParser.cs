@@ -8,19 +8,19 @@ internal static class MarkdownInlineParser
 {
     public static string ToMarkdown(
         IEnumerable<InlineRun> runs,
-        IReadOnlyDictionary<(string PluginId, string TypeId), MerdMarkdownProjection>? projections = null)
+        IReadOnlyDictionary<(string PluginId, string TypeId), MarkdownProjection>? projections = null)
     {
         var builder = new System.Text.StringBuilder();
         foreach (var run in runs)
         {
             if (run.PluginContent is { } plugin)
             {
-                MerdMarkdownProjection? projection = null;
+                MarkdownProjection? projection = null;
                 if (projections is not null)
                     projections.TryGetValue((plugin.PluginId, plugin.TypeId), out projection);
-                var exchange = new MerdExchangePluginContent(
+                var exchange = new ExchangePluginContent(
                     plugin.PluginId, plugin.TypeId, plugin.SchemaVersion, plugin.Data, plugin.AssetIds,
-                    plugin.Fallback is null ? null : new MerdExchangeFallback(
+                    plugin.Fallback is null ? null : new ExchangePluginRecoveryRepresentation(
                         plugin.Fallback.Label, plugin.Fallback.PlainText, plugin.Fallback.PreviewAssetId),
                     plugin.ExtensionData);
                 if (projection?.RenderInline is { } render && render(exchange) is { } rendered)
@@ -58,14 +58,14 @@ internal static class MarkdownInlineParser
     private static string ApplyMarkProjections(
         string value,
         InlineRun run,
-        IReadOnlyDictionary<(string PluginId, string TypeId), MerdMarkdownProjection>? projections)
+        IReadOnlyDictionary<(string PluginId, string TypeId), MarkdownProjection>? projections)
     {
         if (projections is null || run.Marks.IsDefaultOrEmpty) return value;
         var rendered = value;
         foreach (var mark in run.Marks)
         {
             projections.TryGetValue((mark.PluginId, mark.TypeId), out var projection);
-            var exchange = new MerdExchangeInlineMark(
+            var exchange = new ExchangeInlineMark(
                 mark.Id, mark.PluginId, mark.TypeId, mark.SchemaVersion, mark.Payload);
             if (projection?.RenderMark?.Invoke(exchange, rendered) is { } projected)
                 rendered = projected;

@@ -19,7 +19,7 @@ public sealed class DocumentClosePipelineTests
         int expectedDeletes)
     {
         var session = new DocumentSession();
-        session.LoadDocument(MerdProject.CreateNew(), null, isDirty: true);
+        session.LoadDocument(DocumentProject.CreateNew(), null, isDirty: true);
         var state = new CountingStateCoordinator();
         var recovery = new CountingRecoveryService();
         var pipeline = new DocumentClosePipeline(session, state, new ChoiceMessageService(choice), recovery);
@@ -51,7 +51,7 @@ public sealed class DocumentClosePipelineTests
     private sealed class CountingRecoveryService : IDocumentRecoveryService
     {
         public int DeleteCount { get; private set; }
-        public Task SaveAsync(MerdProject project, CancellationToken cancellationToken = default)
+        public Task SaveAsync(DocumentProject project, CancellationToken cancellationToken = default)
             => Task.CompletedTask;
         public Task<DocumentRecoverySnapshot?> GetLatestAsync(CancellationToken cancellationToken = default)
             => Task.FromResult<DocumentRecoverySnapshot?>(null);
@@ -65,14 +65,14 @@ public sealed class DocumentClosePipelineTests
     private sealed class ChoiceMessageService(UnsavedChangesChoice choice) : IMessageService
     {
         public Task<UnsavedChangesChoice> AskSaveChangesAsync(
-            string message = "Save changes before continuing?", string title = "MERD")
+            string message = "Save changes before continuing?", string? title = null)
             => Task.FromResult(choice);
-        public Task ShowInfoAsync(string message, string title = "MERD") => Task.CompletedTask;
-        public Task ShowErrorAsync(string message, string title = "MERD") => Task.CompletedTask;
-        public Task<bool> ConfirmAsync(string message, string title = "MERD") => Task.FromResult(false);
-        public Task<string?> PromptAsync(string message, string initialValue = "", string title = "MERD")
+        public Task ShowInfoAsync(string message, string? title = null) => Task.CompletedTask;
+        public Task ShowErrorAsync(string message, string? title = null) => Task.CompletedTask;
+        public Task<bool> ConfirmAsync(string message, string? title = null) => Task.FromResult(false);
+        public Task<string?> PromptAsync(string message, string initialValue = "", string? title = null)
             => Task.FromResult<string?>(null);
-        public Task<string?> PromptMultilineAsync(string message, string initialValue = "", string title = "MERD")
+        public Task<string?> PromptMultilineAsync(string message, string initialValue = "", string? title = null)
             => Task.FromResult<string?>(null);
     }
 }

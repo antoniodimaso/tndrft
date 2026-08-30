@@ -3,7 +3,7 @@ using Xunit;
 
 namespace MERD.ArchitectureChecks;
 
-public sealed partial class MerdArchitectureTests
+public sealed partial class ArchitectureComplianceTests
 {
     private static readonly string[] RemovedCompatibilitySymbols =
     [
@@ -12,7 +12,7 @@ public sealed partial class MerdArchitectureTests
         "MerdArchiveMigrator",
         "LegacyContentJsonConverter",
         "LegacyDictionaryContentMigrator",
-        "MerdDocumentMigrator",
+        "ProjectDocumentMigrator",
         "CheckLegacyArchiveRejection",
         "LegacyArchivesAreRejected"
     ];
@@ -25,6 +25,55 @@ public sealed partial class MerdArchitectureTests
         "math-formula.png",
         "math-function.png"
     ];
+
+    [Fact]
+    public void ProductIdentityDoesNotLeakIntoProductionIdentifiers()
+    {
+        var root = FindRepositoryRoot();
+        var brandedIdentifier = new System.Text.RegularExpressions.Regex(
+            @"\bI?Merd[A-Z][A-Za-z0-9_]*\b",
+            System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        var sourceFiles = Directory.EnumerateFiles(Path.Combine(root, "src"), "*.*", SearchOption.AllDirectories)
+            .Where(path => path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
+                || path.EndsWith(".axaml", StringComparison.OrdinalIgnoreCase))
+            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+                && !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+                && !path.Contains($"{Path.DirectorySeparatorChar}bundle{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase));
+
+        foreach (var path in sourceFiles)
+        {
+            var match = brandedIdentifier.Match(File.ReadAllText(path));
+            Xunit.Assert.False(match.Success, $"Product identity leaked into an identifier in {Path.GetRelativePath(root, path)}: {match.Value}");
+        }
+    }
+
+    [Fact]
+    public void CoreAndHostDoNotRecognizeConcreteNativePlugins()
+    {
+        var root = FindRepositoryRoot();
+        var pluginRoot = Path.Combine(root, "src", "MERD.Plugins");
+        var pluginIds = Directory.EnumerateFiles(pluginRoot, "plugin.json", SearchOption.AllDirectories)
+            .Select(path => System.Text.Json.JsonDocument.Parse(File.ReadAllText(path)))
+            .Select(document => document.RootElement.GetProperty("id").GetString()!)
+            .ToArray();
+        var hostFiles = Directory.EnumerateFiles(Path.Combine(root, "src"), "*.*", SearchOption.AllDirectories)
+            .Where(path => !path.StartsWith(pluginRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            .Where(path => path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
+                || path.EndsWith(".ts", StringComparison.OrdinalIgnoreCase)
+                || path.EndsWith(".axaml", StringComparison.OrdinalIgnoreCase))
+            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+                && !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+                && !path.Contains($"{Path.DirectorySeparatorChar}node_modules{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase));
+
+        foreach (var path in hostFiles)
+        {
+            var content = File.ReadAllText(path);
+            foreach (var pluginId in pluginIds)
+            {
+                Xunit.Assert.DoesNotContain(pluginId, content, StringComparison.Ordinal);
+            }
+        }
+    }
 
     [Fact]
     public void RemovedCompatibilityInfrastructureDoesNotReturn()

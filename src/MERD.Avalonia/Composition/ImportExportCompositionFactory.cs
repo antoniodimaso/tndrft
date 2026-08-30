@@ -15,7 +15,7 @@ internal sealed record ImportExportComposition(
 internal static class ImportExportCompositionFactory
 {
     public static ImportExportComposition Create(
-        IReadOnlyMerdPluginRegistry plugins,
+        IReadOnlyPluginRegistry plugins,
         IErrorHandler errors,
         DocumentSession session,
         DocumentOperationGate operations,
@@ -34,7 +34,7 @@ internal static class ImportExportCompositionFactory
     }
 
     private static List<IDocumentImporter> CreateImporters(
-        IReadOnlyMerdPluginRegistry plugins,
+        IReadOnlyPluginRegistry plugins,
         IErrorHandler errors)
     {
         var result = new List<IDocumentImporter>();
@@ -56,7 +56,7 @@ internal static class ImportExportCompositionFactory
     }
 
     private static Dictionary<string, IDocumentExporter> CreateExporters(
-        IReadOnlyMerdPluginRegistry plugins,
+        IReadOnlyPluginRegistry plugins,
         IErrorHandler errors)
     {
         var result = new Dictionary<string, IDocumentExporter>(StringComparer.Ordinal);

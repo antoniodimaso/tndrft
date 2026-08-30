@@ -11,9 +11,9 @@ namespace MERD.ImportExport.Markdown;
 
 public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifactProvider, IDocumentExportArtifactCleaner, IDocumentExportAnalyzer
 {
-    private readonly Dictionary<(string PluginId, string TypeId), MerdMarkdownProjection> _projections;
+    private readonly Dictionary<(string PluginId, string TypeId), MarkdownProjection> _projections;
 
-    public MarkdownExporter(IEnumerable<MerdMarkdownProjection>? projections = null)
+    public MarkdownExporter(IEnumerable<MarkdownProjection>? projections = null)
         => _projections = (projections ?? [])
             .GroupBy(item => (item.PluginId, item.TypeId))
             .ToDictionary(group => group.Key, group => group.First());
@@ -65,7 +65,7 @@ public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifac
         return warnings;
     }
 
-    public async Task ExportAsync(MerdProject project, string path, CancellationToken cancellationToken = default)
+    public async Task ExportAsync(DocumentProject project, string path, CancellationToken cancellationToken = default)
     {
         var builder = new StringBuilder();
         var assetDirectoryName = GetAssetDirectoryName(path);
@@ -83,10 +83,10 @@ public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifac
         DocumentNode node,
         int level,
         StringBuilder builder,
-        MerdProject project,
+        DocumentProject project,
         string assetDirectoryName,
         string assetDirectory,
-        IReadOnlyDictionary<(string PluginId, string TypeId), MerdMarkdownProjection> projections,
+        IReadOnlyDictionary<(string PluginId, string TypeId), MarkdownProjection> projections,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -114,10 +114,10 @@ public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifac
     private static async Task WritePageAsync(
         PageContent page,
         StringBuilder builder,
-        MerdProject project,
+        DocumentProject project,
         string assetDirectoryName,
         string assetDirectory,
-        IReadOnlyDictionary<(string PluginId, string TypeId), MerdMarkdownProjection> projections,
+        IReadOnlyDictionary<(string PluginId, string TypeId), MarkdownProjection> projections,
         CancellationToken cancellationToken)
     {
         foreach (var block in page.Blocks)
@@ -164,10 +164,10 @@ public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifac
     private static async Task WritePluginBlockAsync(
         PluginBlock plugin,
         StringBuilder builder,
-        MerdProject project,
+        DocumentProject project,
         string assetDirectoryName,
         string assetDirectory,
-        IReadOnlyDictionary<(string PluginId, string TypeId), MerdMarkdownProjection> projections,
+        IReadOnlyDictionary<(string PluginId, string TypeId), MarkdownProjection> projections,
         CancellationToken cancellationToken)
     {
         var exchange = ToExchange(plugin);
@@ -210,9 +210,9 @@ public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifac
             .AppendLine();
     }
 
-    private static MerdExchangePluginContent ToExchange(PluginBlock plugin)
+    private static ExchangePluginContent ToExchange(PluginBlock plugin)
         => new(plugin.PluginId, plugin.TypeId, plugin.SchemaVersion, plugin.Data, plugin.AssetIds,
-            plugin.Fallback is null ? null : new MerdExchangeFallback(
+            plugin.Fallback is null ? null : new ExchangePluginRecoveryRepresentation(
                 plugin.Fallback.Label, plugin.Fallback.PlainText, plugin.Fallback.PreviewAssetId),
             plugin.ExtensionData);
 
@@ -228,7 +228,7 @@ public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifac
         await source.CopyToAsync(destination, 64 * 1024, cancellationToken).ConfigureAwait(false);
     }
 
-    private static IEnumerable<DocumentBlock> EnumerateBlocks(MerdDocument document)
+    private static IEnumerable<DocumentBlock> EnumerateBlocks(ProjectDocument document)
     {
         var pending = new Stack<DocumentBlock>(document.Traverse()
             .Where(node => node.Page is not null)

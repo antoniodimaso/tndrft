@@ -31,12 +31,12 @@ public enum UnsavedChangesChoice
 
 public interface IMessageService
 {
-    Task ShowInfoAsync(string message, string title = "MERD");
-    Task ShowErrorAsync(string message, string title = "MERD");
-    Task<bool> ConfirmAsync(string message, string title = "MERD");
-    Task<UnsavedChangesChoice> AskSaveChangesAsync(string message = "Save changes before continuing?", string title = "MERD");
-    Task<string?> PromptAsync(string message, string initialValue = "", string title = "MERD");
-    Task<string?> PromptMultilineAsync(string message, string initialValue = "", string title = "MERD");
+    Task ShowInfoAsync(string message, string? title = null);
+    Task ShowErrorAsync(string message, string? title = null);
+    Task<bool> ConfirmAsync(string message, string? title = null);
+    Task<UnsavedChangesChoice> AskSaveChangesAsync(string message = "Save changes before continuing?", string? title = null);
+    Task<string?> PromptAsync(string message, string initialValue = "", string? title = null);
+    Task<string?> PromptMultilineAsync(string message, string initialValue = "", string? title = null);
 }
 
 public interface IErrorHandler
@@ -95,14 +95,14 @@ public interface IAppPaths
 public interface IProjectWorkspace
 {
     string? WorkspaceDirectory { get; }
-    void Open(string? sourcePath, MerdProject project, long revision);
-    void Commit(MerdProject project, long revision);
-    void Commit(MerdProject project, long revision, MERD.Application.Results.DocumentChangeSet changes)
+    void Open(string? sourcePath, DocumentProject project, long revision);
+    void Commit(DocumentProject project, long revision);
+    void Commit(DocumentProject project, long revision, MERD.Application.Results.DocumentChangeSet changes)
         => Commit(project, revision);
     /// <summary>Loads one page by its stable document-node identifier when a lazy workspace supports it.</summary>
     MERD.Domain.Documents.PageContent? LoadPage(Guid pageNodeId) => null;
     void SetActivePage(Guid? pageNodeId);
-    MerdProject? TryRecover(string sourcePath) => null;
+    DocumentProject? TryRecover(string sourcePath) => null;
     void MarkPackagePublished(string path, long revision) { }
 }
 
@@ -113,12 +113,12 @@ public interface IDocumentStateCoordinator
 }
 
 public sealed record DocumentRecoverySnapshot(
-    MerdProject Project,
+    DocumentProject Project,
     DateTimeOffset SavedUtc);
 
 public interface IDocumentRecoveryService
 {
-    Task SaveAsync(MerdProject project, CancellationToken cancellationToken = default);
+    Task SaveAsync(DocumentProject project, CancellationToken cancellationToken = default);
     Task<DocumentRecoverySnapshot?> GetLatestAsync(CancellationToken cancellationToken = default);
     Task DeleteAsync(Guid documentId, CancellationToken cancellationToken = default);
 }

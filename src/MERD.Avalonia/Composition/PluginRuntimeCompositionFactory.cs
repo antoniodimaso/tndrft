@@ -16,10 +16,10 @@ using MERD.Plugin.UI.Contracts;
 namespace MERD.Avalonia.Composition;
 
 internal sealed record PluginRuntimeComposition(
-    MerdPluginLoader Runtime,
+    PluginLoader Runtime,
     JsonPluginSettingsStore Settings,
-    MerdPluginUiContributionCatalog UiContributions,
-    MerdPluginContextFactory ContextFactory);
+    PluginUiContributionCatalog UiContributions,
+    PluginCapabilityFactory ContextFactory);
 
 internal static class PluginRuntimeCompositionFactory
 {
@@ -32,12 +32,12 @@ internal static class PluginRuntimeCompositionFactory
         EditorUiComposition editor,
         IMessageService messages,
         IFileDialogService files,
-        Func<IMerdEditorHost> editorHost)
+        Func<IEditorHost> editorHost)
     {
-        var runtime = new MerdPluginLoader(Path.Combine(paths.CacheDirectory, "VerifiedPlugins"), clock);
+        var runtime = new PluginLoader(Path.Combine(paths.CacheDirectory, "VerifiedPlugins"), clock);
         var settings = new JsonPluginSettingsStore(paths);
-        var uiContributions = new MerdPluginUiContributionCatalog();
-        var contextFactory = new MerdPluginContextFactory(
+        var uiContributions = new PluginUiContributionCatalog();
+        var contextFactory = new PluginCapabilityFactory(
             documents.Session,
             documents.Structure,
             editor.StateCoordinator,

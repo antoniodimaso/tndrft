@@ -6,7 +6,7 @@ using Xunit;
 
 namespace MERD.ArchitectureChecks;
 
-public sealed partial class MerdArchitectureTests
+public sealed partial class ArchitectureComplianceTests
 {
     [Fact]
     public void MainWindowViewModelHasBoundedDisposableLifetime()

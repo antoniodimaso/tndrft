@@ -64,7 +64,7 @@ public sealed class ApplicationUtilityCoverageTests
         Assert.False(genericFailure.Succeeded);
         Assert.Equal("failed", genericFailure.Error);
 
-        var project = MerdProject.CreateNew();
+        var project = DocumentProject.CreateNew();
         var store = new DocumentStore(project);
         var queries = new DocumentQueries(store);
         var page = project.Document.FindFirstPage()!;
@@ -87,7 +87,7 @@ public sealed class ApplicationUtilityCoverageTests
     [Fact]
     public void CommandDispatcherRejectsStaleAndInvalidResultsWithoutMutatingStore()
     {
-        var store = new DocumentStore(MerdProject.CreateNew("valid"));
+        var store = new DocumentStore(DocumentProject.CreateNew("valid"));
         var dispatcher = new DocumentCommandDispatcher(store, new Clock());
 
         var stale = dispatcher.Execute(new InvalidResultCommand(), 1, out var staleChange);
@@ -104,7 +104,7 @@ public sealed class ApplicationUtilityCoverageTests
 
     private sealed class InvalidResultCommand : IDocumentCommand<bool>
     {
-        public DocumentCommandResult<bool> Execute(MerdProject project)
+        public DocumentCommandResult<bool> Execute(DocumentProject project)
             => DocumentCommandResult.Success(
                 project with { Document = project.Document with { Title = string.Empty } }, true);
     }

@@ -38,10 +38,10 @@ public sealed class QuarantineBehaviorTests
     [Fact]
     public async Task InvalidRegisteredContentBecomesInactiveWhileUnavailableContentIsPreserved()
     {
-        var registry = new MerdPluginRegistry();
+        var registry = new PluginRegistry();
         registry.Register(
-            new MerdPluginMetadata(PluginId, "Invalid fixture", "tests", new Version(1, 0)),
-            MerdPluginOrigin.Native,
+            new PluginMetadata(PluginId, "Invalid fixture", "tests", new Version(1, 0)),
+            PluginOrigin.Native,
             "fixture",
             ["document-content", "state"],
             new InvalidContentProvider());
@@ -109,9 +109,9 @@ public sealed class QuarantineBehaviorTests
         {
             Page = new PageContent { Blocks = [invalidBlock, inlineParagraph, unavailableBlock] }
         };
-        var project = MerdProject.CreateNew() with
+        var project = DocumentProject.CreateNew() with
         {
-            Document = MerdDocument.CreateNew() with
+            Document = ProjectDocument.CreateNew() with
             {
                 Nodes = [pageNode],
                 PluginStates =
@@ -196,7 +196,7 @@ public sealed class QuarantineBehaviorTests
             var path = Path.Combine(root, "quarantine.merd");
             var asset = ProjectAsset.Create("preview.bin", "application/octet-stream", [4, 5, 6]);
             var contentId = Guid.NewGuid();
-            var project = MerdProject.CreateNew();
+            var project = DocumentProject.CreateNew();
             project = project with
             {
                 Document = project.Document with
@@ -227,7 +227,7 @@ public sealed class QuarantineBehaviorTests
                 Assets = System.Collections.Immutable.ImmutableDictionary<Guid, ProjectAsset>.Empty
                     .Add(asset.Id, asset)
             };
-            var repository = new MerdPackageRepository();
+            var repository = new ProjectPackageRepository();
 
             await repository.SaveAsync(path, project);
             var restored = await repository.LoadAsync(path);
@@ -260,33 +260,33 @@ public sealed class QuarantineBehaviorTests
             AssetIds = []
         };
 
-    private sealed class InvalidContentProvider : IMerdContributionProvider
+    private sealed class InvalidContentProvider : IHostContributionProvider
     {
         private static readonly PluginValidationResult Failure =
             PluginValidationResult.Invalid("Fixture content is invalid.");
 
-        public void RegisterContributions(IMerdPluginRegistry registry)
+        public void RegisterContributions(IPluginRegistry registry)
         {
-            registry.AddDocumentBlock(new MerdDocumentBlockContribution(
+            registry.AddDocumentBlock(new ProjectDocumentBlockContribution(
                 "fixture.block", "block", 1,
                 ValidateContent: _ => Failure));
-            registry.AddInlineContent(new MerdInlineContentContribution(
+            registry.AddInlineContent(new HostInlineContentContribution(
                 "fixture.inline", "inline", 1,
                 ValidateContent: _ => Failure));
-            registry.AddDocumentState(new MerdDocumentStateContribution(
+            registry.AddDocumentState(new ProjectDocumentStateContribution(
                 "fixture.state", "state", 1,
                 ValidateState: _ => Failure));
         }
     }
 
-    private sealed class FixedRepository(MerdProject project) : IProjectRepository
+    private sealed class FixedRepository(DocumentProject project) : IProjectRepository
     {
-        public Task<MerdProject> LoadAsync(string path, CancellationToken cancellationToken = default)
+        public Task<DocumentProject> LoadAsync(string path, CancellationToken cancellationToken = default)
             => Task.FromResult(project);
 
         public Task<ProjectSaveResult> SaveAsync(
             string path,
-            MerdProject value,
+            DocumentProject value,
             CancellationToken cancellationToken = default)
             => Task.FromResult(new ProjectSaveResult(value));
     }

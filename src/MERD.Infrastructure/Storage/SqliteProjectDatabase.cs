@@ -24,7 +24,7 @@ internal static class SqliteProjectDatabase
 
     public static void CreateOrReplace(
         string databasePath,
-        MerdProject project,
+        DocumentProject project,
         long revision,
         string assetsDirectory,
         IPluginSearchTextProvider? searchTextProvider = null,
@@ -47,7 +47,7 @@ internal static class SqliteProjectDatabase
 
     public static void ReplaceProject(
         string databasePath,
-        MerdProject project,
+        DocumentProject project,
         long revision,
         string assetsDirectory,
         IPluginSearchTextProvider? searchTextProvider = null)
@@ -64,7 +64,7 @@ internal static class SqliteProjectDatabase
 
     public static void UpdatePage(
         string databasePath,
-        MerdProject project,
+        DocumentProject project,
         long revision,
         Guid pageContentId,
         IPluginSearchTextProvider? searchTextProvider = null)
@@ -121,7 +121,7 @@ internal static class SqliteProjectDatabase
         Checkpoint(connection);
     }
 
-    public static MerdProject Load(
+    public static DocumentProject Load(
         string databasePath,
         string assetsDirectory,
         Func<AssetCatalogRow, IAssetContent>? assetFactory = null)
@@ -157,7 +157,7 @@ internal static class SqliteProjectDatabase
                     row.Length,
                     new ContentHash(row.Sha256))))
             .ToImmutableDictionary(asset => asset.Id);
-        return MerdProject.Rehydrate(document, assets.Values);
+        return DocumentProject.Rehydrate(document, assets.Values);
     }
 
     public static PageContent? LoadPage(string databasePath, Guid pageNodeId)
@@ -315,7 +315,7 @@ internal static class SqliteProjectDatabase
     private static void InsertProject(
         SqliteConnection connection,
         SqliteTransaction transaction,
-        MerdProject project,
+        DocumentProject project,
         long revision,
         string assetsDirectory,
         IPluginSearchTextProvider? searchTextProvider)
@@ -370,7 +370,7 @@ internal static class SqliteProjectDatabase
         PersistenceNodeV10 node,
         Guid? parentId,
         int position,
-        MerdProject project,
+        DocumentProject project,
         string assetsDirectory)
     {
         Execute(connection, transaction,
@@ -425,7 +425,7 @@ internal static class SqliteProjectDatabase
         }
     }
 
-    private static void InsertSearchIndex(SqliteConnection connection, SqliteTransaction transaction, MerdProject project, IPluginSearchTextProvider? searchTextProvider)
+    private static void InsertSearchIndex(SqliteConnection connection, SqliteTransaction transaction, DocumentProject project, IPluginSearchTextProvider? searchTextProvider)
     {
         foreach (var node in project.Document.Traverse())
         {

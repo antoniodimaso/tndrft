@@ -25,15 +25,15 @@ internal static class DocumentCompositionFactory
         IErrorHandler errors,
         IClock clock,
         IApplicationDispatcher dispatcher,
-        IReadOnlyMerdPluginRegistry plugins)
+        IReadOnlyPluginRegistry plugins)
     {
-        var searchText = new MerdPluginSearchTextProvider(plugins, errors);
+        var searchText = new PluginSearchTextProvider(plugins, errors);
         var workspace = new SqliteWorkspaceStore(paths, clock, searchText);
         var session = new DocumentSession(clock, workspace);
         var operations = new DocumentOperationGate();
         IProjectRepository repository = new PluginAwareProjectRepository(
-            new MerdPackageRepository(clock, searchText), plugins, errors);
-        var publisher = new MerdPackagePublisher(repository);
+            new ProjectPackageRepository(clock, searchText), plugins, errors);
+        var publisher = new ProjectPackagePublisher(repository);
         publisher.StatusChanged += (_, status) => workspace.MarkPackageStatus(
             status.Status switch
             {

@@ -7,7 +7,7 @@ namespace MERD.Infrastructure.Storage;
 /// Serializes package publication while retaining only the newest pending
 /// immutable snapshot. The working copy is never blocked by this queue.
 /// </summary>
-public sealed class MerdPackagePublisher(IProjectRepository repository) : IProjectPackagePublisher
+public sealed class ProjectPackagePublisher(IProjectRepository repository) : IProjectPackagePublisher
 {
     private readonly object _gate = new();
     private PendingRequest? _pending;
@@ -16,7 +16,7 @@ public sealed class MerdPackagePublisher(IProjectRepository repository) : IProje
 
     public event EventHandler<PackagePublicationStatusChangedEventArgs>? StatusChanged;
 
-    public Task<ProjectSaveResult> PublishAsync(string path, MerdProject project, long revision, CancellationToken cancellationToken = default)
+    public Task<ProjectSaveResult> PublishAsync(string path, DocumentProject project, long revision, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         ArgumentNullException.ThrowIfNull(project);
@@ -93,10 +93,10 @@ public sealed class MerdPackagePublisher(IProjectRepository repository) : IProje
     private void RaiseStatus(PackagePublicationStatus status, long revision, Exception? error = null)
         => StatusChanged?.Invoke(this, new PackagePublicationStatusChangedEventArgs(status, revision, error));
 
-    private sealed class PendingRequest(string path, MerdProject project, long revision)
+    private sealed class PendingRequest(string path, DocumentProject project, long revision)
     {
         public string Path { get; } = path;
-        public MerdProject Project { get; } = project;
+        public DocumentProject Project { get; } = project;
         public long Revision { get; } = revision;
         public TaskCompletionSource<ProjectSaveResult> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }

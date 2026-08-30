@@ -15,7 +15,7 @@ public sealed class PluginManifestCoverageTests
             var manifest = Valid();
             manifest.EditorExtensions =
             [
-                new MerdManifestEditorExtension
+                new ProjectPackageManifestEditorExtension
                 {
                     Id = "test.editor",
                     Script = Path.Combine("web", "editor.js"),
@@ -23,17 +23,17 @@ public sealed class PluginManifestCoverageTests
                 }
             ];
 
-            manifest.Validate(root, MerdPluginOrigin.External);
+            manifest.Validate(root, PluginOrigin.External);
 
-            Assert.Equal(MerdPluginOrigin.External, manifest.ParsedOrigin);
+            Assert.Equal(PluginOrigin.External, manifest.ParsedOrigin);
             Assert.Equal(new Version(2, 0, 0), manifest.Metadata.Version);
             Assert.True(manifest.IsCompatibleWith(new Version(2, 0)));
             Assert.False(manifest.IsCompatibleWith(new Version(0, 7, 9)));
             Assert.StartsWith(Path.GetFullPath(root),
-                MerdPluginManifest.ResolveContainedPath(root, Path.Combine("lib", "plugin.dll")));
+                PluginManifest.ResolveContainedPath(root, Path.Combine("lib", "plugin.dll")));
 
             manifest.Origin = " NATIVE ";
-            Assert.Equal(MerdPluginOrigin.Native, manifest.ParsedOrigin);
+            Assert.Equal(PluginOrigin.Native, manifest.ParsedOrigin);
         }
         finally { Directory.Delete(root, recursive: true); }
     }
@@ -57,19 +57,19 @@ public sealed class PluginManifestCoverageTests
             AssertInvalid(root, manifest => manifest.Capabilities = ["bad capability"]);
             AssertInvalid(root, manifest => manifest.Capabilities = ["commands", "commands"]);
             AssertInvalid(root, manifest => manifest.EditorExtensions =
-                [new MerdManifestEditorExtension { Id = "bad id", Script = "editor.js" }]);
+                [new ProjectPackageManifestEditorExtension { Id = "bad id", Script = "editor.js" }]);
             AssertInvalid(root, manifest => manifest.EditorExtensions =
-                [new MerdManifestEditorExtension { Id = "test.editor", Script = Path.Combine("..", "editor.js") }]);
+                [new ProjectPackageManifestEditorExtension { Id = "test.editor", Script = Path.Combine("..", "editor.js") }]);
             AssertInvalid(root, manifest => manifest.EditorExtensions =
-                [new MerdManifestEditorExtension
+                [new ProjectPackageManifestEditorExtension
                 {
                     Id = "test.editor", Script = "editor.js", Style = Path.Combine("..", "editor.css")
                 }]);
 
             Assert.Throws<InvalidDataException>(() =>
-                MerdPluginManifest.ResolveContainedPath(root, string.Empty));
+                PluginManifest.ResolveContainedPath(root, string.Empty));
             Assert.Throws<InvalidDataException>(() =>
-                MerdPluginManifest.ResolveContainedPath(root, Path.GetFullPath("rooted.dll")));
+                PluginManifest.ResolveContainedPath(root, Path.GetFullPath("rooted.dll")));
         }
         finally { Directory.Delete(root, recursive: true); }
     }
@@ -86,7 +86,7 @@ public sealed class PluginManifestCoverageTests
             manifest.EditorExtensions = null!;
 
             Assert.Throws<InvalidDataException>(() =>
-                manifest.Validate(root, MerdPluginOrigin.External));
+                manifest.Validate(root, PluginOrigin.External));
             Assert.NotNull(manifest.EntryPoint);
             Assert.NotNull(manifest.Capabilities);
             Assert.NotNull(manifest.EditorExtensions);
@@ -94,15 +94,15 @@ public sealed class PluginManifestCoverageTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
-    private static void AssertInvalid(string root, Action<MerdPluginManifest> mutate)
+    private static void AssertInvalid(string root, Action<PluginManifest> mutate)
     {
         var manifest = Valid();
         mutate(manifest);
         Assert.Throws<InvalidDataException>(() =>
-            manifest.Validate(root, MerdPluginOrigin.External));
+            manifest.Validate(root, PluginOrigin.External));
     }
 
-    private static MerdPluginManifest Valid() => new()
+    private static PluginManifest Valid() => new()
     {
         Id = "test.plugin",
         Name = "Test plugin",
@@ -110,7 +110,7 @@ public sealed class PluginManifestCoverageTests
         Version = "2.0.0-preview.1",
         MinimumMerdVersion = "0.8.0",
         Origin = "external",
-        EntryPoint = new MerdManifestEntryPoint
+        EntryPoint = new ProjectPackageManifestEntryPoint
         {
             Assembly = Path.Combine("lib", "plugin.dll"),
             Type = "Test.Plugin"

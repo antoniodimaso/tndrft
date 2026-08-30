@@ -17,14 +17,14 @@ public sealed class V12PersistenceTests
         try
         {
             var path = Path.Combine(root, "upgrade.merd");
-            var repository = new MerdPackageRepository();
+            var repository = new ProjectPackageRepository();
             var original = CreateProject("v11 source");
             await repository.SaveV11CompatibilityAsync(path, original);
 
             var opened = await repository.LoadAsync(path);
             await repository.SaveAsync(path, opened);
 
-            Assert.True(MerdV12Container.LooksLikeV12(path));
+            Assert.True(AppendOnlyProjectContainer.LooksLikeV12(path));
             var reopened = await repository.LoadAsync(path);
             Assert.Equal(original.Document.Id, reopened.Document.Id);
             Assert.Equal(original.Document.Title, reopened.Document.Title);
@@ -40,7 +40,7 @@ public sealed class V12PersistenceTests
         try
         {
             var path = Path.Combine(root, "tail.merd");
-            var repository = new MerdPackageRepository();
+            var repository = new ProjectPackageRepository();
             var project = CreateProject("tail");
             await repository.SaveAsync(path, project);
             var validLength = new FileInfo(path).Length;
@@ -62,14 +62,14 @@ public sealed class V12PersistenceTests
         try
         {
             var path = Path.Combine(root, "compact.merd");
-            var repository = new MerdPackageRepository();
+            var repository = new ProjectPackageRepository();
             var project = CreateProject("compact");
             await repository.SaveAsync(path, project);
             project = project with { Document = project.Document with { Title = "compact again" } };
             await repository.SaveAsync(path, project);
             var before = new FileInfo(path).Length;
 
-            await MerdPackageRepository.CompactAsync(path);
+            await ProjectPackageRepository.CompactAsync(path);
 
             var after = new FileInfo(path).Length;
             var reopened = await repository.LoadAsync(path);
@@ -86,7 +86,7 @@ public sealed class V12PersistenceTests
         try
         {
             var path = Path.Combine(root, "assets.merd");
-            var repository = new MerdPackageRepository();
+            var repository = new ProjectPackageRepository();
             var asset = ProjectAsset.Create(Guid.NewGuid(), "asset.bin", "application/octet-stream", [1, 2, 3, 4]);
             var project = CreateProject("asset").AddAsset(asset);
             await repository.SaveAsync(path, project);
@@ -106,13 +106,13 @@ public sealed class V12PersistenceTests
         finally { DeleteRoot(root); }
     }
 
-    private static MerdProject CreateProject(string title)
+    private static DocumentProject CreateProject(string title)
     {
         var page = DocumentNode.PageNode("Page") with
         {
             Page = PageContent.Create([ParagraphBlock.FromText(title)])
         };
-        return MerdProject.Rehydrate(new MerdDocument { Title = title, Nodes = [page] }, []);
+        return DocumentProject.Rehydrate(new ProjectDocument { Title = title, Nodes = [page] }, []);
     }
 
     private static string CreateRoot()

@@ -3,76 +3,76 @@ using MERD.Kernel;
 
 namespace MERD.ImportExport.Contracts;
 
-public static class MerdExchangeSchema
+public static class ExchangeSchema
 {
     public const int CurrentVersion = 1;
 }
 
-public sealed record MerdExchangeDocument(
+public sealed record ExchangeDocument(
     int SchemaVersion,
     string Title,
-    ImmutableArray<MerdExchangeNode> Nodes,
-    ImmutableArray<MerdExchangePluginState> PluginStates = default,
-    ImmutableArray<MerdExchangeAsset> Assets = default,
+    ImmutableArray<ExchangeNode> Nodes,
+    ImmutableArray<ExchangePluginState> PluginStates = default,
+    ImmutableArray<ExchangeAsset> Assets = default,
     ImmutableDictionary<string, string>? Metadata = null)
 {
-    public static MerdExchangeDocument Create(string title, IEnumerable<MerdExchangeNode> nodes)
-        => new(MerdExchangeSchema.CurrentVersion, title, nodes.ToImmutableArray());
+    public static ExchangeDocument Create(string title, IEnumerable<ExchangeNode> nodes)
+        => new(ExchangeSchema.CurrentVersion, title, nodes.ToImmutableArray());
 }
 
-public sealed record MerdExchangeNode(
+public sealed record ExchangeNode(
     Guid Id,
     string Title,
-    MerdExchangeNodeKind Kind,
-    MerdExchangePage? Page = null,
-    ImmutableArray<MerdExchangeNode> Children = default);
+    ExchangeNodeKind Kind,
+    ExchangePage? Page = null,
+    ImmutableArray<ExchangeNode> Children = default);
 
-public enum MerdExchangeNodeKind { Section, Page }
+public enum ExchangeNodeKind { Section, Page }
 
-public sealed record MerdExchangePage(
-    ImmutableArray<MerdExchangeBlock> Blocks,
+public sealed record ExchangePage(
+    ImmutableArray<ExchangeBlock> Blocks,
     ImmutableDictionary<string, string>? Metadata = null);
 
-public sealed record MerdExchangeBlock(
+public sealed record ExchangeBlock(
     Guid Id,
-    MerdExchangeBlockKind Kind,
-    MerdExchangeParagraph? Paragraph = null,
-    MerdExchangePluginContent? PluginContent = null,
+    ExchangeBlockKind Kind,
+    ExchangeParagraph? Paragraph = null,
+    ExchangePluginContent? PluginContent = null,
     ImmutableDictionary<string, string>? Metadata = null,
-    MerdExchangeList? List = null);
+    ExchangeList? List = null);
 
-public enum MerdExchangeBlockKind { Paragraph, List, HorizontalRule, Plugin, Fallback }
+public enum ExchangeBlockKind { Paragraph, List, HorizontalRule, Plugin, Fallback }
 
-public sealed record MerdExchangeParagraph(
+public sealed record ExchangeParagraph(
     string Role,
-    MerdExchangeTextStyle Style,
-    ImmutableArray<MerdExchangeInlineRun> Runs);
+    ExchangeTextStyle Style,
+    ImmutableArray<ExchangeInlineRun> Runs);
 
-public sealed record MerdExchangeList(
+public sealed record ExchangeList(
     bool Ordered,
     int StartIndex,
-    ImmutableArray<MerdExchangeListItem> Items);
+    ImmutableArray<ExchangeListItem> Items);
 
-public sealed record MerdExchangeListItem(
+public sealed record ExchangeListItem(
     Guid Id,
-    MerdExchangeTextStyle Style,
-    ImmutableArray<MerdExchangeInlineRun> Runs);
+    ExchangeTextStyle Style,
+    ImmutableArray<ExchangeInlineRun> Runs);
 
-public sealed record MerdExchangeInlineRun(
+public sealed record ExchangeInlineRun(
     Guid Id,
     string Text,
-    MerdExchangeTextStyle Style,
-    MerdExchangePluginContent? PluginContent = null,
-    ImmutableArray<MerdExchangeInlineMark> Marks = default);
+    ExchangeTextStyle Style,
+    ExchangePluginContent? PluginContent = null,
+    ImmutableArray<ExchangeInlineMark> Marks = default);
 
-public sealed record MerdExchangeInlineMark(
+public sealed record ExchangeInlineMark(
     Guid Id,
     string PluginId,
     string TypeId,
     int SchemaVersion,
     PluginPayload Payload);
 
-public sealed record MerdExchangeTextStyle(
+public sealed record ExchangeTextStyle(
     string? FontFamily = null,
     double? FontSizePt = null,
     string? Foreground = null,
@@ -83,22 +83,22 @@ public sealed record MerdExchangeTextStyle(
     string? Background = null,
     string? VerticalAlignment = null);
 
-public sealed record MerdExchangePluginContent(
+public sealed record ExchangePluginContent(
     string PluginId,
     string TypeId,
     int SchemaVersion,
     PluginPayload Payload,
     ImmutableArray<Guid> AssetIds = default,
-    MerdExchangeFallback? Fallback = null,
+    ExchangePluginRecoveryRepresentation? Fallback = null,
     PluginPayload? ExtensionData = null);
 
-public sealed record MerdExchangeFallback(
+public sealed record ExchangePluginRecoveryRepresentation(
     string Label,
     string? PlainText = null,
     Guid? PreviewAssetId = null,
     PluginPayload? ExtensionData = null);
 
-public sealed record MerdExchangePluginState(
+public sealed record ExchangePluginState(
     string PluginId,
     string TypeId,
     int SchemaVersion,
@@ -106,7 +106,7 @@ public sealed record MerdExchangePluginState(
     ImmutableArray<Guid> AssetIds = default,
     PluginPayload? ExtensionData = null);
 
-public sealed record MerdExchangeAsset(
+public sealed record ExchangeAsset(
     Guid Id,
     string FileName,
     string MediaType,
@@ -114,78 +114,78 @@ public sealed record MerdExchangeAsset(
     string Sha256,
     Stream? Content = null);
 
-public sealed record MerdFormatFileMetadata(
+public sealed record DocumentFormatFileMetadata(
     string FileName,
     string Extension,
     string? MediaType,
     long? Length,
     ImmutableDictionary<string, string>? Properties = null);
 
-public sealed record MerdFormatImportContext(
-    MerdFormatFileMetadata File,
-    IMerdFormatAssetSink Assets,
-    MerdFormatLimits Limits,
+public sealed record DocumentFormatImportContext(
+    DocumentFormatFileMetadata File,
+    IDocumentFormatAssetSink Assets,
+    DocumentFormatLimits Limits,
     CancellationToken CancellationToken);
 
-public sealed record MerdFormatExportContext(
-    MerdFormatFileMetadata File,
-    IMerdFormatAssetSource Assets,
-    MerdFormatLimits Limits,
+public sealed record DocumentFormatExportContext(
+    DocumentFormatFileMetadata File,
+    IDocumentFormatAssetSource Assets,
+    DocumentFormatLimits Limits,
     CancellationToken CancellationToken);
 
-public sealed record MerdFormatLimits(
+public sealed record DocumentFormatLimits(
     long MaximumInputBytes = 512L * 1024L * 1024L,
     int MaximumNodes = 100_000,
     int MaximumBlocks = 1_000_000,
     int MaximumPluginPayloadBytes = 4 * 1024 * 1024);
 
-public interface IMerdFormatImporter
+public interface IDocumentFormatImporter
 {
     IReadOnlyCollection<string> SupportedExtensions { get; }
-    ValueTask<MerdExchangeDocument> ImportAsync(
+    ValueTask<ExchangeDocument> ImportAsync(
         Stream input,
-        MerdFormatImportContext context,
+        DocumentFormatImportContext context,
         CancellationToken cancellationToken = default);
 }
 
-public interface IMerdFormatExporter
+public interface IDocumentFormatExporter
 {
     IReadOnlyCollection<string> SupportedExtensions { get; }
     ValueTask ExportAsync(
-        MerdExchangeDocument document,
+        ExchangeDocument document,
         Stream output,
-        MerdFormatExportContext context,
+        DocumentFormatExportContext context,
         CancellationToken cancellationToken = default);
 }
 
-public interface IMerdFormatAssetSink
+public interface IDocumentFormatAssetSink
 {
-    ValueTask<MerdExchangeAsset> AddAsync(
+    ValueTask<ExchangeAsset> AddAsync(
         string fileName,
         string mediaType,
         Stream content,
         CancellationToken cancellationToken = default);
 }
 
-public interface IMerdFormatAssetSource
+public interface IDocumentFormatAssetSource
 {
-    MerdExchangeAsset? Find(Guid assetId);
+    ExchangeAsset? Find(Guid assetId);
     ValueTask<Stream?> OpenReadAsync(Guid assetId, CancellationToken cancellationToken = default);
 }
 
-public sealed record MerdMarkdownProjection(
+public sealed record MarkdownProjection(
     string PluginId,
     string TypeId,
-    Func<MerdExchangePluginContent, string?>? RenderBlock = null,
-    Func<MerdExchangePluginContent, string?>? RenderInline = null,
-    Func<string, MerdExchangePluginContent?>? ParseBlock = null,
-    Func<string, MerdExchangePluginContent?>? ParseInline = null,
-    Func<MerdExchangeInlineMark, string, string?>? RenderMark = null);
+    Func<ExchangePluginContent, string?>? RenderBlock = null,
+    Func<ExchangePluginContent, string?>? RenderInline = null,
+    Func<string, ExchangePluginContent?>? ParseBlock = null,
+    Func<string, ExchangePluginContent?>? ParseInline = null,
+    Func<ExchangeInlineMark, string, string?>? RenderMark = null);
 
-public enum MerdPdfFragmentKind { Text, Image, Box }
+public enum PdfFragmentKind { Text, Image, Box }
 
-public sealed record MerdPdfRenderFragment(
-    MerdPdfFragmentKind Kind,
+public sealed record PdfRenderFragment(
+    PdfFragmentKind Kind,
     string? Text = null,
     Guid? AssetId = null,
     bool Emphasized = false,
@@ -193,9 +193,9 @@ public sealed record MerdPdfRenderFragment(
     bool Underlined = false,
     string? LinkUri = null);
 
-public sealed record MerdPdfProjection(
+public sealed record PdfProjection(
     string PluginId,
     string TypeId,
-    Func<MerdExchangePluginContent, MerdPdfRenderFragment?>? RenderBlock = null,
-    Func<MerdExchangePluginContent, MerdPdfRenderFragment?>? RenderInline = null,
-    Func<MerdExchangeInlineMark, string, MerdPdfRenderFragment?>? RenderMark = null);
+    Func<ExchangePluginContent, PdfRenderFragment?>? RenderBlock = null,
+    Func<ExchangePluginContent, PdfRenderFragment?>? RenderInline = null,
+    Func<ExchangeInlineMark, string, PdfRenderFragment?>? RenderMark = null);

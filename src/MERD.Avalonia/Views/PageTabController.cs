@@ -35,13 +35,13 @@ internal sealed class PageTabController : IDisposable
         Refresh();
     }
 
-    private void OnPageOpenRequested(object? sender, MerdWorkspacePageOpenRequestedEventArgs e)
+    private void OnPageOpenRequested(object? sender, WorkspacePageOpenRequestedEventArgs e)
     {
         EnsureTab(e.PageNodeId);
         Render();
     }
 
-    private void OnNavigationChanged(object? sender, MerdWorkspaceNavigationChangedEventArgs e)
+    private void OnNavigationChanged(object? sender, WorkspaceNavigationChangedEventArgs e)
     {
         if (e.IsPage && e.NodeId is { } pageNodeId)
         {

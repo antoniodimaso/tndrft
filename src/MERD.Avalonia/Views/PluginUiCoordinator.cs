@@ -13,7 +13,7 @@ using MERD.Extensibility.Loading;
 using MERD.Extensibility.Registry;
 using MERD.UI.Contracts;
 using MERD.Plugin.UI.Contracts;
-using PluginPanelInstance = MERD.Plugin.UI.Contracts.MerdPluginPanelInstance;
+using PluginPanelInstance = MERD.Plugin.UI.Contracts.PluginPanelInstance;
 
 namespace MERD.Avalonia.Views;
 
@@ -29,9 +29,9 @@ internal sealed record PluginUiHosts(
 
 internal sealed class PluginUiCoordinator(
     PluginUiHosts hosts,
-    IReadOnlyMerdPluginRegistry plugins,
-    IMerdPluginCatalog pluginCatalog,
-    MerdPluginUiContributionCatalog uiContributions,
+    IReadOnlyPluginRegistry plugins,
+    IPluginCatalog pluginCatalog,
+    PluginUiContributionCatalog uiContributions,
     IErrorHandler errors,
     DesktopExportCoordinator exports,
     WorkspacePanelManager panels,
@@ -39,7 +39,7 @@ internal sealed class PluginUiCoordinator(
     Action focusEditor,
     Action<string> setStatus) : IDisposable
 {
-    private readonly List<IMerdThemeParticipant> _themeParticipants = [];
+    private readonly List<IThemeParticipant> _themeParticipants = [];
     private readonly Dictionary<string, MenuItem> _panelMenuItems = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<Control>> _commandControls = new(StringComparer.Ordinal);
     private readonly HashSet<string> _reportedCommandStateFailures = new(StringComparer.Ordinal);
@@ -126,11 +126,11 @@ internal sealed class PluginUiCoordinator(
                         $"Panel '{registered.Contribution.Id}' has no UI provider from plugin '{registered.Owner.Id}'.");
                 }
                 var view = panel.View;
-                if (view is IMerdStateFlushParticipant flusher)
+                if (view is IStateFlushParticipant flusher)
                 {
                     stateCoordinator.Register(flusher.FlushStateAsync);
                 }
-                if (view is IMerdThemeParticipant themed) _themeParticipants.Add(themed);
+                if (view is IThemeParticipant themed) _themeParticipants.Add(themed);
                 panels.Register(
                     registered.Contribution.Id,
                     registered.Contribution.Title,
@@ -201,11 +201,11 @@ internal sealed class PluginUiCoordinator(
     {
         var menuHosts = new Dictionary<string, MenuItem>(StringComparer.OrdinalIgnoreCase)
         {
-            [MerdMenuSlots.File] = hosts.FileMenu,
-            [MerdMenuSlots.Edit] = hosts.EditMenu,
-            [MerdMenuSlots.Insert] = hosts.InsertMenu,
-            [MerdMenuSlots.View] = hosts.ViewMenu,
-            [MerdMenuSlots.Plugins] = hosts.PluginsMenu
+            [HostMenuSlots.File] = hosts.FileMenu,
+            [HostMenuSlots.Edit] = hosts.EditMenu,
+            [HostMenuSlots.Insert] = hosts.InsertMenu,
+            [HostMenuSlots.View] = hosts.ViewMenu,
+            [HostMenuSlots.Plugins] = hosts.PluginsMenu
         };
 
         hosts.InsertMenu.Items.Clear();
@@ -315,7 +315,7 @@ internal sealed class PluginUiCoordinator(
         }
     }
 
-    private async Task ExportAsync(MerdExporterContribution contribution)
+    private async Task ExportAsync(HostExporterContribution contribution)
     {
         if (await exports.ExportAsync(contribution))
         {
@@ -348,7 +348,7 @@ internal sealed class PluginUiCoordinator(
     }
 
     private static int ToolbarOwnerOrder(
-        RegisteredContribution<MerdToolbarItemContribution> item,
+        RegisteredContribution<HostToolbarItemContribution> item,
         Dictionary<string, int> loadOrder)
         => item.Owner.IsCore
             ? 0
@@ -402,7 +402,7 @@ internal sealed class PluginUiCoordinator(
         });
     }
 
-    private object CreateToolbarContent(RegisteredContribution<MerdToolbarItemContribution> registered)
+    private object CreateToolbarContent(RegisteredContribution<HostToolbarItemContribution> registered)
     {
         var contribution = registered.Contribution;
         if (!string.IsNullOrWhiteSpace(contribution.Icon))
@@ -446,7 +446,7 @@ internal sealed class PluginUiCoordinator(
             throw new FileNotFoundException($"The package for plug-in '{pluginId}' is unavailable.", path);
         }
 
-        var assetPath = MerdPluginManifest.ResolveContainedPath(package.PackagePath, path);
+        var assetPath = PluginManifest.ResolveContainedPath(package.PackagePath, path);
         if (!File.Exists(assetPath))
         {
             throw new FileNotFoundException(
@@ -455,13 +455,13 @@ internal sealed class PluginUiCoordinator(
         return File.Open(assetPath, FileMode.Open, FileAccess.Read, FileShare.Read);
     }
 
-    private static ToolPanelPlacement ToToolPanelPlacement(MerdPanelPlacement placement)
+    private static ToolPanelPlacement ToToolPanelPlacement(HostPanelPlacement placement)
         => placement switch
         {
-            MerdPanelPlacement.Left => ToolPanelPlacement.Left,
-            MerdPanelPlacement.Top => ToolPanelPlacement.Top,
-            MerdPanelPlacement.Right => ToolPanelPlacement.Right,
-            MerdPanelPlacement.Bottom => ToolPanelPlacement.Bottom,
+            HostPanelPlacement.Left => ToolPanelPlacement.Left,
+            HostPanelPlacement.Top => ToolPanelPlacement.Top,
+            HostPanelPlacement.Right => ToolPanelPlacement.Right,
+            HostPanelPlacement.Bottom => ToolPanelPlacement.Bottom,
             _ => ToolPanelPlacement.Hidden
         };
 

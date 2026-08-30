@@ -75,14 +75,14 @@ public sealed record PluginPanelActionContribution(
 public sealed record PluginImporterContribution(
     string Id,
     string Title,
-    Func<IMerdFormatImporter> CreateImporter,
+    Func<IDocumentFormatImporter> CreateImporter,
     int Order = 0) : PluginContribution(Id, Order);
 
 public sealed record PluginExporterContribution(
     string Id,
     string Title,
     string DefaultExtension,
-    Func<IMerdFormatExporter> CreateExporter,
+    Func<IDocumentFormatExporter> CreateExporter,
     int Order = 0) : PluginContribution(Id, Order);
 
 public sealed record PluginMarkdownProjectionContribution(
@@ -98,10 +98,10 @@ public sealed record PluginMarkdownProjectionContribution(
 public sealed record PluginPdfProjectionContribution(
     string Id,
     string TypeId,
-    Func<PluginContentValue, MerdPdfRenderFragment?>? RenderBlock = null,
-    Func<PluginContentValue, MerdPdfRenderFragment?>? RenderInline = null,
+    Func<PluginContentValue, PdfRenderFragment?>? RenderBlock = null,
+    Func<PluginContentValue, PdfRenderFragment?>? RenderInline = null,
     int Order = 0,
-    Func<PluginInlineMarkValue, string, MerdPdfRenderFragment?>? RenderMark = null) : PluginContribution(Id, Order);
+    Func<PluginInlineMarkValue, string, PdfRenderFragment?>? RenderMark = null) : PluginContribution(Id, Order);
 
 public sealed record PluginInlineMarkValue(
     Guid Id,

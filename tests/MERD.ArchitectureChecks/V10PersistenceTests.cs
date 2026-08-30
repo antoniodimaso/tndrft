@@ -28,7 +28,7 @@ public sealed class V10PersistenceTests
             }
 
             var exception = await Assert.ThrowsAsync<InvalidDataException>(
-                () => new MerdPackageRepository().LoadAsync(path));
+                () => new ProjectPackageRepository().LoadAsync(path));
             Assert.Contains("external v10-to-v11 migration", exception.Message, StringComparison.OrdinalIgnoreCase);
         }
         finally
@@ -46,10 +46,10 @@ public sealed class V10PersistenceTests
 
         try
         {
-            await new MerdPackageRepository().SaveAsync(path, MerdProject.CreateNew("v10"));
+            await new ProjectPackageRepository().SaveAsync(path, DocumentProject.CreateNew("v10"));
 
-            Assert.True(MerdV12Container.LooksLikeV12(path));
-            var loaded = await new MerdPackageRepository().LoadAsync(path);
+            Assert.True(AppendOnlyProjectContainer.LooksLikeV12(path));
+            var loaded = await new ProjectPackageRepository().LoadAsync(path);
             Assert.Equal("v10", loaded.Document.Title);
         }
         finally
@@ -64,9 +64,9 @@ public sealed class V10PersistenceTests
         var root = CreateRoot();
         try
         {
-            var repository = new MerdPackageRepository();
+            var repository = new ProjectPackageRepository();
             var canonical = Path.Combine(root, "canonical.merd");
-            await repository.SaveV11CompatibilityAsync(canonical, MerdProject.CreateNew("strict reader"));
+            await repository.SaveV11CompatibilityAsync(canonical, DocumentProject.CreateNew("strict reader"));
 
             var oldVersion = Path.Combine(root, "v9.merd");
             File.Copy(canonical, oldVersion);
@@ -195,7 +195,7 @@ public sealed class V10PersistenceTests
         try
         {
             var path = Path.Combine(root, "zip-bomb.merd");
-            await new MerdPackageRepository().SaveV11CompatibilityAsync(path, MerdProject.CreateNew("bomb"));
+            await new ProjectPackageRepository().SaveV11CompatibilityAsync(path, DocumentProject.CreateNew("bomb"));
             using (var archive = ZipFile.Open(path, ZipArchiveMode.Update))
             {
                 var entry = archive.CreateEntry("bomb.bin", CompressionLevel.Optimal);
@@ -207,7 +207,7 @@ public sealed class V10PersistenceTests
 
             Assert.True(new FileInfo(path).Length < 512L * 1024L * 1024L);
             await Assert.ThrowsAsync<InvalidDataException>(
-                () => new MerdPackageRepository().LoadAsync(path));
+                () => new ProjectPackageRepository().LoadAsync(path));
         }
         finally
         {
@@ -221,12 +221,12 @@ public sealed class V10PersistenceTests
         var root = CreateRoot();
         try
         {
-            var repository = new MerdPackageRepository();
+            var repository = new ProjectPackageRepository();
             var source = Path.Combine(root, "source.merd");
             var destination = Path.Combine(root, "destination.merd");
             var bytes = new byte[] { 4, 8, 15, 16, 23, 42 };
             var asset = ProjectAsset.Create(Guid.NewGuid(), "numbers.bin", "application/octet-stream", bytes);
-            var project = MerdProject.CreateNew("save as").AddAsset(asset);
+            var project = DocumentProject.CreateNew("save as").AddAsset(asset);
             var sourceResult = await repository.SaveAsync(source, project);
 
             var destinationResult = await repository.SaveAsync(destination, sourceResult.Project);
@@ -250,9 +250,9 @@ public sealed class V10PersistenceTests
         var root = CreateRoot();
         try
         {
-            var repository = new MerdPackageRepository();
+            var repository = new ProjectPackageRepository();
             var path = Path.Combine(root, "atomic.merd");
-            var baseline = MerdProject.CreateNew("baseline");
+            var baseline = DocumentProject.CreateNew("baseline");
             await repository.SaveAsync(path, baseline);
             var before = await File.ReadAllBytesAsync(path);
 
@@ -280,9 +280,9 @@ public sealed class V10PersistenceTests
         var root = CreateRoot();
         try
         {
-            var repository = new MerdPackageRepository();
+            var repository = new ProjectPackageRepository();
             var path = Path.Combine(root, "cancelled.merd");
-            var baseline = MerdProject.CreateNew("baseline");
+            var baseline = DocumentProject.CreateNew("baseline");
             await repository.SaveAsync(path, baseline);
             var before = await File.ReadAllBytesAsync(path);
 

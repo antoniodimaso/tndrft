@@ -24,7 +24,7 @@ public sealed class V11WorkspaceTests
             var workspace = new SqliteWorkspaceStore(paths);
             var session = new DocumentSession(workspace: workspace);
             var page = DocumentNode.PageNode("Page");
-            var project = MerdProject.Rehydrate(new MerdDocument { Title = "Workspace", Nodes = [page] }, []);
+            var project = DocumentProject.Rehydrate(new ProjectDocument { Title = "Workspace", Nodes = [page] }, []);
             session.LoadDocument(project, "workspace.merd", false);
             var replacement = PageContent.Create([MERD.Domain.Blocks.ParagraphBlock.FromText("committed")]);
 
@@ -47,7 +47,7 @@ public sealed class V11WorkspaceTests
         var workspace = new ThrowingWorkspace();
         var session = new DocumentSession(workspace: workspace);
         var page = DocumentNode.PageNode("Page");
-        session.LoadDocument(MerdProject.Rehydrate(new MerdDocument { Title = "Rollback", Nodes = [page] }, []), null, false);
+        session.LoadDocument(DocumentProject.Rehydrate(new ProjectDocument { Title = "Rollback", Nodes = [page] }, []), null, false);
         var revisionBefore = session.ChangeVersion;
         var changed = 0;
         session.DocumentChanged += (_, _) => changed++;
@@ -100,7 +100,7 @@ public sealed class V11WorkspaceTests
         {
             var paths = new TestPaths(root);
             var pages = Enumerable.Range(0, 12).Select(index => DocumentNode.PageNode($"Page {index}")).ToImmutableArray();
-            var project = MerdProject.Rehydrate(new MerdDocument { Title = "FTS", Nodes = pages }, []);
+            var project = DocumentProject.Rehydrate(new ProjectDocument { Title = "FTS", Nodes = pages }, []);
             var workspace = new SqliteWorkspaceStore(paths);
             workspace.Open("fts.merd", project, 1);
 
@@ -126,8 +126,8 @@ public sealed class V11WorkspaceTests
         {
             var first = DocumentNode.PageNode("First");
             var second = DocumentNode.PageNode("Second");
-            var project = MerdProject.Rehydrate(
-                new MerdDocument { Title = "Cache", Nodes = [first, second] }, []);
+            var project = DocumentProject.Rehydrate(
+                new ProjectDocument { Title = "Cache", Nodes = [first, second] }, []);
             var workspace = new SqliteWorkspaceStore(new TestPaths(root));
             var session = new DocumentSession(workspace: workspace);
             session.LoadDocument(project, "cache.merd", false);
@@ -161,7 +161,7 @@ public sealed class V11WorkspaceTests
                         "test.plugin", "widget", 1, PluginPayload.FromJson("{\"value\":\"opaque\"}"),
                         fallback: PluginContentFallback.Create("Fallback text"))
                 ]));
-            var project = MerdProject.Rehydrate(new MerdDocument { Title = "FTS", Nodes = [page] }, []);
+            var project = DocumentProject.Rehydrate(new ProjectDocument { Title = "FTS", Nodes = [page] }, []);
             var workspace = new SqliteWorkspaceStore(new TestPaths(root), searchTextProvider: new ThrowingSearchProvider());
 
             workspace.Open("fts.merd", project, 1);
@@ -183,7 +183,7 @@ public sealed class V11WorkspaceTests
         {
             var paths = new TestPaths(root);
             var source = Path.Combine(root, "source.merd");
-            var project = MerdProject.CreateNew("Recovery");
+            var project = DocumentProject.CreateNew("Recovery");
             var workspace = new SqliteWorkspaceStore(paths);
             workspace.Open(source, project, 1);
             workspace.Commit(project, 2);
@@ -244,16 +244,16 @@ public sealed class V11WorkspaceTests
     private sealed class ThrowingWorkspace : IProjectWorkspace
     {
         public string? WorkspaceDirectory => null;
-        public void Open(string? sourcePath, MerdProject project, long revision) { }
-        public void Commit(MerdProject project, long revision) => throw new IOException("test failure");
+        public void Open(string? sourcePath, DocumentProject project, long revision) { }
+        public void Commit(DocumentProject project, long revision) => throw new IOException("test failure");
         public void SetActivePage(Guid? pageNodeId) { }
     }
 
     private sealed class InvalidStateWorkspace : IProjectWorkspace
     {
         public string? WorkspaceDirectory => null;
-        public void Open(string? sourcePath, MerdProject project, long revision) { }
-        public void Commit(MerdProject project, long revision)
+        public void Open(string? sourcePath, DocumentProject project, long revision) { }
+        public void Commit(DocumentProject project, long revision)
             => throw new InvalidOperationException("workspace is not active");
         public void SetActivePage(Guid? pageNodeId) { }
     }
@@ -263,9 +263,9 @@ public sealed class V11WorkspaceTests
         public string? WorkspaceDirectory => null;
         public Guid? OpenedDocumentId { get; private set; }
         public int CommitCount { get; private set; }
-        public void Open(string? sourcePath, MerdProject project, long revision)
+        public void Open(string? sourcePath, DocumentProject project, long revision)
             => OpenedDocumentId = project.Document.Id;
-        public void Commit(MerdProject project, long revision) => CommitCount++;
+        public void Commit(DocumentProject project, long revision) => CommitCount++;
         public void SetActivePage(Guid? pageNodeId) { }
     }
 

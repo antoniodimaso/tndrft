@@ -19,14 +19,14 @@ public sealed class PluginCacheCoverageTests
             File.WriteAllText(Path.Combine(source, "plugin.json"), "{}");
             File.WriteAllText(Path.Combine(source, "bundle", "plugin.dll"), "assembly");
             var hash = ExternalPluginTrust.ComputeHash(source);
-            var settings = new MerdPluginSettings
+            var settings = new PluginSettings
             {
                 TrustedPackageHashes = new Dictionary<string, string> { ["test.plugin"] = hash }
             };
             Assert.True(ExternalPluginTrust.Matches(settings, "test.plugin", source));
             Assert.False(ExternalPluginTrust.Matches(settings, "other.plugin", source));
             var errors = new List<Exception>();
-            var cache = new MerdVerifiedPluginCache(cacheRoot, new CacheClock(), (error, _) => errors.Add(error));
+            var cache = new VerifiedPluginCache(cacheRoot, new CacheClock(), (error, _) => errors.Add(error));
 
             var first = cache.Prepare(source, "test.plugin", hash, CancellationToken.None);
             Assert.True(File.Exists(Path.Combine(first, "bundle", "plugin.dll")));
@@ -60,7 +60,7 @@ public sealed class PluginCacheCoverageTests
             var source = Path.Combine(root, "source");
             Directory.CreateDirectory(source);
             File.WriteAllText(Path.Combine(source, "file"), "value");
-            var cache = new MerdVerifiedPluginCache(Path.Combine(root, "cache"), new CacheClock(), null);
+            var cache = new VerifiedPluginCache(Path.Combine(root, "cache"), new CacheClock(), null);
             Assert.Throws<InvalidDataException>(() => cache.Prepare(source, "test.plugin", "bad", CancellationToken.None));
             Assert.Throws<InvalidDataException>(() => cache.Prepare(source, "bad id!", new string('a', 64), CancellationToken.None));
             Assert.Throws<InvalidDataException>(() => cache.Prepare(

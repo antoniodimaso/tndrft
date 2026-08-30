@@ -10,8 +10,8 @@ public sealed class PluginCatalogCoverageTests
     public async Task CatalogOrdersEntriesAndPersistsNativeConfiguration()
     {
         var store = new RecordingSettingsStore();
-        var settings = new MerdPluginSettings();
-        using var catalog = new MerdPluginCatalog(
+        var settings = new PluginSettings();
+        using var catalog = new PluginCatalog(
             [Entry("test.zulu", "Zulu"), Entry("test.alpha", "alpha")], settings, store);
 
         Assert.Equal(["test.alpha", "test.zulu"], catalog.Entries.Select(item => item.Metadata.Id));
@@ -27,14 +27,14 @@ public sealed class PluginCatalogCoverageTests
     public async Task CatalogPersistsAndNormalizesLoadOrder()
     {
         var store = new RecordingSettingsStore();
-        var settings = new MerdPluginSettings
+        var settings = new PluginSettings
         {
             LoadOrder = new Dictionary<string, int>(StringComparer.Ordinal)
             {
                 ["test.zulu"] = 1
             }
         };
-        using var catalog = new MerdPluginCatalog(
+        using var catalog = new PluginCatalog(
             [Entry("test.zulu", "Zulu"), Entry("test.alpha", "alpha")], settings, store);
 
         Assert.Equal(["test.zulu", "test.alpha"], catalog.Entries.Select(item => item.Metadata.Id));
@@ -55,10 +55,10 @@ public sealed class PluginCatalogCoverageTests
         var package = CreatePackage();
         try
         {
-            var settings = new MerdPluginSettings();
+            var settings = new PluginSettings();
             var store = new RecordingSettingsStore();
-            using (var catalog = new MerdPluginCatalog(
-                       [Entry("test.external", "External", MerdPluginOrigin.External, package)], settings, store))
+            using (var catalog = new PluginCatalog(
+                       [Entry("test.external", "External", PluginOrigin.External, package)], settings, store))
             {
                 await catalog.SetEnabledAsync("test.external", true);
                 Assert.True(settings.Enabled["test.external"]);
@@ -71,8 +71,8 @@ public sealed class PluginCatalogCoverageTests
 
             settings.Enabled["test.external"] = true;
             settings.TrustedPackageHashes["test.external"] = "previous-hash";
-            using var failingCatalog = new MerdPluginCatalog(
-                [Entry("test.external", "External", MerdPluginOrigin.External, package)],
+            using var failingCatalog = new PluginCatalog(
+                [Entry("test.external", "External", PluginOrigin.External, package)],
                 settings,
                 new RecordingSettingsStore(fail: true));
 
@@ -89,9 +89,9 @@ public sealed class PluginCatalogCoverageTests
     [Fact]
     public async Task FailedFirstWriteRemovesTentativeValuesAndDisposeIsIdempotent()
     {
-        var settings = new MerdPluginSettings();
+        var settings = new PluginSettings();
         var store = new RecordingSettingsStore(fail: true);
-        var catalog = new MerdPluginCatalog([Entry("test.native", "Native")], settings, store);
+        var catalog = new PluginCatalog([Entry("test.native", "Native")], settings, store);
 
         await Assert.ThrowsAsync<IOException>(() => catalog.SetEnabledAsync("test.native", true));
         Assert.False(settings.Enabled.ContainsKey("test.native"));
@@ -103,13 +103,13 @@ public sealed class PluginCatalogCoverageTests
         await Assert.ThrowsAsync<ObjectDisposedException>(() => catalog.SetEnabledAsync("test.native", true));
     }
 
-    private static MerdPluginCatalogEntry Entry(
+    private static PluginCatalogEntry Entry(
         string id,
         string name,
-        MerdPluginOrigin origin = MerdPluginOrigin.Native,
+        PluginOrigin origin = PluginOrigin.Native,
         string packagePath = "native") =>
-        new(new MerdPluginMetadata(id, name, "MERD", new Version(1, 0)), origin,
-            MerdPluginState.Active, true, true, [], packagePath);
+        new(new PluginMetadata(id, name, "MERD", new Version(1, 0)), origin,
+            PluginState.Active, true, true, [], packagePath);
 
     private static string CreatePackage()
     {
@@ -119,15 +119,15 @@ public sealed class PluginCatalogCoverageTests
         return path;
     }
 
-    private sealed class RecordingSettingsStore(bool fail = false) : IMerdPluginSettingsStore, IDisposable
+    private sealed class RecordingSettingsStore(bool fail = false) : IPluginSettingsStore, IDisposable
     {
         public int SaveCount { get; private set; }
         public bool Disposed { get; private set; }
 
-        public Task<MerdPluginSettings> LoadAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(new MerdPluginSettings());
+        public Task<PluginSettings> LoadAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(new PluginSettings());
 
-        public Task SaveAsync(MerdPluginSettings settings, CancellationToken cancellationToken = default)
+        public Task SaveAsync(PluginSettings settings, CancellationToken cancellationToken = default)
         {
             SaveCount++;
             return fail

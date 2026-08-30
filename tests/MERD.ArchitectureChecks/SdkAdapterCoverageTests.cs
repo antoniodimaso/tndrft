@@ -10,7 +10,7 @@ using Xunit;
 
 namespace MERD.ArchitectureChecks;
 
-public sealed partial class MerdArchitectureTests
+public sealed partial class ArchitectureComplianceTests
 {
     [Fact]
     public async Task SdkAdapterMapsAllHostNeutralContributionContracts()
@@ -19,7 +19,7 @@ public sealed partial class MerdArchitectureTests
         var context = new PluginContext(
             "test.sdk", capabilities, capabilities, capabilities, capabilities,
             capabilities, capabilities, capabilities, CancellationToken.None);
-        var registry = new MerdPluginRegistry();
+        var registry = new PluginRegistry();
         Register(registry, "test.sdk",
             new SdkContributionProviderAdapter("test.sdk", context, new CompleteSdkProvider()));
 
@@ -63,11 +63,11 @@ public sealed partial class MerdArchitectureTests
         var context = new PluginContext(
             "test.invalid", capabilities, capabilities, capabilities, capabilities,
             capabilities, capabilities, capabilities, CancellationToken.None);
-        var registry = new MerdPluginRegistry();
+        var registry = new PluginRegistry();
         Xunit.Assert.Throws<InvalidOperationException>(() => Register(registry, "test.invalid",
             new SdkContributionProviderAdapter(
                 "test.invalid", context, new InvalidMenuProvider())));
-        Xunit.Assert.Equal(MerdPluginState.Failed, Xunit.Assert.Single(registry.Plugins).State);
+        Xunit.Assert.Equal(PluginState.Failed, Xunit.Assert.Single(registry.Plugins).State);
     }
 
     private sealed class CompleteSdkProvider : IPluginContributionProvider
@@ -114,17 +114,17 @@ public sealed partial class MerdArchitectureTests
                 "test.invalid.menu", (PluginMenuSlot)999, "Invalid", "test.invalid.command"));
     }
 
-    private sealed class TestImporter : IMerdFormatImporter
+    private sealed class TestImporter : IDocumentFormatImporter
     {
         public IReadOnlyCollection<string> SupportedExtensions => [".sdk"];
-        public ValueTask<MerdExchangeDocument> ImportAsync(Stream input, MerdFormatImportContext context, CancellationToken cancellationToken = default)
-            => ValueTask.FromResult(MerdExchangeDocument.Create("SDK", []));
+        public ValueTask<ExchangeDocument> ImportAsync(Stream input, DocumentFormatImportContext context, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult(ExchangeDocument.Create("SDK", []));
     }
 
-    private sealed class TestExporter : IMerdFormatExporter
+    private sealed class TestExporter : IDocumentFormatExporter
     {
         public IReadOnlyCollection<string> SupportedExtensions => [".sdk"];
-        public ValueTask ExportAsync(MerdExchangeDocument document, Stream output, MerdFormatExportContext context, CancellationToken cancellationToken = default)
+        public ValueTask ExportAsync(ExchangeDocument document, Stream output, DocumentFormatExportContext context, CancellationToken cancellationToken = default)
             => ValueTask.CompletedTask;
     }
 }

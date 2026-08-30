@@ -6,7 +6,7 @@ using MERD.Extensibility.Contracts;
 
 namespace MERD.Presentation.Abstractions;
 
-public interface IPageEditorGateway : IMerdEditorPluginChannel
+public interface IPageEditorGateway : IEditorPluginChannel
 {
     event EventHandler? ContentChanged;
     event EventHandler<EditorPageSnapshotEventArgs>? SnapshotCommitted;
@@ -21,7 +21,7 @@ public interface IPageEditorGateway : IMerdEditorPluginChannel
     void InsertContent(
         JsonObject node,
         JsonObject? assets = null,
-        MerdEditorInsertionPlacement placement = MerdEditorInsertionPlacement.Selection);
+        EditorInsertionPlacement placement = EditorInsertionPlacement.Selection);
     void ExecuteCommand(string command, object? argument = null);
     void SetZoom(double zoomFactor);
 }

@@ -3,7 +3,7 @@ using Xunit;
 
 namespace MERD.ArchitectureChecks;
 
-public sealed partial class MerdArchitectureTests
+public sealed partial class ArchitectureComplianceTests
 {
     private static readonly string[] TextExtensions =
         [".cs", ".ts", ".js", ".json", ".axaml", ".css", ".html", ".md"];

@@ -13,7 +13,7 @@ using MERD.Infrastructure.Platform;
 namespace MERD.Infrastructure.Storage;
 
 /// <summary>Application-facing repository for readable v11 and writable v12 packages.</summary>
-public sealed class MerdPackageRepository(
+public sealed class ProjectPackageRepository(
     IClock? clock = null,
     IPluginSearchTextProvider? searchTextProvider = null) : IProjectRepository
 {
@@ -28,18 +28,18 @@ public sealed class MerdPackageRepository(
     private readonly IClock _clock = clock ?? new SystemClock();
     private readonly IPluginSearchTextProvider? _searchTextProvider = searchTextProvider;
 
-    public async Task<MerdProject> LoadAsync(string path, CancellationToken cancellationToken = default)
+    public async Task<DocumentProject> LoadAsync(string path, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         var fullPath = Path.GetFullPath(path);
         var info = new FileInfo(fullPath);
         if (!info.Exists) throw new FileNotFoundException("MERD file not found.", fullPath);
-        if (MerdV12Container.LooksLikeV12(fullPath))
-            return await MerdV12Container.LoadAsync(fullPath, cancellationToken).ConfigureAwait(false);
+        if (AppendOnlyProjectContainer.LooksLikeV12(fullPath))
+            return await AppendOnlyProjectContainer.LoadAsync(fullPath, cancellationToken).ConfigureAwait(false);
         return await LoadV11Async(fullPath, info, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<MerdProject> LoadV11Async(string fullPath, FileInfo info, CancellationToken cancellationToken)
+    private async Task<DocumentProject> LoadV11Async(string fullPath, FileInfo info, CancellationToken cancellationToken)
     {
         if (info.Length > MaxPackageBytes)
             throw new InvalidDataException("The MERD package exceeds the 512 MiB physical limit.");
@@ -48,7 +48,7 @@ public sealed class MerdPackageRepository(
             BufferBytes, FileOptions.Asynchronous | FileOptions.SequentialScan);
         using var archive = new ZipArchive(file, ZipArchiveMode.Read, leaveOpen: true);
         var entries = ValidateArchiveShape(archive);
-        var manifest = Deserialize<MerdManifestV11>(
+        var manifest = Deserialize<LegacyPackageManifestV11>(
             await ReadEntryAsync(entries, ManifestEntryName, MaxManifestBytes, cancellationToken).ConfigureAwait(false),
             "manifest");
         ValidateManifest(manifest);
@@ -83,7 +83,7 @@ public sealed class MerdPackageRepository(
 
     public async Task<ProjectSaveResult> SaveAsync(
         string path,
-        MerdProject project,
+        DocumentProject project,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
@@ -95,32 +95,32 @@ public sealed class MerdPackageRepository(
         var directory = Path.GetDirectoryName(fullPath) ?? throw new InvalidOperationException("Invalid save path.");
         Directory.CreateDirectory(directory);
 
-        if (File.Exists(fullPath) && MerdV12Container.LooksLikeV12(fullPath))
+        if (File.Exists(fullPath) && AppendOnlyProjectContainer.LooksLikeV12(fullPath))
         {
-            await MerdV12Container.AppendAsync(fullPath, project, revision: 0, cancellationToken).ConfigureAwait(false);
-            if (MerdV12Container.NeedsCompaction(fullPath))
+            await AppendOnlyProjectContainer.AppendAsync(fullPath, project, revision: 0, cancellationToken).ConfigureAwait(false);
+            if (AppendOnlyProjectContainer.NeedsCompaction(fullPath))
             {
                 var temporaryCompaction = Path.Combine(directory, $".{Path.GetFileName(fullPath)}.{Guid.NewGuid():N}.compact.tmp");
                 try
                 {
-                    await MerdV12Container.CompactAsync(temporaryCompaction, project, revision: 0, cancellationToken).ConfigureAwait(false);
+                    await AppendOnlyProjectContainer.CompactAsync(temporaryCompaction, project, revision: 0, cancellationToken).ConfigureAwait(false);
                     ReplaceAtomically(temporaryCompaction, fullPath, backupPath: null);
                 }
                 finally { TryDelete(temporaryCompaction); }
             }
-            return new ProjectSaveResult(await MerdV12Container.RebindAssetsAsync(fullPath, project, cancellationToken).ConfigureAwait(false));
+            return new ProjectSaveResult(await AppendOnlyProjectContainer.RebindAssetsAsync(fullPath, project, cancellationToken).ConfigureAwait(false));
         }
 
         var temporaryPackage = Path.Combine(directory, $".{Path.GetFileName(fullPath)}.{Guid.NewGuid():N}.v12.tmp");
         try
         {
-            await MerdV12Container.SaveAsync(temporaryPackage, project, revision: 0, cancellationToken).ConfigureAwait(false);
-            await MerdV12Container.ValidateAsync(temporaryPackage, project, cancellationToken).ConfigureAwait(false);
+            await AppendOnlyProjectContainer.SaveAsync(temporaryPackage, project, revision: 0, cancellationToken).ConfigureAwait(false);
+            await AppendOnlyProjectContainer.ValidateAsync(temporaryPackage, project, cancellationToken).ConfigureAwait(false);
             await FlushToDiskAsync(temporaryPackage, cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             var backupPath = ShouldCreateBackup(fullPath, project) ? fullPath + ".bak" : null;
             ReplaceAtomically(temporaryPackage, fullPath, backupPath);
-            return new ProjectSaveResult(await MerdV12Container.RebindAssetsAsync(fullPath, project, cancellationToken).ConfigureAwait(false));
+            return new ProjectSaveResult(await AppendOnlyProjectContainer.RebindAssetsAsync(fullPath, project, cancellationToken).ConfigureAwait(false));
         }
         finally { TryDelete(temporaryPackage); }
     }
@@ -129,14 +129,14 @@ public sealed class MerdPackageRepository(
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         var fullPath = Path.GetFullPath(path);
-        if (!MerdV12Container.LooksLikeV12(fullPath))
+        if (!AppendOnlyProjectContainer.LooksLikeV12(fullPath))
             throw new InvalidDataException("Only v12 packages can be compacted.");
-        var project = await MerdV12Container.LoadAsync(fullPath, cancellationToken).ConfigureAwait(false);
+        var project = await AppendOnlyProjectContainer.LoadAsync(fullPath, cancellationToken).ConfigureAwait(false);
         var directory = Path.GetDirectoryName(fullPath) ?? throw new InvalidOperationException("Invalid package path.");
         var temporary = Path.Combine(directory, $".{Path.GetFileName(fullPath)}.{Guid.NewGuid():N}.compact.tmp");
         try
         {
-            await MerdV12Container.CompactAsync(temporary, project, revision: 0, cancellationToken).ConfigureAwait(false);
+            await AppendOnlyProjectContainer.CompactAsync(temporary, project, revision: 0, cancellationToken).ConfigureAwait(false);
             ReplaceAtomically(temporary, fullPath, backupPath: null);
         }
         finally { TryDelete(temporary); }
@@ -146,13 +146,13 @@ public sealed class MerdPackageRepository(
     // never calls this path; all normal writes use v12.
     internal Task<ProjectSaveResult> SaveV11CompatibilityAsync(
         string path,
-        MerdProject project,
+        DocumentProject project,
         CancellationToken cancellationToken = default)
         => SaveV11Async(path, project, cancellationToken);
 
     private async Task<ProjectSaveResult> SaveV11Async(
         string path,
-        MerdProject project,
+        DocumentProject project,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
@@ -210,12 +210,12 @@ public sealed class MerdPackageRepository(
         }
     }
 
-    private async Task ValidateWrittenPackageAsync(string path, MerdProject project, CancellationToken cancellationToken)
+    private async Task ValidateWrittenPackageAsync(string path, DocumentProject project, CancellationToken cancellationToken)
     {
         await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, BufferBytes, FileOptions.Asynchronous | FileOptions.SequentialScan);
         using var archive = new ZipArchive(file, ZipArchiveMode.Read, leaveOpen: true);
         var entries = ValidateArchiveShape(archive);
-        var manifest = Deserialize<MerdManifestV11>(await ReadEntryAsync(entries, ManifestEntryName, MaxManifestBytes, cancellationToken).ConfigureAwait(false), "manifest");
+        var manifest = Deserialize<LegacyPackageManifestV11>(await ReadEntryAsync(entries, ManifestEntryName, MaxManifestBytes, cancellationToken).ConfigureAwait(false), "manifest");
         ValidateManifest(manifest);
         ValidateDeclaredEntries(manifest, entries);
         if (manifest.DocumentId != project.Document.Id) throw new InvalidDataException("The v11 manifest document identifier changed during validation.");
@@ -225,13 +225,13 @@ public sealed class MerdPackageRepository(
             await ValidateStreamedEntryAsync(entries[asset.Entry], asset.Length, asset.Sha256, asset.FileName, DomainRules.MaxAssetBytes, cancellationToken).ConfigureAwait(false);
     }
 
-    private MerdManifestV11 CreateManifest(MerdProject project, byte[] databaseBytes)
+    private LegacyPackageManifestV11 CreateManifest(DocumentProject project, byte[] databaseBytes)
     {
-        var manifest = new MerdManifestV11
+        var manifest = new LegacyPackageManifestV11
         {
             SavedUtc = _clock.UtcNow,
             DocumentId = project.Document.Id,
-            Database = new MerdDatabaseEntryV11
+            Database = new LegacyDatabaseEntryV11
             {
                 Entry = DatabaseEntryName,
                 Length = databaseBytes.LongLength,
@@ -239,13 +239,13 @@ public sealed class MerdPackageRepository(
             }
         };
         foreach (var requirement in DocumentPluginReferences.Collect(project.Document))
-            manifest.Plugins.Add(new MerdPluginRequirementEntryV11
+            manifest.Plugins.Add(new LegacyPluginRequirementEntryV11
             {
                 PluginId = requirement.PluginId, TypeId = requirement.TypeId,
                 SchemaVersion = requirement.SchemaVersion, Scope = ScopeName(requirement.Scope)
             });
         foreach (var asset in project.Assets.Values.OrderBy(value => value.Id))
-            manifest.Assets.Add(new MerdAssetEntryV11
+            manifest.Assets.Add(new LegacyAssetEntryV11
             {
                 Id = asset.Id, Entry = AssetEntryName(asset.Sha256), FileName = Path.GetFileName(asset.FileName),
                 MediaType = asset.MediaType, Sha256 = asset.Sha256.ToLowerInvariant(), Length = asset.Length
@@ -276,7 +276,7 @@ public sealed class MerdPackageRepository(
         return entries;
     }
 
-    private static void ValidateManifest(MerdManifestV11 manifest)
+    private static void ValidateManifest(LegacyPackageManifestV11 manifest)
     {
         manifest.Assets ??= [];
         manifest.Plugins ??= [];
@@ -296,7 +296,7 @@ public sealed class MerdPackageRepository(
         if (manifest.Assets.Count > DomainRules.MaxAssets || manifest.Plugins.Count > MaxEntries) throw new InvalidDataException("The v11 manifest contains too many records.");
     }
 
-    private static void ValidateDeclaredEntries(MerdManifestV11 manifest, Dictionary<string, ZipArchiveEntry> entries)
+    private static void ValidateDeclaredEntries(LegacyPackageManifestV11 manifest, Dictionary<string, ZipArchiveEntry> entries)
     {
         var expected = new HashSet<string>(StringComparer.Ordinal) { ManifestEntryName, DatabaseEntryName };
         if (!entries.TryGetValue(DatabaseEntryName, out var database) || database.Length != manifest.Database.Length) throw new InvalidDataException("The declared v11 database entry is missing or has the wrong length.");
@@ -315,14 +315,14 @@ public sealed class MerdPackageRepository(
         if (bytes > DomainRules.MaxProjectAssetBytes || entries.Keys.Any(name => !expected.Contains(name)) || entries.Count != expected.Count) throw new InvalidDataException("The v11 package contains an unexpected entry or exceeds the asset limit.");
     }
 
-    private static void ValidateDatabaseAssets(MerdManifestV11 manifest, MerdProject project)
+    private static void ValidateDatabaseAssets(LegacyPackageManifestV11 manifest, DocumentProject project)
     {
         var expected = manifest.Assets.ToDictionary(asset => asset.Id);
         if (expected.Count != project.Assets.Count || project.Assets.Any(pair => !expected.TryGetValue(pair.Key, out var asset) || !HashEquals(pair.Value.Sha256, asset.Sha256) || pair.Value.Length != asset.Length || !string.Equals(Path.GetFileName(pair.Value.FileName), asset.FileName, StringComparison.Ordinal)))
             throw new InvalidDataException("The v11 database asset catalog does not match the manifest.");
     }
 
-    private static MerdProject RebindPackageAssets(MerdProject project, string packagePath)
+    private static DocumentProject RebindPackageAssets(DocumentProject project, string packagePath)
         => project.WithAssets(project.Assets.ToImmutableDictionary(pair => pair.Key, pair => ProjectAsset.FromContent(pair.Value.Id, pair.Value.FileName, pair.Value.MediaType, new ZipAssetContent(packagePath, AssetEntryName(pair.Value.Sha256), pair.Value.Length, pair.Value.Hash))));
 
     private static async Task<byte[]> ReadEntryAsync(Dictionary<string, ZipArchiveEntry> entries, string name, long maxBytes, CancellationToken cancellationToken)
@@ -396,9 +396,9 @@ public sealed class MerdPackageRepository(
         else File.Move(temporaryPath, destinationPath);
     }
 
-    private static bool ShouldCreateBackup(string path, MerdProject project) => File.Exists(path) && project.Document.Settings.CreateBackupOnSave && !path.EndsWith(".autosave.merd", StringComparison.OrdinalIgnoreCase);
+    private static bool ShouldCreateBackup(string path, DocumentProject project) => File.Exists(path) && project.Document.Settings.CreateBackupOnSave && !path.EndsWith(".autosave.merd", StringComparison.OrdinalIgnoreCase);
 
-    private static void ValidateWritablePackage(MerdProject project, long databaseLength, long manifestLength)
+    private static void ValidateWritablePackage(DocumentProject project, long databaseLength, long manifestLength)
     {
         if (project.Assets.Count + 2 > MaxEntries) throw new InvalidDataException("The MERD project contains too many package entries.");
         try
@@ -421,7 +421,7 @@ public sealed class MerdPackageRepository(
     private static void ValidateInternalPath(string name) { if (string.IsNullOrWhiteSpace(name) || name.Length > 1024 || Path.IsPathRooted(name) || name.Contains('\\') || name.EndsWith('/') || name.Split('/').Any(segment => segment is "" or "." or "..")) throw new InvalidDataException($"Invalid internal package path '{name}'."); }
     private static string ScopeName(PluginDataScope scope) => scope switch { PluginDataScope.Block => "block", PluginDataScope.Inline => "inline", PluginDataScope.DocumentState => "state", _ => throw new ArgumentOutOfRangeException(nameof(scope)) };
     private static string PluginRequirementKey(string pluginId, string typeId, PluginDataScope scope) => $"{pluginId}:{typeId}:{ScopeName(scope)}";
-    private static void ValidatePluginRequirements(MerdManifestV11 manifest, MerdDocument document)
+    private static void ValidatePluginRequirements(LegacyPackageManifestV11 manifest, ProjectDocument document)
     {
         var declared = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var item in manifest.Plugins)

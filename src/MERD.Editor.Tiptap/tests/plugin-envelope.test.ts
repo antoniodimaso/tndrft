@@ -9,14 +9,14 @@ import {
 
 test('creates a typed page-scoped dictionary activation envelope', () => {
   const envelope = createPluginEnvelope(
-    'antoniodim.merd.dictionary',
+    'test.plugin.fixture',
     'entryActivated',
     { blockId: 'definition-id' },
     { pageId: 'page-id', generation: 7 },
     'message-id',
   )
   assert.deepEqual(envelope, {
-    pluginId: 'antoniodim.merd.dictionary',
+    pluginId: 'test.plugin.fixture',
     messageType: 'entryActivated',
     contractVersion: 1,
     messageId: 'message-id',
@@ -28,7 +28,7 @@ test('creates a typed page-scoped dictionary activation envelope', () => {
 
 test('rejects stale page and generation messages', () => {
   const envelope = createPluginEnvelope(
-    'antoniodim.merd.dictionary', 'focusDefinition', {},
+    'test.plugin.fixture', 'focusDefinition', {},
     { pageId: 'first', generation: 2 }, 'message-id',
   )
   assert.equal(targetsCurrentEditor(envelope, { pageId: 'second', generation: 2 }), false)
@@ -43,6 +43,6 @@ test('classifies stale editor messages as expected lifecycle events', () => {
 
 test('rejects unregistered message identifier syntax', () => {
   assert.throws(() => createPluginEnvelope(
-    'antoniodim.merd.dictionary', 'entry activated', {},
+    'test.plugin.fixture', 'entry activated', {},
     { pageId: 'page', generation: 1 }, 'message-id'), /valid/u)
 })
