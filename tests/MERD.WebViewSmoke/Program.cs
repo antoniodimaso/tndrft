@@ -48,6 +48,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
     private Control? _rightContent;
     private Control? _tabbedContent;
     private double _leftWidthBeforeHide;
+    private int _desktopWindowCount;
     private IClassicDesktopStyleApplicationLifetime? _desktop;
     private string? _layoutPath;
 
@@ -200,6 +201,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         };
         desktop.MainWindow = window;
         window.Show();
+        _desktopWindowCount = desktop.Windows.Count;
 
         // Match MERD's real lifecycle: assigning Source initiates native
         // controller creation; AdapterCreated is an observation, not the trigger.
@@ -221,6 +223,11 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
             if (!_workspace!.IsPanelVisible("merd.core.toolbar"))
             {
                 Finish("The default workspace did not show the toolbar panel.");
+                return;
+            }
+            if (_desktop!.Windows.Count != _desktopWindowCount)
+            {
+                Finish("The workspace created an unexpected native window.");
                 return;
             }
 
@@ -340,6 +347,14 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
             Finish("The Ribbon collapse action did not collapse its content.");
             return false;
         }
+        var collapsedHeight = GetToolbarHostHeight();
+        if (collapsedHeight is <= 0 or > 30)
+        {
+            Finish(
+                "The collapsed Ribbon kept its old dock height instead of releasing the workspace. "
+                + $"height={collapsedHeight}.");
+            return false;
+        }
         toolbarMenu.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await Task.Delay(150).ConfigureAwait(true);
         if (!_toolbarContent.IsVisible)
@@ -347,7 +362,22 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
             Finish("The Ribbon collapse action did not restore its content.");
             return false;
         }
+        if (GetToolbarHostHeight() < 36)
+        {
+            Finish("The Ribbon did not restore a usable expanded dock height.");
+            return false;
+        }
         return true;
+    }
+
+    private double GetToolbarHostHeight()
+    {
+        if (_toolbarContent is not { } content) return -1;
+        var hostHeight = content.GetVisualAncestors()
+            .OfType<ToolControl>()
+            .Select(control => control.Bounds.Height)
+            .FirstOrDefault(height => height > 0);
+        return hostHeight > 0 ? hostHeight : content.Bounds.Height;
     }
 
     private bool VerifyDockInteractionSurface()
@@ -391,6 +421,12 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         if (dropTarget is null)
         {
             Finish("The panel content did not expose an in-workspace docking target.");
+            return false;
+        }
+        if (workspace.GetVisualDescendants()
+            .Any(visual => visual.GetType().Name.Contains("ManagedWindowLayer", StringComparison.Ordinal)))
+        {
+            Finish("The workspace still rendered a managed floating-window layer.");
             return false;
         }
         return true;
@@ -486,6 +522,11 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         if (!workspace.IsPanelVisible("test.tool") || TopLevel.GetTopLevel(toolContent) is null)
         {
             Finish("A real panel drag lost the panel instead of docking it in the workspace.");
+            return false;
+        }
+        if (_desktop!.Windows.Count != _desktopWindowCount)
+        {
+            Finish("Dragging a panel created a native workspace window.");
             return false;
         }
         var movedTab = workspace.GetVisualDescendants()
