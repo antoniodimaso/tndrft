@@ -8,21 +8,45 @@
              x:Class="MERD.Avalonia.Docking.DockWorkspaceHost">
   <UserControl.Resources>
     <ControlTheme x:Key="WorkspaceHostActionButtonTheme"
-                  TargetType="docking:WorkspacePanelActionButton"
-                  BasedOn="{StaticResource {x:Type Button}}">
+                  TargetType="docking:WorkspacePanelActionButton">
       <Setter Property="Width" Value="{DynamicResource DockChromeButtonWidth}" />
       <Setter Property="Height" Value="{DynamicResource DockChromeButtonHeight}" />
       <Setter Property="Padding" Value="{DynamicResource DockActionButtonPadding}" />
       <Setter Property="Background" Value="{DynamicResource TransparentBrush}" />
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="CornerRadius" Value="{DynamicResource DockActionButtonCornerRadius}" />
-      <Setter Property="Focusable" Value="False" />
-      <Setter Property="IsTabStop" Value="False" />
+      <Setter Property="Focusable" Value="True" />
+      <Setter Property="IsTabStop" Value="True" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border x:Name="PART_CompactButtonSurface"
+                  Width="{TemplateBinding Width}"
+                  Height="{TemplateBinding Height}"
+                  Padding="{TemplateBinding Padding}"
+                  Background="{TemplateBinding Background}"
+                  BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}"
+                  CornerRadius="{TemplateBinding CornerRadius}"
+                  ClipToBounds="True">
+            <ContentPresenter Content="{TemplateBinding Content}"
+                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Center" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
       <Style Selector="^:pointerover">
         <Setter Property="Background" Value="{DynamicResource DockChromeButtonHoverBackgroundBrush}" />
       </Style>
       <Style Selector="^:pressed">
         <Setter Property="Background" Value="{DynamicResource DockChromeButtonPressedBackgroundBrush}" />
+      </Style>
+      <Style Selector="^:focus-visible">
+        <Setter Property="BorderBrush" Value="{DynamicResource DockTabActiveIndicatorBrush}" />
+        <Setter Property="BorderThickness" Value="{DynamicResource DockChromeFocusBorderThickness}" />
+      </Style>
+      <Style Selector="^:disabled">
+        <Setter Property="Opacity" Value="0.45" />
       </Style>
     </ControlTheme>
     <ControlTheme x:Key="WorkspaceHostHeaderTheme"
@@ -30,6 +54,7 @@
       <Setter Property="Height" Value="{DynamicResource DockHeaderHeight}" />
       <Setter Property="MinHeight" Value="{DynamicResource DockHeaderHeight}" />
       <Setter Property="Background" Value="{DynamicResource DockSurfaceHeaderBrush}" />
+      <Setter Property="ClipToBounds" Value="True" />
       <Setter Property="Template">
         <ControlTemplate>
           <Border x:Name="PART_HeaderBorder"
@@ -119,8 +144,11 @@
                                           dockSettings:DockProperties.IsDragEnabled="{Binding CanDrag}">
               <docking:WorkspacePanelHeader.HeaderContent>
                 <dock:ToolTabStrip Classes="workspace-header-tabs"
-                                   Height="21"
-                                   MinHeight="21"
+                                   Height="{DynamicResource DockCompactTabHeight}"
+                                   MinHeight="{DynamicResource DockCompactTabHeight}"
+                                   MaxHeight="{DynamicResource DockCompactTabHeight}"
+                                   VerticalAlignment="Center"
+                                   ClipToBounds="True"
                                    Background="{DynamicResource TransparentBrush}"
                                    ItemsSource="{Binding VisibleDockables}"
                                    SelectedItem="{Binding ActiveDockable, Mode=TwoWay}">
@@ -150,12 +178,12 @@
                 <docking:WorkspacePanelActionButton x:Name="PART_MenuButton"
                                                     Theme="{StaticResource WorkspaceHostActionButtonTheme}"
                                                     IsVisible="False">
-                  <Image Width="14" Height="14" IsHitTestVisible="False" Source="avares://MERD/Assets/Workspace/menu.png" />
+                  <Image Width="{DynamicResource DockChromeIconSize}" Height="{DynamicResource DockChromeIconSize}" IsHitTestVisible="False" Source="avares://MERD/Assets/Workspace/menu.png" />
                 </docking:WorkspacePanelActionButton>
                 <docking:WorkspacePanelActionButton x:Name="PART_CloseButton"
                                                     Theme="{StaticResource WorkspaceHostActionButtonTheme}"
                                                     IsVisible="False">
-                  <Image Width="14" Height="14" IsHitTestVisible="False" Source="avares://MERD/Assets/Workspace/close.png" />
+                  <Image Width="{DynamicResource DockChromeIconSize}" Height="{DynamicResource DockChromeIconSize}" IsHitTestVisible="False" Source="avares://MERD/Assets/Workspace/close.png" />
                 </docking:WorkspacePanelActionButton>
               </StackPanel>
             </docking:WorkspacePanelHeader>
@@ -217,7 +245,6 @@
                                                 HorizontalContentAlignment="Stretch"
                                                 VerticalContentAlignment="Stretch" />
             </dock:DockableControl>
-            <docking:WorkspaceDockTargetLayer IsWorkspaceRoot="True" />
           </Grid>
         </ControlTemplate>
       </Setter>
@@ -307,22 +334,41 @@
     <Style Selector="dock|GlobalDockTarget">
       <Setter Property="Theme" Value="{StaticResource WorkspaceHostGlobalDockTargetTheme}" />
     </Style>
-    <Style Selector="proportional|ProportionalStackPanelSplitter">
-      <Setter Property="Background" Value="{DynamicResource DockSurfacePanelBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource DockSurfacePanelBrush}" />
+    <Style Selector="docking|WorkspaceInsetSplitter">
+      <Setter Property="Thickness" Value="0" />
+      <Setter Property="Background" Value="{DynamicResource TransparentBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource TransparentBrush}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="ZIndex" Value="{DynamicResource DockResizeHandleZIndex}" />
+    </Style>
+    <Style Selector="docking|WorkspaceInsetSplitter:horizontal">
+      <Setter Property="MinWidth" Value="{DynamicResource DockResizeHitThickness}" />
+      <Setter Property="Margin" Value="{DynamicResource DockHorizontalResizeInset}" />
+    </Style>
+    <Style Selector="docking|WorkspaceInsetSplitter:vertical">
+      <Setter Property="MinHeight" Value="{DynamicResource DockResizeHitThickness}" />
+      <Setter Property="Margin" Value="{DynamicResource DockVerticalResizeInset}" />
     </Style>
     <Style Selector="dock|ToolTabStrip.workspace-header-tabs:singleitem /template/ ItemsPresenter#PART_ItemsPresenter">
       <Setter Property="IsVisible" Value="True" />
     </Style>
     <Style Selector="dock|ToolTabStrip.workspace-header-tabs dock|ToolTabStripItem">
-      <Setter Property="MinHeight" Value="21" />
+      <Setter Property="Height" Value="{DynamicResource DockCompactTabHeight}" />
+      <Setter Property="MinHeight" Value="{DynamicResource DockCompactTabHeight}" />
+      <Setter Property="MaxHeight" Value="{DynamicResource DockCompactTabHeight}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
       <Setter Property="Padding" Value="4,0" />
+      <Setter Property="Margin" Value="0" />
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="Background" Value="{DynamicResource TransparentBrush}" />
     </Style>
     <Style Selector="dock|ToolTabStrip.workspace-header-tabs dock|ToolTabStripItem:selected">
       <Setter Property="Background" Value="{DynamicResource DockTabActiveBackgroundBrush}" />
-      <Setter Property="BorderThickness" Value="0,0,0,2" />
+      <Setter Property="BorderThickness" Value="{DynamicResource DockSelectedTabBorderThickness}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource DockTabActiveIndicatorBrush}" />
+    </Style>
+    <Style Selector="dock|ToolTabStrip.workspace-header-tabs dock|ToolTabStripItem:focus-visible">
+      <Setter Property="BorderThickness" Value="{DynamicResource DockChromeFocusBorderThickness}" />
       <Setter Property="BorderBrush" Value="{DynamicResource DockTabActiveIndicatorBrush}" />
     </Style>
   </UserControl.Styles>
@@ -335,5 +381,7 @@
                       IsDockingEnabled="True"
                       EnableManagedWindowLayer="False"
                       AutoCreateDataTemplates="False" />
+    <docking:WorkspaceDockTargetLayer x:Name="WorkspaceRootDockTargets"
+                                      IsWorkspaceRoot="True" />
   </Grid>
 </UserControl>

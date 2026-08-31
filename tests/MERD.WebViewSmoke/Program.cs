@@ -1,18 +1,22 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.Themes.Fluent;
 using Avalonia.VisualTree;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using Dock.Avalonia.Controls;
 using Dock.Avalonia.Themes.Fluent;
 using Dock.Controls.ProportionalStackPanel;
 using Dock.Settings;
 using MERD.Application.Abstractions;
 using MERD.Avalonia.Docking;
+using MERD.Avalonia.Editor;
+using MERD.Editor.Contracts;
 
 namespace MERD.WebViewSmoke;
 
@@ -40,9 +44,11 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
     private int _completed;
     private bool _adapterCreated;
     private bool _navigationCompleted;
+    private int _navigationCompletionCount;
     private bool _workspaceContentAttached;
     private int _workspaceContentChecks;
     private NativeWebView? _webView;
+    private EditorWebViewLifecycle? _editorLifecycle;
     private DockWorkspaceHost? _workspace;
     private Control? _toolbarContent;
     private Control? _toolContent;
@@ -75,11 +81,25 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         Resources["DockTabForegroundBrush"] = Brushes.Gray;
         Resources["DockTabActiveForegroundBrush"] = Brushes.Black;
         Resources["DockChromeButtonForegroundBrush"] = Brushes.Gray;
+        Resources["DockChromeButtonHoverBackgroundBrush"] = Brushes.LightGray;
+        Resources["DockChromeButtonPressedBackgroundBrush"] = Brushes.DarkGray;
         Resources["DockChromeButtonDangerHoverBrush"] = Brushes.LightGray;
         Resources["DockTabHoverBackgroundBrush"] = Brushes.LightGray;
         Resources["DockHeaderHeight"] = 22d;
         Resources["DockFontSizeNormal"] = 11d;
-        Resources["DockActionButtonPadding"] = new Thickness(2);
+        Resources["DockChromeButtonWidth"] = 18d;
+        Resources["DockChromeButtonHeight"] = 18d;
+        Resources["DockChromeIconSize"] = 12d;
+        Resources["DockCompactTabHeight"] = 18d;
+        Resources["DockResizeHitThickness"] = 4d;
+        Resources["DockHorizontalResizeInset"] = new Thickness(-2, 0);
+        Resources["DockVerticalResizeInset"] = new Thickness(0, -2);
+        Resources["DockResizeHandleZIndex"] = 10;
+        Resources["DockChromeFocusBorderThickness"] = new Thickness(1);
+        Resources["DockSelectedTabBorderThickness"] = new Thickness(0, 0, 0, 2);
+        Resources["WorkspaceDockEdgeTargetThickness"] = 18d;
+        Resources["WorkspaceDockTargetZIndex"] = 10;
+        Resources["DockActionButtonPadding"] = new Thickness(3);
         Resources["DockActionButtonCornerRadius"] = new CornerRadius(2);
         Resources["WorkspaceDockIndicatorThickness"] = 3d;
         Resources["DockToolChromeHeaderMargin"] = new Thickness(6, 0);
@@ -99,6 +119,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         _desktop = desktop;
         desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
         _webView = new NativeWebView();
+        _editorLifecycle = new EditorWebViewLifecycle(new SmokeErrorHandler());
         _webView.AdapterCreated += OnAdapterCreated;
         _webView.NavigationCompleted += OnNavigationCompleted;
 
@@ -233,9 +254,9 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
 
         // Match MERD's real lifecycle: assigning Source initiates native
         // controller creation; AdapterCreated is an observation, not the trigger.
-        _webView.Source = new Uri(
-            Path.Combine(AppContext.BaseDirectory, "editor", "index.html"),
-            UriKind.Absolute);
+        _editorLifecycle.Attach(
+            _webView,
+            new Uri(Path.Combine(AppContext.BaseDirectory, "editor", "index.html"), UriKind.Absolute));
 
         Dispatcher.UIThread.Post(ExerciseWorkspacePanels, DispatcherPriority.Loaded);
 
@@ -287,7 +308,8 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
                     + $"Visuals={visualTypes}. Contents={contents}");
                 return;
             }
-            if (!VerifyInvisibleWorkspaceSplitters()) return;
+            if (!VerifyInsetWorkspaceSplitters()) return;
+            if (!await VerifyEditorGenerationReplacementAndRecoveryAsync()) return;
 
             _workspace!.Show("test.tool");
             if (!_workspace.IsPanelVisible("test.tool"))
@@ -296,6 +318,8 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
                 return;
             }
             if (!await VerifyPanelActionsAsync()) return;
+            if (!VerifyCompactPanelChrome()) return;
+            if (!await VerifyInsetSplitterResizeAsync()) return;
             if (!VerifyDockInteractionSurface()) return;
             if (!await VerifyPanelDragGestureAsync()) return;
             if (!await VerifyRibbonDragGestureAsync()) return;
@@ -323,7 +347,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         }
     }
 
-    private bool VerifyInvisibleWorkspaceSplitters()
+    private bool VerifyInsetWorkspaceSplitters()
     {
         var splitters = _workspace!.GetVisualDescendants()
             .OfType<ProportionalStackPanelSplitter>()
@@ -335,12 +359,158 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         }
 
         if (splitters.Any(splitter =>
-                splitter.Background is not ISolidColorBrush { Color: var background }
-                || background != Colors.White
-                || splitter.BorderBrush is not ISolidColorBrush { Color: var border }
-                || border != Colors.White))
+                splitter.Thickness != 0
+                || splitter.Background is not ISolidColorBrush { Color.A: 0 }
+                || splitter.BorderBrush is not ISolidColorBrush { Color.A: 0 }
+                || splitter.Bounds.Width > 0 && splitter.Bounds.Height > 0
+                    && Math.Min(splitter.Bounds.Width, splitter.Bounds.Height) is < 3.5 or > 4.5))
         {
-            Finish("A workspace resize splitter exposed a visual separator instead of the panel surface.");
+            Finish("A workspace resize splitter still reserved a visible separator or lost its inset hit target.");
+            return false;
+        }
+        return true;
+    }
+
+    private async Task<bool> VerifyEditorGenerationReplacementAndRecoveryAsync()
+    {
+        var first = EditorLoadEnvelope("First generation", 1);
+        var second = EditorLoadEnvelope("Second generation", 2);
+        await _webView!.InvokeScript($"window.merdHost.receive({first});").ConfigureAwait(true);
+        await Task.Delay(100).ConfigureAwait(true);
+        var firstText = await _webView.InvokeScript("document.querySelector('.ProseMirror')?.textContent ?? '';")
+            .ConfigureAwait(true);
+        if (firstText?.Contains("First generation", StringComparison.Ordinal) != true)
+        {
+            Finish("The native editor did not render the first document generation.");
+            return false;
+        }
+
+        await _webView.InvokeScript($"window.merdHost.receive({second});").ConfigureAwait(true);
+        await Task.Delay(100).ConfigureAwait(true);
+        var secondText = await _webView.InvokeScript("document.querySelector('.ProseMirror')?.textContent ?? '';")
+            .ConfigureAwait(true);
+        if (secondText?.Contains("Second generation", StringComparison.Ordinal) != true
+            || secondText.Contains("First generation", StringComparison.Ordinal))
+        {
+            Finish("Replacing the editor generation left the previous page visible.");
+            return false;
+        }
+
+        var completionCount = _navigationCompletionCount;
+        _editorLifecycle!.SetReady(true);
+        _editorLifecycle.ReloadEditor();
+        for (var attempt = 0; attempt < 50 && _navigationCompletionCount == completionCount; attempt++)
+        {
+            await Task.Delay(100).ConfigureAwait(true);
+        }
+        if (_navigationCompletionCount == completionCount || !_editorLifecycle.IsTrustedNavigation)
+        {
+            Finish("Refreshing the editor did not complete a new trusted navigation.");
+            return false;
+        }
+        return true;
+    }
+
+    private static string EditorLoadEnvelope(string text, int generation)
+        => JsonSerializer.Serialize(new
+        {
+            type = "loadDocument",
+            version = EditorProtocol.CurrentVersion,
+            payload = new
+            {
+                pageId = Guid.NewGuid().ToString("D"),
+                generation,
+                document = new
+                {
+                    type = "doc",
+                    content = new[]
+                    {
+                        new
+                        {
+                            type = "paragraph",
+                            attrs = new { blockId = Guid.NewGuid().ToString("D"), role = "normal" },
+                            content = new[] { new { type = "text", text } }
+                        }
+                    }
+                }
+            }
+        });
+
+    private bool VerifyCompactPanelChrome()
+    {
+        var workspace = _workspace!;
+        var controls = workspace.GetVisualDescendants()
+            .OfType<Control>()
+            .Where(control => control is WorkspacePanelActionButton or ToolTabStripItem)
+            .ToArray();
+        foreach (var control in controls)
+        {
+            var header = control.FindAncestorOfType<WorkspacePanelHeader>();
+            var origin = header is null ? null : control.TranslatePoint(default, header);
+            if (header is null || origin is null
+                || origin.Value.X < -0.5 || origin.Value.Y < -0.5
+                || origin.Value.X + control.Bounds.Width > header.Bounds.Width + 0.5
+                || origin.Value.Y + control.Bounds.Height > header.Bounds.Height + 0.5
+                || control.Bounds.Height > 18.5)
+            {
+                Finish($"Panel chrome escaped its compact header: {control.GetType().Name}:{control.Bounds}.");
+                return false;
+            }
+            if (control is WorkspacePanelActionButton action
+                && (!action.Focusable || !action.IsTabStop))
+            {
+                Finish("A compact panel action is no longer keyboard focusable.");
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private async Task<bool> VerifyInsetSplitterResizeAsync()
+    {
+        var splitter = _workspace!.GetVisualDescendants()
+            .OfType<ProportionalStackPanelSplitter>()
+            .FirstOrDefault(candidate => candidate.IsResizingEnabled
+                && candidate.Bounds.Width is >= 3.5 and <= 4.5
+                && candidate.Bounds.Height > 100);
+        if (splitter is null)
+        {
+            var bounds = string.Join(", ", _workspace!.GetVisualDescendants()
+                .OfType<ProportionalStackPanelSplitter>()
+                .Select(candidate => candidate.Bounds.ToString()));
+            Finish($"The workspace did not expose an inset vertical resize target. Splitters={bounds}");
+            return false;
+        }
+
+        var before = _toolContent!.Bounds.Width;
+        var start = splitter.PointToScreen(new Point(splitter.Bounds.Width / 2, splitter.Bounds.Height / 2));
+        NativeMouse.SetCursorPos(start.X, start.Y);
+        await Task.Delay(100).ConfigureAwait(true);
+        NativeMouse.mouse_event(NativeMouse.LeftDown, 0, 0, 0, UIntPtr.Zero);
+        try
+        {
+            NativeMouse.SetCursorPos(start.X + 30, start.Y);
+            await Task.Delay(180).ConfigureAwait(true);
+        }
+        finally
+        {
+            NativeMouse.mouse_event(NativeMouse.LeftUp, 0, 0, 0, UIntPtr.Zero);
+        }
+        await Task.Delay(180).ConfigureAwait(true);
+        if (Math.Abs(_toolContent.Bounds.Width - before) < 10)
+        {
+            Finish(
+                "Dragging the inset splitter did not resize the adjacent panel. "
+                + $"enabled={splitter.IsResizingEnabled}, "
+                + $"before={before}, after={_toolContent.Bounds.Width}.");
+            return false;
+        }
+        _workspace!.ResetLayout();
+        _workspace.Show("test.tool");
+        await Task.Delay(250).ConfigureAwait(true);
+        if (TopLevel.GetTopLevel(_toolContent) is null)
+        {
+            Finish("Resetting after the inset resize test did not restore the panel tree.");
             return false;
         }
         return true;
@@ -861,6 +1031,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
 
         try
         {
+            _navigationCompletionCount++;
             await _webView!.InvokeScript(
                 "if (!document.documentElement || !document.body) throw new Error('editor DOM unavailable');");
             _navigationCompleted = true;
@@ -908,6 +1079,8 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
             _webView.AdapterCreated -= OnAdapterCreated;
             _webView.NavigationCompleted -= OnNavigationCompleted;
         }
+        _editorLifecycle?.Dispose();
+        _editorLifecycle = null;
         Dispose();
         if (_layoutPath is not null)
         {
@@ -917,6 +1090,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
             }
             catch (IOException)
             {
+                Console.Error.WriteLine($"The smoke-test layout artifact could not be deleted: {_layoutPath}");
             }
         }
         _desktop?.Shutdown();

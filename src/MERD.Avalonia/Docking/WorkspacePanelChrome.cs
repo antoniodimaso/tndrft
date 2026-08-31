@@ -435,13 +435,14 @@ public sealed class WorkspaceDockTargetLayer : Grid
 
     private static Border CreateEdgeTarget(DockOperation operation, string className)
     {
+        var edgeThickness = UiThemeService.GetResource<double>("WorkspaceDockEdgeTargetThickness");
         var target = new Border
         {
             Background = UiThemeService.GetBrush("TransparentBrush"),
             IsHitTestVisible = true,
             HorizontalAlignment = global::Avalonia.Layout.HorizontalAlignment.Stretch,
             VerticalAlignment = global::Avalonia.Layout.VerticalAlignment.Stretch,
-            ZIndex = 10
+            ZIndex = UiThemeService.GetResource<int>("WorkspaceDockTargetZIndex")
         };
         target.Classes.Add(className);
         DockProperties.SetIsDropArea(target, true);
@@ -452,21 +453,21 @@ public sealed class WorkspaceDockTargetLayer : Grid
         switch (operation)
         {
             case DockOperation.Top:
-                target.Height = 18;
+                target.Height = edgeThickness;
                 target.VerticalAlignment = global::Avalonia.Layout.VerticalAlignment.Top;
                 break;
             case DockOperation.Bottom:
-                target.Height = 18;
+                target.Height = edgeThickness;
                 target.VerticalAlignment = global::Avalonia.Layout.VerticalAlignment.Bottom;
                 break;
             case DockOperation.Left:
-                target.Width = 18;
-                target.Margin = new Thickness(0, 18, 0, 18);
+                target.Width = edgeThickness;
+                target.Margin = new Thickness(0, edgeThickness, 0, edgeThickness);
                 target.HorizontalAlignment = global::Avalonia.Layout.HorizontalAlignment.Left;
                 break;
             case DockOperation.Right:
-                target.Width = 18;
-                target.Margin = new Thickness(0, 18, 0, 18);
+                target.Width = edgeThickness;
+                target.Margin = new Thickness(0, edgeThickness, 0, edgeThickness);
                 target.HorizontalAlignment = global::Avalonia.Layout.HorizontalAlignment.Right;
                 break;
         }
@@ -478,7 +479,7 @@ public sealed class WorkspaceDockTargetLayer : Grid
         // Root targets are exclusively for moving the structural edge band.
         // Normal panels use the edges of visible groups; this keeps every
         // normal split inside the content tree and therefore below/above the
-        // full-width Ribbon. Top/bottom own the 18px corners deterministically.
+        // full-width Ribbon. Top/bottom own the semantic edge corners deterministically.
         var visible = _isDragging
             && !IsWorkspaceRoot
             && !IsEdgeBand
@@ -490,5 +491,25 @@ public sealed class WorkspaceDockTargetLayer : Grid
                 || (_isDragging && IsWorkspaceRoot && _isEdgeBandSource && isVerticalEdge);
         }
         IsVisible = visible || (_isDragging && IsWorkspaceRoot && _isEdgeBandSource);
+    }
+
+    internal DockOperation? FindVisibleEdge(Point point)
+    {
+        for (var index = 0; index < _edgeTargets.Length; index++)
+        {
+            if (_edgeTargets[index] is { IsVisible: true } target
+                && target.Bounds.Contains(point))
+            {
+                return index switch
+                {
+                    0 => DockOperation.Top,
+                    1 => DockOperation.Bottom,
+                    2 => DockOperation.Left,
+                    3 => DockOperation.Right,
+                    _ => null
+                };
+            }
+        }
+        return null;
     }
 }

@@ -32,6 +32,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
 {
     private const double PanelHeaderHeight = 22;
     private const double CollapsedPanelProportion = 0.01;
+    private static readonly TimeSpan DockPointerTrackingInterval = TimeSpan.FromMilliseconds(16);
     private readonly Dictionary<string, WorkspacePanelRegistration> _panels = new(StringComparer.Ordinal);
     private readonly WorkspaceDockFactory _factory = new();
     private readonly DockSettingsScope _dockSettingsScope;
@@ -41,6 +42,9 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
     private readonly Dictionary<string, List<WorkspacePanelActionDescriptor>> _panelActions = new(StringComparer.Ordinal);
     private readonly HashSet<WorkspaceToolChromeParts> _chromeParts = [];
     private readonly HashSet<WorkspaceDockTargetLayer> _dockTargetLayers = [];
+    private readonly HashSet<WorkspaceInsetSplitter> _resizeSplitters = [];
+    private readonly DispatcherTimer _dockPointerTrackingTimer;
+    private WorkspaceInsetSplitter? _activeResizeSplitter;
     private IErrorHandler? _errors;
     private IRootDock? _root;
     private bool _initialized;
@@ -63,13 +67,28 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
     {
         _layoutStore = layoutStore ?? throw new ArgumentNullException(nameof(layoutStore));
         _dockSettingsScope = DockSettingsScope.Acquire();
+        _dockPointerTrackingTimer = new DispatcherTimer(
+            DockPointerTrackingInterval,
+            DispatcherPriority.Input,
+            OnDockPointerTrackingTick);
         InitializeComponent();
+        _dockTargetLayers.Add(WorkspaceRootDockTargets);
         RegisterDockControlTemplates();
         RegisterWorkspaceContentTemplate();
         AddHandler(KeyDownEvent, OnWorkspaceKeyDown, handledEventsToo: true);
         AddHandler(
+            PointerPressedEvent,
+            OnWorkspacePointerPressed,
+            RoutingStrategies.Tunnel,
+            handledEventsToo: true);
+        AddHandler(
             PointerMovedEvent,
             OnWorkspacePointerMoved,
+            RoutingStrategies.Tunnel,
+            handledEventsToo: true);
+        AddHandler(
+            PointerReleasedEvent,
+            OnWorkspacePointerReleased,
             RoutingStrategies.Tunnel,
             handledEventsToo: true);
         AddHandler(
@@ -97,7 +116,9 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         DockSurface.DataTemplates.Add(new WorkspaceDockableViewTemplate());
         DockSurface.DataTemplates.Add(new DockControlDataTemplate<IRootDock, RootDockControl>());
         DockSurface.DataTemplates.Add(new DockControlDataTemplate<IProportionalDock, ProportionalDockControl>());
-        DockSurface.DataTemplates.Add(new ProportionalSplitterDataTemplate());
+        DockSurface.DataTemplates.Add(new ProportionalSplitterDataTemplate(
+            splitter => _resizeSplitters.Add(splitter),
+            splitter => _resizeSplitters.Remove(splitter)));
         DockSurface.DataTemplates.Add(new DockControlDataTemplate<IToolDock, ToolDockControl>());
     }
 
@@ -1071,6 +1092,8 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
                 BeginPanelDrag(NormalizePanelId(_factory.CurrentDockable?.Id));
             }
             SetDockTargetDragging(DockSurface.IsDraggingDock);
+            if (DockSurface.IsDraggingDock) _dockPointerTrackingTimer.Start();
+            else _dockPointerTrackingTimer.Stop();
             if (!DockSurface.IsDraggingDock)
             {
                 SetEdgeBandSource(false);
@@ -1081,8 +1104,19 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
 
     private void OnWorkspacePointerMoved(object? sender, PointerEventArgs e)
     {
-        _pendingEdgeBandPlacement = null;
-        if (_dragPanelId is not { } panelId
+        if (_activeResizeSplitter is { } activeSplitter)
+        {
+            activeSplitter.ContinueResize(e);
+            e.Handled = true;
+            return;
+        }
+        Cursor = FindResizeSplitter(e.GetPosition(this))?.Cursor;
+    }
+
+    private void OnDockPointerTrackingTick(object? sender, EventArgs e)
+    {
+        if (!DockSurface.IsDraggingDock
+            || _dragPanelId is not { } panelId
             || !_panels.TryGetValue(panelId, out var panel)
             || !panel.Descriptor.Capabilities.HasFlag(
                 WorkspacePanelCapabilities.IsWorkspaceEdgeBand))
@@ -1091,25 +1125,53 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         }
 
         var rootLayer = _dockTargetLayers.FirstOrDefault(layer => layer.IsWorkspaceRoot);
-        if (rootLayer is null || rootLayer.Bounds.Width <= 0 || rootLayer.Bounds.Height <= 0)
+        var position = DockSurface.DockManager.ScreenPosition;
+        if (rootLayer is null)
         {
+            _pendingEdgeBandPlacement = null;
             return;
         }
 
-        var point = e.GetPosition(rootLayer);
-        if (point.X < 0 || point.X > rootLayer.Bounds.Width
-            || point.Y < 0 || point.Y > rootLayer.Bounds.Height)
+        var point = rootLayer.PointToClient(new PixelPoint(
+            checked((int)Math.Round(position.X)),
+            checked((int)Math.Round(position.Y))));
+        _pendingEdgeBandPlacement = rootLayer.FindVisibleEdge(point) switch
         {
-            return;
-        }
-        if (point.Y <= 18)
+            DockOperation.Top => WorkspaceDockPlacement.Top,
+            DockOperation.Bottom => WorkspaceDockPlacement.Bottom,
+            _ => null
+        };
+    }
+
+    private void OnWorkspacePointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        _activeResizeSplitter = FindResizeSplitter(e.GetPosition(this));
+        if (_activeResizeSplitter is null) return;
+        _activeResizeSplitter.BeginResize(e);
+        e.Handled = true;
+    }
+
+    private void OnWorkspacePointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (_activeResizeSplitter is not { } activeSplitter) return;
+        _activeResizeSplitter = null;
+        activeSplitter.EndResize(e);
+        e.Handled = true;
+    }
+
+    private WorkspaceInsetSplitter? FindResizeSplitter(Point point)
+    {
+        foreach (var splitter in _resizeSplitters)
         {
-            _pendingEdgeBandPlacement = WorkspaceDockPlacement.Top;
+            if (!splitter.IsEffectivelyVisible
+                || splitter.TranslatePoint(default, this) is not { } origin)
+            {
+                continue;
+            }
+            if (new Rect(origin, splitter.Bounds.Size).Contains(point)) return splitter;
         }
-        else if (point.Y >= rootLayer.Bounds.Height - 18)
-        {
-            _pendingEdgeBandPlacement = WorkspaceDockPlacement.Bottom;
-        }
+        return null;
     }
 
     private void OnPanelHeaderDragStarted(
@@ -2104,6 +2166,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         _layoutSaveDebounce?.Cancel();
         _layoutSaveDebounce?.Dispose();
         _layoutStore.Dispose();
+        _dockPointerTrackingTimer.Stop();
         foreach (var scope in _reparentingScopes.Values)
         {
             try
@@ -2129,6 +2192,11 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         }
         _panels.Clear();
         _panelActions.Clear();
+        _chromeParts.Clear();
+        _dockTargetLayers.Clear();
+        _resizeSplitters.Clear();
+        _activeResizeSplitter = null;
+        Cursor = null;
         _factory.WindowAdded -= OnWindowAdded;
         DockSurface.PropertyChanged -= OnDockSurfacePropertyChanged;
         _dockSettingsScope.Dispose();
@@ -2292,11 +2360,13 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         public bool Match(object? data) => data is TModel;
     }
 
-    private sealed class ProportionalSplitterDataTemplate : IDataTemplate
+    private sealed class ProportionalSplitterDataTemplate(
+        Action<WorkspaceInsetSplitter> register,
+        Action<WorkspaceInsetSplitter> unregister) : IDataTemplate
     {
         public Control Build(object? parameter)
         {
-            var splitter = new ProportionalStackPanelSplitter();
+            var splitter = new WorkspaceInsetSplitter(register, unregister);
             splitter.Bind(
                 ProportionalStackPanelSplitter.IsResizingEnabledProperty,
                 new Binding(nameof(IProportionalDockSplitter.CanResize)));
