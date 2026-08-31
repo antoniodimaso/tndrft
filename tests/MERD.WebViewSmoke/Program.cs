@@ -9,6 +9,7 @@ using Avalonia.VisualTree;
 using System.Runtime.InteropServices;
 using Dock.Avalonia.Controls;
 using Dock.Avalonia.Themes.Fluent;
+using Dock.Controls.ProportionalStackPanel;
 using Dock.Settings;
 using MERD.Application.Abstractions;
 using MERD.Avalonia.Docking;
@@ -55,6 +56,34 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
 
     public override void Initialize()
     {
+        Resources["TransparentBrush"] = Brushes.Transparent;
+        Resources["DropTargetHighlightBrush"] = new SolidColorBrush(Color.FromArgb(36, 30, 144, 255));
+        Resources["DockThemeAccentBrush"] = Brushes.DodgerBlue;
+        Resources["DockThemeBackgroundBrush"] = Brushes.LightGray;
+        Resources["DockThemeForegroundBrush"] = Brushes.Black;
+        Resources["DockToolChromeIconBrush"] = Brushes.Gray;
+        Resources["DockChromeButtonHoverBackgroundBrush"] = Brushes.LightGray;
+        Resources["DockChromeButtonPressedBackgroundBrush"] = Brushes.LightGray;
+        Resources["DockSurfaceHeaderBrush"] = Brushes.White;
+        Resources["DockSurfacePanelBrush"] = Brushes.White;
+        Resources["DockSurfaceWorkbenchBrush"] = Brushes.LightGray;
+        Resources["DockTabBackgroundBrush"] = Brushes.White;
+        Resources["DockTabActiveBackgroundBrush"] = Brushes.White;
+        Resources["DockTabActiveIndicatorBrush"] = Brushes.DodgerBlue;
+        Resources["DockBorderSubtleBrush"] = Brushes.LightGray;
+        Resources["DockSeparatorBrush"] = Brushes.LightGray;
+        Resources["DockTabForegroundBrush"] = Brushes.Gray;
+        Resources["DockTabActiveForegroundBrush"] = Brushes.Black;
+        Resources["DockChromeButtonForegroundBrush"] = Brushes.Gray;
+        Resources["DockChromeButtonDangerHoverBrush"] = Brushes.LightGray;
+        Resources["DockTabHoverBackgroundBrush"] = Brushes.LightGray;
+        Resources["DockHeaderHeight"] = 22d;
+        Resources["DockFontSizeNormal"] = 11d;
+        Resources["DockActionButtonPadding"] = new Thickness(2);
+        Resources["DockActionButtonCornerRadius"] = new CornerRadius(2);
+        Resources["WorkspaceDockIndicatorThickness"] = 3d;
+        Resources["DockToolChromeHeaderMargin"] = new Thickness(6, 0);
+        Resources["DockToolChromeTitleMargin"] = new Thickness(0, 2, 6, 2);
         Styles.Add(new FluentTheme());
         Styles.Add(new DockFluentTheme());
     }
@@ -258,6 +287,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
                     + $"Visuals={visualTypes}. Contents={contents}");
                 return;
             }
+            if (!VerifyInvisibleWorkspaceSplitters()) return;
 
             _workspace!.Show("test.tool");
             if (!_workspace.IsPanelVisible("test.tool"))
@@ -291,6 +321,29 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         {
             Finish($"The workspace could not show, hide and reopen a tool panel: {exception.Message}");
         }
+    }
+
+    private bool VerifyInvisibleWorkspaceSplitters()
+    {
+        var splitters = _workspace!.GetVisualDescendants()
+            .OfType<ProportionalStackPanelSplitter>()
+            .ToArray();
+        if (splitters.Length == 0)
+        {
+            Finish("The workspace did not create the resize splitters required by the panel layout.");
+            return false;
+        }
+
+        if (splitters.Any(splitter =>
+                splitter.Background is not ISolidColorBrush { Color: var background }
+                || background != Colors.White
+                || splitter.BorderBrush is not ISolidColorBrush { Color: var border }
+                || border != Colors.White))
+        {
+            Finish("A workspace resize splitter exposed a visual separator instead of the panel surface.");
+            return false;
+        }
+        return true;
     }
 
     private async Task<bool> VerifyPanelActionsAsync()

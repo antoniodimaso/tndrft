@@ -56,7 +56,7 @@ public sealed class QuarantineBehaviorTests
             TypeId = "block",
             Data = PluginPayload.EmptyObject,
             AssetIds = [asset.Id],
-            Fallback = new PluginRecoveryRepresentation
+            RecoveryRepresentation = new PluginRecoveryRepresentation
             {
                 Label = "Invalid block",
                 PlainText = "Block fallback",
@@ -78,7 +78,7 @@ public sealed class QuarantineBehaviorTests
                         TypeId = "inline",
                         Data = PluginPayload.EmptyObject,
                         AssetIds = [asset.Id],
-                        Fallback = new PluginRecoveryRepresentation
+                        RecoveryRepresentation = new PluginRecoveryRepresentation
                         {
                             Label = "Invalid inline",
                             PlainText = "Inline fallback"
@@ -93,7 +93,7 @@ public sealed class QuarantineBehaviorTests
                         PluginId = "missing.plugin",
                         TypeId = "opaque-inline",
                         Data = PluginPayload.EmptyObject,
-                        Fallback = new PluginRecoveryRepresentation { Label = "Unavailable inline" }
+                        RecoveryRepresentation = new PluginRecoveryRepresentation { Label = "Unavailable inline" }
                     }
                 }
             ]
@@ -103,7 +103,7 @@ public sealed class QuarantineBehaviorTests
             PluginId = "missing.plugin",
             TypeId = "opaque",
             Data = PluginPayload.EmptyObject,
-            Fallback = new PluginRecoveryRepresentation { Label = "Unavailable" }
+            RecoveryRepresentation = new PluginRecoveryRepresentation { Label = "Unavailable" }
         };
         var pageNode = DocumentNode.PageNode("Page") with
         {
@@ -142,7 +142,7 @@ public sealed class QuarantineBehaviorTests
                         Reason = "Previously quarantined.",
                         Data = invalidBlock.Data,
                         AssetIds = invalidBlock.AssetIds,
-                        Fallback = invalidBlock.Fallback,
+                        RecoveryRepresentation = invalidBlock.RecoveryRepresentation,
                         ExtensionData = invalidBlock.ExtensionData
                     }
                 ]
@@ -176,11 +176,11 @@ public sealed class QuarantineBehaviorTests
         var stateEntry = loaded.Document.PluginQuarantine.Single(
             entry => entry.Scope == PluginQuarantineScope.DocumentState);
         Assert.Equal(invalidBlock.Id, blockEntry.ContentId);
-        Assert.Equal("Block fallback", blockEntry.Fallback!.PlainText);
+        Assert.Equal("Block fallback", blockEntry.RecoveryRepresentation!.PlainText);
         Assert.Single(blockEntry.AssetIds);
         Assert.Equal(asset.Id, blockEntry.AssetIds[0]);
         Assert.Equal(inlineId, inlineEntry.ContentId);
-        Assert.Equal("Inline fallback", inlineEntry.Fallback!.PlainText);
+        Assert.Equal("Inline fallback", inlineEntry.RecoveryRepresentation!.PlainText);
         Assert.Null(stateEntry.ContentId);
         Assert.Contains(asset.Id, DocumentAssetReferences.Collect(loaded.Document));
         Assert.True(DocumentAssetReferences.RemoveUnreferenced(loaded).Assets.ContainsKey(asset.Id));
@@ -213,7 +213,7 @@ public sealed class QuarantineBehaviorTests
                             Reason = "invalid fixture",
                             Data = PluginPayload.FromJson("{\"preserve\":true}"),
                             AssetIds = [asset.Id],
-                            Fallback = new PluginRecoveryRepresentation
+                            RecoveryRepresentation = new PluginRecoveryRepresentation
                             {
                                 Label = "Fallback",
                                 PlainText = "Preserved text",
@@ -237,8 +237,8 @@ public sealed class QuarantineBehaviorTests
             Assert.Equal(contentId, entry.ContentId);
             Assert.True(entry.Data["preserve"]!.GetValue<bool>());
             Assert.Equal(asset.Id, Assert.Single(entry.AssetIds));
-            Assert.Equal(asset.Id, entry.Fallback!.PreviewAssetId);
-            Assert.Equal(1, entry.Fallback.ExtensionData!["fallbackFuture"]!.GetValue<int>());
+            Assert.Equal(asset.Id, entry.RecoveryRepresentation!.PreviewAssetId);
+            Assert.Equal(1, entry.RecoveryRepresentation.ExtensionData!["fallbackFuture"]!.GetValue<int>());
             Assert.Equal(2, entry.ExtensionData!["future"]!.GetValue<int>());
         }
         finally

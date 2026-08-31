@@ -39,6 +39,8 @@ public sealed class IdeWorkspaceBoundaryTests
             root, "src", "MERD.Avalonia", "Docking", "DockWorkspaceHost.axaml.cs"));
         var hostView = File.ReadAllText(Path.Combine(
             root, "src", "MERD.Avalonia", "Docking", "DockWorkspaceHost.axaml"));
+        var themeResources = File.ReadAllText(Path.Combine(
+            root, "src", "MERD.Avalonia", "App.axaml"));
 
         Assert.Contains("DockWorkspaceHost", mainWindow, StringComparison.Ordinal);
         Assert.DoesNotContain("ToolPanelHost", mainWindow, StringComparison.Ordinal);
@@ -62,10 +64,11 @@ public sealed class IdeWorkspaceBoundaryTests
         Assert.DoesNotContain("PART_SelectorPanel\" IsVisible=\"True", hostView, StringComparison.Ordinal);
         Assert.Contains("DockSettings.SelectorEnabled = false", host, StringComparison.Ordinal);
         Assert.Contains("DockSettings.ShowDockablePreviewOnDrag = false", host, StringComparison.Ordinal);
-        Assert.Contains("x:Key=\"DockFontSizeNormal\">11", hostView, StringComparison.Ordinal);
-        Assert.Contains("x:Key=\"DockToolChromeTitleMargin\">0,2,6,2", hostView, StringComparison.Ordinal);
+        Assert.Contains("x:Key=\"DockFontSizeNormal\">11", themeResources, StringComparison.Ordinal);
+        Assert.Contains("x:Key=\"DockToolChromeTitleMargin\">0,1,4,1", themeResources, StringComparison.Ordinal);
         Assert.Contains("DockSurface.DataTemplates.Add(new WorkspaceDockableViewTemplate())", host, StringComparison.Ordinal);
-        Assert.Contains("tool.Context = panel.Content", host, StringComparison.Ordinal);
+        Assert.Contains("tool.Context = panel.ViewContext", host, StringComparison.Ordinal);
+        Assert.Contains("WorkspacePanelContentHost", host, StringComparison.Ordinal);
         Assert.DoesNotContain("Content = panel.Content", host, StringComparison.Ordinal);
         Assert.Contains("CreatePanel(panel)", host, StringComparison.Ordinal);
         Assert.DoesNotContain("WorkspaceFixedPanelChrome", host, StringComparison.Ordinal);

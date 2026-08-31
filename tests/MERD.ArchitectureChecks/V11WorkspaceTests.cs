@@ -160,7 +160,7 @@ public sealed class V11WorkspaceTests
                 DocumentNode.PageNode("Page").Page!.WithBlocks([
                     PluginBlock.Create(
                         "test.plugin", "widget", 1, PluginPayload.FromJson("{\"value\":\"opaque\"}"),
-                        fallback: PluginRecoveryRepresentation.Create("Fallback text"))
+                        recoveryRepresentation: PluginRecoveryRepresentation.Create("Fallback text"))
                 ]));
             var project = DocumentProject.Rehydrate(new ProjectDocument { Title = "FTS", Nodes = [page] }, []);
             var workspace = new SqliteWorkspaceStore(new TestPaths(root), searchTextProvider: new ThrowingSearchProvider());

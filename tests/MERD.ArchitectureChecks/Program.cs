@@ -206,7 +206,7 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
                 ["nodes"] = new JsonArray(new JsonObject { ["id"] = "a", ["future"] = 42 }),
                 ["unknown"] = new JsonObject { ["enabled"] = true }
             }),
-            Fallback = new PluginRecoveryRepresentation
+            RecoveryRepresentation = new PluginRecoveryRepresentation
             {
                 Label = "Flowchart",
                 PlainText = "A -> B",
@@ -248,7 +248,7 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
         Assert(JsonNode.DeepEquals(block.Data.ToJsonObject(), restored.Data.ToJsonObject()),
             "Opaque block data changed.");
         Assert(restored.ExtensionData?.ContainsKey("futureMetadata") == true
-            && restored.Fallback?.ExtensionData?.ContainsKey("futureFallback") == true,
+            && restored.RecoveryRepresentation?.ExtensionData?.ContainsKey("futureFallback") == true,
             "Unknown block metadata changed.");
         Assert(JsonNode.DeepEquals(inline.PluginContent.Data.ToJsonObject(),
             restoredInline.PluginContent!.Data.ToJsonObject()),
@@ -632,7 +632,7 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
             {
                 PluginId = "com.example.unknown", TypeId = "diagram", SchemaVersion = 7,
                 Data = Payload(opaque.DeepClone().AsObject()),
-                Fallback = new PluginRecoveryRepresentation { Label = "Diagram", PlainText = "A -> B" }
+                RecoveryRepresentation = new PluginRecoveryRepresentation { Label = "Diagram", PlainText = "A -> B" }
             }
             ]);
             var project = new DocumentProject
@@ -1872,7 +1872,7 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
         SchemaVersion = 1,
         Data = Payload(new JsonObject { ["assetId"] = assetId.ToString("D") }),
         AssetIds = [assetId],
-        Fallback = new PluginRecoveryRepresentation { Label = "Image", PreviewAssetId = assetId }
+        RecoveryRepresentation = new PluginRecoveryRepresentation { Label = "Image", PreviewAssetId = assetId }
     };
 
     static DocumentNode WithBlocks(DocumentNode pageNode, params DocumentBlock[] blocks)

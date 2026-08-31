@@ -61,7 +61,7 @@ public sealed class DomainFactoryCoverageTests
 
         var block = PluginBlock.Create("test.plugin", "block", 1,
             PluginPayload.FromJsonObject(new JsonObject { ["value"] = 1 }),
-            fallback: PluginRecoveryRepresentation.Create("Fallback", "text"));
+            recoveryRepresentation: PluginRecoveryRepresentation.Create("Fallback", "text"));
         Assert.Equal(block.Id, block.WithPayload(PluginPayload.EmptyObject, 2).Id);
         Assert.Equal("other", block.WithIdentity(block.Id, "test.plugin", "other", 1).TypeId);
         Assert.Empty(block.WithContent(PluginPayload.EmptyObject, [], null, null).AssetIds);
@@ -69,7 +69,7 @@ public sealed class DomainFactoryCoverageTests
         var inline = PluginInlineContent.Create("test.plugin", "inline", 1, PluginPayload.EmptyObject);
         Assert.Equal(2, inline.WithPayload(PluginPayload.EmptyObject, 2).SchemaVersion);
         Assert.Equal("other", inline.WithIdentity("test.plugin", "other", 1).TypeId);
-        Assert.NotNull(inline.WithContent(PluginPayload.EmptyObject, [], PluginRecoveryRepresentation.Create("x"), null).Fallback);
+        Assert.NotNull(inline.WithContent(PluginPayload.EmptyObject, [], PluginRecoveryRepresentation.Create("x"), null).RecoveryRepresentation);
 
         var run = InlineRun.FromText("text", style);
         Assert.Equal(run.Id, run.AsText("other").Id);

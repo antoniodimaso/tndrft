@@ -100,7 +100,7 @@ public sealed class AvaloniaCoreServicesCoverageTests
     }
 
     [Fact]
-    public void EditorAssetLocatorBuildsDeterministicPluginRuntimeAndReusesCompletedCache()
+    public async Task EditorAssetLocatorBuildsDeterministicPluginRuntimeAndReusesCompletedCache()
     {
         var root = CreateRoot();
         try
@@ -108,7 +108,7 @@ public sealed class AvaloniaCoreServicesCoverageTests
             var paths = new Paths(root);
             var clock = new Clock(new DateTimeOffset(2026, 8, 20, 0, 0, 0, TimeSpan.Zero));
             var locator = new EditorAssetLocator(paths, clock);
-            var plain = locator.GetEditorUri(new EditorPluginAssets([], [], [], false));
+            var plain = await locator.GetEditorUriAsync(new EditorPluginAssets([], [], [], false));
             Assert.True(File.Exists(plain.LocalPath));
 
             var script = Path.Combine(root, "extension.js");
@@ -121,8 +121,8 @@ public sealed class AvaloniaCoreServicesCoverageTests
                 [new EditorExtensionAsset("test.plugin", "test extension", 10, script, style)],
                 true);
 
-            var first = locator.GetEditorUri(assets);
-            var second = locator.GetEditorUri(assets);
+            var first = await locator.GetEditorUriAsync(assets);
+            var second = await locator.GetEditorUriAsync(assets);
 
             Assert.Equal(first, second);
             var html = File.ReadAllText(first.LocalPath);
@@ -137,7 +137,7 @@ public sealed class AvaloniaCoreServicesCoverageTests
                 Extensions = [new EditorExtensionAsset("test.plugin", "missing", 0,
                     Path.Combine(root, "missing.js"), null)]
             };
-            Assert.Throws<FileNotFoundException>(() => locator.GetEditorUri(missing));
+            await Assert.ThrowsAsync<FileNotFoundException>(() => locator.GetEditorUriAsync(missing));
         }
         finally { Directory.Delete(root, recursive: true); }
     }

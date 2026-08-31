@@ -33,9 +33,10 @@ public sealed class DocumentExporterSafetyCoverageTests
         {
             var errors = new List<string>();
             var target = Path.Combine(root, "document.txt");
-            await DocumentExporterSafety.ExportAtomicallyAsync(
-                new FailingCleanerExporter(), DocumentProject.CreateNew(), target,
-                (_, operation) => errors.Add(operation));
+            await Assert.ThrowsAsync<DocumentExporterSafety.ExportArtifactCleanupException>(() =>
+                DocumentExporterSafety.ExportAtomicallyAsync(
+                    new FailingCleanerExporter(), DocumentProject.CreateNew(), target,
+                    (_, operation) => errors.Add(operation)));
             Assert.Equal("committed", await File.ReadAllTextAsync(target));
             Assert.Contains("clean obsolete export artifacts", errors);
         }

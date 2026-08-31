@@ -316,7 +316,7 @@ public sealed class DomainRulesInvariantTests
                         SchemaVersion = 0,
                         Data = null!,
                         AssetIds = [Guid.Empty, missingAsset],
-                        Fallback = new PluginRecoveryRepresentation
+                        RecoveryRepresentation = new PluginRecoveryRepresentation
                         {
                             Label = string.Empty,
                             PreviewAssetId = Guid.Empty
@@ -363,7 +363,7 @@ public sealed class DomainRulesInvariantTests
             Reason = string.Empty,
             Data = null!,
             AssetIds = [missingAsset],
-            Fallback = new PluginRecoveryRepresentation
+            RecoveryRepresentation = new PluginRecoveryRepresentation
             {
                 Label = string.Empty,
                 PreviewAssetId = missingAsset
@@ -391,8 +391,8 @@ public sealed class DomainRulesInvariantTests
         Assert.Contains(errors, error => error.Contains("quarantine collection contains a null", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(errors, error => error.Contains("invalid quarantine metadata", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(errors, error => error.Contains("quarantine entry references a missing asset", StringComparison.OrdinalIgnoreCase));
-        Assert.Contains(errors, error => error.Contains("invalid fallback", StringComparison.OrdinalIgnoreCase));
-        Assert.Contains(errors, error => error.Contains("fallback references a missing asset", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("invalid recovery", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("recovery references a missing asset", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(errors, error => error.Contains("asset with invalid metadata", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(errors, error => error.Contains("exceeds", StringComparison.OrdinalIgnoreCase));
     }

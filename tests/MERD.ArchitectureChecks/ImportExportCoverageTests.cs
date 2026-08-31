@@ -155,7 +155,7 @@ public sealed class ImportExportCoverageTests
                         PluginPayload.FromJsonObject(new JsonObject { ["latex"] = "x$y" }))),
                 InlineRun.Create(Guid.NewGuid(), string.Empty, TextStyle.Default,
                     PluginInlineContent.Create("test.plugin", "inline", 1, PluginPayload.EmptyObject,
-                        fallback: PluginRecoveryRepresentation.Create("Inline", "fallback")))
+                        recoveryRepresentation: PluginRecoveryRepresentation.Create("Inline", "fallback")))
             };
             var blocks = new List<DocumentBlock>
             {
@@ -176,12 +176,12 @@ public sealed class ImportExportCoverageTests
                     [image.Id], PluginRecoveryRepresentation.Create("alt text", previewAssetId: image.Id)),
                 PluginBlock.Create("antoniodim.merd.dictionary", "definition", 1,
                     PluginPayload.FromJsonObject(new JsonObject { ["term"] = "Term" }),
-                    fallback: PluginRecoveryRepresentation.Create("Definition", "line one\nline two")),
+                    recoveryRepresentation: PluginRecoveryRepresentation.Create("Definition", "line one\nline two")),
                 PluginBlock.Create("antoniodim.merd.media", "canvas", 1, PluginPayload.EmptyObject),
                 PluginBlock.Create("test.plugin", "preview", 1, PluginPayload.EmptyObject,
                     [preview.Id], PluginRecoveryRepresentation.Create("Preview", previewAssetId: preview.Id)),
                 PluginBlock.Create("test.plugin", "text", 1, PluginPayload.EmptyObject,
-                    fallback: PluginRecoveryRepresentation.Create("Text", "plain fallback")),
+                    recoveryRepresentation: PluginRecoveryRepresentation.Create("Text", "plain fallback")),
                 PluginBlock.Create("test.plugin", "opaque", 1, PluginPayload.EmptyObject)
             };
             var page = PageContent.Create(blocks);
@@ -242,7 +242,7 @@ public sealed class ImportExportCoverageTests
                         PluginPayload.FromJsonObject(new JsonObject { ["latex"] = "x" }))),
                 InlineRun.Create(Guid.NewGuid(), "", TextStyle.Default,
                     PluginInlineContent.Create("test.plugin", "inline", 1, PluginPayload.EmptyObject,
-                        fallback: PluginRecoveryRepresentation.Create("Inline", "inline fallback")))
+                        recoveryRepresentation: PluginRecoveryRepresentation.Create("Inline", "inline fallback")))
             };
             var blocks = new DocumentBlock[]
             {
@@ -263,12 +263,12 @@ public sealed class ImportExportCoverageTests
                     PluginPayload.FromJsonObject(new JsonObject { ["text"] = "code" })),
                 PluginBlock.Create("antoniodim.merd.dictionary", "definition", 1,
                     PluginPayload.FromJsonObject(new JsonObject { ["term"] = "Term" }),
-                    fallback: PluginRecoveryRepresentation.Create("Definition", "meaning")),
+                    recoveryRepresentation: PluginRecoveryRepresentation.Create("Definition", "meaning")),
                 PluginBlock.Create("antoniodim.merd.media", "canvas", 1, PluginPayload.EmptyObject),
                 PluginBlock.Create("test.plugin", "preview", 1, PluginPayload.EmptyObject,
                     [preview.Id], PluginRecoveryRepresentation.Create("Preview", previewAssetId: preview.Id)),
                 PluginBlock.Create("test.plugin", "fallback", 1, PluginPayload.EmptyObject,
-                    fallback: PluginRecoveryRepresentation.Create("Fallback", "text"))
+                    recoveryRepresentation: PluginRecoveryRepresentation.Create("Fallback", "text"))
             };
             var page = PageContent.Create(blocks, PageSettings.Create(backgroundHex: "#FFFDFDFD"));
             var node = DocumentNode.PageNode("PDF page").WithPage(page);

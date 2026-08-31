@@ -31,7 +31,7 @@ public sealed partial class ArchitectureComplianceTests
         var blockContract = Xunit.Assert.Single(registry.DocumentBlocks).Contribution;
         var block = PluginBlock.Create("test.sdk", "block", 2,
             PluginPayload.FromJsonObject(new JsonObject { ["value"] = 1 }),
-            fallback: PluginRecoveryRepresentation.Create("Block", "fallback"));
+            recoveryRepresentation: PluginRecoveryRepresentation.Create("Block", "fallback"));
         var editorNode = blockContract.ToEditorNode!(block);
         var restoredBlock = blockContract.FromEditorNode!(editorNode);
         Xunit.Assert.Equal("test.sdk", restoredBlock.PluginId);

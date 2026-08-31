@@ -108,8 +108,8 @@ public sealed class TiptapPluginContentMapperCoverageTests
         var restored = TiptapPluginContentMapper.FromPluginBlockNode(node);
         Assert.False(node["attrs"]!["available"]!.GetValue<bool>());
         Assert.True(restored.AssetIds.SequenceEqual([asset, secondAsset]));
-        Assert.Equal(preview, restored.Fallback!.PreviewAssetId);
-        Assert.True(restored.Fallback.ExtensionData!["fallbackOpaque"]!.GetValue<bool>());
+        Assert.Equal(preview, restored.RecoveryRepresentation!.PreviewAssetId);
+        Assert.True(restored.RecoveryRepresentation.ExtensionData!["fallbackOpaque"]!.GetValue<bool>());
         Assert.Equal(1, restored.ExtensionData!["extension"]!.GetValue<int>());
 
         var inline = PluginInlineContent.Create(
@@ -118,7 +118,7 @@ public sealed class TiptapPluginContentMapperCoverageTests
         var inlineNode = mapper.ToPluginInlineNode(inline);
         var restoredInline = TiptapPluginContentMapper.FromPluginInlineNode(inlineNode);
         Assert.Equal(asset, restoredInline.AssetIds.Single());
-        Assert.Equal("Plain", restoredInline.Fallback!.PlainText);
+        Assert.Equal("Plain", restoredInline.RecoveryRepresentation!.PlainText);
     }
 
     [Fact]

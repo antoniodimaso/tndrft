@@ -35,7 +35,8 @@ public sealed partial class ArchitectureComplianceTests
             System.Text.RegularExpressions.RegexOptions.CultureInvariant);
         var sourceFiles = Directory.EnumerateFiles(Path.Combine(root, "src"), "*.*", SearchOption.AllDirectories)
             .Where(path => path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
-                || path.EndsWith(".axaml", StringComparison.OrdinalIgnoreCase))
+                || path.EndsWith(".axaml", StringComparison.OrdinalIgnoreCase)
+                || path.EndsWith(".ts", StringComparison.OrdinalIgnoreCase))
             .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
                 && !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
                 && !path.Contains($"{Path.DirectorySeparatorChar}bundle{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase));
@@ -44,6 +45,48 @@ public sealed partial class ArchitectureComplianceTests
         {
             var match = brandedIdentifier.Match(File.ReadAllText(path));
             Xunit.Assert.False(match.Success, $"Product identity leaked into an identifier in {Path.GetRelativePath(root, path)}: {match.Value}");
+        }
+    }
+
+    [Fact]
+    public void UiCodeUsesExplicitTemplatePartsAndSemanticResources()
+    {
+        var root = FindRepositoryRoot();
+        var sourceRoot = Path.Combine(root, "src");
+        var files = Directory.EnumerateFiles(sourceRoot, "*.*", SearchOption.AllDirectories)
+            .Where(path => path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
+                || path.EndsWith(".axaml", StringComparison.OrdinalIgnoreCase))
+            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+                && !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        string[] visualTraversal = ["GetVisualDescendants", "GetVisualAncestors", "GetVisualParent"];
+        var namedBrush = new System.Text.RegularExpressions.Regex(
+            @"\bBrushes\.(?!ToDictionary\b)[A-Z][A-Za-z]+",
+            System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        var colorLiteral = new System.Text.RegularExpressions.Regex(
+            @"#[0-9A-Fa-f]{3,8}",
+            System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+        foreach (var path in files)
+        {
+            var content = File.ReadAllText(path);
+            foreach (var traversal in visualTraversal)
+            {
+                Xunit.Assert.DoesNotContain(traversal, content, StringComparison.Ordinal);
+            }
+            if (path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+            {
+                Xunit.Assert.False(
+                    namedBrush.IsMatch(content),
+                    $"Named visual brush is scattered in {Path.GetRelativePath(root, path)}.");
+            }
+            if (path.EndsWith(".axaml", StringComparison.OrdinalIgnoreCase)
+                && !path.EndsWith(Path.Combine("MERD.Avalonia", "App.axaml"), StringComparison.OrdinalIgnoreCase))
+            {
+                Xunit.Assert.False(
+                    colorLiteral.IsMatch(content),
+                    $"Visual color literal is outside the semantic resource dictionary in {Path.GetRelativePath(root, path)}.");
+            }
         }
     }
 
@@ -192,5 +235,20 @@ public sealed partial class ArchitectureComplianceTests
 
         var ci = File.ReadAllText(Path.Combine(root, ".github", "workflows", "ci.yml"));
         Xunit.Assert.Contains("scripts/package-native-plugins.mjs", ci, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PluginSdkIsExactlyMajorThree()
+    {
+        var root = FindRepositoryRoot();
+        var project = XDocument.Load(Path.Combine(root, "src", "MERD.Plugin.SDK", "MERD.Plugin.SDK.csproj"));
+        var properties = project.Descendants("PropertyGroup").SelectMany(group => group.Elements())
+            .Where(element => element.Name.LocalName is "Version" or "AssemblyVersion" or "FileVersion" or "InformationalVersion")
+            .Select(element => element.Value.Trim())
+            .ToArray();
+        Xunit.Assert.NotEmpty(properties);
+        foreach (var value in properties)
+            Xunit.Assert.StartsWith("3.0", value, StringComparison.Ordinal);
+        Xunit.Assert.False(File.Exists(Path.Combine(root, "docs", "PLUGIN_SDK_2_1.md")));
     }
 }
