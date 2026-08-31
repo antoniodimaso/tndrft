@@ -1,3 +1,4 @@
+using Avalonia.Threading;
 using MERD.Application.Abstractions;
 using MERD.Application.Services;
 using MERD.Avalonia.Docking;
@@ -45,12 +46,21 @@ internal sealed class PageTabController : IDisposable
 
     private void OnPageOpenRequested(object? sender, WorkspacePageOpenRequestedEventArgs e)
     {
-        EnsureTab(e.PageNodeId);
-        Render();
+        DispatchToUi(() =>
+        {
+            EnsureTab(e.PageNodeId);
+            Render();
+        });
     }
 
     private async void OnNavigationChanged(object? sender, WorkspaceNavigationChangedEventArgs e)
     {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(() => OnNavigationChanged(sender, e));
+            return;
+        }
+
         if (e.IsPage && e.NodeId is { } pageNodeId)
         {
             EnsureTab(pageNodeId);
@@ -60,13 +70,14 @@ internal sealed class PageTabController : IDisposable
     }
 
     private async void OnTabActivated(object? sender, PageTabActivatedEventArgs e)
-        => await _navigator.NavigateAsync(e.PageNodeId).ConfigureAwait(true);
+        => await NavigateSafelyAsync(e.PageNodeId).ConfigureAwait(true);
 
     private async void OnTabClosed(object? sender, PageTabClosedEventArgs e)
     {
         var closedIndex = _tabs.FindIndex(tab => tab.PageNodeId == e.PageNodeId);
         if (closedIndex < 0) return;
         var wasActive = _navigator.SelectedNodeId == e.PageNodeId;
+        var closedTab = _tabs[closedIndex];
         _tabs.RemoveAt(closedIndex);
         if (!wasActive)
         {
@@ -78,7 +89,12 @@ internal sealed class PageTabController : IDisposable
         var replacement = _tabs.Count == 0
             ? (Guid?)null
             : _tabs[Math.Min(closedIndex, _tabs.Count - 1)].PageNodeId;
-        await _navigator.NavigateAsync(replacement).ConfigureAwait(true);
+        if (!await NavigateSafelyAsync(replacement).ConfigureAwait(true))
+        {
+            _tabs.Insert(Math.Min(closedIndex, _tabs.Count), closedTab);
+            Render(_navigator.SelectedNodeId);
+            return;
+        }
         Render(replacement);
         await PersistSafelyAsync().ConfigureAwait(true);
     }
@@ -91,6 +107,12 @@ internal sealed class PageTabController : IDisposable
 
     private async void OnProjectChanged(object? sender, EventArgs e)
     {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(() => OnProjectChanged(sender, e));
+            return;
+        }
+
         await PersistSafelyAsync().ConfigureAwait(true);
         _tabs.Clear();
         _documentId = _session.Snapshot.DocumentId;
@@ -99,14 +121,27 @@ internal sealed class PageTabController : IDisposable
         Render(activePageId);
         if (activePageId is { } pageId)
         {
-            await _navigator.NavigateAsync(pageId).ConfigureAwait(true);
+            await NavigateSafelyAsync(pageId).ConfigureAwait(true);
         }
     }
 
     private async void OnStructureChanged(object? sender, EventArgs e)
     {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(() => OnStructureChanged(sender, e));
+            return;
+        }
+
         Refresh();
         await PersistSafelyAsync().ConfigureAwait(true);
+    }
+
+    private static void DispatchToUi(Action action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        if (Dispatcher.UIThread.CheckAccess()) action();
+        else Dispatcher.UIThread.Post(action);
     }
 
     private void Refresh()
@@ -171,7 +206,7 @@ internal sealed class PageTabController : IDisposable
         if (currentIndex < 0) currentIndex = 0;
         var targetIndex = (currentIndex + offset) % navigable.Count;
         if (targetIndex < 0) targetIndex += navigable.Count;
-        await _navigator.NavigateAsync(navigable[targetIndex].PageNodeId).ConfigureAwait(true);
+        await NavigateSafelyAsync(navigable[targetIndex].PageNodeId).ConfigureAwait(true);
     }
 
     public async Task CloseActiveAsync()
@@ -195,6 +230,20 @@ internal sealed class PageTabController : IDisposable
                 _session.IsDirty);
             if (index >= 0) _tabs[index] = item;
             else _tabs.Add(item);
+        }
+    }
+
+    private async Task<bool> NavigateSafelyAsync(Guid? pageNodeId)
+    {
+        try
+        {
+            await _navigator.NavigateAsync(pageNodeId).ConfigureAwait(true);
+            return true;
+        }
+        catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
+        {
+            _errors.Report(exception, "navigate workspace page");
+            return false;
         }
     }
 

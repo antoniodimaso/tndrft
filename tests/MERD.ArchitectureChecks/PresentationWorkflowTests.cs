@@ -263,6 +263,24 @@ public sealed class PresentationWorkflowTests
         Assert.Equal(1, state.FlushCount);
     }
 
+    [Fact]
+    public async Task WorkspaceNavigatorDoesNotFlushAnEditorWithoutAcceptedChanges()
+    {
+        var session = new DocumentSession();
+        var editor = new EditorFake { SynchronizationState = EditorSynchronizationState.Unknown };
+        var state = new RecordingStateCoordinator();
+        using var navigator = new WorkspaceNavigator(session, editor, state);
+        var first = session.Snapshot.FindFirstPage()!;
+        var structure = new DocumentStructureService(session);
+        var second = await structure.AddPageAsync(structure.FindParent(first), "Second");
+
+        await navigator.NavigateAsync(first.Id);
+        await navigator.NavigateAsync(second.Id);
+
+        Assert.Equal(0, state.FlushCount);
+        Assert.Equal(second.Page!.Id, editor.LastPageId);
+    }
+
     private sealed class PresentationFixture
     {
         public PresentationFixture()
@@ -393,6 +411,7 @@ public sealed class PresentationWorkflowTests
         public bool IsAttached => true;
         public double Zoom { get; private set; }
         public int ShowCount { get; private set; }
+        public Guid? LastPageId { get; private set; }
         public int ClearCount { get; private set; }
         public int FocusCount { get; private set; }
         public List<(string Command, object? Argument)> Commands { get; } = [];
@@ -401,7 +420,11 @@ public sealed class PresentationWorkflowTests
         public event EventHandler<EditorPageSnapshotEventArgs>? SnapshotCommitted;
         public event EventHandler<EditorStatusChangedEventArgs>? StatusChanged;
         public event EventHandler<EditorPluginMessageEventArgs>? MessageReceived { add { } remove { } }
-        public void ShowPage(PageContent page, DocumentSnapshot snapshot) => ShowCount++;
+        public void ShowPage(PageContent page, DocumentSnapshot snapshot)
+        {
+            ShowCount++;
+            LastPageId = page.Id;
+        }
         public void Clear() => ClearCount++;
         public Task FlushAsync(CancellationToken cancellationToken = default)
         {

@@ -200,7 +200,7 @@ public sealed class NativeWebEditorGateway : IPageEditorGateway, IEditorTranspor
 
     public async Task FlushAsync(CancellationToken cancellationToken = default)
     {
-        if (_synchronizationState == EditorSynchronizationState.Clean)
+        if (_synchronizationState != EditorSynchronizationState.Pending)
         {
             return;
         }

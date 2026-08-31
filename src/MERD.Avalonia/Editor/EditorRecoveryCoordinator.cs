@@ -26,7 +26,6 @@ internal sealed class EditorRecoveryCoordinator(
         pageSession.Generation = nextGeneration;
         pageSession.IsDocumentReady = false;
         pageSession.CancelTransfer();
-        lifecycle.ResetTrust();
         restoreInsertions(deferred);
 
         if (rejectedCount != 0)

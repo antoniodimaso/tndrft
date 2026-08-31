@@ -60,9 +60,15 @@ internal sealed class EditorWebViewLifecycle(IErrorHandler errors) : IDisposable
 
     public void ReloadEditor()
     {
-        if (_webView is not null && _editorUri is not null)
+        if (_webView is null || _editorUri is null)
         {
-            _webView.Source = _editorUri;
+            throw new EditorRecoveryException("The embedded editor is not attached to a packaged page.");
+        }
+
+        ResetTrust();
+        if (!_webView.Refresh())
+        {
+            throw new EditorRecoveryException("The embedded editor could not start its recovery navigation.");
         }
     }
 
@@ -99,13 +105,14 @@ internal sealed class EditorWebViewLifecycle(IErrorHandler errors) : IDisposable
 
     private void OnNavigationCompleted(object? sender, WebViewNavigationCompletedEventArgs e)
     {
-        if (!e.IsSuccess)
+        if (!e.IsSuccess || e.Request is null || !IsEditorUri(e.Request))
         {
-            errors.Report(new InvalidOperationException("The embedded Tiptap editor could not be loaded."), "load editor");
+            ResetTrust();
+            errors.Report(new EditorRecoveryException("The embedded Tiptap editor could not be loaded."), "load editor");
             return;
         }
 
-        IsTrustedNavigation = _webView?.Source is { } source && IsEditorUri(source);
+        IsTrustedNavigation = true;
     }
 
     private void OnNewWindowRequested(object? sender, WebViewNewWindowRequestedEventArgs e)

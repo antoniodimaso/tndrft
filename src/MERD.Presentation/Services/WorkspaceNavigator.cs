@@ -59,7 +59,7 @@ public sealed class WorkspaceNavigator : IWorkspaceNavigator, IDisposable
                 return;
             }
 
-            if (_editor.SynchronizationState != EditorSynchronizationState.Clean)
+            if (_editor.SynchronizationState == EditorSynchronizationState.Pending)
             {
                 await _stateCoordinator.FlushAsync(cancellationToken).ConfigureAwait(true);
             }

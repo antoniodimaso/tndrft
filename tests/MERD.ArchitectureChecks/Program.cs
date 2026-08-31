@@ -1080,7 +1080,10 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
         project = project with { Document = project.Document with { Nodes = project.Document.Nodes.Add(second) } };
         var session = new DocumentSession();
         await session.LoadDocumentAsync(project, path: null, isDirty: false);
-        var editor = new RecordingEditorGateway();
+        var editor = new RecordingEditorGateway
+        {
+            SynchronizationState = EditorSynchronizationState.Pending
+        };
         var state = new BlockingStateCoordinator();
         using var navigator = new WorkspaceNavigator(session, editor, state);
 
@@ -2072,6 +2075,7 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
     sealed class RecordingEditorGateway : IPageEditorGateway
     {
         public bool IsAttached => true;
+        public EditorSynchronizationState SynchronizationState { get; set; }
         public Guid? LastPageId { get; private set; }
         public event EventHandler? ContentChanged { add { } remove { } }
         public event EventHandler<EditorPageSnapshotEventArgs>? SnapshotCommitted { add { } remove { } }

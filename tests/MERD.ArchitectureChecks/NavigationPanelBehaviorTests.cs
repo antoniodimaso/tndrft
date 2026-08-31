@@ -45,6 +45,17 @@ public sealed class NavigationPanelBehaviorTests
         Assert.DoesNotContain("source.Traverse().Any", navigation, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void NavigationRefreshPublishesTreeChangesOnTheUiDispatcher()
+    {
+        var navigation = ReadNavigationPanel();
+
+        Assert.Contains("Dispatcher.UIThread.InvokeAsync", navigation, StringComparison.Ordinal);
+        Assert.Contains("_tree.SelectedItem = _selected", navigation, StringComparison.Ordinal);
+        Assert.Contains("Dispatcher.UIThread.Post(() => _ = RefreshAsync(_selected?.NodeId))", navigation,
+            StringComparison.Ordinal);
+    }
+
     private static string ReadNavigationPanel()
     {
         return File.ReadAllText(Path.Combine(

@@ -158,7 +158,12 @@ internal sealed class NavigationPanel :
     private void OnChanged(object? sender, PluginDocumentChangedEventArgs e)
     {
         if (e.Changes.AffectsEntireDocument || e.Changes.StructureChanged)
-            _ = RefreshAsync(_selected?.NodeId);
+        {
+            if (Dispatcher.UIThread.CheckAccess())
+                _ = RefreshAsync(_selected?.NodeId);
+            else
+                Dispatcher.UIThread.Post(() => _ = RefreshAsync(_selected?.NodeId));
+        }
     }
 
     private void OnTreePointerPressed(object? sender, PointerPressedEventArgs e)
@@ -556,27 +561,33 @@ internal sealed class NavigationPanel :
             .Select(node => CreateItem(node, depth: 0, nextItemsById))
             .ToArray();
 
-        lock (_refreshRequestGate)
-        {
-            if (_disposed || _refreshRequested || requestVersion != _refreshRequestVersion) return;
-
-            _roots.Clear();
-            _itemsById.Clear();
-            foreach (var root in nextRoots) _roots.Add(root);
-            foreach (var pair in nextItemsById) _itemsById.Add(pair.Key, pair.Value);
-
-            var target = selectedId ?? snapshot.CurrentPageNodeId;
-            _suppressSelection = true;
-            try
+        await Dispatcher.UIThread.InvokeAsync(
+            () =>
             {
-                _selected = Find(target) ?? Find(snapshot.CurrentPageNodeId);
-                _tree.SelectedItem = _selected;
-            }
-            finally
-            {
-                _suppressSelection = false;
-            }
-        }
+                lock (_refreshRequestGate)
+                {
+                    if (_disposed || _refreshRequested || requestVersion != _refreshRequestVersion) return;
+
+                    _roots.Clear();
+                    _itemsById.Clear();
+                    foreach (var root in nextRoots) _roots.Add(root);
+                    foreach (var pair in nextItemsById) _itemsById.Add(pair.Key, pair.Value);
+
+                    var target = selectedId ?? snapshot.CurrentPageNodeId;
+                    _suppressSelection = true;
+                    try
+                    {
+                        _selected = Find(target) ?? Find(snapshot.CurrentPageNodeId);
+                        _tree.SelectedItem = _selected;
+                    }
+                    finally
+                    {
+                        _suppressSelection = false;
+                    }
+                }
+            },
+            DispatcherPriority.Normal,
+            _context.ShutdownToken);
     }
 
     private NavigationItem CreateItem(
