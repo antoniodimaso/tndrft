@@ -10,8 +10,8 @@ namespace MERD.Infrastructure.Storage;
 
 /// <summary>
 /// Keeps the durable working copy separate from the published .merd package.
-/// The database commit is synchronous by design: DocumentSession publishes its
-/// change event only after this method has returned successfully.
+/// Database and metadata commits complete asynchronously before DocumentSession
+/// publishes its change event.
 /// </summary>
 public sealed class SqliteWorkspaceStore(
     IAppPaths paths,
@@ -54,7 +54,7 @@ public sealed class SqliteWorkspaceStore(
         var directory = Path.Combine(paths.WorkspacesDirectory, project.Document.Id.ToString("N"));
         var databasePath = Path.Combine(directory, "workspace.db");
         var assetsDirectory = Path.Combine(directory, "assets");
-        Directory.CreateDirectory(directory);
+        await Task.Run(() => Directory.CreateDirectory(directory), cancellationToken).ConfigureAwait(false);
         await SqliteProjectDatabase.CreateOrReplaceAsync(
             databasePath,
             project,
@@ -73,7 +73,7 @@ public sealed class SqliteWorkspaceStore(
             "working-copy-saved",
             SessionActive: true,
             _clock.UtcNow);
-        WriteMetadata();
+        await WriteMetadataAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public Task CommitAsync(
@@ -138,7 +138,7 @@ public sealed class SqliteWorkspaceStore(
             PackageStatus = "working-copy-saved",
             LastUpdatedUtc = _clock.UtcNow
         };
-        WriteMetadata();
+        await WriteMetadataAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async Task SetActivePageAsync(Guid? pageNodeId, CancellationToken cancellationToken = default)
@@ -146,16 +146,16 @@ public sealed class SqliteWorkspaceStore(
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            await Task.Run(() => SetActivePageCore(pageNodeId), cancellationToken).ConfigureAwait(false);
+            await SetActivePageCoreAsync(pageNodeId, cancellationToken).ConfigureAwait(false);
         }
         finally { _gate.Release(); }
     }
 
-    private void SetActivePageCore(Guid? pageNodeId)
+    private async Task SetActivePageCoreAsync(Guid? pageNodeId, CancellationToken cancellationToken)
     {
         if (_metadata is null || _databasePath is null) return;
         _metadata = _metadata with { ActivePageNodeId = pageNodeId, LastUpdatedUtc = _clock.UtcNow };
-        WriteMetadata();
+        await WriteMetadataAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<DocumentProject?> TryRecoverAsync(
@@ -189,7 +189,7 @@ public sealed class SqliteWorkspaceStore(
             _assetsDirectory = Path.Combine(directory, "assets");
             _metadata = metadata with { SessionActive = true, LastUpdatedUtc = _clock.UtcNow };
             _pageCache.Clear();
-            WriteMetadata();
+            WriteMetadataCore();
             return SqliteProjectDatabase.Load(databasePath, _assetsDirectory, null);
         }
         return null;
@@ -218,7 +218,7 @@ public sealed class SqliteWorkspaceStore(
             PackageStatus = "updated",
             LastUpdatedUtc = _clock.UtcNow
         };
-        WriteMetadata();
+        WriteMetadataCore();
     }
 
     public async Task MarkPackageStatusAsync(
@@ -242,7 +242,7 @@ public sealed class SqliteWorkspaceStore(
             ? "working-copy-saved"
             : status;
         _metadata = _metadata with { Revision = currentRevision, PackageStatus = effectiveStatus, LastUpdatedUtc = _clock.UtcNow };
-        WriteMetadata();
+        WriteMetadataCore();
     }
 
     public async Task<DocumentProject> LoadWorkingCopyAsync(CancellationToken cancellationToken = default)
@@ -326,7 +326,21 @@ public sealed class SqliteWorkspaceStore(
             && project.Document.Traverse().Any(node => node.Page?.Id == candidate);
     }
 
-    private void WriteMetadata()
+    private async Task WriteMetadataAsync(CancellationToken cancellationToken)
+    {
+        if (WorkspaceDirectory is null || _metadata is null) return;
+        var path = Path.Combine(WorkspaceDirectory, "workspace.json");
+        var temporary = path + $".{Guid.NewGuid():N}.tmp";
+        var payload = JsonSerializer.Serialize(_metadata, _json);
+        await File.WriteAllTextAsync(temporary, payload, cancellationToken).ConfigureAwait(false);
+        await Task.Run(() =>
+        {
+            if (File.Exists(path)) File.Replace(temporary, path, null, ignoreMetadataErrors: true);
+            else File.Move(temporary, path);
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    private void WriteMetadataCore()
     {
         if (WorkspaceDirectory is null || _metadata is null) return;
         var path = Path.Combine(WorkspaceDirectory, "workspace.json");

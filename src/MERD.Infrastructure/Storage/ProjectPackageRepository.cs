@@ -77,7 +77,7 @@ public sealed class ProjectPackageRepository(
         }
         finally
         {
-            TryDelete(temporaryDatabase);
+            DeleteArtifact(temporaryDatabase);
         }
     }
 
@@ -106,7 +106,7 @@ public sealed class ProjectPackageRepository(
                     await AppendOnlyProjectContainer.CompactAsync(temporaryCompaction, project, revision: 0, cancellationToken).ConfigureAwait(false);
                     ReplaceAtomically(temporaryCompaction, fullPath, backupPath: null);
                 }
-                finally { TryDelete(temporaryCompaction); }
+                finally { DeleteArtifact(temporaryCompaction); }
             }
             return new ProjectSaveResult(await AppendOnlyProjectContainer.RebindAssetsAsync(fullPath, project, cancellationToken).ConfigureAwait(false));
         }
@@ -122,7 +122,7 @@ public sealed class ProjectPackageRepository(
             ReplaceAtomically(temporaryPackage, fullPath, backupPath);
             return new ProjectSaveResult(await AppendOnlyProjectContainer.RebindAssetsAsync(fullPath, project, cancellationToken).ConfigureAwait(false));
         }
-        finally { TryDelete(temporaryPackage); }
+        finally { DeleteArtifact(temporaryPackage); }
     }
 
     public static async Task CompactAsync(string path, CancellationToken cancellationToken = default)
@@ -139,7 +139,7 @@ public sealed class ProjectPackageRepository(
             await AppendOnlyProjectContainer.CompactAsync(temporary, project, revision: 0, cancellationToken).ConfigureAwait(false);
             ReplaceAtomically(temporary, fullPath, backupPath: null);
         }
-        finally { TryDelete(temporary); }
+        finally { DeleteArtifact(temporary); }
     }
 
     // Kept internal for migration/compatibility verification. The application
@@ -211,8 +211,8 @@ public sealed class ProjectPackageRepository(
         }
         finally
         {
-            TryDelete(temporaryPackage);
-            TryDeleteDirectory(temporaryRoot);
+            DeleteArtifact(temporaryPackage);
+            DeleteDirectoryArtifact(temporaryRoot);
         }
     }
 
@@ -457,7 +457,7 @@ public sealed class ProjectPackageRepository(
     private static bool PluginIdentifier(string value)
         => !string.IsNullOrWhiteSpace(value) && value.Length <= 160 && char.IsLetterOrDigit(value[0]) && value.All(character => char.IsLetterOrDigit(character) || character is '.' or '-' or '_');
     private static byte[] SerializeLimited<T>(T value, long maxBytes, string message) { using var memory = new MemoryStream(); using var writer = new SizeLimitedWriteStream(memory, maxBytes); try { JsonSerializer.Serialize(writer, value, JsonConfiguration.Create(indented: true)); return memory.ToArray(); } catch (SizeLimitExceededException) { throw new InvalidDataException(message); } }
-    private static void TryDelete(string path)
+    private static void DeleteArtifact(string path)
     {
         try { if (File.Exists(path)) File.Delete(path); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -466,7 +466,7 @@ public sealed class ProjectPackageRepository(
         }
     }
 
-    private static void TryDeleteDirectory(string path)
+    private static void DeleteDirectoryArtifact(string path)
     {
         try { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)

@@ -172,7 +172,7 @@ internal static class AppendOnlyProjectContainer
         long revision,
         CancellationToken cancellationToken = default)
     {
-        TryDelete(temporaryPath);
+        DeleteArtifact(temporaryPath);
         await SaveAsync(temporaryPath, project, revision, cancellationToken).ConfigureAwait(false);
         await ValidateAsync(temporaryPath, project, cancellationToken).ConfigureAwait(false);
     }
@@ -674,7 +674,7 @@ internal static class AppendOnlyProjectContainer
     }
 
     private static bool ValidHash(string value) => value.Length == 64 && value.All(Uri.IsHexDigit);
-    private static void TryDelete(string path)
+    private static void DeleteArtifact(string path)
     {
         try { if (File.Exists(path)) File.Delete(path); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)

@@ -131,7 +131,7 @@ internal static class PersistenceProjectV10Mapper
         {
             Id = value.Id, PluginId = value.PluginId, TypeId = value.TypeId, SchemaVersion = value.SchemaVersion,
             Data = value.Data.ToJsonObject(), AssetIds = value.AssetIds.ToList(),
-            Fallback = FromDomain(value.Fallback), ExtensionData = ToExtensionData(value.ExtensionData)
+            Fallback = FromDomain(value.RecoveryRepresentation), ExtensionData = ToExtensionData(value.ExtensionData)
         },
         _ => throw new InvalidDataException($"Unsupported Domain block '{source.GetType().Name}'.")
     };
@@ -173,7 +173,7 @@ internal static class PersistenceProjectV10Mapper
         {
             PluginId = source.PluginContent.PluginId, TypeId = source.PluginContent.TypeId,
             SchemaVersion = source.PluginContent.SchemaVersion, Data = source.PluginContent.Data.ToJsonObject(),
-            AssetIds = source.PluginContent.AssetIds.ToList(), Fallback = FromDomain(source.PluginContent.Fallback),
+        AssetIds = source.PluginContent.AssetIds.ToList(), Fallback = FromDomain(source.PluginContent.RecoveryRepresentation),
             ExtensionData = ToExtensionData(source.PluginContent.ExtensionData)
         }
     };
@@ -227,7 +227,7 @@ internal static class PersistenceProjectV10Mapper
         Id = value.Id, Scope = value.Scope, ContentId = value.ContentId,
         PluginId = value.PluginId, TypeId = value.TypeId, SchemaVersion = value.SchemaVersion,
         Reason = value.Reason, Data = value.Data.ToJsonObject(),
-        AssetIds = value.AssetIds.ToList(), Fallback = FromDomain(value.Fallback),
+        AssetIds = value.AssetIds.ToList(), Fallback = FromDomain(value.RecoveryRepresentation),
         ExtensionData = ToExtensionData(value.ExtensionData)
     };
 

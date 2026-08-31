@@ -622,14 +622,14 @@ internal static class SqliteProjectDatabase
         ParagraphBlock paragraph => string.Concat(paragraph.Runs.Select(run => GetPlainText(run, searchTextProvider))),
         ListBlock list => string.Join(Environment.NewLine, list.Items.Select(item => string.Concat(item.Runs.Select(run => GetPlainText(run, searchTextProvider))))),
         PluginBlock plugin => GetBlockSearchText(searchTextProvider, plugin)
-            ?? plugin.Fallback?.PlainText ?? plugin.Fallback?.Label ?? $"[{plugin.PluginId}:{plugin.TypeId}]",
+            ?? plugin.RecoveryRepresentation?.PlainText ?? plugin.RecoveryRepresentation?.Label ?? $"[{plugin.PluginId}:{plugin.TypeId}]",
         _ => string.Empty
     };
 
     private static string GetPlainText(InlineRun run, IPluginSearchTextProvider? searchTextProvider)
         => run.PluginContent is { } content
             ? GetInlineSearchText(searchTextProvider, content)
-                ?? content.Fallback?.PlainText ?? content.Fallback?.Label ?? $"[{content.PluginId}:{content.TypeId}]"
+                ?? content.RecoveryRepresentation?.PlainText ?? content.RecoveryRepresentation?.Label ?? $"[{content.PluginId}:{content.TypeId}]"
             : run.Text;
 
     private static string? GetBlockSearchText(IPluginSearchTextProvider? provider, PluginBlock block)
