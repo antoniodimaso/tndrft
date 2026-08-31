@@ -33,6 +33,20 @@ public sealed class CodePlugin : IPluginContributionProvider
             "antoniodim.merd.code.block", "code", 1, "codeBlock",
             CodeContentAdapter.ToEditor, CodeContentAdapter.FromEditor,
             Validate: CodeContentAdapter.Validate));
+        registry.AddAppearance(new PluginAppearanceContribution(
+            "antoniodim.merd.code.appearance.editor",
+            "Code blocks",
+            PluginAppearanceSurfaceKind.Editor,
+            "code",
+            [
+                new PluginThemeColorSlot(PluginThemeSlots.Background, "Block background", "Code", PluginThemeRole.Background, "#F7F5EF"),
+                new PluginThemeColorSlot(PluginThemeSlots.Surface, "Line-number background", "Code", PluginThemeRole.Surface, "#F0EDE4"),
+                new PluginThemeColorSlot(PluginThemeSlots.Text, "Code text", "Code", PluginThemeRole.Text),
+                new PluginThemeColorSlot(PluginThemeSlots.MutedText, "Line numbers", "Code", PluginThemeRole.MutedText, "#B76C1A"),
+                new PluginThemeColorSlot(PluginThemeSlots.Border, "Block border", "Code", PluginThemeRole.Border, "#D6D0C1"),
+                new PluginThemeColorSlot(PluginThemeSlots.Accent, "Selected block", "Code", PluginThemeRole.Accent, "#4A4334")
+            ],
+            600));
         registry.AddMarkdownProjection(new PluginMarkdownProjectionContribution(
             "antoniodim.merd.code.markdown", "code",
             RenderBlock: content => $"```\n{content.Data["text"]?.GetValue<string>() ?? content.RecoveryRepresentation?.PlainText ?? string.Empty}\n```",

@@ -1,10 +1,10 @@
 .tiptap pre[data-merd-code-block] { margin: 0 0 7pt; }
 .merd-code-block {
   margin: 0 0 7pt;
-  border: 1px solid #d6d0c1;
-  border-left: 2px solid #4a4334;
+  border: 1px solid var(--plugin-border);
+  border-left: 2px solid var(--plugin-accent);
   border-radius: 3px;
-  background: #f7f5ef;
+  background: var(--plugin-background);
   overflow: hidden;
 }
 .merd-code-block.is-selected {
@@ -18,9 +18,9 @@
 .merd-code-block-gutter {
   min-width: 40px;
   padding: 7pt 8pt 7pt 10pt;
-  background: #f0ede4;
-  border-right: 1px solid #ddd6c7;
-  color: #b76c1a;
+  background: var(--plugin-surface);
+  border-right: 1px solid var(--plugin-border);
+  color: var(--plugin-muted-text);
   font: 400 10pt/1.4 "Cascadia Mono", Consolas, monospace;
   text-align: right;
   user-select: none;
@@ -35,7 +35,7 @@
 .merd-code-block-content {
   display: block;
   min-height: 1.4em;
-  color: var(--ink);
+  color: var(--plugin-text);
   font: 400 10.5pt/1.4 "Cascadia Mono", Consolas, monospace;
   white-space: pre-wrap;
   word-break: break-word;

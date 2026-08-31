@@ -27,6 +27,20 @@ public sealed class DictionaryPlugin :
             "New dictionary entry", 100, Icon: "Assets/dictionary.png"));
         registry.AddPanel(new PluginPanelContribution(
             "dictionary", "Dictionary", PluginPanelPlacement.Right, 320, 200));
+        registry.AddAppearance(new PluginAppearanceContribution(
+            PluginId + ".appearance.editor",
+            "Dictionary entries",
+            PluginAppearanceSurfaceKind.Editor,
+            "dictionary",
+            [
+                new PluginThemeColorSlot(PluginThemeSlots.Background, "Entry background", "Entry", PluginThemeRole.Background),
+                new PluginThemeColorSlot(PluginThemeSlots.Text, "Entry text", "Entry", PluginThemeRole.Text),
+                new PluginThemeColorSlot(PluginThemeSlots.Surface, "Action surface", "Entry", PluginThemeRole.Surface),
+                new PluginThemeColorSlot(PluginThemeSlots.Border, "Entry border", "Entry", PluginThemeRole.Error),
+                new PluginThemeColorSlot(PluginThemeSlots.Accent, "Reference accent", "References", PluginThemeRole.Accent),
+                new PluginThemeColorSlot(PluginThemeSlots.Error, "Destructive accent", "Entry", PluginThemeRole.Error)
+            ],
+            201));
         registry.AddBlock(new PluginContentContribution(
             PluginId + ".definition", "definition", 1, "definitionBlock",
             DictionaryDefinitionMapping.ToEditor,

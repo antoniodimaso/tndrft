@@ -12,7 +12,8 @@ internal sealed class LecternPanel :
     UserControl,
     IDisposable,
     IPluginPanelReparentingAware,
-    IPluginPanelVisibilityAware
+    IPluginPanelVisibilityAware,
+    IPluginThemeParticipant
 {
     private const int ChunkSize = 128 * 1024;
     private static readonly JsonSerializerOptions ViewerJson = new(JsonSerializerDefaults.Web);
@@ -46,6 +47,7 @@ internal sealed class LecternPanel :
     private Task _stateCaptureTask = Task.CompletedTask;
     private int _stateWriterRunning;
     private bool _disposed;
+    private PluginThemePalette? _theme;
 
     public LecternPanel(PluginContext context)
     {
@@ -303,6 +305,7 @@ internal sealed class LecternPanel :
         {
             _viewerReady.TrySetResult(true);
             _status.Text = "Lectern viewer ready.";
+            if (_theme is not null) _ = ApplyThemeSafelyAsync();
             if (_initializationCompleted &&
                 Interlocked.Exchange(ref _restoreAfterRecreateScheduled, 1) == 0)
             {
@@ -313,6 +316,43 @@ internal sealed class LecternPanel :
         {
             _viewerReady.TrySetException(new InvalidOperationException("The Lectern viewer failed to load."));
         }
+    }
+
+    public void SetTheme(PluginThemePalette palette)
+    {
+        _theme = palette ?? throw new ArgumentNullException(nameof(palette));
+        if (_viewerReady.Task.IsCompletedSuccessfully) _ = ApplyThemeSafelyAsync();
+    }
+
+    private async Task ApplyThemeSafelyAsync()
+    {
+        try
+        {
+            await ApplyThemeAsync();
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _context.Logger.LogError(exception, "apply Lectern viewer theme");
+            _status.Text = $"Lectern could not apply its theme: {exception.Message}";
+        }
+    }
+
+    private async Task ApplyThemeAsync()
+    {
+        var colors = _theme?.Colors ?? throw new InvalidOperationException("The Lectern theme is unavailable.");
+        var payload = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["workspace"] = colors[PluginThemeSlots.Background],
+            ["page"] = colors[PluginThemeSlots.Background],
+            ["ink"] = colors[PluginThemeSlots.Text],
+            ["muted"] = colors[PluginThemeSlots.MutedText],
+            ["surface"] = colors[PluginThemeSlots.Surface],
+            ["border"] = colors[PluginThemeSlots.Border],
+            ["selection"] = colors[PluginThemeSlots.Accent],
+            ["selectionText"] = colors[PluginThemeSlots.AccentText]
+        };
+        var json = JsonSerializer.Serialize(payload, ViewerJson);
+        await _viewer.InvokeScript($"window.lecternHost.setTheme({json});");
     }
 
     private void OnWebMessageReceived(object? sender, WebMessageReceivedEventArgs e)

@@ -21,6 +21,18 @@ The document SDK remains UI-framework independent. UI implementations reference 
 and toolkit packages only. A plug-in owns its views, state, protocol, and assets and must package and load
 without a host-project reference.
 
+## Appearance contributions
+
+Use `IPluginContributionRegistry.AddAppearance` to expose configurable colors for an editor extension or
+to override the standard palette supplied automatically to a native panel. A contribution identifies a
+local panel/editor target and declares semantic `PluginThemeColorSlot` values. Defaults may reference a
+`PluginThemeRole` or provide an explicit hex color. Legacy setting names belong in the slot's `LegacyKeys`;
+the host migration engine remains generic.
+
+Native custom renderers can implement `IPluginThemeParticipant` from `MERD.Plugin.UI.Contracts`. Ordinary
+Avalonia controls consume the scoped semantic resources automatically. Plug-ins cannot theme the host's
+panel header, tab, close/menu buttons, docking indicators, or workspace dividers.
+
 ## Runtime and persisted compatibility
 
 Plug-in IDs, type IDs, message IDs, payload shapes, protocol versions, and asset identifiers are stable

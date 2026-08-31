@@ -30,6 +30,12 @@ public interface IPluginPanelVisibilityAware
     void OnPanelShown();
 }
 
+/// <summary>Receives the resolved palette for a plug-in-owned native renderer.</summary>
+public interface IPluginThemeParticipant
+{
+    void SetTheme(PluginThemePalette palette);
+}
+
 /// <summary>Host-owned catalog for UI providers discovered from plugin packages.</summary>
 public sealed class PluginUiContributionCatalog : IPluginUiContributionRegistry
 {

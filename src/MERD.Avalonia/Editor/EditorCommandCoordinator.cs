@@ -111,17 +111,39 @@ internal sealed class EditorCommandCoordinator(
         send(new EditorEnvelope(EditorMessageTypes.SetZoom, new JsonObject { ["zoomFactor"] = zoomFactor }));
     }
 
-    public void SetTheme(IReadOnlyDictionary<string, string> colors)
+    public void SetTheme(
+        IReadOnlyDictionary<string, string> colors,
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>> pluginColors)
     {
         if (!Dispatcher.UIThread.CheckAccess())
         {
             var copy = new Dictionary<string, string>(colors, StringComparer.Ordinal);
-            Dispatcher.UIThread.Post(() => SetTheme(copy));
+            var pluginCopy = pluginColors.ToDictionary(
+                plugin => plugin.Key,
+                plugin => (IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>)plugin.Value.ToDictionary(
+                    surface => surface.Key,
+                    surface => (IReadOnlyDictionary<string, string>)new Dictionary<string, string>(surface.Value, StringComparer.Ordinal),
+                    StringComparer.Ordinal),
+                StringComparer.Ordinal);
+            Dispatcher.UIThread.Post(() => SetTheme(copy, pluginCopy));
             return;
         }
 
         var payload = new JsonObject();
         foreach (var (key, value) in colors) payload[key] = value;
+        var plugins = new JsonObject();
+        foreach (var (pluginId, surfaces) in pluginColors)
+        {
+            var surfacePayload = new JsonObject();
+            foreach (var (surfaceId, slots) in surfaces)
+            {
+                var colorsPayload = new JsonObject();
+                foreach (var (slotId, value) in slots) colorsPayload[slotId] = value;
+                surfacePayload[surfaceId] = colorsPayload;
+            }
+            plugins[pluginId] = surfacePayload;
+        }
+        payload["plugins"] = plugins;
         _themePayload = payload.DeepClone().AsObject();
         send(new EditorEnvelope(EditorMessageTypes.SetTheme, payload));
     }

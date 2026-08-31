@@ -33,6 +33,26 @@ public sealed class NavigationPlugin : IPluginContributionProvider, IPluginUiCon
             Order: 103));
         registry.AddPanel(new PluginPanelContribution(
             "navigator", "Navigation", PluginPanelPlacement.Left, 260, 100));
+        registry.AddAppearance(new PluginAppearanceContribution(
+            PluginId + ".appearance.navigator",
+            "Navigation",
+            PluginAppearanceSurfaceKind.Panel,
+            "navigator",
+            [
+                new PluginThemeColorSlot(
+                    PluginThemeSlots.Background,
+                    "Chapters and pages background",
+                    "Content",
+                    PluginThemeRole.Background,
+                    LegacyKeys: ["PanelBrush"]),
+                new PluginThemeColorSlot(
+                    PluginThemeSlots.Text,
+                    "Navigator text",
+                    "Content",
+                    PluginThemeRole.Text,
+                    LegacyKeys: ["PanelTextBrush"])
+            ],
+            100));
         registry.AddPanelAction(new PluginPanelActionContribution(
             PluginId + ".panel-action.new-chapter", "navigator", "New chapter", NewChapterCommandId, 100));
         registry.AddPanelAction(new PluginPanelActionContribution(

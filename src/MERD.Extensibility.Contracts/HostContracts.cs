@@ -28,8 +28,3 @@ public interface IStateFlushParticipant
 {
     Task FlushStateAsync(CancellationToken cancellationToken = default);
 }
-
-public interface IThemeParticipant
-{
-    void SetTheme(IReadOnlyDictionary<string, string> colors);
-}

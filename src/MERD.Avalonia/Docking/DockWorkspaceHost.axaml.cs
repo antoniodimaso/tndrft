@@ -1146,9 +1146,9 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
     private void OnWorkspacePointerPressed(object? sender, PointerPressedEventArgs e)
     {
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
-        _activeResizeSplitter = FindResizeSplitter(e.GetPosition(this));
-        if (_activeResizeSplitter is null) return;
-        _activeResizeSplitter.BeginResize(e);
+        var splitter = FindResizeSplitter(e.GetPosition(this));
+        if (splitter is null || !splitter.BeginResize(e)) return;
+        _activeResizeSplitter = splitter;
         e.Handled = true;
     }
 

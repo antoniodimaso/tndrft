@@ -7,6 +7,22 @@ namespace MERD.ArchitectureChecks;
 public sealed class ThemeResourceTests
 {
     [Fact]
+    public void HostThemeCatalogContainsOnlyHostOwnedSemanticColors()
+    {
+        var definitions = UiThemeService.ColorDefinitions;
+        Assert.DoesNotContain(definitions, definition =>
+            definition.Label.Contains("Navigator", StringComparison.OrdinalIgnoreCase)
+            || definition.Label.Contains("Chapters and pages", StringComparison.OrdinalIgnoreCase)
+            || definition.Group.Contains("Navigator", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(definitions, definition => definition.Key == "MenuBarBrush");
+        Assert.Contains(definitions, definition => definition.Key == "CommandBarBrush");
+        Assert.Contains(definitions, definition => definition.Key == "PageTabBarBrush");
+        Assert.Contains(definitions, definition => definition.Key == "ControlBorderBrush");
+        Assert.Contains(definitions, definition => definition.Key == "ContentSeparatorBrush");
+        Assert.Contains(definitions, definition => definition.Key == "WorkspaceDividerBrush");
+    }
+
+    [Fact]
     public void ThemeResourceContractAcceptsCompiledBrushesAndMakesThemMutable()
     {
         var application = CreateApplication();

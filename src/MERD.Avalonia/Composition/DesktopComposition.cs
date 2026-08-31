@@ -91,6 +91,7 @@ public static class DesktopComposition
                  pluginComposition.ContextFactory.Create)
             .ConfigureAwait(true);
         plugins.Seal();
+        theme.ConfigurePluginAppearances(plugins, catalog);
 
         var importExport = ImportExportCompositionFactory.Create(
             plugins, errors, session, documentOperations, dispatcher);
@@ -130,6 +131,7 @@ public static class DesktopComposition
         await WritePluginDiagnosticsAsync(plugins, errors).ConfigureAwait(true);
         var dependencies = new MainWindowDependencies(
             viewModel,
+            identity,
             pluginComposition.UiContributions,
             theme,
             dialogs,

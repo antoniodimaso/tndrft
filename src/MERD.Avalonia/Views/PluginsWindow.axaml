@@ -14,7 +14,7 @@
       <TextBlock Text="Changes apply after restart. External plug-ins require explicit trust."
                  TextWrapping="Wrap"
                  Foreground="{DynamicResource MutedTextBrush}" />
-      <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" Padding="8,6">
+      <Border BorderBrush="{DynamicResource ControlBorderBrush}" BorderThickness="1" Padding="8,6">
         <Grid ColumnDefinitions="70,*,100,170,100,140">
           <TextBlock Grid.Column="0" Text="Enabled" FontWeight="SemiBold" />
           <TextBlock Grid.Column="1" Text="Name" FontWeight="SemiBold" />
@@ -26,7 +26,7 @@
       </Border>
     </StackPanel>
 
-    <Border Grid.Row="1" Margin="0,8" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
+    <Border Grid.Row="1" Margin="0,8" BorderBrush="{DynamicResource ControlBorderBrush}" BorderThickness="1">
       <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel x:Name="PluginRows" />
       </ScrollViewer>

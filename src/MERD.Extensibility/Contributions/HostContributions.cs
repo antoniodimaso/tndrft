@@ -188,5 +188,13 @@ public sealed record HostFileDropContribution(
     Func<string, CancellationToken, ValueTask> HandleAsync,
     int Order = 0) : HostContribution(Id, Order);
 
+public sealed record HostAppearanceContribution(
+    string Id,
+    string Title,
+    PluginAppearanceSurfaceKind SurfaceKind,
+    string TargetId,
+    IReadOnlyList<PluginThemeColorSlot> Colors,
+    int Order = 0) : HostContribution(Id, Order);
+
 public sealed record RegisteredContribution<T>(ContributionOwner Owner, T Contribution)
     where T : HostContribution;

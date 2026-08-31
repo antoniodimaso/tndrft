@@ -32,6 +32,8 @@
         var currentNode = props.node
         var wrapper = document.createElement('section')
         wrapper.className = 'merd-definition'
+        wrapper.dataset.pluginId = 'antoniodim.merd.dictionary'
+        wrapper.dataset.pluginSurface = 'antoniodim.merd.dictionary.dictionary'
         wrapper.dataset.merdDefinition = 'true'
         var header = document.createElement('header')
         header.className = 'merd-definition-header'
@@ -131,7 +133,11 @@
         },
         parseHTML: function () { return [{ tag: 'section[data-merd-definition]' }] },
         renderHTML: function (context) {
-          return ['section', mergeAttributes(context.HTMLAttributes, { 'data-merd-definition': 'true' }), 0]
+          return ['section', mergeAttributes(context.HTMLAttributes, {
+            'data-merd-definition': 'true',
+            'data-plugin-id': 'antoniodim.merd.dictionary',
+            'data-plugin-surface': 'antoniodim.merd.dictionary.dictionary'
+          }), 0]
         },
         addNodeView: function () { return createDefinitionView }
       })
@@ -272,6 +278,8 @@
             occupiedUntil = candidate.end
             decorations.push(Decoration.inline(from, to, {
               class: 'dictionary-reference',
+              'data-plugin-id': 'antoniodim.merd.dictionary',
+              'data-plugin-surface': 'antoniodim.merd.dictionary.dictionary',
               'data-dictionary-entry-id': candidate.entry.blockId,
               title: 'Open dictionary entry: ' + candidate.entry.term
             }))

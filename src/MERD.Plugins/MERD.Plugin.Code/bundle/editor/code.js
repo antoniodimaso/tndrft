@@ -12,6 +12,8 @@
         var currentNode = props.node
         var wrapper = document.createElement('div')
         wrapper.className = 'merd-code-block'
+        wrapper.dataset.pluginId = 'antoniodim.merd.code'
+        wrapper.dataset.pluginSurface = 'antoniodim.merd.code.code'
         var body = document.createElement('div')
         body.className = 'merd-code-block-body'
         var gutter = document.createElement('div')

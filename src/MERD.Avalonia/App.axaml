@@ -18,6 +18,11 @@
     <SolidColorBrush x:Key="WindowBackgroundBrush">#F3F3F3</SolidColorBrush>
     <SolidColorBrush x:Key="ChromeBrush">#FFFFFF</SolidColorBrush>
     <SolidColorBrush x:Key="ChromeControlBrush">#F3F3F3</SolidColorBrush>
+    <SolidColorBrush x:Key="MenuBarBrush">#FFFFFF</SolidColorBrush>
+    <SolidColorBrush x:Key="CommandBarBrush">#FFFFFF</SolidColorBrush>
+    <SolidColorBrush x:Key="CommandControlBrush">#F3F3F3</SolidColorBrush>
+    <SolidColorBrush x:Key="PageTabBarBrush">#FFFFFF</SolidColorBrush>
+    <SolidColorBrush x:Key="PanelHeaderBrush">#FFFFFF</SolidColorBrush>
     <SolidColorBrush x:Key="StatusBarBrush">#FFFFFF</SolidColorBrush>
     <SolidColorBrush x:Key="SurfaceBrush">#FFFFFF</SolidColorBrush>
     <SolidColorBrush x:Key="InputBrush">#FFFFFF</SolidColorBrush>
@@ -26,6 +31,9 @@
     <SolidColorBrush x:Key="PanelBrush">#FFFFFF</SolidColorBrush>
     <SolidColorBrush x:Key="PanelTextBrush">#202020</SolidColorBrush>
     <SolidColorBrush x:Key="BorderBrush">#D1D1D1</SolidColorBrush>
+    <SolidColorBrush x:Key="ControlBorderBrush">#D1D1D1</SolidColorBrush>
+    <SolidColorBrush x:Key="ContentSeparatorBrush">#D1D1D1</SolidColorBrush>
+    <SolidColorBrush x:Key="WorkspaceDividerBrush">#D1D1D1</SolidColorBrush>
     <SolidColorBrush x:Key="TextBrush">#202020</SolidColorBrush>
     <SolidColorBrush x:Key="MutedTextBrush">#666666</SolidColorBrush>
     <SolidColorBrush x:Key="ChromeTextBrush">#202020</SolidColorBrush>
@@ -106,7 +114,7 @@
     </Style>
 
     <Style Selector="Menu">
-      <Setter Property="Background" Value="{DynamicResource ChromeBrush}" />
+      <Setter Property="Background" Value="{DynamicResource MenuBarBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource ChromeTextBrush}" />
       <Setter Property="BorderThickness" Value="0" />
     </Style>
@@ -115,7 +123,7 @@
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
     </Style>
     <Style Selector="MenuItem.top-menu">
-      <Setter Property="Background" Value="{DynamicResource ChromeBrush}" />
+      <Setter Property="Background" Value="{DynamicResource MenuBarBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource ChromeTextBrush}" />
     </Style>
     <Style Selector="MenuItem:pointerover">
@@ -134,13 +142,46 @@
       <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
     </Style>
     <Style Selector="Separator">
-      <Setter Property="Background" Value="{DynamicResource BorderBrush}" />
+      <Setter Property="Background" Value="{DynamicResource ContentSeparatorBrush}" />
+    </Style>
+
+    <Style Selector="TabControl.workspace-settings-tabs">
+      <Setter Property="Background" Value="{DynamicResource PanelHeaderBrush}" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="TabControl.workspace-settings-tabs TabItem">
+      <Setter Property="Height" Value="28" />
+      <Setter Property="Padding" Value="7,0,2,0" />
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="Background" Value="{DynamicResource TransparentBrush}" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="TabControl.workspace-settings-tabs TabItem:selected">
+      <Setter Property="Background" Value="{DynamicResource TransparentBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SelectionBrush}" />
+      <Setter Property="BorderThickness" Value="0,0,0,2" />
+    </Style>
+    <Style Selector="Button.compact-chrome-action">
+      <Setter Property="Width" Value="18" />
+      <Setter Property="Height" Value="18" />
+      <Setter Property="MinWidth" Value="18" />
+      <Setter Property="MinHeight" Value="18" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Background" Value="{DynamicResource TransparentBrush}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="2" />
+    </Style>
+    <Style Selector="Button.compact-chrome-action:pointerover">
+      <Setter Property="Background" Value="{DynamicResource DockChromeButtonHoverBackgroundBrush}" />
+    </Style>
+    <Style Selector="Button.compact-chrome-action:pressed">
+      <Setter Property="Background" Value="{DynamicResource DockChromeButtonPressedBackgroundBrush}" />
     </Style>
 
     <Style Selector="Button">
       <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
       <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
     </Style>
     <Style Selector="Button:pointerover">
@@ -157,7 +198,7 @@
     <Style Selector="ToggleButton">
       <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
       <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
     </Style>
     <Style Selector="ToggleButton:pointerover">
@@ -179,12 +220,12 @@
     <Style Selector="TextBox">
       <Setter Property="Background" Value="{DynamicResource InputBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
     </Style>
     <Style Selector="ComboBox">
       <Setter Property="Background" Value="{DynamicResource InputBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
     </Style>
     <Style Selector="ComboBoxItem">
       <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
@@ -206,7 +247,7 @@
     <Style Selector="ListBox">
       <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
     </Style>
     <Style Selector="ListBoxItem:pointerover">
       <Setter Property="Background" Value="{DynamicResource SelectionBrush}" />
@@ -224,12 +265,12 @@
     <Style Selector="ToolTip">
       <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
     </Style>
     <Style Selector="FlyoutPresenter">
       <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
     </Style>
 
     <Style Selector="Button.toolbar">
@@ -238,9 +279,9 @@
       <Setter Property="MinHeight" Value="30" />
       <Setter Property="Padding" Value="6,3" />
       <Setter Property="Margin" Value="1" />
-      <Setter Property="Background" Value="{DynamicResource ChromeControlBrush}" />
+      <Setter Property="Background" Value="{DynamicResource CommandControlBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource ChromeTextBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
     </Style>
     <Style Selector="ToggleButton.toolbar">
       <Setter Property="Focusable" Value="False" />
@@ -248,9 +289,9 @@
       <Setter Property="MinHeight" Value="30" />
       <Setter Property="Padding" Value="6,3" />
       <Setter Property="Margin" Value="1" />
-      <Setter Property="Background" Value="{DynamicResource ChromeControlBrush}" />
+      <Setter Property="Background" Value="{DynamicResource CommandControlBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource ChromeTextBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
     </Style>
     <Style Selector="Button.toolbar:pointerover">
       <Setter Property="Background" Value="{DynamicResource SelectionBrush}" />
@@ -273,7 +314,7 @@
       <Setter Property="Margin" Value="1" />
       <Setter Property="Background" Value="{DynamicResource InputBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
     </Style>
     <Style Selector="ComboBox.toolbar-combo.numeric">
       <Setter Property="HorizontalContentAlignment" Value="Center" />
@@ -315,7 +356,7 @@
     <Style Selector="Border.color-swatch">
       <Setter Property="Height" Value="3" />
       <Setter Property="CornerRadius" Value="1" />
-      <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
       <Setter Property="BorderThickness" Value="1" />
     </Style>
 
@@ -323,7 +364,7 @@
       <Setter Property="Padding" Value="14" />
       <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
       <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
       <Setter Property="BorderThickness" Value="1" />
     </Style>
 

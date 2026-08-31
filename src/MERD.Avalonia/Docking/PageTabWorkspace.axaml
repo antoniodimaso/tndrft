@@ -1,8 +1,8 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="MERD.Avalonia.Docking.PageTabWorkspace">
-  <Border Background="{DynamicResource ChromeBrush}"
-          BorderBrush="{DynamicResource BorderBrush}"
+  <Border Background="{DynamicResource PageTabBarBrush}"
+          BorderBrush="{DynamicResource ContentSeparatorBrush}"
           BorderThickness="0,0,0,1"
           MinHeight="32">
     <ScrollViewer HorizontalScrollBarVisibility="Auto"

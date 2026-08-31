@@ -49,6 +49,10 @@ public sealed partial class ArchitectureComplianceTests
             "test.sdk", "state", 2, PluginPayload.EmptyObject)).IsValid);
         Xunit.Assert.Single(registry.ToolbarItems);
         Xunit.Assert.Single(registry.Panels);
+        var appearance = Xunit.Assert.Single(registry.Appearances).Contribution;
+        Xunit.Assert.Equal(PluginAppearanceSurfaceKind.Panel, appearance.SurfaceKind);
+        Xunit.Assert.Equal("test.sdk.panel", appearance.TargetId);
+        Xunit.Assert.Equal(PluginThemeSlots.Background, Xunit.Assert.Single(appearance.Colors).Id);
         Xunit.Assert.Single(registry.Importers);
         Xunit.Assert.Single(registry.Exporters);
         Xunit.Assert.Empty(registry.EditorExtensions);
@@ -83,6 +87,17 @@ public sealed partial class ArchitectureComplianceTests
                 "test.sdk.toolbar", "insert", "test.sdk.command", "Toolbar", Text: "SDK"));
             registry.AddPanel(new PluginPanelContribution(
                 "test.sdk.panel", "Panel", PluginPanelPlacement.Right, 300));
+            registry.AddAppearance(new PluginAppearanceContribution(
+                "test.sdk.appearance",
+                "Panel colors",
+                PluginAppearanceSurfaceKind.Panel,
+                "test.sdk.panel",
+                [new PluginThemeColorSlot(
+                    PluginThemeSlots.Background,
+                    "Background",
+                    "Content",
+                    PluginThemeRole.Background,
+                    LegacyKeys: ["LegacyPanelBrush"])]));
             registry.AddImporter(new PluginImporterContribution("test.sdk.import", "Import", () => new TestImporter()));
             registry.AddExporter(new PluginExporterContribution("test.sdk.export", "Export", ".sdk", () => new TestExporter()));
             var migration = ImmutableArray.Create(new PluginMigrationStep(1, payload =>

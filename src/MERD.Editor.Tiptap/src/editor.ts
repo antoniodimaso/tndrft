@@ -20,6 +20,7 @@ import { executeEditorCommand } from './editor-commands'
 import { loadEditorPluginExtensions } from './editor-plugin-runtime'
 import { createDocumentSchemaExtensions } from './editor-schema'
 import { EditorMetricsController } from './editor-metrics'
+import { applyEditorTheme } from './theme-runtime'
 
 declare const __MERD_VERSION__: string
 declare const __MERD_PROTOCOL_VERSION__: number
@@ -204,32 +205,7 @@ function setPage(payload: JsonRecord): void {
 }
 
 function setTheme(payload: JsonRecord): void {
-  const root = document.documentElement
-  const variables: Record<string, string> = {
-    workspace: '--workspace',
-    page: '--page-background',
-    ink: '--ink',
-    muted: '--muted',
-    subtle: '--subtle',
-    surface: '--surface',
-    input: '--input',
-    border: '--border',
-    strongBorder: '--strong-border',
-    selection: '--selection',
-    selectionText: '--selection-text',
-    accent: '--accent',
-    accentSubtle: '--accent-subtle',
-    danger: '--danger',
-    dangerSubtle: '--danger-subtle',
-    link: '--link',
-    placeholder: '--placeholder',
-    shadow: '--shadow',
-  }
-
-  for (const [key, variable] of Object.entries(variables)) {
-    const value = payload[key]
-    if (typeof value === 'string' && value.trim()) root.style.setProperty(variable, value.trim())
-  }
+  applyEditorTheme(document, payload)
 }
 
 function refreshEditorAfterDocumentLoad(): void {

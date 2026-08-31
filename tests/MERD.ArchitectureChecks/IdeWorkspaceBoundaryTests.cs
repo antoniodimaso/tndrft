@@ -90,6 +90,39 @@ public sealed class IdeWorkspaceBoundaryTests
         Assert.DoesNotContain("MERD.Plugin.Lectern", host, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void WorkspaceChromeOwnsExactlyOneDividerPerSplit()
+    {
+        var root = FindRepositoryRoot();
+        var hostView = File.ReadAllText(Path.Combine(
+            root, "src", "MERD.Avalonia", "Docking", "DockWorkspaceHost.axaml"));
+        var splitter = File.ReadAllText(Path.Combine(
+            root, "src", "MERD.Avalonia", "Docking", "WorkspaceInsetSplitter.cs"));
+
+        Assert.DoesNotContain("BorderThickness=\"1,0,1,0\"", hostView, StringComparison.Ordinal);
+        Assert.DoesNotContain("BorderThickness=\"0,0,0,1\"", hostView, StringComparison.Ordinal);
+        Assert.Contains("WorkspaceDividerBrush", hostView, StringComparison.Ordinal);
+        Assert.Contains("new Pen(BorderBrush, 1)", splitter, StringComparison.Ordinal);
+        Assert.Contains("DockResizeHitThickness", hostView, StringComparison.Ordinal);
+        Assert.Contains("DockHorizontalResizeInset", hostView, StringComparison.Ordinal);
+        Assert.Contains("DockVerticalResizeInset", hostView, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void HostThemePolicyContainsNoConcretePluginKnowledge()
+    {
+        var root = FindRepositoryRoot();
+        var service = File.ReadAllText(Path.Combine(
+            root, "src", "MERD.Avalonia", "Services", "UiThemeService.cs"));
+        var catalog = File.ReadAllText(Path.Combine(
+            root, "src", "MERD.Avalonia", "Services", "PluginThemeCatalog.cs"));
+        var hostTheme = service + catalog;
+
+        Assert.DoesNotContain("antoniodim.merd.", hostTheme, StringComparison.Ordinal);
+        Assert.DoesNotContain("Chapters and pages", hostTheme, StringComparison.Ordinal);
+        Assert.DoesNotContain("Navigator text", hostTheme, StringComparison.Ordinal);
+    }
+
     private static XDocument LoadProject(string root, string relativePath)
         => XDocument.Load(Path.Combine(root, relativePath.Replace('/', Path.DirectorySeparatorChar)));
 

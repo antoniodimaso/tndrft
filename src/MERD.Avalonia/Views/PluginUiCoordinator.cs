@@ -37,9 +37,10 @@ internal sealed class PluginUiCoordinator(
     WorkspacePanelManager panels,
     IDocumentStateCoordinator stateCoordinator,
     Action focusEditor,
-    Action<string> setStatus) : IDisposable
+    Action<string> setStatus,
+    UiThemeService themeService) : IDisposable
 {
-    private readonly List<IThemeParticipant> _themeParticipants = [];
+    private readonly List<(string PluginId, string SurfaceId, PluginThemeScope Scope, IPluginThemeParticipant? Participant)> _themeScopes = [];
     private readonly Dictionary<string, MenuItem> _panelMenuItems = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<Control>> _commandControls = new(StringComparer.Ordinal);
     private readonly HashSet<string> _reportedCommandStateFailures = new(StringComparer.Ordinal);
@@ -103,11 +104,13 @@ internal sealed class PluginUiCoordinator(
         }
     }
 
-    public void ApplyTheme(IReadOnlyDictionary<string, string> palette)
+    public void ApplyTheme()
     {
-        foreach (var participant in _themeParticipants)
+        foreach (var item in _themeScopes)
         {
-            participant.SetTheme(palette);
+            var palette = themeService.GetResolvedPluginPalette(item.PluginId, item.SurfaceId);
+            item.Scope.Apply(palette);
+            item.Participant?.SetTheme(palette);
         }
     }
 
@@ -130,11 +133,18 @@ internal sealed class PluginUiCoordinator(
                 {
                     stateCoordinator.Register(flusher.FlushStateAsync);
                 }
-                if (view is IThemeParticipant themed) _themeParticipants.Add(themed);
+                var scope = new PluginThemeScope(view);
+                var palette = themeService.GetResolvedPluginPalette(registered.Owner.Id, registered.Contribution.Id);
+                scope.Apply(palette);
+                _themeScopes.Add((
+                    registered.Owner.Id,
+                    registered.Contribution.Id,
+                    scope,
+                    view as IPluginThemeParticipant));
                 panels.Register(
                     registered.Contribution.Id,
                     registered.Contribution.Title,
-                    view,
+                    scope,
                     panel,
                     ToToolPanelPlacement(registered.Contribution.DefaultPlacement),
                     registered.Contribution.DefaultSize);

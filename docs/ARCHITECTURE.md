@@ -65,6 +65,12 @@ version before loading; SDK 2.x packages are rejected with a typed incompatibili
 compatibility shim. Each package owns its implementation, UI, protocol, state, and assets and can be
 packaged independently of the host.
 
+Appearance is also a declared plug-in capability. Native panels receive a host-provided, panel-local
+semantic palette; editor extensions opt in with `PluginAppearanceContribution`. The host stores colors by
+plug-in, surface, and slot, but never interprets a concrete plug-in ID or label. Panel chrome, docking,
+dividers, and focus behavior remain host-owned and cannot be overridden by a plug-in palette. Missing
+packages retain their saved color overrides without exposing an inactive customization tab.
+
 The host exposes generic capabilities only. A failed plug-in is isolated at its boundary and represented by
 the explicit `PluginRecoveryRepresentation` quarantine/export contract; no plug-in-specific fallback path
 is selected by the host. SDK validators receive typed values and must be pure, deterministic, bounded, and
@@ -85,6 +91,10 @@ plug-in remains opaque and active because unavailability is not a validation fai
 ## Operations and diagnostics
 
 Application I/O does not depend on the caller synchronization context. Session mutations are dispatched explicitly by the desktop host. Recoverable operations return structured results; unexpected programming errors trigger diagnostic logging and emergency recovery instead of being silently consumed.
+
+Desktop color settings use schema version 2. Legacy aggregate bar and border colors are deterministically
+expanded into the current semantic roles. Legacy plug-in colors are claimed only through aliases declared
+by the owning plug-in, so migration does not introduce concrete plug-in knowledge into the host.
 
 Document change sets expose dependency helpers for host components and plug-ins.
 Workspace commits use a page-only SQLite update when the change set proves that

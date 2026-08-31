@@ -335,8 +335,10 @@ public sealed class NativeWebEditorGateway : IPageEditorGateway, IEditorTranspor
         }));
     }
 
-    public void SetTheme(IReadOnlyDictionary<string, string> colors)
-        => _commands.SetTheme(colors);
+    public void SetTheme(
+        IReadOnlyDictionary<string, string> colors,
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>> pluginColors)
+        => _commands.SetTheme(colors, pluginColors);
 
     private void Send(EditorEnvelope envelope)
         => _transport.Send(envelope);

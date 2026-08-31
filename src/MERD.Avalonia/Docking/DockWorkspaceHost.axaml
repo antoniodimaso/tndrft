@@ -59,8 +59,7 @@
         <ControlTemplate>
           <Border x:Name="PART_HeaderBorder"
                   Background="{TemplateBinding Background}"
-                  BorderBrush="{DynamicResource DockBorderSubtleBrush}"
-                  BorderThickness="0,0,0,1"
+                  BorderThickness="0"
                   dockSettings:DockProperties.IsDragArea="{TemplateBinding IsMovable}"
                   dockSettings:DockProperties.IsDragEnabled="{TemplateBinding IsMovable}">
             <Grid ColumnDefinitions="*,Auto" Margin="{DynamicResource DockToolChromeHeaderMargin}">
@@ -80,12 +79,6 @@
           </Border>
         </ControlTemplate>
       </Setter>
-      <Style Selector="^:pointerover /template/ Border#PART_HeaderBorder">
-        <Setter Property="Background" Value="{DynamicResource DockTabHoverBackgroundBrush}" />
-      </Style>
-      <Style Selector="^:pressed /template/ Border#PART_HeaderBorder">
-        <Setter Property="Background" Value="{DynamicResource DockChromeButtonPressedBackgroundBrush}" />
-      </Style>
       <Style Selector="^:dragging /template/ Border#PART_HeaderBorder">
         <Setter Property="Background" Value="{DynamicResource DockChromeButtonPressedBackgroundBrush}" />
       </Style>
@@ -219,8 +212,7 @@
           <!-- Tabs live in WorkspacePanelHeader. A second ToolTabStrip here
                would create blank bands around every workspace panel. -->
           <Border Background="{DynamicResource DockSurfacePanelBrush}"
-                  BorderBrush="{DynamicResource DockBorderSubtleBrush}"
-                  BorderThickness="1,0,1,0">
+                  BorderThickness="0">
             <ContentControl Content="{Binding ActiveDockable}"
                             HorizontalContentAlignment="Stretch"
                             VerticalContentAlignment="Stretch" />
@@ -337,7 +329,7 @@
     <Style Selector="docking|WorkspaceInsetSplitter">
       <Setter Property="Thickness" Value="0" />
       <Setter Property="Background" Value="{DynamicResource TransparentBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource TransparentBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource WorkspaceDividerBrush}" />
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="ZIndex" Value="{DynamicResource DockResizeHandleZIndex}" />
     </Style>
@@ -363,9 +355,12 @@
       <Setter Property="Background" Value="{DynamicResource TransparentBrush}" />
     </Style>
     <Style Selector="dock|ToolTabStrip.workspace-header-tabs dock|ToolTabStripItem:selected">
-      <Setter Property="Background" Value="{DynamicResource DockTabActiveBackgroundBrush}" />
+      <Setter Property="Background" Value="{DynamicResource TransparentBrush}" />
       <Setter Property="BorderThickness" Value="{DynamicResource DockSelectedTabBorderThickness}" />
       <Setter Property="BorderBrush" Value="{DynamicResource DockTabActiveIndicatorBrush}" />
+    </Style>
+    <Style Selector="dock|ToolTabStrip.workspace-header-tabs dock|ToolTabStripItem:pointerover">
+      <Setter Property="Background" Value="{DynamicResource DockTabHoverBackgroundBrush}" />
     </Style>
     <Style Selector="dock|ToolTabStrip.workspace-header-tabs dock|ToolTabStripItem:focus-visible">
       <Setter Property="BorderThickness" Value="{DynamicResource DockChromeFocusBorderThickness}" />

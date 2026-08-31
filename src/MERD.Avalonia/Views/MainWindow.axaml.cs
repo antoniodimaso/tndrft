@@ -125,7 +125,8 @@ public sealed partial class MainWindow : Window, IDisposable
             _toolPanels,
             _stateCoordinator,
             _editorGateway.Focus,
-            status => _viewModel.StatusText = status);
+            status => _viewModel.StatusText = status,
+            dependencies.ThemeService);
         _pluginUi.Build();
         _pluginUi.UpdatePanelMenuHeaders();
 
@@ -135,6 +136,7 @@ public sealed partial class MainWindow : Window, IDisposable
             _editorGateway,
             _pluginUi,
             _errors,
+            dependencies.ProductIdentity,
             ModernThemeMenuItem,
             CustomizedThemeMenuItem);
         _themeCoordinator.Initialize();

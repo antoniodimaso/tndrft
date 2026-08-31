@@ -25,6 +25,7 @@ public interface IPluginContributionRegistry
     void AddDocumentState(PluginStateContribution contribution);
     void AddEditorExtension(PluginEditorExtensionContribution contribution);
     void AddFileDropHandler(PluginFileDropContribution contribution);
+    void AddAppearance(PluginAppearanceContribution contribution);
 }
 
 public abstract record PluginContribution(string Id, int Order = 0);
@@ -194,4 +195,58 @@ public sealed record PluginFileDropContribution(
     string Id,
     ImmutableArray<string> Extensions,
     Func<PluginContext, string, CancellationToken, ValueTask> HandleAsync,
+    int Order = 0) : PluginContribution(Id, Order);
+
+public enum PluginAppearanceSurfaceKind
+{
+    Panel,
+    Editor
+}
+
+public enum PluginThemeRole
+{
+    Background,
+    Text,
+    MutedText,
+    Surface,
+    Input,
+    Border,
+    Accent,
+    AccentText,
+    Error
+}
+
+public static class PluginThemeSlots
+{
+    public const string Background = "background";
+    public const string Text = "text";
+    public const string MutedText = "muted-text";
+    public const string Surface = "surface";
+    public const string Input = "input";
+    public const string Border = "border";
+    public const string Accent = "accent";
+    public const string AccentText = "accent-text";
+    public const string Error = "error";
+}
+
+public sealed record PluginThemePalette(
+    string PluginId,
+    string SurfaceId,
+    IReadOnlyDictionary<string, string> Colors);
+
+public sealed record PluginThemeColorSlot(
+    string Id,
+    string Label,
+    string Group,
+    PluginThemeRole DefaultRole,
+    string? DefaultColor = null,
+    ImmutableArray<string> LegacyKeys = default,
+    int Order = 0);
+
+public sealed record PluginAppearanceContribution(
+    string Id,
+    string Title,
+    PluginAppearanceSurfaceKind SurfaceKind,
+    string TargetId,
+    ImmutableArray<PluginThemeColorSlot> Colors,
     int Order = 0) : PluginContribution(Id, Order);

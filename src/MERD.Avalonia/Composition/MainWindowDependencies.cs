@@ -14,6 +14,7 @@ namespace MERD.Avalonia.Composition;
 
 public sealed record MainWindowDependencies(
     MainWindowViewModel ViewModel,
+    ProductIdentity ProductIdentity,
     PluginUiContributionCatalog UiContributions,
     UiThemeService ThemeService,
     IMessageService Messages,

@@ -17,6 +17,7 @@ internal sealed class MainWindowThemeCoordinator : IDisposable
     private readonly IErrorHandler _errors;
     private readonly MenuItem _modernThemeMenuItem;
     private readonly MenuItem _customizedThemeMenuItem;
+    private readonly ProductIdentity _identity;
     private readonly DispatcherTimer _editorThemeTimer;
     private bool _disposed;
 
@@ -26,6 +27,7 @@ internal sealed class MainWindowThemeCoordinator : IDisposable
         NativeWebEditorGateway editorGateway,
         PluginUiCoordinator pluginUi,
         IErrorHandler errors,
+        ProductIdentity identity,
         MenuItem modernThemeMenuItem,
         MenuItem customizedThemeMenuItem)
     {
@@ -34,6 +36,7 @@ internal sealed class MainWindowThemeCoordinator : IDisposable
         _editorGateway = editorGateway;
         _pluginUi = pluginUi;
         _errors = errors;
+        _identity = identity ?? throw new ArgumentNullException(nameof(identity));
         _modernThemeMenuItem = modernThemeMenuItem;
         _customizedThemeMenuItem = customizedThemeMenuItem;
         _editorThemeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
@@ -47,8 +50,8 @@ internal sealed class MainWindowThemeCoordinator : IDisposable
     public void ApplyEditorTheme()
     {
         var palette = UiThemeService.CreateEditorPalette();
-        _editorGateway.SetTheme(palette);
-        _pluginUi.ApplyTheme(palette);
+        _editorGateway.SetTheme(palette, _themeService.GetResolvedPluginColors());
+        _pluginUi.ApplyTheme();
     }
 
     public Task HandleModernThemeClickAsync(object? sender, RoutedEventArgs e)
@@ -99,7 +102,7 @@ internal sealed class MainWindowThemeCoordinator : IDisposable
 
     private async Task ShowCustomizationDialogAsync()
     {
-        var dialog = new UiCustomizationWindow(_themeService);
+        var dialog = new UiCustomizationWindow(_themeService, _identity);
         await dialog.ShowDialog<bool>(_owner);
     }
 

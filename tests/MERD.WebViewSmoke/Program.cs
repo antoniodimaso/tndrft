@@ -78,6 +78,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         Resources["DockTabActiveIndicatorBrush"] = Brushes.DodgerBlue;
         Resources["DockBorderSubtleBrush"] = Brushes.LightGray;
         Resources["DockSeparatorBrush"] = Brushes.LightGray;
+        Resources["WorkspaceDividerBrush"] = Brushes.LightGray;
         Resources["DockTabForegroundBrush"] = Brushes.Gray;
         Resources["DockTabActiveForegroundBrush"] = Brushes.Black;
         Resources["DockChromeButtonForegroundBrush"] = Brushes.Gray;
@@ -361,11 +362,11 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         if (splitters.Any(splitter =>
                 splitter.Thickness != 0
                 || splitter.Background is not ISolidColorBrush { Color.A: 0 }
-                || splitter.BorderBrush is not ISolidColorBrush { Color.A: 0 }
+                || splitter.BorderBrush is not ISolidColorBrush { Color.A: > 0 }
                 || splitter.Bounds.Width > 0 && splitter.Bounds.Height > 0
                     && Math.Min(splitter.Bounds.Width, splitter.Bounds.Height) is < 3.5 or > 4.5))
         {
-            Finish("A workspace resize splitter still reserved a visible separator or lost its inset hit target.");
+            Finish("A workspace divider lost its single visible line or inset resize target.");
             return false;
         }
         return true;
@@ -483,7 +484,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         }
 
         var before = _toolContent!.Bounds.Width;
-        var start = splitter.PointToScreen(new Point(splitter.Bounds.Width / 2, splitter.Bounds.Height / 2));
+        var start = splitter.PointToScreen(new Point(1, splitter.Bounds.Height / 2));
         NativeMouse.SetCursorPos(start.X, start.Y);
         await Task.Delay(100).ConfigureAwait(true);
         NativeMouse.mouse_event(NativeMouse.LeftDown, 0, 0, 0, UIntPtr.Zero);

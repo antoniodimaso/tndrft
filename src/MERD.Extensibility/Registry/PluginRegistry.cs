@@ -2,6 +2,7 @@ using System.Text;
 using MERD.Extensibility;
 using MERD.Extensibility.Contracts;
 using MERD.Extensibility.Contributions;
+using MERD.Plugin.SDK;
 
 namespace MERD.Extensibility.Registry;
 
@@ -22,6 +23,7 @@ public sealed class PluginRegistry : IReadOnlyPluginRegistry
     private readonly Dictionary<string, RegisteredContribution<ProjectDocumentStateContribution>> _states = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RegisteredContribution<HostEditorExtensionContribution>> _editorExtensions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RegisteredContribution<HostFileDropContribution>> _fileDropHandlers = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RegisteredContribution<HostAppearanceContribution>> _appearances = new(StringComparer.Ordinal);
     private readonly Dictionary<string, PluginStatus> _plugins = new(StringComparer.Ordinal);
     private readonly HashSet<string> _contributionIds = new(StringComparer.Ordinal);
     private RegisteredContribution<HostCommandContribution>[]? _orderedCommands;
@@ -39,6 +41,7 @@ public sealed class PluginRegistry : IReadOnlyPluginRegistry
     private RegisteredContribution<ProjectDocumentStateContribution>[]? _orderedDocumentStates;
     private RegisteredContribution<HostEditorExtensionContribution>[]? _orderedEditorExtensions;
     private RegisteredContribution<HostFileDropContribution>[]? _orderedFileDropHandlers;
+    private RegisteredContribution<HostAppearanceContribution>[]? _orderedAppearances;
     private PluginStatus[]? _orderedPlugins;
     private bool _sealed;
 
@@ -57,6 +60,7 @@ public sealed class PluginRegistry : IReadOnlyPluginRegistry
     public IReadOnlyList<RegisteredContribution<ProjectDocumentStateContribution>> DocumentStates => Ordered(_states.Values, ref _orderedDocumentStates);
     public IReadOnlyList<RegisteredContribution<HostEditorExtensionContribution>> EditorExtensions => Ordered(_editorExtensions.Values, ref _orderedEditorExtensions);
     public IReadOnlyList<RegisteredContribution<HostFileDropContribution>> FileDropHandlers => Ordered(_fileDropHandlers.Values, ref _orderedFileDropHandlers);
+    public IReadOnlyList<RegisteredContribution<HostAppearanceContribution>> Appearances => Ordered(_appearances.Values, ref _orderedAppearances);
     public IReadOnlyList<PluginStatus> Plugins => OrderedPlugins();
 
     public void Register(
@@ -209,6 +213,7 @@ public sealed class PluginRegistry : IReadOnlyPluginRegistry
         AppendContributions(builder, "state", DocumentStates);
         AppendContributions(builder, "editor", EditorExtensions);
         AppendContributions(builder, "file-drop", FileDropHandlers);
+        AppendContributions(builder, "appearance", Appearances);
         return builder.ToString();
     }
 
@@ -359,6 +364,32 @@ public sealed class PluginRegistry : IReadOnlyPluginRegistry
                     throw new InvalidDataException(
                         $"File-drop contribution '{item.Contribution.Id}' has invalid extension '{extension}'.");
                 }
+            }
+        }
+        foreach (var item in _appearances.Values.Where(item => Included(item.Owner.Id)))
+        {
+            RequireText(item.Contribution.Title, item.Contribution.Id, "appearance title");
+            RequireIdentifier(item.Contribution.TargetId, item.Contribution.Id, "appearance target");
+            if (!Enum.IsDefined(item.Contribution.SurfaceKind))
+                throw new InvalidDataException($"Appearance '{item.Contribution.Id}' has an invalid surface kind.");
+
+            var slotIds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var slot in item.Contribution.Colors)
+            {
+                if (!IsThemeSlotIdentifier(slot.Id))
+                    throw new InvalidDataException($"Appearance '{item.Contribution.Id}' has invalid theme color identifier '{slot.Id}'.");
+                RequireText(slot.Label, item.Contribution.Id, "theme color label");
+                RequireText(slot.Group, item.Contribution.Id, "theme color group");
+                if (!Enum.IsDefined(slot.DefaultRole))
+                    throw new InvalidDataException($"Appearance '{item.Contribution.Id}' has an invalid default role for '{slot.Id}'.");
+                if (!slotIds.Add(slot.Id))
+                    throw new InvalidDataException($"Appearance '{item.Contribution.Id}' declares duplicate color '{slot.Id}'.");
+                if (slot.DefaultColor is not null && !IsHexColor(slot.DefaultColor))
+                    throw new InvalidDataException($"Appearance '{item.Contribution.Id}' has invalid default color '{slot.DefaultColor}'.");
+                if (!slot.LegacyKeys.IsDefault
+                    && slot.LegacyKeys.Any(key => string.IsNullOrWhiteSpace(key)
+                        || key.Any(character => !(char.IsAsciiLetterOrDigit(character) || character is '.' or '-' or '_'))))
+                    throw new InvalidDataException($"Appearance '{item.Contribution.Id}' declares an invalid legacy color key.");
             }
         }
     }
@@ -522,6 +553,27 @@ public sealed class PluginRegistry : IReadOnlyPluginRegistry
                 throw new InvalidOperationException($"Panel action '{item.Contribution.Id}' must reference a panel and command owned by the same contributor.");
             }
         }
+        foreach (var item in _appearances.Values.Where(item => Included(item.Owner.Id)))
+        {
+            var targetOwnedByPlugin = item.Contribution.SurfaceKind switch
+            {
+                PluginAppearanceSurfaceKind.Panel => _panels.TryGetValue(item.Contribution.TargetId, out var panel)
+                    && string.Equals(panel.Owner.Id, item.Owner.Id, StringComparison.Ordinal),
+                PluginAppearanceSurfaceKind.Editor => _editorExtensions.TryGetValue(item.Contribution.TargetId, out var extension)
+                    && string.Equals(extension.Owner.Id, item.Owner.Id, StringComparison.Ordinal),
+                _ => false
+            };
+            if (!targetOwnedByPlugin)
+                throw new InvalidOperationException(
+                    $"Appearance '{item.Contribution.Id}' references missing or foreign {item.Contribution.SurfaceKind.ToString().ToLowerInvariant()} target '{item.Contribution.TargetId}'.");
+        }
+        var appearanceTargets = new HashSet<(string Owner, PluginAppearanceSurfaceKind Kind, string Target)>();
+        foreach (var item in _appearances.Values.Where(item => Included(item.Owner.Id)))
+        {
+            if (!appearanceTargets.Add((item.Owner.Id, item.Contribution.SurfaceKind, item.Contribution.TargetId)))
+                throw new InvalidOperationException(
+                    $"Plug-in '{item.Owner.Id}' declares more than one appearance for '{item.Contribution.TargetId}'.");
+        }
     }
 
     private void ValidateEditorNodeTypes()
@@ -608,6 +660,7 @@ public sealed class PluginRegistry : IReadOnlyPluginRegistry
         RemoveOwned(_states, pluginId, _contributionIds);
         RemoveOwned(_editorExtensions, pluginId, _contributionIds);
         RemoveOwned(_fileDropHandlers, pluginId, _contributionIds);
+        RemoveOwned(_appearances, pluginId, _contributionIds);
     }
 
     private static void RemoveOwned<T>(
@@ -693,6 +746,7 @@ public sealed class PluginRegistry : IReadOnlyPluginRegistry
         _orderedDocumentStates = null;
         _orderedEditorExtensions = null;
         _orderedFileDropHandlers = null;
+        _orderedAppearances = null;
         _orderedPlugins = null;
     }
 
@@ -733,6 +787,7 @@ public sealed class PluginRegistry : IReadOnlyPluginRegistry
         }
         public void AddEditorExtension(HostEditorExtensionContribution contribution) => owner.Add(owner._editorExtensions, metadata, contribution, "editor extension");
         public void AddFileDropHandler(HostFileDropContribution contribution) => owner.Add(owner._fileDropHandlers, metadata, contribution, "file-drop handler");
+        public void AddAppearance(HostAppearanceContribution contribution) => owner.Add(owner._appearances, metadata, contribution, "appearance");
 
         private static void ValidateContentType(string typeId, int schemaVersion)
         {
@@ -745,5 +800,21 @@ public sealed class PluginRegistry : IReadOnlyPluginRegistry
                 throw new InvalidDataException($"Invalid schema version {schemaVersion} for '{typeId}'.");
             }
         }
+    }
+
+    private static bool IsHexColor(string value)
+    {
+        if (value.Length is not (7 or 9) || value[0] != '#') return false;
+        for (var index = 1; index < value.Length; index++)
+        {
+            if (!Uri.IsHexDigit(value[index])) return false;
+        }
+        return true;
+    }
+
+    private static bool IsThemeSlotIdentifier(string value)
+    {
+        if (string.IsNullOrEmpty(value) || !char.IsAsciiLetterLower(value[0])) return false;
+        return value.All(character => char.IsAsciiLetterLower(character) || char.IsAsciiDigit(character) || character == '-');
     }
 }

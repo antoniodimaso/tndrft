@@ -20,6 +20,7 @@ public interface IPluginRegistry
     void AddDocumentState(ProjectDocumentStateContribution contribution);
     void AddEditorExtension(HostEditorExtensionContribution contribution);
     void AddFileDropHandler(HostFileDropContribution contribution);
+    void AddAppearance(HostAppearanceContribution contribution);
 }
 
 public interface IReadOnlyPluginRegistry
@@ -39,6 +40,7 @@ public interface IReadOnlyPluginRegistry
     IReadOnlyList<RegisteredContribution<ProjectDocumentStateContribution>> DocumentStates { get; }
     IReadOnlyList<RegisteredContribution<HostEditorExtensionContribution>> EditorExtensions { get; }
     IReadOnlyList<RegisteredContribution<HostFileDropContribution>> FileDropHandlers { get; }
+    IReadOnlyList<RegisteredContribution<HostAppearanceContribution>> Appearances { get; }
     IReadOnlyList<PluginStatus> Plugins { get; }
 
     bool TryGetCommand(string id, out RegisteredContribution<HostCommandContribution>? command);

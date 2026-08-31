@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Input;
+using Avalonia.Media;
 using Avalonia.VisualTree;
 using Dock.Controls.ProportionalStackPanel;
 
@@ -9,7 +10,6 @@ internal sealed class WorkspaceInsetSplitter : ProportionalStackPanelSplitter
 {
     private readonly Action<WorkspaceInsetSplitter> _register;
     private readonly Action<WorkspaceInsetSplitter> _unregister;
-
     private bool _hostDriven;
 
     public WorkspaceInsetSplitter(
@@ -22,11 +22,13 @@ internal sealed class WorkspaceInsetSplitter : ProportionalStackPanelSplitter
         DetachedFromVisualTree += OnDetachedFromVisualTree;
     }
 
-    public void BeginResize(PointerPressedEventArgs eventArgs)
+    public bool BeginResize(PointerPressedEventArgs eventArgs)
     {
         ArgumentNullException.ThrowIfNull(eventArgs);
+        if (!IsResizingEnabled) return false;
         _hostDriven = true;
         base.OnPointerPressed(eventArgs);
+        return true;
     }
 
     public void ContinueResize(PointerEventArgs eventArgs)
@@ -53,6 +55,23 @@ internal sealed class WorkspaceInsetSplitter : ProportionalStackPanelSplitter
     protected override void OnPointerReleased(PointerReleasedEventArgs eventArgs)
     {
         if (!_hostDriven) base.OnPointerReleased(eventArgs);
+    }
+
+    public override void Render(DrawingContext context)
+    {
+        base.Render(context);
+        if (BorderBrush is null || Bounds.Width <= 0 || Bounds.Height <= 0) return;
+        var pen = new Pen(BorderBrush, 1);
+        if (Bounds.Width <= Bounds.Height)
+        {
+            var x = Bounds.Width / 2;
+            context.DrawLine(pen, new Point(x, 0), new Point(x, Bounds.Height));
+        }
+        else
+        {
+            var y = Bounds.Height / 2;
+            context.DrawLine(pen, new Point(0, y), new Point(Bounds.Width, y));
+        }
     }
 
     private void OnAttachedToVisualTree(object? sender, VisualTreeAttachmentEventArgs eventArgs)

@@ -204,6 +204,29 @@ public sealed class PluginValidationContractTests
     }
 
     [Fact]
+    public void OnlyPluginsWithMeaningfulEditorAppearanceDeclareEditorThemes()
+    {
+        var registry = new CapturingRegistry();
+        new NavigationPlugin().RegisterContributions(registry);
+        new DictionaryPlugin().RegisterContributions(registry);
+        new CodePlugin().RegisterContributions(registry);
+        new MathPlugin().RegisterContributions(registry);
+        new CanvasPlugin().RegisterContributions(registry);
+
+        Assert.Contains(registry.Appearances, appearance =>
+            appearance.SurfaceKind == PluginAppearanceSurfaceKind.Panel
+            && appearance.TargetId == "navigator"
+            && appearance.Colors.Any(color => color.LegacyKeys.Contains("PanelBrush")));
+        Assert.Contains(registry.Appearances, appearance =>
+            appearance.SurfaceKind == PluginAppearanceSurfaceKind.Editor
+            && appearance.TargetId == "dictionary");
+        Assert.Contains(registry.Appearances, appearance =>
+            appearance.SurfaceKind == PluginAppearanceSurfaceKind.Editor
+            && appearance.TargetId == "code");
+        Assert.DoesNotContain(registry.Appearances, appearance => appearance.TargetId is "math" or "media");
+    }
+
+    [Fact]
     public void ImageValidatorRequiresOneMatchingAsset()
     {
         var registry = new CapturingRegistry();
@@ -265,6 +288,7 @@ public sealed class PluginValidationContractTests
         public List<PluginPanelActionContribution> PanelActions { get; } = [];
         public List<PluginMarkdownProjectionContribution> Markdown { get; } = [];
         public List<PluginPdfProjectionContribution> Pdf { get; } = [];
+        public List<PluginAppearanceContribution> Appearances { get; } = [];
         public void AddBlock(PluginContentContribution contribution) => Blocks.Add(contribution);
         public void AddInline(PluginContentContribution contribution) => Inline.Add(contribution);
         public void AddInlineMark(PluginInlineMarkContribution contribution) => InlineMarks.Add(contribution);
@@ -280,5 +304,6 @@ public sealed class PluginValidationContractTests
         public void AddDocumentState(PluginStateContribution contribution) { }
         public void AddEditorExtension(PluginEditorExtensionContribution contribution) { }
         public void AddFileDropHandler(PluginFileDropContribution contribution) { }
+        public void AddAppearance(PluginAppearanceContribution contribution) => Appearances.Add(contribution);
     }
 }

@@ -4,6 +4,10 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using MERD.Application.Abstractions;
+using MERD.Extensibility.Registry;
+using MERD.Extensibility.Loading;
+using MERD.Extensibility.Contracts;
+using MERD.Plugin.SDK;
 
 namespace MERD.Avalonia.Services;
 
@@ -18,6 +22,7 @@ public sealed record UiColorDefinition(string Key, string Label, string Group);
 public sealed record UiThemeSnapshot(
     UiTheme Theme,
     IReadOnlyDictionary<string, string> Colors,
+    IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>> PluginColors,
     string FontFamily,
     double CornerRadius);
 
@@ -34,13 +39,13 @@ public sealed class UiThemeService
         WriteIndented = true,
         MaxDepth = 32
     };
-    private readonly string _settingsPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "MERD",
-        "ui-settings.json");
+    private readonly string _settingsPath;
     private readonly IResourceDictionary _resources;
 
     private ThemePalette? _customizedPalette;
+    private PluginThemeCatalog? _pluginThemes;
+    private Dictionary<string, Dictionary<string, Dictionary<string, string>>> _pluginOverrides = new(StringComparer.Ordinal);
+    private Dictionary<string, string> _legacyColors = new(StringComparer.Ordinal);
 
     public UiThemeService()
         : this(GetApplicationResources())
@@ -48,8 +53,20 @@ public sealed class UiThemeService
     }
 
     internal UiThemeService(IResourceDictionary resources)
+        : this(
+            resources,
+            Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "MERD",
+                "ui-settings.json"))
+    {
+    }
+
+    internal UiThemeService(IResourceDictionary resources, string settingsPath)
     {
         _resources = resources ?? throw new ArgumentNullException(nameof(resources));
+        ArgumentException.ThrowIfNullOrWhiteSpace(settingsPath);
+        _settingsPath = Path.GetFullPath(settingsPath);
     }
 
     public event EventHandler? ThemeChanged;
@@ -59,6 +76,16 @@ public sealed class UiThemeService
     public bool HasCustomizedPalette => _customizedPalette is not null;
 
     public static IReadOnlyList<UiColorDefinition> ColorDefinitions => Definitions;
+
+    internal IReadOnlyList<PluginThemeTabDefinition> PluginThemeTabs => _pluginThemes?.Tabs ?? [];
+
+    internal void ConfigurePluginAppearances(IReadOnlyPluginRegistry plugins, IPluginCatalog catalog)
+    {
+        _pluginThemes = new PluginThemeCatalog(plugins, catalog);
+        MigratePluginLegacyColors();
+        ValidatePluginOverrides(_pluginOverrides);
+        ThemeChanged?.Invoke(this, EventArgs.Empty);
+    }
 
     public async Task ApplyStoredThemeAsync(CancellationToken cancellationToken = default)
     {
@@ -91,6 +118,8 @@ public sealed class UiThemeService
             var json = await File.ReadAllTextAsync(_settingsPath, cancellationToken).ConfigureAwait(true);
             settings = JsonSerializer.Deserialize<UiSettings>(json, SettingsJson)
                 ?? throw new ThemeValidationException("UI settings must contain a JSON object.");
+            if (settings.SchemaVersion is < 1 or > 2)
+                throw new ThemeValidationException($"UI settings schema version {settings.SchemaVersion} is unsupported.");
         }
         catch (ThemeStorageException)
         {
@@ -102,6 +131,9 @@ public sealed class UiThemeService
         }
 
         var customizedPalette = ReadCustomizedPalette(settings);
+        _legacyColors = (settings.CustomizedColors ?? settings.Colors ?? [])
+            .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        _pluginOverrides = NormalizeStoredPluginColors(settings.PluginColors);
         var requestedTheme = ParseStoredTheme(settings.Theme);
         var palette = requestedTheme switch
         {
@@ -136,7 +168,7 @@ public sealed class UiThemeService
 
         if (persist)
         {
-            await PersistStateAsync(theme, _customizedPalette, cancellationToken).ConfigureAwait(true);
+            await PersistStateAsync(theme, _customizedPalette, _pluginOverrides, cancellationToken).ConfigureAwait(true);
         }
 
         ApplyPreview(theme, palette);
@@ -144,6 +176,7 @@ public sealed class UiThemeService
 
     public async Task SaveCustomizedAsync(
         IReadOnlyDictionary<string, string> colors,
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>>? pluginColors = null,
         bool persist = true,
         string? fontFamily = null,
         double? cornerRadius = null,
@@ -159,14 +192,19 @@ public sealed class UiThemeService
 
         ValidateTypography(effectiveFont, effectiveCorner);
         var palette = new ThemePalette(effectiveFont, effectiveCorner, merged);
+        var normalizedPluginColors = pluginColors is null
+            ? CloneMutablePluginColors(_pluginOverrides)
+            : CreateStoredPluginOverrides(pluginColors);
+        ValidatePluginOverrides(normalizedPluginColors);
 
         if (persist)
         {
-            await PersistStateAsync(UiTheme.Customized, palette, cancellationToken).ConfigureAwait(true);
+            await PersistStateAsync(UiTheme.Customized, palette, normalizedPluginColors, cancellationToken).ConfigureAwait(true);
         }
 
         ApplyPalette(merged, effectiveFont, effectiveCorner);
         _customizedPalette = palette;
+        _pluginOverrides = normalizedPluginColors;
         CurrentTheme = UiTheme.Customized;
         ThemeChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -195,20 +233,80 @@ public sealed class UiThemeService
 
         var parsed = Color.Parse(normalized);
         SetBrushColor(_resources, key, parsed);
-
-        if (string.Equals(key, "SelectionBrush", StringComparison.Ordinal))
-        {
-            SetSystemAccentColors(_resources, parsed);
-        }
+        ApplyFluentResourceAliases(_resources);
 
         CurrentTheme = UiTheme.Customized;
         ThemeChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    internal void PreviewPluginColor(string pluginId, string surfaceId, string slotId, string color)
+    {
+        var definition = RequirePluginColor(pluginId, surfaceId, slotId);
+        if (!TryNormalizeColor(color, out var normalized))
+            throw new ThemeValidationException($"'{color}' is not a valid color for '{definition.Label}'.");
+        GetOrCreateSurface(_pluginOverrides, pluginId, surfaceId)[slotId] = normalized;
+        CurrentTheme = UiTheme.Customized;
+        ThemeChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    internal void ResetPluginPreview(string pluginId)
+    {
+        if (_pluginThemes?.Tabs.All(tab => !string.Equals(tab.PluginId, pluginId, StringComparison.Ordinal)) != false)
+            throw new ThemeValidationException($"Plug-in theme '{pluginId}' is not available.");
+        _pluginOverrides.Remove(pluginId);
+        CurrentTheme = UiTheme.Customized;
+        ThemeChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    internal IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>> GetResolvedPluginColors()
+        => BuildResolvedPluginColors(CurrentTheme == UiTheme.Customized);
+
+    internal IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>> GetCustomizedPluginColors()
+        => BuildResolvedPluginColors(includeOverrides: true);
+
+    private Dictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>> BuildResolvedPluginColors(
+        bool includeOverrides)
+    {
+        if (_pluginThemes is null) return SnapshotPluginColors(_pluginOverrides);
+        var result = new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>>(StringComparer.Ordinal);
+        foreach (var tab in _pluginThemes.Tabs)
+        {
+            var surfaces = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
+            foreach (var section in tab.Sections)
+            {
+                var colors = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var definition in section.Colors)
+                {
+                    colors[definition.Id] = includeOverrides
+                        ? TryGetPluginOverride(tab.PluginId, section.SurfaceId, definition.Id) ?? ResolvePluginDefault(definition)
+                        : ResolvePluginDefault(definition);
+                }
+                surfaces[section.SurfaceId] = colors;
+            }
+            result[tab.PluginId] = surfaces;
+        }
+        return result;
+    }
+
+    internal IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> GetPluginDefaultColors(string pluginId)
+    {
+        var tab = _pluginThemes?.Tabs.FirstOrDefault(item =>
+            string.Equals(item.PluginId, pluginId, StringComparison.Ordinal))
+            ?? throw new ThemeValidationException($"Plug-in theme '{pluginId}' is not available.");
+        return tab.Sections.ToDictionary(
+            section => section.SurfaceId,
+            section => (IReadOnlyDictionary<string, string>)section.Colors.ToDictionary(
+                color => color.Id,
+                ResolvePluginDefault,
+                StringComparer.Ordinal),
+            StringComparer.Ordinal);
     }
 
     public UiThemeSnapshot CaptureSnapshot()
         => new(
             CurrentTheme,
             GetCurrentColors(_resources),
+            SnapshotPluginColors(_pluginOverrides),
             GetCurrentFontFamily(_resources),
             GetCurrentCornerRadius(_resources));
 
@@ -222,6 +320,7 @@ public sealed class UiThemeService
             : _customizedPalette;
 
         ApplyPalette(snapshot.Colors, snapshot.FontFamily, snapshot.CornerRadius);
+        _pluginOverrides = NormalizePluginColors(snapshot.PluginColors);
         CurrentTheme = snapshot.Theme;
         ThemeChanged?.Invoke(this, EventArgs.Empty);
         if (snapshot.Theme == UiTheme.Customized)
@@ -263,8 +362,8 @@ public sealed class UiThemeService
             ["subtle"] = colors["SurfaceBrush"],
             ["surface"] = colors["SurfaceBrush"],
             ["input"] = colors["InputBrush"],
-            ["border"] = colors["BorderBrush"],
-            ["strongBorder"] = colors["BorderBrush"],
+            ["border"] = colors["ControlBorderBrush"],
+            ["strongBorder"] = colors["ControlBorderBrush"],
             ["selection"] = colors["SelectionBrush"],
             ["selectionText"] = colors["SelectionTextBrush"],
             ["accent"] = colors["SelectionBrush"],
@@ -392,7 +491,7 @@ public sealed class UiThemeService
         var selectionText = GetRequiredSolidBrush(resources, "SelectionTextBrush");
         var surface = GetRequiredSolidBrush(resources, "SurfaceBrush");
         var input = GetRequiredSolidBrush(resources, "InputBrush");
-        var border = GetRequiredSolidBrush(resources, "BorderBrush");
+        var border = GetRequiredSolidBrush(resources, "ControlBorderBrush");
         var text = GetRequiredSolidBrush(resources, "TextBrush");
         var muted = GetRequiredSolidBrush(resources, "MutedTextBrush");
 
@@ -412,11 +511,16 @@ public sealed class UiThemeService
 
         SetAliases(resources, MutedAliases, muted);
 
+        resources["ChromeBrush"] = GetRequiredSolidBrush(resources, "CommandBarBrush");
+        resources["ChromeControlBrush"] = GetRequiredSolidBrush(resources, "CommandControlBrush");
+        resources["BorderBrush"] = border;
+
         SetAliases(resources, DockWorkspaceAliases, GetRequiredSolidBrush(resources, "WorkspaceBrush"));
         SetAliases(resources, DockAccentAliases, selection);
         SetAliases(resources, DockSurfaceAliases, surface);
-        SetAliases(resources, DockActiveSurfaceAliases, GetRequiredSolidBrush(resources, "ChromeControlBrush"));
-        SetAliases(resources, DockBorderAliases, border);
+        SetAliases(resources, DockHeaderAliases, GetRequiredSolidBrush(resources, "PanelHeaderBrush"));
+        SetAliases(resources, DockActiveSurfaceAliases, GetRequiredSolidBrush(resources, "PanelHeaderBrush"));
+        SetAliases(resources, DockBorderAliases, GetRequiredSolidBrush(resources, "WorkspaceDividerBrush"));
         SetAliases(resources, DockTextAliases, text);
         SetAliases(resources, DockMutedAliases, muted);
     }
@@ -473,11 +577,16 @@ public sealed class UiThemeService
     private static Dictionary<string, string> MigrateLegacyColors(IReadOnlyDictionary<string, string> stored)
     {
         var migrated = stored.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-        CopyLegacyColor(migrated, stored, "ChromeBrush", "ToolbarBrush", "MenuBrush");
-        CopyLegacyColor(migrated, stored, "ChromeControlBrush", "ToolbarButtonBrush");
+        CopyLegacyColor(migrated, stored, "MenuBarBrush", "ChromeBrush", "MenuBrush", "ToolbarBrush");
+        CopyLegacyColor(migrated, stored, "CommandBarBrush", "ChromeBrush", "ToolbarBrush", "MenuBrush");
+        CopyLegacyColor(migrated, stored, "PageTabBarBrush", "ChromeBrush", "ToolbarBrush", "MenuBrush");
+        CopyLegacyColor(migrated, stored, "PanelHeaderBrush", "ChromeBrush", "ToolbarBrush", "MenuBrush");
+        CopyLegacyColor(migrated, stored, "CommandControlBrush", "ChromeControlBrush", "ToolbarButtonBrush");
         CopyLegacyColor(migrated, stored, "InputBrush", "ToolbarInputBrush", "DialogInputBrush");
         CopyLegacyColor(migrated, stored, "SurfaceBrush", "SurfaceBrush", "DialogBackgroundBrush", "MenuPopupBrush");
-        CopyLegacyColor(migrated, stored, "BorderBrush", "BorderBrush", "StrongBorderBrush", "TreeGuideBrush");
+        CopyLegacyColor(migrated, stored, "ControlBorderBrush", "BorderBrush", "StrongBorderBrush", "TreeGuideBrush");
+        CopyLegacyColor(migrated, stored, "ContentSeparatorBrush", "BorderBrush", "StrongBorderBrush", "TreeGuideBrush");
+        CopyLegacyColor(migrated, stored, "WorkspaceDividerBrush", "BorderBrush", "StrongBorderBrush", "TreeGuideBrush");
         CopyLegacyColor(migrated, stored, "SelectionBrush", "HighlightBrush", "AccentBrush");
         CopyLegacyColor(migrated, stored, "SelectionTextBrush", "HighlightTextBrush");
         return migrated;
@@ -519,22 +628,25 @@ public sealed class UiThemeService
     }
 
     private Task PersistStateAsync(CancellationToken cancellationToken)
-        => PersistStateAsync(CurrentTheme, _customizedPalette, cancellationToken);
+        => PersistStateAsync(CurrentTheme, _customizedPalette, _pluginOverrides, cancellationToken);
 
     private async Task PersistStateAsync(
         UiTheme theme,
         ThemePalette? customizedPalette,
+        IReadOnlyDictionary<string, Dictionary<string, Dictionary<string, string>>> pluginColors,
         CancellationToken cancellationToken)
     {
         var settings = new UiSettings
         {
+            SchemaVersion = 2,
             Theme = theme.ToString(),
             CustomizedColors = customizedPalette?.Brushes.ToDictionary(
                 pair => pair.Key,
                 pair => pair.Value,
                 StringComparer.Ordinal),
             CustomizedFontFamily = customizedPalette?.FontFamily,
-            CustomizedCornerRadius = customizedPalette?.CornerRadius
+            CustomizedCornerRadius = customizedPalette?.CornerRadius,
+            PluginColors = CloneMutablePluginColors(pluginColors)
         };
 
         var directory = Path.GetDirectoryName(_settingsPath)!;
@@ -631,12 +743,184 @@ public sealed class UiThemeService
         }
     }
 
+    internal PluginThemePalette GetResolvedPluginPalette(string pluginId, string surfaceId)
+    {
+        var tab = _pluginThemes?.Tabs.FirstOrDefault(item =>
+            string.Equals(item.PluginId, pluginId, StringComparison.Ordinal));
+        var section = tab?.Sections.FirstOrDefault(item =>
+            string.Equals(item.SurfaceId, surfaceId, StringComparison.Ordinal));
+        if (section is null)
+            throw new ThemeValidationException($"Plug-in theme surface '{pluginId}/{surfaceId}' is not declared.");
+        return new PluginThemePalette(
+            pluginId,
+            surfaceId,
+            section.Colors.ToDictionary(
+                color => color.Id,
+                color => CurrentTheme == UiTheme.Customized
+                    ? TryGetPluginOverride(pluginId, surfaceId, color.Id) ?? ResolvePluginDefault(color)
+                    : ResolvePluginDefault(color),
+                StringComparer.Ordinal));
+    }
+
+    private PluginThemeColorDefinition RequirePluginColor(string pluginId, string surfaceId, string slotId)
+        => _pluginThemes?.RequireColor(pluginId, surfaceId, slotId)
+           ?? throw new ThemeValidationException("Plug-in themes have not been configured.");
+
+    private static string ResolvePluginDefault(PluginThemeColorDefinition definition)
+    {
+        if (definition.DefaultColor is { } explicitColor)
+        {
+            if (!TryNormalizeColor(explicitColor, out var normalized))
+                throw new ThemeContractException($"Plug-in theme default '{explicitColor}' is invalid.");
+            return normalized;
+        }
+
+        var key = definition.DefaultRole switch
+        {
+            PluginThemeRole.Background => "SurfaceBrush",
+            PluginThemeRole.Text => "TextBrush",
+            PluginThemeRole.MutedText => "MutedTextBrush",
+            PluginThemeRole.Surface => "SurfaceBrush",
+            PluginThemeRole.Input => "InputBrush",
+            PluginThemeRole.Border => "ControlBorderBrush",
+            PluginThemeRole.Accent => "SelectionBrush",
+            PluginThemeRole.AccentText => "SelectionTextBrush",
+            PluginThemeRole.Error => "ErrorBrush",
+            _ => throw new ThemeContractException($"Plug-in theme role '{definition.DefaultRole}' is unsupported.")
+        };
+        return ModernPalette.Brushes[key];
+    }
+
+    private void MigratePluginLegacyColors()
+    {
+        if (_pluginThemes is null || _legacyColors.Count == 0) return;
+        foreach (var tab in _pluginThemes.Tabs)
+        foreach (var section in tab.Sections)
+        foreach (var color in section.Colors)
+        {
+            if (TryGetPluginOverride(tab.PluginId, section.SurfaceId, color.Id) is not null) continue;
+            foreach (var legacyKey in color.LegacyKeys)
+            {
+                if (!_legacyColors.TryGetValue(legacyKey, out var legacyColor)) continue;
+                if (!TryNormalizeColor(legacyColor, out var normalized))
+                    throw new ThemeValidationException($"Stored legacy color '{legacyKey}' is invalid.");
+                GetOrCreateSurface(_pluginOverrides, tab.PluginId, section.SurfaceId)[color.Id] = normalized;
+                break;
+            }
+        }
+    }
+
+    private string? TryGetPluginOverride(string pluginId, string surfaceId, string slotId)
+        => _pluginOverrides.TryGetValue(pluginId, out var surfaces)
+           && surfaces.TryGetValue(surfaceId, out var colors)
+           && colors.TryGetValue(slotId, out var color)
+            ? color
+            : null;
+
+    private static Dictionary<string, string> GetOrCreateSurface(
+        Dictionary<string, Dictionary<string, Dictionary<string, string>>> colors,
+        string pluginId,
+        string surfaceId)
+    {
+        if (!colors.TryGetValue(pluginId, out var surfaces))
+        {
+            surfaces = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
+            colors.Add(pluginId, surfaces);
+        }
+        if (!surfaces.TryGetValue(surfaceId, out var surface))
+        {
+            surface = new Dictionary<string, string>(StringComparer.Ordinal);
+            surfaces.Add(surfaceId, surface);
+        }
+        return surface;
+    }
+
+    private static Dictionary<string, Dictionary<string, Dictionary<string, string>>> NormalizeStoredPluginColors(
+        Dictionary<string, Dictionary<string, Dictionary<string, string>>>? colors)
+        => colors is null
+            ? new Dictionary<string, Dictionary<string, Dictionary<string, string>>>(StringComparer.Ordinal)
+            : NormalizePluginColors(colors.ToDictionary(
+                plugin => plugin.Key,
+                plugin => (IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>)plugin.Value.ToDictionary(
+                    surface => surface.Key,
+                    surface => (IReadOnlyDictionary<string, string>)surface.Value,
+                    StringComparer.Ordinal),
+                StringComparer.Ordinal));
+
+    private static Dictionary<string, Dictionary<string, Dictionary<string, string>>> NormalizePluginColors(
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>> colors)
+    {
+        var result = new Dictionary<string, Dictionary<string, Dictionary<string, string>>>(StringComparer.Ordinal);
+        foreach (var (pluginId, surfaces) in colors)
+        {
+            if (string.IsNullOrWhiteSpace(pluginId))
+                throw new ThemeValidationException("Stored plug-in theme contains an empty plug-in identifier.");
+            foreach (var (surfaceId, slots) in surfaces)
+            {
+                if (string.IsNullOrWhiteSpace(surfaceId))
+                    throw new ThemeValidationException($"Stored plug-in theme '{pluginId}' contains an empty surface identifier.");
+                foreach (var (slotId, value) in slots)
+                {
+                    if (string.IsNullOrWhiteSpace(slotId) || !TryNormalizeColor(value, out var normalized))
+                        throw new ThemeValidationException($"Stored plug-in theme color '{pluginId}/{surfaceId}/{slotId}' is invalid.");
+                    GetOrCreateSurface(result, pluginId, surfaceId)[slotId] = normalized;
+                }
+            }
+        }
+        return result;
+    }
+
+    private static void ValidatePluginOverrides(
+        Dictionary<string, Dictionary<string, Dictionary<string, string>>> colors)
+        => _ = NormalizeStoredPluginColors(colors);
+
+    private Dictionary<string, Dictionary<string, Dictionary<string, string>>> CreateStoredPluginOverrides(
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>> activeColors)
+    {
+        var result = CloneMutablePluginColors(_pluginOverrides);
+        var normalized = NormalizePluginColors(activeColors);
+        foreach (var (pluginId, surfaces) in normalized)
+        {
+            result.Remove(pluginId);
+            foreach (var (surfaceId, slots) in surfaces)
+            foreach (var (slotId, color) in slots)
+            {
+                var definition = RequirePluginColor(pluginId, surfaceId, slotId);
+                if (string.Equals(color, ResolvePluginDefault(definition), StringComparison.OrdinalIgnoreCase)) continue;
+                GetOrCreateSurface(result, pluginId, surfaceId)[slotId] = color;
+            }
+        }
+        return result;
+    }
+
+    private static Dictionary<string, Dictionary<string, Dictionary<string, string>>> CloneMutablePluginColors(
+        IReadOnlyDictionary<string, Dictionary<string, Dictionary<string, string>>> colors)
+        => colors.ToDictionary(
+            plugin => plugin.Key,
+            plugin => plugin.Value.ToDictionary(
+                surface => surface.Key,
+                surface => new Dictionary<string, string>(surface.Value, StringComparer.Ordinal),
+                StringComparer.Ordinal),
+            StringComparer.Ordinal);
+
+    private static Dictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>> SnapshotPluginColors(
+        IReadOnlyDictionary<string, Dictionary<string, Dictionary<string, string>>> colors)
+        => colors.ToDictionary(
+            plugin => plugin.Key,
+            plugin => (IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>)plugin.Value.ToDictionary(
+                surface => surface.Key,
+                surface => (IReadOnlyDictionary<string, string>)new Dictionary<string, string>(surface.Value, StringComparer.Ordinal),
+                StringComparer.Ordinal),
+            StringComparer.Ordinal);
+
     private sealed class UiSettings
     {
+        public int SchemaVersion { get; init; } = 1;
         public string? Theme { get; init; }
         public Dictionary<string, string>? CustomizedColors { get; init; }
         public string? CustomizedFontFamily { get; init; }
         public double? CustomizedCornerRadius { get; init; }
+        public Dictionary<string, Dictionary<string, Dictionary<string, string>>>? PluginColors { get; init; }
 
 
         public Dictionary<string, string>? Colors { get; init; }
@@ -652,16 +936,19 @@ public sealed class UiThemeService
     private static readonly UiColorDefinition[] Definitions =
     [
         new("WindowBackgroundBrush", "Application background", "General"),
-        new("ChromeBrush", "Menu and formatting bars", "Bars"),
-        new("ChromeControlBrush", "Toolbar controls and icon buttons", "Bars"),
+        new("MenuBarBrush", "Top menu bar", "Bars"),
+        new("CommandBarBrush", "Ribbon and toolbar", "Bars"),
+        new("CommandControlBrush", "Ribbon and toolbar controls", "Bars"),
+        new("PageTabBarBrush", "Open page tabs", "Bars"),
         new("StatusBarBrush", "Bottom status bar", "Bars"),
+        new("PanelHeaderBrush", "Panel headers", "Bars"),
         new("SurfaceBrush", "Menus, dialogs and surfaces", "Surfaces"),
         new("InputBrush", "Input fields", "Surfaces"),
         new("WorkspaceBrush", "Background around the sheet", "Editor"),
         new("PageBrush", "A4 sheet", "Editor"),
-        new("PanelBrush", "Chapters and pages panel", "Navigator"),
-        new("PanelTextBrush", "Navigator text", "Navigator"),
-        new("BorderBrush", "All borders and dividers", "Structure"),
+        new("ControlBorderBrush", "Control outlines", "Structure"),
+        new("ContentSeparatorBrush", "Menu and content separators", "Structure"),
+        new("WorkspaceDividerBrush", "Workspace panel dividers", "Structure"),
         new("TextBrush", "Primary text", "Text"),
         new("MutedTextBrush", "Secondary and disabled text", "Text"),
         new("ChromeTextBrush", "Text on bars and toolbar controls", "Text"),
@@ -733,7 +1020,10 @@ public sealed class UiThemeService
     ["DockThemeAccentBrush", "DockTabActiveIndicatorBrush"];
 
     private static readonly string[] DockSurfaceAliases =
-    ["DockSurfacePanelBrush", "DockSurfaceHeaderBrush", "DockTabBackgroundBrush"];
+    ["DockSurfacePanelBrush", "DockTabBackgroundBrush"];
+
+    private static readonly string[] DockHeaderAliases =
+    ["DockSurfaceHeaderBrush"];
 
     private static readonly string[] DockActiveSurfaceAliases =
     ["DockSurfaceHeaderActiveBrush", "DockTabActiveBackgroundBrush"];
@@ -753,16 +1043,19 @@ public sealed class UiThemeService
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["WindowBackgroundBrush"] = "#F3F3F3",
-            ["ChromeBrush"] = "#FFFFFF",
-            ["ChromeControlBrush"] = "#F3F3F3",
+            ["MenuBarBrush"] = "#FFFFFF",
+            ["CommandBarBrush"] = "#FFFFFF",
+            ["CommandControlBrush"] = "#F3F3F3",
+            ["PageTabBarBrush"] = "#FFFFFF",
             ["StatusBarBrush"] = "#FFFFFF",
+            ["PanelHeaderBrush"] = "#FFFFFF",
             ["SurfaceBrush"] = "#FFFFFF",
             ["InputBrush"] = "#FFFFFF",
             ["WorkspaceBrush"] = "#E1E1E1",
             ["PageBrush"] = "#FFFFFF",
-            ["PanelBrush"] = "#FFFFFF",
-            ["PanelTextBrush"] = "#202020",
-            ["BorderBrush"] = "#D1D1D1",
+            ["ControlBorderBrush"] = "#D1D1D1",
+            ["ContentSeparatorBrush"] = "#D1D1D1",
+            ["WorkspaceDividerBrush"] = "#D1D1D1",
             ["TextBrush"] = "#202020",
             ["MutedTextBrush"] = "#666666",
             ["ChromeTextBrush"] = "#202020",

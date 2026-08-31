@@ -169,6 +169,17 @@ internal sealed class SdkContributionProviderAdapter(
                 (path, cancellationToken) => contribution.HandleAsync(context, path, cancellationToken),
                 contribution.Order));
 
+        public void AddAppearance(PluginAppearanceContribution contribution)
+            => registry.AddAppearance(new HostAppearanceContribution(
+                contribution.Id,
+                contribution.Title,
+                contribution.SurfaceKind,
+                contribution.SurfaceKind == PluginAppearanceSurfaceKind.Editor
+                    ? $"{pluginId}.{contribution.TargetId}"
+                    : contribution.TargetId,
+                contribution.Colors.IsDefault ? [] : contribution.Colors,
+                contribution.Order));
+
         private static Func<int, System.Text.Json.Nodes.JsonObject, System.Text.Json.Nodes.JsonObject>? CreateMigration(
             PluginContentContribution contribution)
             => contribution.Migrations.IsDefaultOrEmpty ? null : (version, payload) => ApplyMigrations(
