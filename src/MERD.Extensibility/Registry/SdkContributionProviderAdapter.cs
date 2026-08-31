@@ -195,20 +195,20 @@ internal sealed class SdkContributionProviderAdapter(
 
         private static PluginContentValue ToSdk(PluginBlock block)
             => new(block.Id, block.Data, block.AssetIds,
-                block.Fallback is null ? null : new PluginRecoveryPresentation(block.Fallback.Label, block.Fallback.PlainText),
+                block.RecoveryRepresentation is null ? null : new PluginRecoveryPresentation(block.RecoveryRepresentation.Label, block.RecoveryRepresentation.PlainText),
                 block.ExtensionData);
 
         private static PluginContentValue ToSdk(PluginInlineContent content)
             => new(Guid.Empty, content.Data, content.AssetIds,
-                content.Fallback is null ? null : new PluginRecoveryPresentation(content.Fallback.Label, content.Fallback.PlainText),
+                content.RecoveryRepresentation is null ? null : new PluginRecoveryPresentation(content.RecoveryRepresentation.Label, content.RecoveryRepresentation.PlainText),
                 content.ExtensionData);
 
         private static ExchangePluginContent? ToExchange(
             PluginContentValue? content, string pluginId, string typeId)
             => content is null ? null : new(
                 pluginId, typeId, 1, content.Data, content.AssetIds,
-                content.Fallback is null ? null : new ExchangePluginRecoveryRepresentation(
-                    content.Fallback.Label ?? "Plug-in content", content.Fallback.PlainText),
+                content.RecoveryRepresentation is null ? null : new ExchangePluginRecoveryRepresentation(
+                    content.RecoveryRepresentation.Label ?? "Plug-in content", content.RecoveryRepresentation.PlainText),
                 content.ExtensionData);
 
         private static PluginContentValue ToSdk(ExchangePluginContent content)
@@ -229,17 +229,17 @@ internal sealed class SdkContributionProviderAdapter(
             => PluginBlock.Create(
                 content.Id == Guid.Empty ? Guid.NewGuid() : content.Id,
                 pluginId, typeId, schemaVersion, content.Data, content.AssetIds,
-                ToDomainFallback(content.Fallback), content.ExtensionData);
+                ToDomainRecovery(content.RecoveryRepresentation), content.ExtensionData);
 
         private static PluginInlineContent ToDomainInline(
             string pluginId, string typeId, int schemaVersion, PluginContentValue content)
             => PluginInlineContent.Create(
                 pluginId, typeId, schemaVersion, content.Data, content.AssetIds,
-                ToDomainFallback(content.Fallback), content.ExtensionData);
+                ToDomainRecovery(content.RecoveryRepresentation), content.ExtensionData);
 
-        private static MERD.Domain.Blocks.PluginRecoveryRepresentation? ToDomainFallback(
-            PluginRecoveryPresentation? fallback)
-            => fallback is null ? null : MERD.Domain.Blocks.PluginRecoveryRepresentation.Create(
-                fallback.Label ?? "Plug-in content", fallback.PlainText);
+        private static MERD.Domain.Blocks.PluginRecoveryRepresentation? ToDomainRecovery(
+            PluginRecoveryPresentation? recovery)
+            => recovery is null ? null : MERD.Domain.Blocks.PluginRecoveryRepresentation.Create(
+                recovery.Label ?? "Plug-in content", recovery.PlainText);
     }
 }

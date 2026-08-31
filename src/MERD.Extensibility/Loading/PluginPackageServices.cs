@@ -29,20 +29,20 @@ internal static class PluginManifestReader
     }
 }
 
+internal sealed class PluginCacheCleanupException(string path, Exception innerException)
+    : IOException($"Could not clean the verified plug-in cache artifact '{path}'.", innerException);
+
 internal sealed class VerifiedPluginCache
 {
     private readonly string _root;
     private readonly IClock _clock;
-    private readonly Action<Exception, string>? _reportError;
-
     public VerifiedPluginCache(
         string root,
         IClock clock,
-        Action<Exception, string>? reportError)
+        Action<Exception, string>? _)
     {
         _root = Path.GetFullPath(root);
         _clock = clock;
-        _reportError = reportError;
     }
 
     public string Prepare(
@@ -107,29 +107,28 @@ internal sealed class VerifiedPluginCache
         }
         catch (Exception exception) when (PluginExceptionPolicy.IsRecoverable(exception))
         {
-            _reportError?.Invoke(exception, "scan the verified plug-in cache");
-            return;
+            throw new PluginCacheCleanupException(pluginCache, exception);
         }
 
-        foreach (var path in stale) TryDelete(path);
+        foreach (var path in stale) DeleteArtifact(path);
         var cutoff = _clock.UtcNow.UtcDateTime.AddDays(-1);
         try
         {
             foreach (var path in Directory.EnumerateDirectories(pluginCache, "*.tmp", SearchOption.TopDirectoryOnly))
-                if (Directory.GetLastWriteTimeUtc(path) < cutoff) TryDelete(path);
+                if (Directory.GetLastWriteTimeUtc(path) < cutoff) DeleteArtifact(path);
         }
         catch (Exception exception) when (PluginExceptionPolicy.IsRecoverable(exception))
         {
-            _reportError?.Invoke(exception, "scan temporary verified plug-in cache entries");
+            throw new PluginCacheCleanupException(pluginCache, exception);
         }
     }
 
-    private void TryDelete(string path)
+    private static void DeleteArtifact(string path)
     {
         try { Directory.Delete(path, recursive: true); }
         catch (Exception exception) when (PluginExceptionPolicy.IsRecoverable(exception))
         {
-            _reportError?.Invoke(exception, "clean the verified plug-in cache");
+            throw new PluginCacheCleanupException(path, exception);
         }
     }
 }

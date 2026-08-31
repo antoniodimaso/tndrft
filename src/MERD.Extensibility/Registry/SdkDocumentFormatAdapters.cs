@@ -142,7 +142,7 @@ internal static class ExchangeProjectConverter
         if (block.PluginContent is { } plugin)
             return PluginBlock.Create(block.Id == Guid.Empty ? Guid.NewGuid() : block.Id,
                 plugin.PluginId, plugin.TypeId, plugin.SchemaVersion, plugin.Payload,
-                plugin.AssetIds.IsDefault ? [] : plugin.AssetIds, ToDomainFallback(plugin.Fallback), plugin.ExtensionData);
+                plugin.AssetIds.IsDefault ? [] : plugin.AssetIds, ToDomainRecovery(plugin.Fallback), plugin.ExtensionData);
         if (block.Kind == ExchangeBlockKind.HorizontalRule)
             return HorizontalRuleBlock.Create();
         if (block.Kind == ExchangeBlockKind.List && block.List is { } list)
@@ -174,7 +174,7 @@ internal static class ExchangeProjectConverter
                 style.Bold, style.Italic, style.Underline, style.Strike),
             run.PluginContent is { } plugin
                 ? PluginInlineContent.Create(plugin.PluginId, plugin.TypeId, plugin.SchemaVersion,
-                    plugin.Payload, plugin.AssetIds, ToDomainFallback(plugin.Fallback), plugin.ExtensionData)
+                    plugin.Payload, plugin.AssetIds, ToDomainRecovery(plugin.Fallback), plugin.ExtensionData)
                 : null,
             (run.Marks.IsDefault ? [] : run.Marks).Select(mark => MERD.Kernel.PluginInlineMark.Create(
                 mark.Id == Guid.Empty ? Guid.NewGuid() : mark.Id,
@@ -198,7 +198,7 @@ internal static class ExchangeProjectConverter
         {
             PluginBlock plugin => new(block.Id, ExchangeBlockKind.Plugin,
                 PluginContent: new(plugin.PluginId, plugin.TypeId, plugin.SchemaVersion, plugin.Data,
-                    plugin.AssetIds, FromDomainFallback(plugin.Fallback), plugin.ExtensionData)),
+                    plugin.AssetIds, FromDomainRecovery(plugin.RecoveryRepresentation), plugin.ExtensionData)),
             ParagraphBlock paragraph => new(block.Id, ExchangeBlockKind.Paragraph,
                 Paragraph: new(paragraph.Role.ToString(), new(), paragraph.Runs.Select(FromDomainRun).ToImmutableArray())),
             ListBlock list => new(block.Id, ExchangeBlockKind.List,
@@ -214,7 +214,7 @@ internal static class ExchangeProjectConverter
             run.Style.Bold, run.Style.Italic, run.Style.Underline, run.Style.Strikethrough,
             run.Style.HighlightHex), run.PluginContent is { } plugin
             ? new(plugin.PluginId, plugin.TypeId, plugin.SchemaVersion, plugin.Data,
-                plugin.AssetIds, FromDomainFallback(plugin.Fallback), plugin.ExtensionData)
+                plugin.AssetIds, FromDomainRecovery(plugin.RecoveryRepresentation), plugin.ExtensionData)
             : null,
             run.Marks.Select(mark => new ExchangeInlineMark(
                 mark.Id, mark.PluginId, mark.TypeId, mark.SchemaVersion, mark.Payload)).ToImmutableArray());
@@ -222,14 +222,14 @@ internal static class ExchangeProjectConverter
     private static PluginDocumentState ToDomainState(ExchangePluginState state)
         => PluginDocumentState.Create(state.PluginId, state.TypeId, state.SchemaVersion, state.Payload, state.AssetIds, state.ExtensionData);
 
-    private static MERD.Domain.Blocks.PluginRecoveryRepresentation? ToDomainFallback(
-        ExchangePluginRecoveryRepresentation? fallback)
-        => fallback is null ? null : MERD.Domain.Blocks.PluginRecoveryRepresentation.Create(
-            fallback.Label, fallback.PlainText, fallback.PreviewAssetId, fallback.ExtensionData);
+    private static MERD.Domain.Blocks.PluginRecoveryRepresentation? ToDomainRecovery(
+        ExchangePluginRecoveryRepresentation? recovery)
+        => recovery is null ? null : MERD.Domain.Blocks.PluginRecoveryRepresentation.Create(
+            recovery.Label, recovery.PlainText, recovery.PreviewAssetId, recovery.ExtensionData);
 
-    private static ExchangePluginRecoveryRepresentation? FromDomainFallback(
-        MERD.Domain.Blocks.PluginRecoveryRepresentation? fallback)
-        => fallback is null ? null : new(fallback.Label, fallback.PlainText, fallback.PreviewAssetId, fallback.ExtensionData);
+    private static ExchangePluginRecoveryRepresentation? FromDomainRecovery(
+        MERD.Domain.Blocks.PluginRecoveryRepresentation? recovery)
+        => recovery is null ? null : new(recovery.Label, recovery.PlainText, recovery.PreviewAssetId, recovery.ExtensionData);
 
     private static ParagraphRole ParseRole(string role)
         => Enum.TryParse<ParagraphRole>(role, true, out var value) ? value : ParagraphRole.Normal;

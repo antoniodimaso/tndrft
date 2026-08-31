@@ -46,10 +46,10 @@ public sealed class MathPlugin : IPluginContributionProvider
             "antoniodim.merd.math.pdf", "formula",
             RenderBlock: content => new MERD.ImportExport.Contracts.PdfRenderFragment(
                 MERD.ImportExport.Contracts.PdfFragmentKind.Box,
-                content.Data["latex"]?.GetValue<string>() ?? content.Fallback?.PlainText ?? string.Empty),
+                content.Data["latex"]?.GetValue<string>() ?? content.RecoveryRepresentation?.PlainText ?? string.Empty),
             RenderInline: content => new MERD.ImportExport.Contracts.PdfRenderFragment(
                 MERD.ImportExport.Contracts.PdfFragmentKind.Text,
-                $"${content.Data["latex"]?.GetValue<string>() ?? content.Fallback?.PlainText ?? string.Empty}$")));
+                $"${content.Data["latex"]?.GetValue<string>() ?? content.RecoveryRepresentation?.PlainText ?? string.Empty}$")));
     }
 
     private static async ValueTask InsertFormulaAsync(PluginContext context, CancellationToken cancellationToken)
@@ -78,10 +78,10 @@ public sealed class MathPlugin : IPluginContributionProvider
         => PluginPayload.FromUtf8(JsonSerializer.SerializeToUtf8Bytes(value));
 
     private static string? RenderBlock(PluginContentValue content)
-        => $"$$\n{content.Data["latex"]?.GetValue<string>() ?? content.Fallback?.PlainText ?? string.Empty}\n$$";
+        => $"$$\n{content.Data["latex"]?.GetValue<string>() ?? content.RecoveryRepresentation?.PlainText ?? string.Empty}\n$$";
 
     private static string? RenderInline(PluginContentValue content)
-        => $"${content.Data["latex"]?.GetValue<string>() ?? content.Fallback?.PlainText ?? string.Empty}$";
+        => $"${content.Data["latex"]?.GetValue<string>() ?? content.RecoveryRepresentation?.PlainText ?? string.Empty}$";
 
     private static PluginContentValue? ParseBlock(string text)
         => new(Guid.Empty, Payload(new { latex = text.Trim() }), [], new PluginRecoveryPresentation("Math Formula", text.Trim()));

@@ -81,7 +81,7 @@ public sealed record PluginDocumentSnapshot(
     ImmutableArray<PluginDocumentStateSnapshot> States,
     ImmutableArray<PluginInlineAnnotationSnapshot> InlineAnnotations = default);
 
-/// <summary>Optional SDK 2.1 access to document metadata and one page at a time.</summary>
+/// <summary>Optional lazy access to document metadata and one page at a time.</summary>
 public interface IPluginLazyDocumentCapability
 {
     ValueTask<PluginDocumentOutline> GetOutlineAsync(CancellationToken cancellationToken = default);

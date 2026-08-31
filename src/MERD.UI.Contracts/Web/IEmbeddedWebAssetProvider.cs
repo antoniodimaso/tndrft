@@ -2,7 +2,9 @@ namespace MERD.UI.Contracts;
 
 public interface IEmbeddedWebAssetProvider
 {
-    Uri GetEditorUri(EditorPluginAssets plugins);
+    Task<Uri> GetEditorUriAsync(
+        EditorPluginAssets plugins,
+        CancellationToken cancellationToken = default);
 }
 
 public sealed record EditorPluginAssets(

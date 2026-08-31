@@ -56,7 +56,7 @@ internal static class MathContentAdapter
             attrs = new
             {
                 blockId = block.Id.ToString("D"),
-                latex = String(root, "latex") ?? block.Fallback?.PlainText ?? string.Empty,
+                latex = String(root, "latex") ?? block.RecoveryRepresentation?.PlainText ?? string.Empty,
                 displayMode = Boolean(root, "displayMode", true),
                 align = (String(root, "alignment") ?? "center").ToLowerInvariant(),
                 caption = String(root, "caption")
@@ -86,7 +86,7 @@ internal static class MathContentAdapter
     public static PluginPayload ToEditorInline(PluginContentValue content)
     {
         using var data = JsonDocument.Parse(content.Data.ToArray());
-        var latex = String(data.RootElement, "latex") ?? TrimFallback(content.Fallback?.PlainText);
+        var latex = String(data.RootElement, "latex") ?? TrimFallback(content.RecoveryRepresentation?.PlainText);
         return Payload(new { type = "inlineMath", attrs = new { latex } });
     }
 

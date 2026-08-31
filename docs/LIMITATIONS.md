@@ -6,8 +6,13 @@
 - The editor bridge transfers bounded snapshots rather than document operations. Asset data is chunked and converted to blob URLs in the web runtime.
 - The editor still transfers a complete changed page to the WebView. Navigation avoids that snapshot request for a clean page and reuses recent page payloads, but the first load of a page remains proportional to its content size.
 - Markdown and PDF cannot represent every MERD or plug-in feature. MERD reports known losses before export.
-- Automated tests exercise the bridge components, but full WebView lifecycle testing remains platform-dependent.
+- Automated tests exercise the bridge components. Full WebView lifecycle and pointer-gesture testing
+  remains platform-dependent and must run in an environment that permits native WebView interaction.
+- SDK 3.0 intentionally removes source and binary compatibility shims for SDK 2.x. Existing plug-ins must
+  be rebuilt against the new contracts; persisted plug-in IDs, payloads, and assets remain unchanged.
 
 These constraints are compatibility and scope decisions for the current 0.x
 format. Changes to persistence or plug-in isolation require an explicit
-migration and compatibility plan.
+migration and compatibility plan. Invalid required configuration, theme resources,
+editor envelopes, or package records now fail with typed diagnostics rather than
+silently selecting a fallback.

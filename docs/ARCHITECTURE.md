@@ -7,8 +7,9 @@ MERD separates document rules from desktop and web technologies. The compiled pr
 - `MERD.Application` coordinates sessions, document operations, recovery, and conversion contracts.
 - `MERD.Presentation` contains workspace state and commands without Avalonia controls.
 - `MERD.Infrastructure` implements `.merd` storage, recovery files, clocks, paths, and diagnostics.
-- `MERD.Plugin.SDK` defines the host-independent plug-in API.
-- `MERD.Extensibility.Contracts` exposes stable host contracts without depending on the plug-in loader.
+- `MERD.Plugin.SDK` defines the host-independent plug-in API (SDK 3.0).
+- `MERD.Extensibility.Contracts` exposes stable host contracts (`IPluginCatalog`, `IWorkspaceNavigator`,
+  `IEditorHost`, `IEditorPluginChannel`, and `IFileDropRouter`) without depending on the plug-in loader.
 - `MERD.Extensibility` verifies, loads, and projects plug-in content through host-owned capabilities.
 - `MERD.Avalonia` composes the desktop host and owns platform interaction.
 - `MERD.Editor.Contracts` defines the versioned editor protocol.
@@ -52,9 +53,24 @@ mapping version, while project assets already transferred to the current WebView
 are reused by content hash. Both caches are invalidated when their dependencies
 change or the WebView is recreated.
 
-## Plug-ins
+## Product identity and plug-ins
 
-Plug-ins register declared capabilities through the SDK. SDK 2.0 uses the same immutable
+`ProductIdentity` is the immutable product-name, URL, icon, and asset contract. It is configured once at
+the desktop composition root; domain, application, persistence, and plug-ins consume semantic values and
+never derive behavior from the `MERD` assembly or display name. `MERD.*` assembly and namespace names,
+persisted plug-in IDs, protocol identifiers, and file extensions remain external compatibility boundaries.
+
+Plug-ins register declared capabilities through SDK 3.0. The host validates the manifest and SDK major
+version before loading; SDK 2.x packages are rejected with a typed incompatibility diagnostic and no
+compatibility shim. Each package owns its implementation, UI, protocol, state, and assets and can be
+packaged independently of the host.
+
+The host exposes generic capabilities only. A failed plug-in is isolated at its boundary and represented by
+the explicit `PluginRecoveryRepresentation` quarantine/export contract; no plug-in-specific fallback path
+is selected by the host. SDK validators receive typed values and must be pure, deterministic, bounded, and
+UI-independent. External packages are copied, verified, and loaded from a fingerprint-addressed cache.
+
+SDK 3.0 uses the same immutable
 `PluginValidationResult` contract for document state, block, inline, and host-adapted content;
 validators receive typed SDK values and must be pure, deterministic, bounded, and UI-independent.
 External packages are disabled until their fingerprint is trusted; packages are copied, verified,
@@ -62,10 +78,9 @@ and loaded from a fingerprint-addressed cache. Plug-ins run in process and are f
 This is a documented security boundary, not a sandbox.
 
 When a registered plug-in rejects persisted state or content, the host removes it from the active
-document projection. Blocks and inline content become fallback text, while the complete typed
-payload, asset bindings, fallback, extension data, scope, and content identity are retained once in
-the document quarantine. Content owned by an unavailable plug-in remains opaque and active because
-unavailability is not a validation failure.
+document projection and records the complete typed payload, asset bindings, recovery representation,
+extension data, scope, and content identity once in document quarantine. Content owned by an unavailable
+plug-in remains opaque and active because unavailability is not a validation failure.
 
 ## Operations and diagnostics
 
@@ -88,5 +103,5 @@ Repository cleanup is enforced as part of the architecture suite: production bui
 MERD 0.10 accepts canonical v11 ZIP packages for reading and v12 containers
 for reading and writing. v10 packages are rejected explicitly and require the
 external migration tool used by the previous release. The public plugin API
-does not expose either container; SDK 2.1 only adds the optional lazy document
-capability described in `docs/PLUGIN_SDK_2_1.md`.
+does not expose either container. SDK 3.0 is the current contract; migration
+from SDK 2.1 is described in `docs/PLUGIN_SDK_3_0_MIGRATION.md`.

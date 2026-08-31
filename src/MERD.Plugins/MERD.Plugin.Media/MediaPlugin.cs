@@ -39,7 +39,7 @@ public sealed class CanvasPlugin : IPluginContributionProvider
             Validate: MediaContentValidator.ValidateCanvas));
         registry.AddMarkdownProjection(new PluginMarkdownProjectionContribution(
             "antoniodim.merd.media.canvas.markdown", "canvas",
-            RenderBlock: content => content.Fallback?.PlainText
+            RenderBlock: content => content.RecoveryRepresentation?.PlainText
                 ?? "[Drawing cannot be represented in Markdown]"));
         registry.AddPdfProjection(new PluginPdfProjectionContribution(
             "antoniodim.merd.media.image.pdf", "image",

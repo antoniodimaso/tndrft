@@ -55,7 +55,7 @@ internal static class CodeContentAdapter
     {
         using var data = JsonDocument.Parse(block.Data.ToArray());
         var root = data.RootElement;
-        var text = String(root, "text") ?? block.Fallback?.PlainText ?? string.Empty;
+        var text = String(root, "text") ?? block.RecoveryRepresentation?.PlainText ?? string.Empty;
         var style = root.TryGetProperty("style", out var value) ? value : default;
         return Payload(new
         {

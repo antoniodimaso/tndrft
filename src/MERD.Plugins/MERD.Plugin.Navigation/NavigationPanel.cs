@@ -12,7 +12,6 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Styling;
 using Avalonia.Threading;
-using Avalonia.VisualTree;
 using MERD.Plugin.SDK;
 using MERD.Plugin.UI.Contracts;
 
@@ -24,8 +23,6 @@ internal sealed class NavigationPanel :
 {
     private const string ExpandedNodesSettingPrefix = "ui.expanded-nodes.v1.";
     private const string DragDataPrefix = "merd.navigation.node:";
-    private static readonly IBrush DropHighlightBrush =
-        new SolidColorBrush(Color.FromArgb(36, 30, 144, 255));
     private readonly PluginContext _context;
     private readonly TreeView _tree = new();
     private readonly ObservableCollection<NavigationItem> _roots = [];
@@ -120,9 +117,9 @@ internal sealed class NavigationPanel :
                 var container = new Border
                 {
                     Child = row,
-                    Tag = item,
-                    BorderBrush = Brushes.DodgerBlue
+                    Tag = item
                 };
+                SemanticTheme.BindBrush(container, Border.BorderBrushProperty, "SelectionBrush");
                 if (item is not null)
                 {
                     container.ContextMenu = CreateContextMenu(item);
@@ -168,19 +165,12 @@ internal sealed class NavigationPanel :
     {
         var point = e.GetCurrentPoint(_tree);
         if (!point.Properties.IsLeftButtonPressed && !point.Properties.IsRightButtonPressed) return;
-        if (FindTreeViewItem(e.Source as Visual) is null) ClearSelection();
+        if (!IsNavigationItemSource(e.Source)) ClearSelection();
     }
 
-    private static TreeViewItem? FindTreeViewItem(Visual? visual)
-    {
-        while (visual is not null)
-        {
-            if (visual is TreeViewItem item) return item;
-            visual = visual.GetVisualParent();
-        }
-
-        return null;
-    }
+    private static bool IsNavigationItemSource(object? source)
+        => source is Control { DataContext: NavigationItem }
+            or Border { Tag: NavigationItem };
 
     private async void OnItemPointerPressed(object? sender, PointerPressedEventArgs e)
     {
@@ -253,7 +243,7 @@ internal sealed class NavigationPanel :
 
     private void OnRootDragOver(object? sender, DragEventArgs e)
     {
-        if (FindTreeViewItem(e.Source as Visual) is not null) return;
+        if (IsNavigationItemSource(e.Source)) return;
         if (!TryGetDraggedNode(e, out _))
         {
             e.DragEffects = DragDropEffects.None;
@@ -267,7 +257,7 @@ internal sealed class NavigationPanel :
 
     private async void OnRootDrop(object? sender, DragEventArgs e)
     {
-        if (FindTreeViewItem(e.Source as Visual) is not null) return;
+        if (IsNavigationItemSource(e.Source)) return;
         if (!TryGetDraggedNode(e, out var source))
         {
             e.DragEffects = DragDropEffects.None;
@@ -345,8 +335,8 @@ internal sealed class NavigationPanel :
         ClearDropVisual();
         _dropTarget = target;
         target.Background = placement == PluginDocumentNodeMovePlacement.Inside
-            ? DropHighlightBrush
-            : Brushes.Transparent;
+            ? SemanticTheme.RequireBrush(this, "DropTargetHighlightBrush")
+            : SemanticTheme.RequireBrush(this, "TransparentBrush");
         target.BorderThickness = placement switch
         {
             PluginDocumentNodeMovePlacement.Before => new Thickness(0, 2, 0, 0),
@@ -358,7 +348,7 @@ internal sealed class NavigationPanel :
     private void ClearDropVisual()
     {
         if (_dropTarget is null) return;
-        _dropTarget.Background = Brushes.Transparent;
+        _dropTarget.Background = SemanticTheme.RequireBrush(this, "TransparentBrush");
         _dropTarget.BorderThickness = new Thickness(0);
         _dropTarget = null;
     }

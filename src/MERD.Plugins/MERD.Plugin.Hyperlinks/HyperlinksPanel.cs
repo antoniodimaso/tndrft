@@ -119,15 +119,17 @@ internal sealed class HyperlinksPanel :
 
     private static Button LinkButton(string text, string tooltip)
     {
+        var label = new TextBlock { Text = text };
+        SemanticTheme.BindBrush(label, TextBlock.ForegroundProperty, "SelectionBrush");
         var button = new Button
         {
-            Content = new TextBlock { Text = text, Foreground = Brushes.DodgerBlue },
+            Content = label,
             Padding = new Thickness(3, 0),
             MinHeight = 20,
-            Background = Brushes.Transparent,
-            BorderBrush = Brushes.Transparent,
             BorderThickness = new Thickness(0)
         };
+        SemanticTheme.BindBrush(button, Button.BackgroundProperty, "TransparentBrush");
+        SemanticTheme.BindBrush(button, Button.BorderBrushProperty, "TransparentBrush");
         ToolTip.SetTip(button, tooltip);
         return button;
     }

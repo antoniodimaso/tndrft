@@ -36,15 +36,15 @@ public sealed class DictionaryPlugin :
             PluginId + ".markdown", "definition",
             RenderBlock: content =>
             {
-                var term = content.Data["term"]?.GetValue<string>() ?? content.Fallback?.Label ?? "Definition";
-                var text = content.Fallback?.PlainText ?? string.Empty;
+                var term = content.Data["term"]?.GetValue<string>() ?? content.RecoveryRepresentation?.Label ?? "Definition";
+                var text = content.RecoveryRepresentation?.PlainText ?? string.Empty;
                 return $"> **{term}**\n" + string.Join("\n", text.Split('\n').Select(line => $"> {line}"));
             }));
         registry.AddPdfProjection(new PluginPdfProjectionContribution(
             PluginId + ".pdf", "definition",
             RenderBlock: content => new MERD.ImportExport.Contracts.PdfRenderFragment(
                 MERD.ImportExport.Contracts.PdfFragmentKind.Box,
-                $"{content.Data["term"]?.GetValue<string>() ?? content.Fallback?.Label ?? "Definition"}\n{content.Fallback?.PlainText ?? string.Empty}",
+                $"{content.Data["term"]?.GetValue<string>() ?? content.RecoveryRepresentation?.Label ?? "Definition"}\n{content.RecoveryRepresentation?.PlainText ?? string.Empty}",
                 Emphasized: true)));
     }
 

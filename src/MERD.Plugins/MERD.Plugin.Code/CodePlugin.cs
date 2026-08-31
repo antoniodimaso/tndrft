@@ -35,7 +35,7 @@ public sealed class CodePlugin : IPluginContributionProvider
             Validate: CodeContentAdapter.Validate));
         registry.AddMarkdownProjection(new PluginMarkdownProjectionContribution(
             "antoniodim.merd.code.markdown", "code",
-            RenderBlock: content => $"```\n{content.Data["text"]?.GetValue<string>() ?? content.Fallback?.PlainText ?? string.Empty}\n```",
+            RenderBlock: content => $"```\n{content.Data["text"]?.GetValue<string>() ?? content.RecoveryRepresentation?.PlainText ?? string.Empty}\n```",
             ParseBlock: text => new PluginContentValue(
                 Guid.Empty,
                 PluginPayload.FromJsonObject(new System.Text.Json.Nodes.JsonObject { ["text"] = text }),
@@ -44,6 +44,6 @@ public sealed class CodePlugin : IPluginContributionProvider
             "antoniodim.merd.code.pdf", "code",
             RenderBlock: content => new MERD.ImportExport.Contracts.PdfRenderFragment(
                 MERD.ImportExport.Contracts.PdfFragmentKind.Box,
-                content.Data["text"]?.GetValue<string>() ?? content.Fallback?.PlainText ?? string.Empty)));
+                content.Data["text"]?.GetValue<string>() ?? content.RecoveryRepresentation?.PlainText ?? string.Empty)));
     }
 }

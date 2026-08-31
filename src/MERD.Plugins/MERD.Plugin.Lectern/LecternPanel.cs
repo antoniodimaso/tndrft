@@ -62,10 +62,10 @@ internal sealed class LecternPanel :
         {
             Padding = new Thickness(6, 2),
             MinHeight = 22,
-            BorderBrush = Brushes.LightGray,
             BorderThickness = new Thickness(0, 0, 0, 1),
             Child = _status
         };
+        SemanticTheme.BindBrush(header, Border.BorderBrushProperty, "BorderBrush");
 
         var layout = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
         layout.Children.Add(header);
@@ -261,7 +261,7 @@ internal sealed class LecternPanel :
         }
         catch
         {
-            TryDeleteDirectory(directory);
+            DeleteDirectoryArtifact(directory);
             throw;
         }
     }
@@ -555,7 +555,7 @@ internal sealed class LecternPanel :
         }
     }
 
-    private static void TryDeleteDirectory(string path)
+    private static void DeleteDirectoryArtifact(string path)
     {
         try
         {
@@ -579,7 +579,7 @@ internal sealed class LecternPanel :
         _context.Documents.Changed -= OnDocumentChanged;
         _viewerReady.TrySetCanceled();
         _loadGate.Dispose();
-        if (_bundleDirectory is not null) TryDeleteDirectory(_bundleDirectory);
+        if (_bundleDirectory is not null) DeleteDirectoryArtifact(_bundleDirectory);
     }
 
     private static TaskCompletionSource<bool> CreateViewerReadySource()

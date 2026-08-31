@@ -46,7 +46,8 @@ for (const directory of (await readdir(sourceRoot, { withFileTypes: true })).fil
   const manifestPath = join(packageRoot, 'plugin.json')
   try {
     if (!(await stat(manifestPath)).isFile()) continue
-  } catch {
+  } catch (error) {
+    if (error?.code !== 'ENOENT') throw error
     continue
   }
 
@@ -76,7 +77,9 @@ for (const directory of (await readdir(sourceRoot, { withFileTypes: true })).fil
       const symbols = join(buildRoot, dependency.name.replace(/\.dll$/i, '.pdb'))
       try {
         if ((await stat(symbols)).isFile()) await copyFile(symbols, join(destination, dependency.name.replace(/\.dll$/i, '.pdb')))
-      } catch {}
+      } catch (error) {
+        if (error?.code !== 'ENOENT') throw error
+      }
     }
   }
 
@@ -85,7 +88,9 @@ for (const directory of (await readdir(sourceRoot, { withFileTypes: true })).fil
     const optionalPath = join(buildRoot, assemblyName.replace(/\.dll$/i, extension))
     try {
       if ((await stat(optionalPath)).isFile()) await copyFile(optionalPath, join(destination, optionalPath.split(/[\\/]/).pop()))
-    } catch {}
+    } catch (error) {
+      if (error?.code !== 'ENOENT') throw error
+    }
   }
 
   const bundlePath = join(packageRoot, 'bundle')
@@ -102,14 +107,18 @@ for (const directory of (await readdir(sourceRoot, { withFileTypes: true })).fil
         await cp(editorPath, join(destination, 'editor'), { recursive: true })
       }
     }
-  } catch {}
+  } catch (error) {
+    if (error?.code !== 'ENOENT') throw error
+  }
 
   const iconDirectory = join(packageRoot, 'Assets')
   try {
     if ((await stat(iconDirectory)).isDirectory()) {
       await cp(iconDirectory, join(destination, 'Assets'), { recursive: true })
     }
-  } catch {}
+  } catch (error) {
+    if (error?.code !== 'ENOENT') throw error
+  }
 
   for (const resourceDirectory of ['LatoFont']) {
     const resourcePath = join(buildRoot, resourceDirectory)
@@ -117,6 +126,8 @@ for (const directory of (await readdir(sourceRoot, { withFileTypes: true })).fil
       if ((await stat(resourcePath)).isDirectory()) {
         await cp(resourcePath, join(destination, resourceDirectory), { recursive: true })
       }
-    } catch {}
+    } catch (error) {
+      if (error?.code !== 'ENOENT') throw error
+    }
   }
 }

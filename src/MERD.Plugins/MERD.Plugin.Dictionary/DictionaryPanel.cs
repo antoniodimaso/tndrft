@@ -20,11 +20,7 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
     private readonly StackPanel _groups = new() { Margin = new Thickness(8, 6), Spacing = 1 };
     private readonly TextBlock _empty = new() { Margin = new Thickness(12), TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _term = new() { FontSize = 17, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
-    private readonly TextBlock _source = new()
-    {
-        TextWrapping = TextWrapping.Wrap,
-        Foreground = Brushes.DodgerBlue
-    };
+    private readonly TextBlock _source = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _definition = new() { TextWrapping = TextWrapping.Wrap };
     private readonly Button _sourceButton = new();
     private readonly ObservableCollection<DictionaryEntryItem> _items = [];
@@ -49,13 +45,10 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
 
     private Grid BuildView()
     {
-        var borderBrush = this.FindResource("BorderBrush") is IBrush brush
-            ? brush
-            : Brushes.LightGray;
+        SemanticTheme.BindBrush(_source, TextBlock.ForegroundProperty, "SelectionBrush");
         var header = new Border
         {
             Padding = new Thickness(8),
-            BorderBrush = borderBrush,
             BorderThickness = new Thickness(0, 0, 0, 1),
             Child = new Grid
             {
@@ -76,6 +69,7 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
                 }
             }
         };
+        SemanticTheme.BindBrush(header, Border.BorderBrushProperty, "BorderBrush");
         Grid.SetColumn(_summary, 1);
         Grid.SetRow(_search, 1);
 
@@ -86,7 +80,6 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
         var detail = new Border
         {
             Padding = new Thickness(12, 10),
-            BorderBrush = borderBrush,
             BorderThickness = new Thickness(0, 1, 0, 0),
             Child = new StackPanel
             {
@@ -99,10 +92,11 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
                 }
             }
         };
+        SemanticTheme.BindBrush(detail, Border.BorderBrushProperty, "BorderBrush");
         _sourceButton.HorizontalAlignment = HorizontalAlignment.Left;
         _sourceButton.Padding = new Thickness(0);
-        _sourceButton.Background = Brushes.Transparent;
-        _sourceButton.BorderBrush = Brushes.Transparent;
+        SemanticTheme.BindBrush(_sourceButton, Button.BackgroundProperty, "TransparentBrush");
+        SemanticTheme.BindBrush(_sourceButton, Button.BorderBrushProperty, "TransparentBrush");
         _sourceButton.Content = _source;
         _sourceButton.Click += OnSourceClick;
 
@@ -191,12 +185,12 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
             {
                 Tag = section,
                 Content = headerRow,
-                Background = Brushes.Transparent,
-                BorderBrush = Brushes.Transparent,
                 BorderThickness = new Thickness(0),
                 Padding = new Thickness(0, 3),
                 HorizontalContentAlignment = HorizontalAlignment.Stretch
             };
+            SemanticTheme.BindBrush(header, Button.BackgroundProperty, "TransparentBrush");
+            SemanticTheme.BindBrush(header, Button.BorderBrushProperty, "TransparentBrush");
             header.Click += OnGroupClick;
 
             foreach (var item in group)
@@ -209,12 +203,12 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
                         Text = item.Term,
                         TextTrimming = TextTrimming.CharacterEllipsis
                     },
-                    Background = Brushes.Transparent,
-                    BorderBrush = Brushes.Transparent,
                     BorderThickness = new Thickness(0),
                     Padding = new Thickness(0, 3),
                     HorizontalContentAlignment = HorizontalAlignment.Stretch
                 };
+                SemanticTheme.BindBrush(entryButton, Button.BackgroundProperty, "TransparentBrush");
+                SemanticTheme.BindBrush(entryButton, Button.BorderBrushProperty, "TransparentBrush");
                 entryButton.Click += OnEntryClick;
                 entriesPanel.Children.Add(entryButton);
             }

@@ -24,7 +24,7 @@ internal static class DictionaryDefinitionMapping
             ["attrs"] = new JsonObject
             {
                 ["blockId"] = content.Id == Guid.Empty ? Guid.NewGuid().ToString("D") : content.Id.ToString("D"),
-                ["term"] = content.Data["term"]?.GetValue<string>() ?? content.Fallback?.Label ?? "Definition"
+                ["term"] = content.Data["term"]?.GetValue<string>() ?? content.RecoveryRepresentation?.Label ?? "Definition"
             },
             ["content"] = editorBlocks
         });

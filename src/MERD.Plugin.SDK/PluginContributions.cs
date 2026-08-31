@@ -116,7 +116,7 @@ public sealed record PluginContentValue(
     Guid Id,
     PluginPayload Data,
     ImmutableArray<Guid> AssetIds,
-    PluginRecoveryPresentation? Fallback = null,
+    PluginRecoveryPresentation? RecoveryRepresentation = null,
     PluginPayload? ExtensionData = null);
 
 public readonly record struct PluginValidationResult

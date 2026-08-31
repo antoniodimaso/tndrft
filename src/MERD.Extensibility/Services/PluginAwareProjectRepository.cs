@@ -126,13 +126,13 @@ public sealed class PluginAwareProjectRepository(
         AddQuarantine(
             quarantine, PluginQuarantineScope.Block, block.Id,
             block.PluginId, block.TypeId, block.SchemaVersion, block.Data,
-            block.AssetIds, block.Fallback, block.ExtensionData, reason);
+            block.AssetIds, block.RecoveryRepresentation, block.ExtensionData, reason);
         Report(errors, reason, $"validate plug-in block '{block.PluginId}:{block.TypeId}'");
         return ParagraphBlock.Create(
             block.Id,
             ParagraphRole.Normal,
             ParagraphStyle.Default,
-            [InlineRun.FromText(FallbackText(block.PluginId, block.TypeId, block.Fallback))]);
+            [InlineRun.FromText(RecoveryText(block.PluginId, block.TypeId, block.RecoveryRepresentation))]);
     }
 
     private static ImmutableArray<InlineRun> QuarantineRuns(
@@ -165,9 +165,9 @@ public sealed class PluginAwareProjectRepository(
         AddQuarantine(
             quarantine, PluginQuarantineScope.Inline, run.Id,
             content.PluginId, content.TypeId, content.SchemaVersion, content.Data,
-            content.AssetIds, content.Fallback, content.ExtensionData, reason);
+            content.AssetIds, content.RecoveryRepresentation, content.ExtensionData, reason);
         Report(errors, reason, $"validate plug-in inline content '{content.PluginId}:{content.TypeId}'");
-        return run.AsText(FallbackText(content.PluginId, content.TypeId, content.Fallback));
+        return run.AsText(RecoveryText(content.PluginId, content.TypeId, content.RecoveryRepresentation));
     }
 
     private static string? Validate(
@@ -197,14 +197,14 @@ public sealed class PluginAwareProjectRepository(
             ? reason
             : reason[..MaxQuarantineReasonLength];
 
-    private static string FallbackText(
+    private static string RecoveryText(
         string pluginId,
         string typeId,
-        MERD.Domain.Blocks.PluginRecoveryRepresentation? fallback)
-        => !string.IsNullOrWhiteSpace(fallback?.PlainText)
-            ? fallback.PlainText
-            : !string.IsNullOrWhiteSpace(fallback?.Label)
-                ? fallback.Label
+        MERD.Domain.Blocks.PluginRecoveryRepresentation? recovery)
+        => !string.IsNullOrWhiteSpace(recovery?.PlainText)
+            ? recovery.PlainText
+            : !string.IsNullOrWhiteSpace(recovery?.Label)
+                ? recovery.Label
                 : $"[{pluginId}:{typeId}]";
 
     private static void Report(IErrorHandler? errors, string reason, string operation)
@@ -219,13 +219,13 @@ public sealed class PluginAwareProjectRepository(
         int schemaVersion,
         PluginPayload data,
         ImmutableArray<Guid> assetIds,
-        MERD.Domain.Blocks.PluginRecoveryRepresentation? fallback,
+        MERD.Domain.Blocks.PluginRecoveryRepresentation? recoveryRepresentation,
         PluginPayload? extensionData,
         string reason)
     {
         quarantine.Add(PluginQuarantineEntry.Create(
             Guid.NewGuid(), scope, contentId, pluginId, typeId, schemaVersion,
-            reason, data, assetIds, fallback, extensionData));
+            reason, data, assetIds, recoveryRepresentation, extensionData));
     }
 }
 
@@ -360,7 +360,7 @@ public static class PluginContentMigration
             PluginAwareProjectRepository.AddQuarantine(
                 quarantine, PluginQuarantineScope.Block, block.Id,
                 block.PluginId, block.TypeId, block.SchemaVersion, block.Data,
-                block.AssetIds, block.Fallback, block.ExtensionData, exception.Message);
+                block.AssetIds, block.RecoveryRepresentation, block.ExtensionData, exception.Message);
             reportError?.Invoke(exception, $"migrate plug-in block '{block.PluginId}:{block.TypeId}' from schema {block.SchemaVersion}");
             return block;
         }
@@ -388,7 +388,7 @@ public static class PluginContentMigration
             PluginAwareProjectRepository.AddQuarantine(
                 quarantine, PluginQuarantineScope.Inline, contentId,
                 content.PluginId, content.TypeId, content.SchemaVersion, content.Data,
-                content.AssetIds, content.Fallback, content.ExtensionData, exception.Message);
+                content.AssetIds, content.RecoveryRepresentation, content.ExtensionData, exception.Message);
             reportError?.Invoke(exception, $"migrate plug-in inline content '{content.PluginId}:{content.TypeId}' from schema {content.SchemaVersion}");
             return content;
         }
