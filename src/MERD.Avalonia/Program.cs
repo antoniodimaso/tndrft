@@ -1,4 +1,5 @@
 using Avalonia;
+using MERD.Application.Abstractions;
 using MERD.Avalonia.Services;
 using MERD.Infrastructure.Platform;
 
@@ -9,11 +10,13 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        var fatalErrors = new FatalExceptionReporter(
+            new FileDiagnosticLog(new AppPaths(), DiagnosticLogPaths.ApplicationVersion));
         AppDomain.CurrentDomain.UnhandledException += (_, eventArgs)
-            => WriteFatalLog("Unhandled AppDomain exception", eventArgs.ExceptionObject);
+            => fatalErrors.Write("unhandled application-domain exception", NormalizeException(eventArgs.ExceptionObject));
         TaskScheduler.UnobservedTaskException += (_, eventArgs) =>
         {
-            WriteFatalLog("Unobserved task exception", eventArgs.Exception);
+            fatalErrors.Write("unobserved task exception", eventArgs.Exception);
             eventArgs.SetObserved();
         };
 
@@ -23,7 +26,7 @@ internal static class Program
         }
         catch (Exception exception)
         {
-            WriteFatalLog("MERD terminated unexpectedly", exception);
+            fatalErrors.Write("desktop application terminated unexpectedly", exception);
             throw;
         }
     }
@@ -34,11 +37,30 @@ internal static class Program
             .WithInterFont()
             .LogToTrace();
 
-    private static void WriteFatalLog(string context, object? error)
-    {
-        var exception = error as Exception
+    private static Exception NormalizeException(object? error)
+        => error as Exception
             ?? new InvalidOperationException(error?.ToString() ?? "No exception object was supplied.");
-        new FileDiagnosticLog(new AppPaths(), DiagnosticLogPaths.ApplicationVersion)
-            .Write(exception, context);
+}
+
+internal sealed class FatalExceptionReporter(IDiagnosticLog diagnosticLog)
+{
+    private readonly Lock _gate = new();
+    private readonly HashSet<Exception> _reported = new(ReferenceEqualityComparer.Instance);
+
+    public void Write(string operation, Exception exception)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(operation);
+        ArgumentNullException.ThrowIfNull(exception);
+
+        lock (_gate)
+        {
+            if (_reported.Contains(exception))
+            {
+                return;
+            }
+
+            diagnosticLog.Write(exception, operation);
+            _reported.Add(exception);
+        }
     }
 }

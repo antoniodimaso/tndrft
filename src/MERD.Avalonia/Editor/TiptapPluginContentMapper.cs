@@ -100,7 +100,7 @@ internal sealed class TiptapPluginContentMapper
                 ["schemaVersion"] = block.SchemaVersion,
                 ["data"] = block.Data.DeepClone(),
                 ["assetIds"] = ToGuidArray(block.AssetIds),
-                ["fallback"] = ToFallback(block.Fallback),
+                ["fallback"] = ToFallback(block.RecoveryRepresentation),
                 ["extensionData"] = ToExtensionData(block.ExtensionData),
                 ["available"] = registered is not null
                     && IsSupportedSchema(block.SchemaVersion, registered.Contribution.MinimumReadableSchemaVersion, registered.Contribution.CurrentSchemaVersion)
@@ -154,7 +154,7 @@ internal sealed class TiptapPluginContentMapper
                     PluginPayload.FromJsonObject(
                         MergeOpaqueData(original.Data.ToJsonObject(), block.Data.ToJsonObject())),
                     original.AssetIds.Concat(block.AssetIds).Where(id => id != Guid.Empty).Distinct(),
-                    block.Fallback ?? original.Fallback,
+                    block.RecoveryRepresentation ?? original.RecoveryRepresentation,
                     MergeExtensionData(original.ExtensionData, block.ExtensionData));
             }
             return block;
@@ -200,7 +200,7 @@ internal sealed class TiptapPluginContentMapper
                 ["schemaVersion"] = content.SchemaVersion,
                 ["data"] = content.Data.DeepClone(),
                 ["assetIds"] = ToGuidArray(content.AssetIds),
-                ["fallback"] = ToFallback(content.Fallback),
+                ["fallback"] = ToFallback(content.RecoveryRepresentation),
                 ["extensionData"] = ToExtensionData(content.ExtensionData),
                 ["available"] = registered is not null
                     && IsSupportedSchema(content.SchemaVersion, registered.Contribution.MinimumReadableSchemaVersion, registered.Contribution.CurrentSchemaVersion)
@@ -253,7 +253,7 @@ internal sealed class TiptapPluginContentMapper
                     PluginPayload.FromJsonObject(
                         MergeOpaqueData(original.Data.ToJsonObject(), content.Data.ToJsonObject())),
                     original.AssetIds.Concat(content.AssetIds).Where(id => id != Guid.Empty).Distinct(),
-                    content.Fallback ?? original.Fallback,
+                    content.RecoveryRepresentation ?? original.RecoveryRepresentation,
                     MergeExtensionData(original.ExtensionData, content.ExtensionData));
             }
             run = InlineRun.Create(Guid.NewGuid(), string.Empty, TextStyle.Default, content);
@@ -276,7 +276,7 @@ internal sealed class TiptapPluginContentMapper
             ["schemaVersion"] = block.SchemaVersion,
             ["data"] = block.Data.DeepClone(),
             ["assetIds"] = ToGuidArray(block.AssetIds),
-            ["fallback"] = ToFallback(block.Fallback),
+            ["fallback"] = ToFallback(block.RecoveryRepresentation),
             ["extensionData"] = ToExtensionData(block.ExtensionData)
         };
 
@@ -337,7 +337,7 @@ internal sealed class TiptapPluginContentMapper
             ["schemaVersion"] = content.SchemaVersion,
             ["data"] = content.Data.DeepClone(),
             ["assetIds"] = ToGuidArray(content.AssetIds),
-            ["fallback"] = ToFallback(content.Fallback),
+            ["fallback"] = ToFallback(content.RecoveryRepresentation),
             ["extensionData"] = ToExtensionData(content.ExtensionData)
         };
 

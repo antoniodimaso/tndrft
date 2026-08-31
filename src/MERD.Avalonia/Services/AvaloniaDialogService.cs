@@ -9,11 +9,11 @@ namespace MERD.Avalonia.Services;
 
 public sealed class AvaloniaDialogService(DesktopWindowContext windows, ProductIdentity identity) : IFileDialogService, IMessageService
 {
-    private static IBrush DialogBackgroundBrush => UiThemeService.GetBrush("SurfaceBrush", "#FFFFFF");
-    private static IBrush DialogTextBrush => UiThemeService.GetBrush("TextBrush", "#202020");
-    private static IBrush DialogInputBrush => UiThemeService.GetBrush("InputBrush", "#FFFFFF");
-    private static IBrush DialogBorderBrush => UiThemeService.GetBrush("BorderBrush", "#D1D1D1");
-    private static IBrush DialogErrorBrush => UiThemeService.GetBrush("ErrorBrush", "#B42318");
+    private static IBrush DialogBackgroundBrush => UiThemeService.GetBrush("SurfaceBrush");
+    private static IBrush DialogTextBrush => UiThemeService.GetBrush("TextBrush");
+    private static IBrush DialogInputBrush => UiThemeService.GetBrush("InputBrush");
+    private static IBrush DialogBorderBrush => UiThemeService.GetBrush("BorderBrush");
+    private static IBrush DialogErrorBrush => UiThemeService.GetBrush("ErrorBrush");
 
     private readonly FilePickerFileType _projectFiles = new(identity.DocumentTypeLabel)
     {
@@ -99,7 +99,7 @@ public sealed class AvaloniaDialogService(DesktopWindowContext windows, ProductI
             Child = new StackPanel
             {
                 Spacing = 18,
-                Background = Brushes.Transparent,
+                Background = UiThemeService.GetBrush("TransparentBrush"),
                 Children =
                 {
                     new TextBlock
@@ -110,7 +110,7 @@ public sealed class AvaloniaDialogService(DesktopWindowContext windows, ProductI
                         FontSize = 14,
                         LineHeight = 20,
                         Foreground = DialogTextBrush,
-                        Background = Brushes.Transparent
+                        Background = UiThemeService.GetBrush("TransparentBrush")
                     },
                     buttonPanel
                 }
@@ -193,7 +193,7 @@ public sealed class AvaloniaDialogService(DesktopWindowContext windows, ProductI
             Child = new StackPanel
             {
                 Spacing = 18,
-                Background = Brushes.Transparent,
+                Background = UiThemeService.GetBrush("TransparentBrush"),
                 Children =
                 {
                     new TextBlock
@@ -204,7 +204,7 @@ public sealed class AvaloniaDialogService(DesktopWindowContext windows, ProductI
                         FontSize = 14,
                         LineHeight = 20,
                         Foreground = isError ? DialogErrorBrush : DialogTextBrush,
-                        Background = Brushes.Transparent
+                        Background = UiThemeService.GetBrush("TransparentBrush")
                     },
                     buttonPanel
                 }
@@ -254,7 +254,7 @@ public sealed class AvaloniaDialogService(DesktopWindowContext windows, ProductI
             Child = new StackPanel
             {
                 Spacing = 12,
-                Background = Brushes.Transparent,
+                Background = UiThemeService.GetBrush("TransparentBrush"),
                 Children =
                 {
                     new TextBlock
@@ -262,7 +262,7 @@ public sealed class AvaloniaDialogService(DesktopWindowContext windows, ProductI
                         Text = string.IsNullOrWhiteSpace(message) ? "Enter a value." : message,
                         TextWrapping = TextWrapping.Wrap,
                         Foreground = DialogTextBrush,
-                        Background = Brushes.Transparent
+                        Background = UiThemeService.GetBrush("TransparentBrush")
                     },
                     input,
                     buttons

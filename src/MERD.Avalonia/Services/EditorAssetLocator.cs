@@ -6,18 +6,26 @@ using MERD.UI.Contracts;
 
 namespace MERD.Avalonia.Services;
 
-public sealed class EditorAssetLocator(IAppPaths paths, IClock clock, IErrorHandler? errors = null) : IEmbeddedWebAssetProvider
+public sealed class EditorAssetLocator(IAppPaths paths, IClock clock) : IEmbeddedWebAssetProvider
 {
-    public Uri GetEditorUri(EditorPluginAssets plugins)
+    public Task<Uri> GetEditorUriAsync(
+        EditorPluginAssets plugins,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(plugins);
+        return Task.Run(() => GetEditorUriCore(plugins, cancellationToken), cancellationToken);
+    }
+
+    private Uri GetEditorUriCore(EditorPluginAssets plugins, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
         var sourceDirectory = GetEditorDirectory();
         if (plugins.Extensions.Count == 0 && !plugins.HasMappedContent)
         {
             return RequireFile(sourceDirectory, "index.html", "The bundled Tiptap editor was not found.");
         }
 
-        var runtimeDirectory = CreateRuntimeEditorDirectory(sourceDirectory, plugins);
+        var runtimeDirectory = CreateRuntimeEditorDirectory(sourceDirectory, plugins, cancellationToken);
         return RequireFile(runtimeDirectory, "index.html", "The runtime Tiptap editor could not be prepared.");
     }
 
@@ -31,7 +39,10 @@ public sealed class EditorAssetLocator(IAppPaths paths, IClock clock, IErrorHand
         return directory;
     }
 
-    private string CreateRuntimeEditorDirectory(string sourceDirectory, EditorPluginAssets plugins)
+    private string CreateRuntimeEditorDirectory(
+        string sourceDirectory,
+        EditorPluginAssets plugins,
+        CancellationToken cancellationToken)
     {
         var blockNodeTypes = plugins.BlockNodeTypes
             .Distinct(StringComparer.Ordinal)
@@ -50,10 +61,12 @@ public sealed class EditorAssetLocator(IAppPaths paths, IClock clock, IErrorHand
         AppendFile(signatureHash, Path.Combine(sourceDirectory, "editor.css"));
         foreach (var nodeType in pluginNodeTypes)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             AppendSignature(signatureHash, nodeType);
         }
         foreach (var item in plugins.Extensions)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             AppendSignature(signatureHash, item.PluginId);
             AppendSignature(signatureHash, item.ContributionId);
             AppendSignature(signatureHash, item.Order.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -83,7 +96,7 @@ public sealed class EditorAssetLocator(IAppPaths paths, IClock clock, IErrorHand
         {
             Directory.Delete(temporary, recursive: true);
         }
-        CopyDirectory(sourceDirectory, temporary);
+        CopyDirectory(sourceDirectory, temporary, cancellationToken);
 
         var extensionDirectory = Path.Combine(temporary, "plugins");
         Directory.CreateDirectory(extensionDirectory);
@@ -103,6 +116,7 @@ public sealed class EditorAssetLocator(IAppPaths paths, IClock clock, IErrorHand
         var styleTags = new StringBuilder();
         foreach (var registered in plugins.Extensions)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var identity = registered.PluginId + "\0" + registered.ContributionId;
             var identityHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)))[..12];
             var safeName = SanitizeFileName(registered.PluginId + "." + registered.ContributionId) + "." + identityHash;
@@ -146,29 +160,22 @@ public sealed class EditorAssetLocator(IAppPaths paths, IClock clock, IErrorHand
 
     private void CleanupRuntimeVersions(string runtimeRoot, string activePath)
     {
-        try
-        {
-            if (!Directory.Exists(runtimeRoot)) return;
-            var active = Path.GetFullPath(activePath);
-            var stale = Directory.EnumerateDirectories(runtimeRoot)
-                .Select(path => new DirectoryInfo(path))
-                .Where(directory => !string.Equals(directory.FullName, active, PathComparison))
-                .OrderByDescending(directory => directory.LastWriteTimeUtc)
-                .Skip(1)
-                .ToArray();
-            foreach (var directory in stale) directory.Delete(recursive: true);
+        if (!Directory.Exists(runtimeRoot)) return;
+        var active = Path.GetFullPath(activePath);
+        var stale = Directory.EnumerateDirectories(runtimeRoot)
+            .Select(path => new DirectoryInfo(path))
+            .Where(directory => !string.Equals(directory.FullName, active, PathComparison))
+            .OrderByDescending(directory => directory.LastWriteTimeUtc)
+            .Skip(1)
+            .ToArray();
+        foreach (var directory in stale) directory.Delete(recursive: true);
 
-            var cutoff = clock.UtcNow.UtcDateTime.AddDays(-1);
-            foreach (var temporary in Directory.EnumerateDirectories(runtimeRoot, "*.tmp", SearchOption.TopDirectoryOnly)
-                         .Select(path => new DirectoryInfo(path))
-                         .Where(directory => directory.LastWriteTimeUtc < cutoff))
-            {
-                temporary.Delete(recursive: true);
-            }
-        }
-        catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
+        var cutoff = clock.UtcNow.UtcDateTime.AddDays(-1);
+        foreach (var temporary in Directory.EnumerateDirectories(runtimeRoot, "*.tmp", SearchOption.TopDirectoryOnly)
+                     .Select(path => new DirectoryInfo(path))
+                     .Where(directory => directory.LastWriteTimeUtc < cutoff))
         {
-            errors?.Report(exception, "clean the editor runtime cache", notifyUser: false);
+            temporary.Delete(recursive: true);
         }
     }
 
@@ -212,16 +219,17 @@ public sealed class EditorAssetLocator(IAppPaths paths, IClock clock, IErrorHand
         return source.Replace(marker, replacement, StringComparison.Ordinal);
     }
 
-    private static void CopyDirectory(string source, string destination)
+    private static void CopyDirectory(string source, string destination, CancellationToken cancellationToken)
     {
         Directory.CreateDirectory(destination);
         foreach (var file in Directory.EnumerateFiles(source))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             File.Copy(file, Path.Combine(destination, Path.GetFileName(file)), overwrite: true);
         }
         foreach (var directory in Directory.EnumerateDirectories(source))
         {
-            CopyDirectory(directory, Path.Combine(destination, Path.GetFileName(directory)));
+            CopyDirectory(directory, Path.Combine(destination, Path.GetFileName(directory)), cancellationToken);
         }
     }
 

@@ -75,7 +75,7 @@ public sealed partial class PluginsWindow : Window
                 {
                     Text = "No plug-ins found.",
                     Margin = new Thickness(12),
-                    Foreground = global::Avalonia.Media.Brushes.Gray
+                    Foreground = UiThemeService.GetBrush("MutedTextBrush")
                 });
             }
             RestartMessage.IsVisible = _catalog.Entries.Any(entry => entry.RestartRequired);

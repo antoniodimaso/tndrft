@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using MERD.Presentation.ViewModels;
+using MERD.Avalonia.Services;
 
 namespace MERD.Avalonia.Views;
 
@@ -152,14 +153,14 @@ internal sealed class MainWindowBindingCoordinator : IDisposable
                 _textColorPicker.Color = textColor;
                 _textColorSwatch.Background = new global::Avalonia.Media.SolidColorBrush(textColor);
             }
-            else _textColorSwatch.Background = global::Avalonia.Media.Brushes.Transparent;
+            else _textColorSwatch.Background = UiThemeService.GetBrush("TransparentBrush");
 
             if (TryParseCssColor(_viewModel.SelectedHighlightColor, out var highlightColor))
             {
                 _highlightColorPicker.Color = highlightColor;
                 _highlightColorSwatch.Background = new global::Avalonia.Media.SolidColorBrush(highlightColor);
             }
-            else _highlightColorSwatch.Background = global::Avalonia.Media.Brushes.Transparent;
+            else _highlightColorSwatch.Background = UiThemeService.GetBrush("TransparentBrush");
 
             _zoomBox.SelectedItem = _viewModel.ZoomPercent;
         }

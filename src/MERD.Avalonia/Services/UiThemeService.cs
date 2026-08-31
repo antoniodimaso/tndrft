@@ -1,5 +1,7 @@
 using System.Text.Json;
+using System.Runtime.ExceptionServices;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Media;
 using MERD.Application.Abstractions;
 
@@ -19,7 +21,13 @@ public sealed record UiThemeSnapshot(
     string FontFamily,
     double CornerRadius);
 
-public sealed class UiThemeService(IErrorHandler? errors = null)
+public sealed class ThemeContractException(string message) : InvalidOperationException(message);
+
+public sealed class ThemeValidationException(string message) : ArgumentException(message);
+
+public sealed class ThemeStorageException(string message, Exception innerException) : IOException(message, innerException);
+
+public sealed class UiThemeService
 {
     private static readonly JsonSerializerOptions SettingsJson = new()
     {
@@ -30,8 +38,19 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "MERD",
         "ui-settings.json");
+    private readonly IResourceDictionary _resources;
 
     private ThemePalette? _customizedPalette;
+
+    public UiThemeService()
+        : this(GetApplicationResources())
+    {
+    }
+
+    internal UiThemeService(IResourceDictionary resources)
+    {
+        _resources = resources ?? throw new ArgumentNullException(nameof(resources));
+    }
 
     public event EventHandler? ThemeChanged;
 
@@ -41,51 +60,70 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
 
     public static IReadOnlyList<UiColorDefinition> ColorDefinitions => Definitions;
 
-    public void ApplyStoredTheme()
+    public async Task ApplyStoredThemeAsync(CancellationToken cancellationToken = default)
     {
-        UiSettings? loadedSettings = null;
+        long settingsLength;
         try
         {
-            if (File.Exists(_settingsPath))
+            settingsLength = await Task.Run(
+                    () => new FileInfo(_settingsPath).Length,
+                    cancellationToken)
+                .ConfigureAwait(true);
+        }
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        {
+            ApplyPreview(UiTheme.Modern, ModernPalette);
+            return;
+        }
+        catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
+        {
+            throw new ThemeStorageException($"Could not inspect UI settings at '{_settingsPath}'.", exception);
+        }
+
+        UiSettings settings;
+        try
+        {
+            if (settingsLength > 1024L * 1024L)
             {
-                if (new FileInfo(_settingsPath).Length > 1024L * 1024L)
-                {
-                    throw new InvalidDataException("UI settings are too large.");
-                }
-                var settings = JsonSerializer.Deserialize<UiSettings>(File.ReadAllText(_settingsPath), SettingsJson);
-                if (settings is not null)
-                {
-                    loadedSettings = settings;
-                    _customizedPalette = ReadCustomizedPalette(settings);
-                    var requestedTheme = ParseStoredTheme(settings.Theme);
-                    if (requestedTheme == UiTheme.Customized && _customizedPalette is not null)
-                    {
-                        ApplyPalette(_customizedPalette.Brushes, _customizedPalette.FontFamily, _customizedPalette.CornerRadius);
-                        CurrentTheme = UiTheme.Customized;
-                        ThemeChanged?.Invoke(this, EventArgs.Empty);
-                        if (!string.Equals(settings.Theme, nameof(UiTheme.Customized), StringComparison.Ordinal))
-                        {
-                            PersistState();
-                        }
-                        return;
-                    }
-                }
+                throw new ThemeStorageException("UI settings exceed the one-megabyte limit.", new InvalidDataException());
             }
+
+            var json = await File.ReadAllTextAsync(_settingsPath, cancellationToken).ConfigureAwait(true);
+            settings = JsonSerializer.Deserialize<UiSettings>(json, SettingsJson)
+                ?? throw new ThemeValidationException("UI settings must contain a JSON object.");
+        }
+        catch (ThemeStorageException)
+        {
+            throw;
         }
         catch (Exception exception) when (ExceptionPolicy.IsOperational(exception) || exception is JsonException)
         {
-            errors?.Report(exception, "load UI settings", notifyUser: false);
+            throw new ThemeStorageException($"Could not load UI settings from '{_settingsPath}'.", exception);
         }
 
-        Apply(UiTheme.Modern, persist: false);
-        if (loadedSettings is not null &&
-            !string.Equals(loadedSettings.Theme, nameof(UiTheme.Modern), StringComparison.Ordinal))
+        var customizedPalette = ReadCustomizedPalette(settings);
+        var requestedTheme = ParseStoredTheme(settings.Theme);
+        var palette = requestedTheme switch
         {
-            PersistState();
+            UiTheme.Modern => ModernPalette,
+            UiTheme.Customized when customizedPalette is not null => customizedPalette,
+            UiTheme.Customized => throw new ThemeValidationException(
+                "The stored Customized theme does not contain a customized palette."),
+            _ => throw new ThemeValidationException($"Stored theme value '{settings.Theme}' is invalid.")
+        };
+
+        ApplyPalette(palette.Brushes, palette.FontFamily, palette.CornerRadius);
+        _customizedPalette = customizedPalette;
+        CurrentTheme = requestedTheme;
+        ThemeChanged?.Invoke(this, EventArgs.Empty);
+
+        if (!string.Equals(settings.Theme, requestedTheme.ToString(), StringComparison.Ordinal))
+        {
+            await PersistStateAsync(cancellationToken).ConfigureAwait(true);
         }
     }
 
-    public void Apply(UiTheme theme, bool persist = true)
+    public async Task ApplyAsync(UiTheme theme, bool persist = true, CancellationToken cancellationToken = default)
     {
         var palette = theme switch
         {
@@ -96,23 +134,22 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
             _ => throw new ArgumentOutOfRangeException(nameof(theme), theme, null)
         };
 
-        ApplyPalette(palette.Brushes, palette.FontFamily, palette.CornerRadius);
-        CurrentTheme = theme;
-        ThemeChanged?.Invoke(this, EventArgs.Empty);
-
         if (persist)
         {
-            PersistState();
+            await PersistStateAsync(theme, _customizedPalette, cancellationToken).ConfigureAwait(true);
         }
+
+        ApplyPreview(theme, palette);
     }
 
-    public void SaveCustomized(
+    public async Task SaveCustomizedAsync(
         IReadOnlyDictionary<string, string> colors,
         bool persist = true,
         string? fontFamily = null,
-        double? cornerRadius = null)
+        double? cornerRadius = null,
+        CancellationToken cancellationToken = default)
     {
-        var merged = MergeColors(colors, ModernPalette.Brushes);
+        var merged = MergeColors(colors, ModernPalette.Brushes, rejectUnknownKeys: true);
         var effectiveFont = string.IsNullOrWhiteSpace(fontFamily)
             ? _customizedPalette?.FontFamily ?? ModernPalette.FontFamily
             : fontFamily.Trim();
@@ -120,20 +157,23 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
             ?? _customizedPalette?.CornerRadius
             ?? ModernPalette.CornerRadius;
 
-        _customizedPalette = new ThemePalette(effectiveFont, effectiveCorner, merged);
-        ApplyPalette(merged, effectiveFont, effectiveCorner);
-        CurrentTheme = UiTheme.Customized;
-        ThemeChanged?.Invoke(this, EventArgs.Empty);
+        ValidateTypography(effectiveFont, effectiveCorner);
+        var palette = new ThemePalette(effectiveFont, effectiveCorner, merged);
 
         if (persist)
         {
-            PersistState();
+            await PersistStateAsync(UiTheme.Customized, palette, cancellationToken).ConfigureAwait(true);
         }
+
+        ApplyPalette(merged, effectiveFont, effectiveCorner);
+        _customizedPalette = palette;
+        CurrentTheme = UiTheme.Customized;
+        ThemeChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public void PreviewCustomized(IReadOnlyDictionary<string, string> colors)
     {
-        var merged = MergeColors(colors, ModernPalette.Brushes);
+        var merged = MergeColors(colors, ModernPalette.Brushes, rejectUnknownKeys: true);
         var fontFamily = _customizedPalette?.FontFamily ?? ModernPalette.FontFamily;
         var cornerRadius = _customizedPalette?.CornerRadius ?? ModernPalette.CornerRadius;
         ApplyPalette(merged, fontFamily, cornerRadius);
@@ -143,25 +183,22 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
 
     public void PreviewCustomizedColor(string key, string color)
     {
-        if (!Definitions.Any(definition => string.Equals(definition.Key, key, StringComparison.Ordinal)) ||
-            !TryNormalizeColor(color, out var normalized))
+        if (!Definitions.Any(definition => string.Equals(definition.Key, key, StringComparison.Ordinal)))
         {
-            return;
+            throw new ThemeValidationException($"'{key}' is not a supported semantic color resource.");
         }
 
-        var resources = global::Avalonia.Application.Current?.Resources
-            ?? throw new InvalidOperationException("Application resources are not available.");
+        if (!TryNormalizeColor(color, out var normalized))
+        {
+            throw new ThemeValidationException($"'{color}' is not a valid color for '{key}'.");
+        }
+
         var parsed = Color.Parse(normalized);
-        if (!SetBrushColor(resources, key, parsed))
-        {
-            return;
-        }
-
-
+        SetBrushColor(_resources, key, parsed);
 
         if (string.Equals(key, "SelectionBrush", StringComparison.Ordinal))
         {
-            SetSystemAccentColors(resources, parsed);
+            SetSystemAccentColors(_resources, parsed);
         }
 
         CurrentTheme = UiTheme.Customized;
@@ -169,28 +206,28 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
     }
 
     public UiThemeSnapshot CaptureSnapshot()
-        => new(CurrentTheme, GetCurrentColors(), GetCurrentFontFamily(), GetCurrentCornerRadius());
+        => new(
+            CurrentTheme,
+            GetCurrentColors(_resources),
+            GetCurrentFontFamily(_resources),
+            GetCurrentCornerRadius(_resources));
 
-    public void Restore(UiThemeSnapshot snapshot, bool persist = false)
+    public void Restore(UiThemeSnapshot snapshot)
     {
+        var restoredPalette = snapshot.Theme == UiTheme.Customized
+            ? new ThemePalette(
+                snapshot.FontFamily,
+                snapshot.CornerRadius,
+                MergeColors(snapshot.Colors, ModernPalette.Brushes, rejectUnknownKeys: true))
+            : _customizedPalette;
+
         ApplyPalette(snapshot.Colors, snapshot.FontFamily, snapshot.CornerRadius);
         CurrentTheme = snapshot.Theme;
         ThemeChanged?.Invoke(this, EventArgs.Empty);
-
-        if (!persist)
-        {
-            return;
-        }
-
         if (snapshot.Theme == UiTheme.Customized)
         {
-            _customizedPalette = new ThemePalette(
-                snapshot.FontFamily,
-                snapshot.CornerRadius,
-                MergeColors(snapshot.Colors, ModernPalette.Brushes));
+            _customizedPalette = restoredPalette;
         }
-
-        PersistState();
     }
 
     public static IReadOnlyDictionary<string, string> GetModernColors()
@@ -201,11 +238,14 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
             .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
 
     public static IReadOnlyDictionary<string, string> GetCurrentColors()
+        => GetCurrentColors(GetApplicationResources());
+
+    private static Dictionary<string, string> GetCurrentColors(IResourceDictionary resources)
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var definition in Definitions)
         {
-            result[definition.Key] = GetColor(definition.Key, ModernPalette.Brushes[definition.Key]);
+            result[definition.Key] = GetColor(resources, definition.Key);
         }
 
         return result;
@@ -237,17 +277,16 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
         };
     }
 
-    public static IBrush GetBrush(string key, string fallback)
-    {
-        var application = global::Avalonia.Application.Current;
-        if (application is not null &&
-            application.TryGetResource(key, null, out var resource) &&
-            resource is IBrush brush)
-        {
-            return brush;
-        }
+    public static IBrush GetBrush(string key)
+        => GetResource<IBrush>(key);
 
-        return new SolidColorBrush(Color.Parse(fallback));
+    public static T GetResource<T>(string key)
+    {
+        var resources = GetApplicationResources();
+        return resources.TryGetResource(key, null, out var resource) && resource is T typed
+            ? typed
+            : throw new ThemeContractException(
+                $"Required theme resource '{key}' is missing or is not a {typeof(T).Name}.");
     }
 
     public static string ToHex(Color color)
@@ -272,74 +311,92 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
         }
     }
 
-    private static void ApplyPalette(IReadOnlyDictionary<string, string> colors, string fontFamily, double cornerRadius)
+    private void ApplyPalette(IReadOnlyDictionary<string, string> colors, string fontFamily, double cornerRadius)
     {
-        var resources = global::Avalonia.Application.Current?.Resources
-            ?? throw new InvalidOperationException("Application resources are not available.");
+        ValidateTypography(fontFamily, cornerRadius);
+        var plannedColors = MergeColors(colors, ModernPalette.Brushes, rejectUnknownKeys: false);
+        var requiredBrushes = Definitions.ToDictionary(
+            definition => definition.Key,
+            definition => GetRequiredSolidBrush(_resources, definition.Key),
+            StringComparer.Ordinal);
+        _ = GetRequiredResource<FontFamily>(_resources, "UiFontFamily");
+        _ = GetRequiredResource<CornerRadius>(_resources, "ControlCornerRadius");
+
+        var brushes = requiredBrushes.ToDictionary(
+            pair => pair.Key,
+            pair => pair.Value as SolidColorBrush ?? new SolidColorBrush(pair.Value.Color),
+            StringComparer.Ordinal);
+
+        foreach (var pair in brushes)
+        {
+            if (!ReferenceEquals(pair.Value, requiredBrushes[pair.Key]))
+            {
+                _resources[pair.Key] = pair.Value;
+            }
+        }
 
         foreach (var definition in Definitions)
         {
-            var fallback = ModernPalette.Brushes[definition.Key];
-            var value = colors.TryGetValue(definition.Key, out var candidate) &&
-                        TryNormalizeColor(candidate, out var normalized)
-                ? normalized
-                : fallback;
-            SetBrushColor(resources, definition.Key, Color.Parse(value));
+            brushes[definition.Key].Color = Color.Parse(plannedColors[definition.Key]);
         }
 
-        resources["UiFontFamily"] = new FontFamily(fontFamily);
-        resources["ControlCornerRadius"] = new CornerRadius(Math.Clamp(cornerRadius, 0, 16));
-        ApplyFluentResourceAliases(resources);
+        _resources["UiFontFamily"] = new FontFamily(fontFamily);
+        _resources["ControlCornerRadius"] = new CornerRadius(cornerRadius);
+        ApplyFluentResourceAliases(_resources);
     }
 
     private static Dictionary<string, string> MergeColors(
         IReadOnlyDictionary<string, string> colors,
-        IReadOnlyDictionary<string, string> fallbackColors)
+        IReadOnlyDictionary<string, string> fallbackColors,
+        bool rejectUnknownKeys)
     {
+        ArgumentNullException.ThrowIfNull(colors);
+        if (rejectUnknownKeys)
+        {
+            var knownKeys = Definitions.Select(definition => definition.Key).ToHashSet(StringComparer.Ordinal);
+            var unknownKey = colors.Keys.FirstOrDefault(key => !knownKeys.Contains(key));
+            if (unknownKey is not null)
+            {
+                throw new ThemeValidationException($"'{unknownKey}' is not a supported semantic color resource.");
+            }
+        }
+
         var merged = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var definition in Definitions)
         {
             var fallback = fallbackColors[definition.Key];
-            merged[definition.Key] = colors.TryGetValue(definition.Key, out var candidate) &&
-                                     TryNormalizeColor(candidate, out var normalized)
-                ? normalized
-                : fallback;
+            if (!colors.TryGetValue(definition.Key, out var candidate))
+            {
+                merged[definition.Key] = fallback;
+                continue;
+            }
+            if (!TryNormalizeColor(candidate, out var normalized))
+            {
+                throw new ThemeValidationException(
+                    $"'{candidate}' is not a valid color for '{definition.Key}'.");
+            }
+            merged[definition.Key] = normalized;
         }
 
         return merged;
     }
 
-    private static bool SetBrushColor(global::Avalonia.Controls.IResourceDictionary resources, string key, Color color)
+    private static void SetBrushColor(global::Avalonia.Controls.IResourceDictionary resources, string key, Color color)
     {
-        if (resources.TryGetResource(key, null, out var resource) && resource is SolidColorBrush brush)
-        {
-            if (brush.Color == color)
-            {
-                return false;
-            }
-
-            brush.Color = color;
-            return true;
-        }
-
-        resources[key] = new SolidColorBrush(color);
-        return true;
+        GetMutableSolidBrush(resources, key).Color = color;
     }
 
     private static void ApplyFluentResourceAliases(global::Avalonia.Controls.IResourceDictionary resources)
     {
-        var selection = GetResourceBrush(resources, "SelectionBrush", "#315F8F");
-        var selectionText = GetResourceBrush(resources, "SelectionTextBrush", "#FFFFFF");
-        var surface = GetResourceBrush(resources, "SurfaceBrush", "#FFFFFF");
-        var input = GetResourceBrush(resources, "InputBrush", "#FFFFFF");
-        var border = GetResourceBrush(resources, "BorderBrush", "#D1D1D1");
-        var text = GetResourceBrush(resources, "TextBrush", "#202020");
-        var muted = GetResourceBrush(resources, "MutedTextBrush", "#666666");
+        var selection = GetRequiredSolidBrush(resources, "SelectionBrush");
+        var selectionText = GetRequiredSolidBrush(resources, "SelectionTextBrush");
+        var surface = GetRequiredSolidBrush(resources, "SurfaceBrush");
+        var input = GetRequiredSolidBrush(resources, "InputBrush");
+        var border = GetRequiredSolidBrush(resources, "BorderBrush");
+        var text = GetRequiredSolidBrush(resources, "TextBrush");
+        var muted = GetRequiredSolidBrush(resources, "MutedTextBrush");
 
-        if (selection is ISolidColorBrush solidSelection)
-        {
-            SetSystemAccentColors(resources, solidSelection.Color);
-        }
+        SetSystemAccentColors(resources, selection.Color);
 
         SetAliases(resources, SelectionAliases, selection);
 
@@ -354,6 +411,14 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
         SetAliases(resources, TextAliases, text);
 
         SetAliases(resources, MutedAliases, muted);
+
+        SetAliases(resources, DockWorkspaceAliases, GetRequiredSolidBrush(resources, "WorkspaceBrush"));
+        SetAliases(resources, DockAccentAliases, selection);
+        SetAliases(resources, DockSurfaceAliases, surface);
+        SetAliases(resources, DockActiveSurfaceAliases, GetRequiredSolidBrush(resources, "ChromeControlBrush"));
+        SetAliases(resources, DockBorderAliases, border);
+        SetAliases(resources, DockTextAliases, text);
+        SetAliases(resources, DockMutedAliases, muted);
     }
 
     private static void SetSystemAccentColors(global::Avalonia.Controls.IResourceDictionary resources, Color color)
@@ -372,49 +437,14 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
         }
     }
 
-    private static IBrush GetResourceBrush(global::Avalonia.Controls.IResourceDictionary resources, string key, string fallback)
-        => resources.TryGetResource(key, null, out var resource) && resource is IBrush brush
-            ? brush
-            : new SolidColorBrush(Color.Parse(fallback));
+    private static string GetColor(IResourceDictionary resources, string key)
+        => ToHex(GetRequiredSolidBrush(resources, key).Color);
 
-    private static string GetColor(string key, string fallback)
-    {
-        var resources = global::Avalonia.Application.Current?.Resources;
-        if (resources is not null &&
-            resources.TryGetResource(key, null, out var resource) &&
-            resource is ISolidColorBrush brush)
-        {
-            return ToHex(brush.Color);
-        }
+    private static string GetCurrentFontFamily(IResourceDictionary resources)
+        => GetRequiredResource<FontFamily>(resources, "UiFontFamily").ToString();
 
-        return fallback;
-    }
-
-    private static string GetCurrentFontFamily()
-    {
-        var resources = global::Avalonia.Application.Current?.Resources;
-        if (resources is not null &&
-            resources.TryGetResource("UiFontFamily", null, out var resource) &&
-            resource is FontFamily fontFamily)
-        {
-            return fontFamily.ToString();
-        }
-
-        return ModernPalette.FontFamily;
-    }
-
-    private static double GetCurrentCornerRadius()
-    {
-        var resources = global::Avalonia.Application.Current?.Resources;
-        if (resources is not null &&
-            resources.TryGetResource("ControlCornerRadius", null, out var resource) &&
-            resource is CornerRadius radius)
-        {
-            return radius.TopLeft;
-        }
-
-        return ModernPalette.CornerRadius;
-    }
+    private static double GetCurrentCornerRadius(IResourceDictionary resources)
+        => GetRequiredResource<CornerRadius>(resources, "ControlCornerRadius").TopLeft;
 
     private static ThemePalette? ReadCustomizedPalette(UiSettings settings)
     {
@@ -433,7 +463,11 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
         var cornerRadius = settings.CustomizedCornerRadius
             ?? (isLegacyCustom ? settings.CornerRadius : null)
             ?? ModernPalette.CornerRadius;
-        return new ThemePalette(fontFamily, cornerRadius, MergeColors(colors, ModernPalette.Brushes));
+        ValidateTypography(fontFamily, cornerRadius);
+        return new ThemePalette(
+            fontFamily,
+            cornerRadius,
+            MergeColors(colors, ModernPalette.Brushes, rejectUnknownKeys: false));
     }
 
     private static Dictionary<string, string> MigrateLegacyColors(IReadOnlyDictionary<string, string> stored)
@@ -472,51 +506,128 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
 
     private static UiTheme ParseStoredTheme(string? value)
     {
+        if (string.Equals(value, nameof(UiTheme.Modern), StringComparison.OrdinalIgnoreCase))
+        {
+            return UiTheme.Modern;
+        }
         if (string.Equals(value, "Customized", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(value, "Custom", StringComparison.OrdinalIgnoreCase))
         {
             return UiTheme.Customized;
         }
-
-
-        return UiTheme.Modern;
+        throw new ThemeValidationException($"'{value}' is not a supported stored UI theme.");
     }
 
-    private void PersistState()
+    private Task PersistStateAsync(CancellationToken cancellationToken)
+        => PersistStateAsync(CurrentTheme, _customizedPalette, cancellationToken);
+
+    private async Task PersistStateAsync(
+        UiTheme theme,
+        ThemePalette? customizedPalette,
+        CancellationToken cancellationToken)
     {
         var settings = new UiSettings
         {
-            Theme = CurrentTheme.ToString(),
-            CustomizedColors = _customizedPalette?.Brushes.ToDictionary(
+            Theme = theme.ToString(),
+            CustomizedColors = customizedPalette?.Brushes.ToDictionary(
                 pair => pair.Key,
                 pair => pair.Value,
                 StringComparer.Ordinal),
-            CustomizedFontFamily = _customizedPalette?.FontFamily,
-            CustomizedCornerRadius = _customizedPalette?.CornerRadius
+            CustomizedFontFamily = customizedPalette?.FontFamily,
+            CustomizedCornerRadius = customizedPalette?.CornerRadius
         };
 
         var directory = Path.GetDirectoryName(_settingsPath)!;
         var temporaryPath = Path.Combine(directory, $".{Path.GetFileName(_settingsPath)}.{Guid.NewGuid():N}.tmp");
+        Exception? operationFailure = null;
         try
         {
-            Directory.CreateDirectory(directory);
-            File.WriteAllText(temporaryPath, JsonSerializer.Serialize(settings, SettingsJson));
-            File.Move(temporaryPath, _settingsPath, overwrite: true);
+            var json = JsonSerializer.Serialize(settings, SettingsJson);
+            await Task.Run(() => Directory.CreateDirectory(directory), cancellationToken).ConfigureAwait(false);
+            await File.WriteAllTextAsync(temporaryPath, json, cancellationToken).ConfigureAwait(false);
+            await Task.Run(() => File.Move(temporaryPath, _settingsPath, overwrite: true), cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (OperationCanceledException exception)
+        {
+            operationFailure = exception;
         }
         catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
         {
-            errors?.Report(exception, "save UI settings", notifyUser: false);
+            operationFailure = exception;
         }
-        finally
+
+        Exception? cleanupFailure = null;
+        try
         {
-            try
-            {
-                File.Delete(temporaryPath);
-            }
-            catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
-            {
-                errors?.Report(exception, "clean temporary UI settings", notifyUser: false);
-            }
+            await Task.Run(() => File.Delete(temporaryPath), CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
+        {
+            cleanupFailure = exception;
+        }
+
+        if (operationFailure is OperationCanceledException && cleanupFailure is null)
+        {
+            ExceptionDispatchInfo.Capture(operationFailure).Throw();
+        }
+        if (operationFailure is not null || cleanupFailure is not null)
+        {
+            var cause = operationFailure is not null && cleanupFailure is not null
+                ? new AggregateException(operationFailure, cleanupFailure)
+                : operationFailure ?? cleanupFailure!;
+            throw new ThemeStorageException($"Could not atomically save UI settings to '{_settingsPath}'.", cause);
+        }
+    }
+
+    private void ApplyPreview(UiTheme theme, ThemePalette palette)
+    {
+        ApplyPalette(palette.Brushes, palette.FontFamily, palette.CornerRadius);
+        CurrentTheme = theme;
+        ThemeChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private static ISolidColorBrush GetRequiredSolidBrush(
+        global::Avalonia.Controls.IResourceDictionary resources,
+        string key)
+        => GetRequiredResource<ISolidColorBrush>(resources, key);
+
+    private static SolidColorBrush GetMutableSolidBrush(
+        global::Avalonia.Controls.IResourceDictionary resources,
+        string key)
+    {
+        var brush = GetRequiredSolidBrush(resources, key);
+        if (brush is SolidColorBrush mutable)
+        {
+            return mutable;
+        }
+
+        var replacement = new SolidColorBrush(brush.Color);
+        resources[key] = replacement;
+        return replacement;
+    }
+
+    private static T GetRequiredResource<T>(
+        global::Avalonia.Controls.IResourceDictionary resources,
+        string key)
+        => resources.TryGetResource(key, null, out var resource) && resource is T typed
+            ? typed
+            : throw new ThemeContractException(
+                $"Required theme resource '{key}' is missing or is not a {typeof(T).Name}.");
+
+    private static IResourceDictionary GetApplicationResources()
+        => global::Avalonia.Application.Current?.Resources
+            ?? throw new ThemeContractException("Application resources are not available.");
+
+    private static void ValidateTypography(string fontFamily, double cornerRadius)
+    {
+        if (string.IsNullOrWhiteSpace(fontFamily))
+        {
+            throw new ThemeValidationException("The UI font family cannot be empty.");
+        }
+        if (!double.IsFinite(cornerRadius) || cornerRadius is < 0 or > 16)
+        {
+            throw new ThemeValidationException("The UI corner radius must be between 0 and 16.");
         }
     }
 
@@ -614,6 +725,27 @@ public sealed class UiThemeService(IErrorHandler? errors = null)
         "SystemControlDisabledBaseMediumLowBrush", "SystemControlDisabledBaseMediumBrush",
         "SystemControlDisabledChromeDisabledLowBrush"
     ];
+
+    private static readonly string[] DockWorkspaceAliases =
+    ["DockThemeBackgroundBrush", "DockSurfaceWorkbenchBrush"];
+
+    private static readonly string[] DockAccentAliases =
+    ["DockThemeAccentBrush", "DockTabActiveIndicatorBrush"];
+
+    private static readonly string[] DockSurfaceAliases =
+    ["DockSurfacePanelBrush", "DockSurfaceHeaderBrush", "DockTabBackgroundBrush"];
+
+    private static readonly string[] DockActiveSurfaceAliases =
+    ["DockSurfaceHeaderActiveBrush", "DockTabActiveBackgroundBrush"];
+
+    private static readonly string[] DockBorderAliases =
+    ["DockBorderSubtleBrush", "DockSeparatorBrush"];
+
+    private static readonly string[] DockTextAliases =
+    ["DockThemeForegroundBrush", "DockTabActiveForegroundBrush"];
+
+    private static readonly string[] DockMutedAliases =
+    ["DockToolChromeIconBrush", "DockTabForegroundBrush", "DockChromeButtonForegroundBrush"];
 
     private static readonly ThemePalette ModernPalette = new(
         "Inter, Segoe UI, Arial",

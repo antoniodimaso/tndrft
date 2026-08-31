@@ -35,6 +35,12 @@
     <SolidColorBrush x:Key="BusyOverlayBrush">#000000</SolidColorBrush>
     <SolidColorBrush x:Key="ShadowBrush">#000000</SolidColorBrush>
     <SolidColorBrush x:Key="DefaultHighlightBrush">#FFF59D</SolidColorBrush>
+    <SolidColorBrush x:Key="TransparentBrush">Transparent</SolidColorBrush>
+    <SolidColorBrush x:Key="DropTargetHighlightBrush">#241E90FF</SolidColorBrush>
+    <SolidColorBrush x:Key="PageTabActiveBrush">#23315F8F</SolidColorBrush>
+    <CornerRadius x:Key="PageTabCornerRadius">4</CornerRadius>
+    <Color x:Key="DefaultTextColorValue">#171717</Color>
+    <Color x:Key="DefaultHighlightColorValue">#FFF59D</Color>
 
     <!--
       All workspace leaves use Dock's Tool chrome. These host-owned tokens keep
@@ -65,9 +71,13 @@
     <x:Double x:Key="DockTabHeight">22</x:Double>
     <x:Double x:Key="DockTabItemMinHeight">22</x:Double>
     <x:Double x:Key="DockToolTabItemMinHeight">22</x:Double>
-    <x:Double x:Key="DockChromeButtonWidth">24</x:Double>
-    <x:Double x:Key="DockChromeButtonHeight">22</x:Double>
-    <Thickness x:Key="DockToolChromeHeaderMargin">4,0</Thickness>
+    <x:Double x:Key="DockChromeButtonWidth">20</x:Double>
+    <x:Double x:Key="DockChromeButtonHeight">20</x:Double>
+    <x:Double x:Key="DockFontSizeNormal">11</x:Double>
+    <Thickness x:Key="DockActionButtonPadding">2</Thickness>
+    <CornerRadius x:Key="DockActionButtonCornerRadius">2</CornerRadius>
+    <x:Double x:Key="WorkspaceDockIndicatorThickness">3</x:Double>
+    <Thickness x:Key="DockToolChromeHeaderMargin">6,0</Thickness>
     <Thickness x:Key="DockToolChromeTitleMargin">0,1,4,1</Thickness>
     <Thickness x:Key="DockHeaderContentPadding">4,0</Thickness>
 
@@ -351,7 +361,7 @@
       <Setter Property="MinWidth" Value="25" />
       <Setter Property="MinHeight" Value="24" />
       <Setter Property="Padding" Value="4,1" />
-      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Background" Value="{DynamicResource TransparentBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource ChromeTextBrush}" />
       <Setter Property="BorderThickness" Value="0" />
     </Style>
@@ -360,7 +370,7 @@
       <Setter Property="Foreground" Value="{DynamicResource SelectionTextBrush}" />
     </Style>
     <Style Selector="Button.tool-panel-tab">
-      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Background" Value="{DynamicResource TransparentBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource ChromeTextBrush}" />
       <Setter Property="BorderThickness" Value="0" />
     </Style>

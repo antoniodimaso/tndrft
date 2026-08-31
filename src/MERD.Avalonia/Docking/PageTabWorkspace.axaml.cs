@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using MERD.Avalonia.Services;
 
 namespace MERD.Avalonia.Docking;
 
@@ -80,9 +81,9 @@ public sealed partial class PageTabWorkspace : UserControl
                     }
                 },
                 Background = tab.IsActive
-                    ? new SolidColorBrush(Color.FromArgb(35, 49, 95, 143))
+                    ? UiThemeService.GetBrush("PageTabActiveBrush")
                     : null,
-                CornerRadius = new global::Avalonia.CornerRadius(4)
+                CornerRadius = UiThemeService.GetResource<global::Avalonia.CornerRadius>("PageTabCornerRadius")
             };
             Grid.SetColumn(close, 1);
             TabStrip.Children.Add(shell);

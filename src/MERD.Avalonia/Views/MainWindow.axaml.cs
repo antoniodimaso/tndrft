@@ -134,6 +134,7 @@ public sealed partial class MainWindow : Window, IDisposable
             dependencies.ThemeService,
             _editorGateway,
             _pluginUi,
+            _errors,
             ModernThemeMenuItem,
             CustomizedThemeMenuItem);
         _themeCoordinator.Initialize();
@@ -173,7 +174,9 @@ public sealed partial class MainWindow : Window, IDisposable
             await _toolPanels.InitializeAsync().ConfigureAwait(true);
             await _pageTabs.InitializeAsync().ConfigureAwait(true);
             _pluginUi.UpdatePanelMenuHeaders();
-            _editorGateway.Attach(EditorWebView, _webAssets.GetEditorUri(CreateEditorPluginAssets(_plugins)));
+            var editorUri = await _webAssets.GetEditorUriAsync(
+                CreateEditorPluginAssets(_plugins), cancellationToken: default);
+            _editorGateway.Attach(EditorWebView, editorUri);
             _themeCoordinator.ApplyEditorTheme();
             await _documentRecovery.OfferLatestRecoveryAsync();
             await _viewModel.InitializeAsync();
@@ -308,8 +311,8 @@ public sealed partial class MainWindow : Window, IDisposable
     private void OnResetPanelLayoutClick(object? sender, RoutedEventArgs e)
         => _commandCoordinator.ResetPanelLayout();
 
-    private void OnModernThemeClick(object? sender, RoutedEventArgs e)
-        => _themeCoordinator.HandleModernThemeClick(sender, e);
+    private async void OnModernThemeClick(object? sender, RoutedEventArgs e)
+        => await _themeCoordinator.HandleModernThemeClickAsync(sender, e);
 
     private async void OnCustomizedThemeClick(object? sender, RoutedEventArgs e)
         => await _themeCoordinator.HandleCustomizedThemeClickAsync(sender, e);

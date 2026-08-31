@@ -22,6 +22,12 @@
         KeyDown="OnWorkspaceKeyDown"
         Closing="OnClosing">
 
+  <Window.Styles>
+    <Style Selector="docking|WorkspaceToolbarPanel.vertical StackPanel">
+      <Setter Property="Orientation" Value="Vertical" />
+    </Style>
+  </Window.Styles>
+
   <Grid RowDefinitions="Auto,*,Auto">
     <Menu Grid.Row="0">
       <MenuItem x:Name="FileMenuItem" Classes="top-menu" Header="_File">
@@ -69,12 +75,15 @@
     </Menu>
 
 
-    <Border x:Name="ToolbarPanel"
-            Grid.Row="1"
-            Background="{DynamicResource ChromeBrush}"
-            BorderBrush="{DynamicResource BorderBrush}"
-            BorderThickness="0,0,0,1">
-      <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+    <docking:WorkspaceToolbarPanel x:Name="ToolbarPanel"
+                                   Grid.Row="1"
+                                   ScrollViewer="{Binding ElementName=ToolbarScrollViewer}"
+                                   Background="{DynamicResource ChromeBrush}"
+                                   BorderBrush="{DynamicResource BorderBrush}"
+                                   BorderThickness="0,0,0,1">
+      <ScrollViewer x:Name="ToolbarScrollViewer"
+                    HorizontalScrollBarVisibility="Auto"
+                    VerticalScrollBarVisibility="Disabled">
         <StackPanel Orientation="Horizontal" Margin="8,4" Spacing="0">
           <StackPanel Orientation="Horizontal" Spacing="0" IsEnabled="{Binding IsPageSelected}">
           <Border Classes="toolbar-group">
@@ -175,7 +184,7 @@
                                    Foreground="{DynamicResource TextBrush}" />
                         <ColorView x:Name="TextColorPicker"
                                    Width="300"
-                                   Color="#171717"
+                                   Color="{DynamicResource DefaultTextColorValue}"
                                    IsAlphaEnabled="False"
                                    IsAlphaVisible="False"
                                    IsHexInputVisible="False"
@@ -210,7 +219,7 @@
                                    Foreground="{DynamicResource TextBrush}" />
                         <ColorView x:Name="HighlightColorPicker"
                                    Width="300"
-                                   Color="#FFF59D"
+                                   Color="{DynamicResource DefaultHighlightColorValue}"
                                    IsAlphaEnabled="False"
                                    IsAlphaVisible="False"
                                    IsHexInputVisible="False"
@@ -308,7 +317,7 @@
           </StackPanel>
         </StackPanel>
       </ScrollViewer>
-    </Border>
+    </docking:WorkspaceToolbarPanel>
 
     <docking:DockWorkspaceHost x:Name="WorkspaceHost" Grid.Row="1" />
 

@@ -18,7 +18,7 @@ import type { EditorEnvelope, JsonRecord } from './editor-contracts'
 import { EditorTransferRuntime, requiredTransferString } from './editor-transfer'
 import { executeEditorCommand } from './editor-commands'
 import { loadEditorPluginExtensions } from './editor-plugin-runtime'
-import { createMerdSchemaExtensions } from './editor-schema'
+import { createDocumentSchemaExtensions } from './editor-schema'
 import { EditorMetricsController } from './editor-metrics'
 
 declare const __MERD_VERSION__: string
@@ -47,10 +47,10 @@ function isRecord(value: unknown): value is JsonRecord {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-const merdSchema = createMerdSchemaExtensions(
+const documentSchema = createDocumentSchemaExtensions(
   pluginBlockNodeTypes, pluginEnvelopeNodeTypes, reportEditorError,
 )
-const { safeNumber, mm } = merdSchema
+const { safeNumber, mm } = documentSchema
 
 
 const editorPluginSdkBase: Record<string, unknown> = Object.freeze({
@@ -66,7 +66,7 @@ const editorPluginSdkBase: Record<string, unknown> = Object.freeze({
   Decoration,
   DecorationSet,
   katex,
-  nodeView: merdSchema.nodeView,
+  nodeView: documentSchema.nodeView,
   getAssetSource: (assetId: string): string | null => transfers.getAssetSource(assetId),
   getDocumentContext: (): Readonly<{ pageId: string | null }> => Object.freeze({ pageId: currentPageId }),
 })
@@ -127,14 +127,14 @@ const editor = new Editor({
   element: editorElement,
   extensions: [
     StarterKit.configure({ heading: { levels: [1, 2, 3] }, codeBlock: false, listItem: false }),
-    merdSchema.listItem,
+    documentSchema.listItem,
     TextAlign.configure({ types: ['heading', 'paragraph'], alignments: ['left', 'center', 'right', 'justify'] }),
     UniqueID.configure({
       attributeName: 'blockId',
       types: ['paragraph', 'heading', 'bulletList', 'orderedList', 'horizontalRule', 'pluginBlock', ...pluginBlockNodeTypes],
       generateID: () => guid(),
     }),
-    ...(merdSchema.extensions as any[]),
+    ...(documentSchema.extensions as any[]),
     ...externalEditorExtensions,
   ],
   content: { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: guid(), role: 'normal' } }] },

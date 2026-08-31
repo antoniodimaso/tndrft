@@ -3,7 +3,7 @@ import { ListItem } from '@tiptap/extension-list'
 import { NodeSelection } from '@tiptap/pm/state'
 import type { JsonRecord } from './editor-contracts'
 
-export function createMerdSchemaExtensions(
+export function createDocumentSchemaExtensions(
   pluginBlockNodeTypes: string[],
   pluginEnvelopeNodeTypes: string[],
   reportEditorError: (context: string, error: unknown) => void,
@@ -77,7 +77,7 @@ function alignValue(value: unknown): 'left' | 'center' | 'right' | 'stretch' {
   return value === 'left' || value === 'right' || value === 'stretch' ? value : 'center'
 }
 
-const MerdBlockAttributes = Extension.create({
+const DocumentBlockAttributes = Extension.create({
   name: 'merdBlockAttributes',
   addGlobalAttributes() {
     return [
@@ -140,7 +140,7 @@ const MerdBlockAttributes = Extension.create({
   },
 })
 
-const MerdTextStyle = Mark.create({
+const DocumentTextStyle = Mark.create({
   name: 'textStyle',
   priority: 101,
   addAttributes() {
@@ -172,7 +172,7 @@ const MerdTextStyle = Mark.create({
   },
 })
 
-const MerdHighlight = Mark.create({
+const DocumentHighlight = Mark.create({
   name: 'highlight',
   addAttributes() { return { color: { default: '#fff59d' } } },
   parseHTML() {
@@ -368,15 +368,15 @@ const PluginEnvelopeAttributes = Extension.create({
   },
 })
 
-const MerdListItem = ListItem.extend({
+const DocumentListItem = ListItem.extend({
   content: 'paragraph',
 })
   return {
-    listItem: MerdListItem,
+    listItem: DocumentListItem,
     extensions: [
-      MerdBlockAttributes,
-      MerdTextStyle,
-      MerdHighlight,
+      DocumentBlockAttributes,
+      DocumentTextStyle,
+      DocumentHighlight,
       Superscript,
       Subscript,
       PluginMark,

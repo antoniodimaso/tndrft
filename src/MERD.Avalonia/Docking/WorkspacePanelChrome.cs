@@ -1,11 +1,14 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.VisualTree;
+using MERD.Avalonia.Services;
 using Dock.Model.Core;
 using Dock.Settings;
+using Dock.Avalonia.Controls;
 
 namespace MERD.Avalonia.Docking;
 
@@ -142,10 +145,7 @@ public sealed class WorkspacePanelHeader : ContentControl
     private void TrackPointerPressed(object? sender, PointerPressedEventArgs e)
     {
         if (_pressedPointer is not null) return;
-        if (e.Source is Visual source
-            && source.GetVisualAncestors().Prepend(source)
-                .OfType<WorkspacePanelActionButton>()
-                .Any())
+        if (e.Source is WorkspacePanelActionButton)
         {
             return;
         }
@@ -236,6 +236,108 @@ public sealed class WorkspacePanelHeaderDragEventArgs(PixelPoint screenPosition)
 /// <summary>Compact icon-only action shared by every workspace header.</summary>
 public sealed class WorkspacePanelActionButton : Button;
 
+public sealed class WorkspaceToolChromeParts : Control
+{
+    public static readonly StyledProperty<string?> PanelIdProperty =
+        AvaloniaProperty.Register<WorkspaceToolChromeParts, string?>(nameof(PanelId));
+
+    public static readonly DirectProperty<WorkspaceToolChromeParts, WorkspacePanelHeader?> HeaderProperty =
+        AvaloniaProperty.RegisterDirect<WorkspaceToolChromeParts, WorkspacePanelHeader?>(
+            nameof(Header), parts => parts.Header, (parts, value) => parts.Header = value);
+
+    public static readonly DirectProperty<WorkspaceToolChromeParts, WorkspaceDockTargetLayer?> DockTargetLayerProperty =
+        AvaloniaProperty.RegisterDirect<WorkspaceToolChromeParts, WorkspaceDockTargetLayer?>(
+            nameof(DockTargetLayer), parts => parts.DockTargetLayer, (parts, value) => parts.DockTargetLayer = value);
+
+    public static readonly DirectProperty<WorkspaceToolChromeParts, WorkspacePanelActionButton?> MenuButtonProperty =
+        AvaloniaProperty.RegisterDirect<WorkspaceToolChromeParts, WorkspacePanelActionButton?>(
+            nameof(MenuButton), parts => parts.MenuButton, (parts, value) => parts.MenuButton = value);
+
+    public static readonly DirectProperty<WorkspaceToolChromeParts, WorkspacePanelActionButton?> CloseButtonProperty =
+        AvaloniaProperty.RegisterDirect<WorkspaceToolChromeParts, WorkspacePanelActionButton?>(
+            nameof(CloseButton), parts => parts.CloseButton, (parts, value) => parts.CloseButton = value);
+
+    public static readonly DirectProperty<WorkspaceToolChromeParts, ContentPresenter?> ContentPresenterProperty =
+        AvaloniaProperty.RegisterDirect<WorkspaceToolChromeParts, ContentPresenter?>(
+            nameof(ContentPresenter), parts => parts.ContentPresenter, (parts, value) => parts.ContentPresenter = value);
+
+    public static readonly RoutedEvent<RoutedEventArgs> RegistrationChangedEvent =
+        RoutedEvent.Register<WorkspaceToolChromeParts, RoutedEventArgs>(
+            "RegistrationChanged", RoutingStrategies.Bubble);
+
+    private WorkspacePanelHeader? _header;
+    private WorkspaceDockTargetLayer? _dockTargetLayer;
+    private WorkspacePanelActionButton? _menuButton;
+    private WorkspacePanelActionButton? _closeButton;
+    private ContentPresenter? _contentPresenter;
+    internal bool IsRegistered { get; private set; }
+
+    public string? PanelId
+    {
+        get => GetValue(PanelIdProperty);
+        set => SetValue(PanelIdProperty, value);
+    }
+
+    public WorkspacePanelHeader? Header
+    {
+        get => _header;
+        set => SetAndRaise(HeaderProperty, ref _header, value);
+    }
+
+    public WorkspaceDockTargetLayer? DockTargetLayer
+    {
+        get => _dockTargetLayer;
+        set => SetAndRaise(DockTargetLayerProperty, ref _dockTargetLayer, value);
+    }
+
+    public WorkspacePanelActionButton? MenuButton
+    {
+        get => _menuButton;
+        set => SetAndRaise(MenuButtonProperty, ref _menuButton, value);
+    }
+
+    public WorkspacePanelActionButton? CloseButton
+    {
+        get => _closeButton;
+        set => SetAndRaise(CloseButtonProperty, ref _closeButton, value);
+    }
+
+    public ContentPresenter? ContentPresenter
+    {
+        get => _contentPresenter;
+        set => SetAndRaise(ContentPresenterProperty, ref _contentPresenter, value);
+    }
+
+    public ToolChromeControl Chrome => TemplatedParent as ToolChromeControl
+        ?? throw new InvalidOperationException("Workspace chrome parts require a ToolChromeControl templated parent.");
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        IsRegistered = true;
+        RaiseRegistrationChanged();
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        IsRegistered = false;
+        RaiseRegistrationChanged();
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == PanelIdProperty && IsRegistered)
+        {
+            RaiseRegistrationChanged();
+        }
+    }
+
+    private void RaiseRegistrationChanged()
+        => RaiseEvent(new RoutedEventArgs(RegistrationChangedEvent));
+}
+
 /// <summary>
 /// Host-owned docking hit areas. The layer is present in every workspace dock
 /// but exposes its four edge targets only while Dock.Avalonia is dragging a
@@ -243,6 +345,9 @@ public sealed class WorkspacePanelActionButton : Button;
 /// </summary>
 public sealed class WorkspaceDockTargetLayer : Grid
 {
+    public static readonly RoutedEvent<RoutedEventArgs> RegistrationChangedEvent =
+        RoutedEvent.Register<WorkspaceDockTargetLayer, RoutedEventArgs>(
+            "RegistrationChanged", RoutingStrategies.Bubble);
     public static readonly StyledProperty<bool> IsEdgeBandProperty =
         AvaloniaProperty.Register<WorkspaceDockTargetLayer, bool>(nameof(IsEdgeBand));
 
@@ -252,11 +357,12 @@ public sealed class WorkspaceDockTargetLayer : Grid
     private readonly Border[] _edgeTargets;
     private bool _isDragging;
     private bool _isEdgeBandSource;
+    internal bool IsRegistered { get; private set; }
 
     public WorkspaceDockTargetLayer()
     {
         IsHitTestVisible = true;
-        Background = Brushes.Transparent;
+        Background = UiThemeService.GetBrush("TransparentBrush");
 
         _edgeTargets =
         [
@@ -313,27 +419,25 @@ public sealed class WorkspaceDockTargetLayer : Grid
         }
     }
 
-    public static void SetDragging(Visual root, bool isDragging)
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
-        foreach (var layer in root.GetVisualDescendants().OfType<WorkspaceDockTargetLayer>())
-        {
-            layer.IsDragging = isDragging;
-        }
+        base.OnAttachedToVisualTree(e);
+        IsRegistered = true;
+        RaiseEvent(new RoutedEventArgs(RegistrationChangedEvent));
     }
 
-    public static void SetEdgeBandSource(Visual root, bool isEdgeBandSource)
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
-        foreach (var layer in root.GetVisualDescendants().OfType<WorkspaceDockTargetLayer>())
-        {
-            layer.IsEdgeBandSource = isEdgeBandSource;
-        }
+        IsRegistered = false;
+        RaiseEvent(new RoutedEventArgs(RegistrationChangedEvent));
+        base.OnDetachedFromVisualTree(e);
     }
 
     private static Border CreateEdgeTarget(DockOperation operation, string className)
     {
         var target = new Border
         {
-            Background = Brushes.Transparent,
+            Background = UiThemeService.GetBrush("TransparentBrush"),
             IsHitTestVisible = true,
             HorizontalAlignment = global::Avalonia.Layout.HorizontalAlignment.Stretch,
             VerticalAlignment = global::Avalonia.Layout.VerticalAlignment.Stretch,

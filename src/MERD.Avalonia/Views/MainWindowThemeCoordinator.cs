@@ -3,6 +3,7 @@ using Avalonia.Interactivity;
 using Avalonia.Threading;
 using MERD.Avalonia.Editor;
 using MERD.Avalonia.Services;
+using MERD.Application.Abstractions;
 
 namespace MERD.Avalonia.Views;
 
@@ -13,6 +14,7 @@ internal sealed class MainWindowThemeCoordinator : IDisposable
     private readonly UiThemeService _themeService;
     private readonly NativeWebEditorGateway _editorGateway;
     private readonly PluginUiCoordinator _pluginUi;
+    private readonly IErrorHandler _errors;
     private readonly MenuItem _modernThemeMenuItem;
     private readonly MenuItem _customizedThemeMenuItem;
     private readonly DispatcherTimer _editorThemeTimer;
@@ -23,6 +25,7 @@ internal sealed class MainWindowThemeCoordinator : IDisposable
         UiThemeService themeService,
         NativeWebEditorGateway editorGateway,
         PluginUiCoordinator pluginUi,
+        IErrorHandler errors,
         MenuItem modernThemeMenuItem,
         MenuItem customizedThemeMenuItem)
     {
@@ -30,6 +33,7 @@ internal sealed class MainWindowThemeCoordinator : IDisposable
         _themeService = themeService;
         _editorGateway = editorGateway;
         _pluginUi = pluginUi;
+        _errors = errors;
         _modernThemeMenuItem = modernThemeMenuItem;
         _customizedThemeMenuItem = customizedThemeMenuItem;
         _editorThemeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
@@ -47,18 +51,24 @@ internal sealed class MainWindowThemeCoordinator : IDisposable
         _pluginUi.ApplyTheme(palette);
     }
 
-    public void HandleModernThemeClick(object? sender, RoutedEventArgs e)
+    public Task HandleModernThemeClickAsync(object? sender, RoutedEventArgs e)
     {
-        _themeService.Apply(UiTheme.Modern);
-        UpdateThemeMenuHeaders();
+        return _errors.RunAsync("apply the Modern theme", async () =>
+        {
+            await _themeService.ApplyAsync(UiTheme.Modern).ConfigureAwait(true);
+            UpdateThemeMenuHeaders();
+        });
     }
 
     public async Task HandleCustomizedThemeClickAsync(object? sender, RoutedEventArgs e)
     {
         if (_themeService.HasCustomizedPalette)
         {
-            _themeService.Apply(UiTheme.Customized);
-            UpdateThemeMenuHeaders();
+            await _errors.RunAsync("apply the Customized theme", async () =>
+            {
+                await _themeService.ApplyAsync(UiTheme.Customized).ConfigureAwait(true);
+                UpdateThemeMenuHeaders();
+            }).ConfigureAwait(true);
             return;
         }
 

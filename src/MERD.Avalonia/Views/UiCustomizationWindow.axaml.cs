@@ -52,7 +52,10 @@ public sealed partial class UiCustomizationWindow : Window
         _entries.Clear();
         foreach (var definition in UiThemeService.ColorDefinitions)
         {
-            var value = colors.TryGetValue(definition.Key, out var candidate) ? candidate : "#000000";
+            var value = colors.TryGetValue(definition.Key, out var candidate)
+                ? candidate
+                : throw new ThemeContractException(
+                    $"The theme palette is missing required color '{definition.Key}'.");
             _entries.Add(new UiColorEntry(definition.Key, definition.Label, definition.Group, Color.Parse(value)));
         }
     }
@@ -201,7 +204,7 @@ public sealed partial class UiCustomizationWindow : Window
             entry => UiThemeService.ToHex(entry.Color),
             StringComparer.Ordinal);
 
-    private void OnSaveClick(object? sender, RoutedEventArgs e)
+    private async void OnSaveClick(object? sender, RoutedEventArgs e)
     {
         ApplyHexColor();
         if (InvalidColorText.IsVisible)
@@ -210,7 +213,7 @@ public sealed partial class UiCustomizationWindow : Window
         }
 
         CancelPendingPreview();
-        _themeService.SaveCustomized(ToDictionary(), persist: true);
+        await _themeService.SaveCustomizedAsync(ToDictionary(), persist: true);
         _committed = true;
         Close(true);
     }
@@ -240,7 +243,7 @@ public sealed partial class UiCustomizationWindow : Window
         }
 
         _restored = true;
-        _themeService.Restore(_snapshot, persist: false);
+        _themeService.Restore(_snapshot);
     }
 
     private sealed class UiColorEntry : INotifyPropertyChanged

@@ -33,7 +33,7 @@ internal static class EditorUiCompositionFactory
         stateCoordinator.Register(editor.FlushAsync);
         var navigator = new WorkspaceNavigator(session, editor, stateCoordinator);
         var toolPanels = new ToolPanelService();
-        IEmbeddedWebAssetProvider webAssets = new EditorAssetLocator(paths, clock, errors);
+        IEmbeddedWebAssetProvider webAssets = new EditorAssetLocator(paths, clock);
         return new EditorUiComposition(mapper, editor, stateCoordinator, navigator, toolPanels, webAssets);
     }
 }

@@ -32,8 +32,8 @@ public static class DesktopComposition
         var clock = new SystemClock();
         var diagnosticLog = new FileDiagnosticLog(paths, DiagnosticLogPaths.ApplicationVersion, clock);
         var errors = new ApplicationErrorHandler(dialogs, diagnosticLog);
-        var theme = new UiThemeService(errors);
-        theme.ApplyStoredTheme();
+        var theme = new UiThemeService();
+        await theme.ApplyStoredThemeAsync().ConfigureAwait(true);
 
         var plugins = new PluginRegistry();
         plugins.RegisterCore(core =>
@@ -127,7 +127,7 @@ public static class DesktopComposition
             identity));
         editorHost = viewModel;
 
-        WritePluginDiagnostics(plugins, errors);
+        await WritePluginDiagnosticsAsync(plugins, errors).ConfigureAwait(true);
         var dependencies = new MainWindowDependencies(
             viewModel,
             pluginComposition.UiContributions,
@@ -151,12 +151,14 @@ public static class DesktopComposition
         return window;
     }
 
-    private static void WritePluginDiagnostics(PluginRegistry plugins, ApplicationErrorHandler errors)
+    private static async Task WritePluginDiagnosticsAsync(PluginRegistry plugins, ApplicationErrorHandler errors)
     {
         try
         {
-            Directory.CreateDirectory(errors.LogsDirectory);
-            File.WriteAllText(Path.Combine(errors.LogsDirectory, "plugins.txt"), plugins.CreateDiagnosticSnapshot());
+            await Task.Run(() => Directory.CreateDirectory(errors.LogsDirectory)).ConfigureAwait(false);
+            await File.WriteAllTextAsync(
+                Path.Combine(errors.LogsDirectory, "plugins.txt"),
+                plugins.CreateDiagnosticSnapshot()).ConfigureAwait(false);
         }
         catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
         {

@@ -148,13 +148,13 @@ async function withEditor(action: (editor: TiptapEditor) => Promise<void>): Prom
 
   let editor: TiptapEditor | null = null
   try {
-    const [{ Editor }, { default: StarterKit }, { default: TextAlign }, { createMerdSchemaExtensions }] = await Promise.all([
+    const [{ Editor }, { default: StarterKit }, { default: TextAlign }, { createDocumentSchemaExtensions }] = await Promise.all([
       import('@tiptap/core'),
       import('@tiptap/starter-kit'),
       import('@tiptap/extension-text-align'),
       import('../src/editor-schema'),
     ])
-    const schema = createMerdSchemaExtensions([], [], () => {})
+    const schema = createDocumentSchemaExtensions([], [], () => {})
     const style = browser.document.createElement('style')
     style.textContent = `
       body { font-family: "Segoe UI", Arial, sans-serif; color: #202020; }

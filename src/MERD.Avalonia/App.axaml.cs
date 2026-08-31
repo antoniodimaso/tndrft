@@ -65,25 +65,48 @@ public sealed partial class App : global::Avalonia.Application
             bootstrap.Close();
             desktop.ShutdownMode = ShutdownMode.OnLastWindowClose;
         }
-        catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
+        catch (Exception exception) when (CanShowStartupFailure(exception))
         {
-            new FileDiagnosticLog(new AppPaths(), DiagnosticLogPaths.ApplicationVersion)
-                .Write(exception, "initialize MERD");
+            var message = ReportStartupFailure(
+                exception,
+                new FileDiagnosticLog(new AppPaths(), DiagnosticLogPaths.ApplicationVersion),
+                Identity);
             bootstrap.Content = new TextBlock
             {
                 Margin = new Thickness(24),
-                Text = $"{Identity.DisplayName} could not start. See the diagnostic log.",
+                Text = message,
                 TextWrapping = global::Avalonia.Media.TextWrapping.Wrap,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
             };
             desktop.ShutdownMode = ShutdownMode.OnLastWindowClose;
         }
-        catch (Exception exception) when (!ExceptionPolicy.IsFatal(exception))
+    }
+
+    internal static bool CanShowStartupFailure(Exception exception)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+        return ExceptionPolicy.IsOperational(exception)
+            || exception is ThemeContractException or ThemeValidationException;
+    }
+
+    internal static string ReportStartupFailure(
+        Exception exception,
+        IDiagnosticLog diagnosticLog,
+        ProductIdentity identity)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+        ArgumentNullException.ThrowIfNull(diagnosticLog);
+        ArgumentNullException.ThrowIfNull(identity);
+
+        try
         {
-            new FileDiagnosticLog(new AppPaths(), DiagnosticLogPaths.ApplicationVersion)
-                .Write(exception, "initialize MERD");
-            throw;
+            diagnosticLog.Write(exception, "initialize desktop application");
+            return $"{identity.DisplayName} could not start. See the diagnostic log.";
+        }
+        catch (Exception diagnosticException) when (ExceptionPolicy.IsOperational(diagnosticException))
+        {
+            return $"{identity.DisplayName} could not start. The diagnostic log could not be written.";
         }
     }
 }
