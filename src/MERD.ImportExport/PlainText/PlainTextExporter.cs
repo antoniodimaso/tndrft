@@ -28,8 +28,8 @@ public sealed class PlainTextExporter : IDocumentExporter
         {
             ParagraphBlock paragraph => [paragraph.PlainText],
             ListBlock list => list.Items.Select(item => string.Concat(item.Runs.Select(run =>
-                run.PluginContent?.Fallback?.PlainText ?? run.Text))),
-            PluginBlock plugin => [plugin.Fallback?.PlainText ?? plugin.Fallback?.Label ?? $"[{plugin.PluginId}:{plugin.TypeId}]"],
+                run.PluginContent?.RecoveryRepresentation?.PlainText ?? run.Text))),
+            PluginBlock plugin => [plugin.RecoveryRepresentation?.PlainText ?? plugin.RecoveryRepresentation?.Label ?? $"[{plugin.PluginId}:{plugin.TypeId}]"],
             _ => [string.Empty]
         };
 }

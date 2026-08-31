@@ -172,7 +172,7 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
                     ComposeFragment(column, fragment, project, materializedAssets);
                     break;
                 }
-                if (plugin.Fallback?.PreviewAssetId is Guid previewId
+                if (plugin.RecoveryRepresentation?.PreviewAssetId is Guid previewId
                     && project.FindAsset(previewId) is { } previewAsset
                     && previewAsset.MediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
                 {
@@ -187,8 +187,8 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
                         .Padding(8)
                         .Column(content =>
                         {
-                            content.Item().Text(plugin.Fallback?.Label ?? $"{plugin.PluginId}:{plugin.TypeId}").Bold();
-                            content.Item().Text(plugin.Fallback?.PlainText ?? "Plug-in content unavailable.").FontColor(Colors.Grey.Darken1);
+                            content.Item().Text(plugin.RecoveryRepresentation?.Label ?? $"{plugin.PluginId}:{plugin.TypeId}").Bold();
+                            content.Item().Text(plugin.RecoveryRepresentation?.PlainText ?? "Plug-in content unavailable.").FontColor(Colors.Grey.Darken1);
                         });
                 }
                 break;
@@ -215,7 +215,7 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
                     if (inlineText.Emphasized) projected.Bold();
                     continue;
                 }
-                text.Span(pluginInline.Fallback?.PlainText ?? $"[{pluginInline.PluginId}:{pluginInline.TypeId}]")
+                text.Span(pluginInline.RecoveryRepresentation?.PlainText ?? $"[{pluginInline.PluginId}:{pluginInline.TypeId}]")
                     .FontColor(Colors.Grey.Darken1);
                 continue;
             }
@@ -280,14 +280,14 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
 
     private static ExchangePluginContent ToExchange(PluginBlock plugin)
         => new(plugin.PluginId, plugin.TypeId, plugin.SchemaVersion, plugin.Data, plugin.AssetIds,
-            plugin.Fallback is null ? null : new ExchangePluginRecoveryRepresentation(
-                plugin.Fallback.Label, plugin.Fallback.PlainText, plugin.Fallback.PreviewAssetId),
+            plugin.RecoveryRepresentation is null ? null : new ExchangePluginRecoveryRepresentation(
+                plugin.RecoveryRepresentation.Label, plugin.RecoveryRepresentation.PlainText, plugin.RecoveryRepresentation.PreviewAssetId),
             plugin.ExtensionData);
 
     private static ExchangePluginContent ToExchange(PluginInlineContent plugin)
         => new(plugin.PluginId, plugin.TypeId, plugin.SchemaVersion, plugin.Data, plugin.AssetIds,
-            plugin.Fallback is null ? null : new ExchangePluginRecoveryRepresentation(
-                plugin.Fallback.Label, plugin.Fallback.PlainText, plugin.Fallback.PreviewAssetId),
+            plugin.RecoveryRepresentation is null ? null : new ExchangePluginRecoveryRepresentation(
+                plugin.RecoveryRepresentation.Label, plugin.RecoveryRepresentation.PlainText, plugin.RecoveryRepresentation.PreviewAssetId),
             plugin.ExtensionData);
 
     private static async Task<IReadOnlyDictionary<Guid, byte[]>> MaterializeAssetsAsync(

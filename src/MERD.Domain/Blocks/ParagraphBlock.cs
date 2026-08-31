@@ -13,7 +13,7 @@ public sealed record ParagraphBlock : DocumentBlock
     public ImmutableArray<InlineRun> Runs { get; internal init; } = [new InlineRun()];
 
     public string PlainText => string.Concat(Runs.Select(run =>
-        run.PluginContent is { } plugin ? plugin.Fallback?.PlainText ?? $"[{plugin.PluginId}:{plugin.TypeId}]" : run.Text));
+        run.PluginContent is { } plugin ? plugin.RecoveryRepresentation?.PlainText ?? $"[{plugin.PluginId}:{plugin.TypeId}]" : run.Text));
 
     public static ParagraphBlock FromText(string text, ParagraphRole role = ParagraphRole.Normal)
         => new() { Role = role, Runs = [new InlineRun { Text = text }] };

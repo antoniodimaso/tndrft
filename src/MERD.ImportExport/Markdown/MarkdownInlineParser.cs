@@ -20,15 +20,15 @@ internal static class MarkdownInlineParser
                     projections.TryGetValue((plugin.PluginId, plugin.TypeId), out projection);
                 var exchange = new ExchangePluginContent(
                     plugin.PluginId, plugin.TypeId, plugin.SchemaVersion, plugin.Data, plugin.AssetIds,
-                    plugin.Fallback is null ? null : new ExchangePluginRecoveryRepresentation(
-                        plugin.Fallback.Label, plugin.Fallback.PlainText, plugin.Fallback.PreviewAssetId),
+                    plugin.RecoveryRepresentation is null ? null : new ExchangePluginRecoveryRepresentation(
+                        plugin.RecoveryRepresentation.Label, plugin.RecoveryRepresentation.PlainText, plugin.RecoveryRepresentation.PreviewAssetId),
                     plugin.ExtensionData);
                 if (projection?.RenderInline is { } render && render(exchange) is { } rendered)
                 {
                     builder.Append(rendered);
                     continue;
                 }
-                builder.Append(MarkdownEscaping.Text(plugin.Fallback?.PlainText ?? $"[{plugin.PluginId}:{plugin.TypeId}]"));
+                builder.Append(MarkdownEscaping.Text(plugin.RecoveryRepresentation?.PlainText ?? $"[{plugin.PluginId}:{plugin.TypeId}]"));
                 continue;
             }
 

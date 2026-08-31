@@ -1,6 +1,7 @@
 using MERD.Application.Abstractions;
 using MERD.Domain;
 using MERD.Domain.Validation;
+using System.Collections.Immutable;
 
 namespace MERD.Application.Services;
 
@@ -9,6 +10,25 @@ public static class DocumentExporterSafety
     private const int MaximumArtifactFiles = 10_000;
     private const long MaximumArtifactBytes = 512L * 1024L * 1024L;
     private const int ValidationBufferBytes = 64 * 1024;
+
+    public sealed class ExportArtifactCleanupException : IOException
+    {
+        public ExportArtifactCleanupException(IReadOnlyList<Exception> failures)
+            : base("The export completed, but one or more temporary artifacts could not be removed.",
+                failures.Count == 1 ? failures[0] : new AggregateException(failures))
+            => Failures = failures.ToImmutableArray();
+
+        public ImmutableArray<Exception> Failures { get; }
+    }
+
+    public sealed class ExportTransactionException : IOException
+    {
+        public ExportTransactionException(Exception operationFailure, IReadOnlyList<Exception> cleanupFailures)
+            : base("The export failed and cleanup also reported one or more failures.", operationFailure)
+            => CleanupFailures = cleanupFailures.ToImmutableArray();
+
+        public ImmutableArray<Exception> CleanupFailures { get; }
+    }
     public static Task ExportAtomicallyAsync(
         IDocumentExporter exporter,
         DocumentProject project,
@@ -54,6 +74,8 @@ public static class DocumentExporterSafety
 
         var backups = new List<(string Target, string Backup)>();
         var installedDirectories = new List<string>();
+        var cleanupFailures = new List<(Exception Exception, string Operation)>();
+        Exception? operationFailure = null;
         try
         {
             Directory.CreateDirectory(stagingDirectory);
@@ -77,28 +99,49 @@ public static class DocumentExporterSafety
             InstallAuxiliaryDirectories(stagedDirectories, targetDirectories, backups, installedDirectories);
             File.Move(temporaryPath, fullPath, overwrite: true);
         }
-        catch
+        catch (Exception exception)
         {
-            RestoreAuxiliaryDirectories(backups, installedDirectories);
-            throw;
+            operationFailure = exception;
+            try
+            {
+                RestoreAuxiliaryDirectories(backups, installedDirectories);
+            }
+            catch (Exception rollbackException) when (ExceptionPolicy.IsOperational(rollbackException))
+            {
+                cleanupFailures.Add((rollbackException, "restore export artifacts"));
+            }
         }
         finally
         {
-            TryDeleteFile(temporaryPath, reportCleanupError);
-            foreach (var staged in stagedDirectories) TryDeleteDirectory(staged, reportCleanupError);
-            TryDeleteDirectory(stagingDirectory, reportCleanupError);
+            DeleteFileArtifact(temporaryPath, cleanupFailures);
+            foreach (var staged in stagedDirectories) DeleteDirectoryArtifact(staged, cleanupFailures);
+            DeleteDirectoryArtifact(stagingDirectory, cleanupFailures);
         }
 
 
-        foreach (var (_, backup) in backups) TryDeleteDirectory(backup, reportCleanupError);
+        foreach (var (_, backup) in backups) DeleteDirectoryArtifact(backup, cleanupFailures);
         if (exporter is IDocumentExportArtifactCleaner cleaner)
         {
             try { cleaner.CleanupObsoleteArtifacts(fullPath, targetDirectories); }
             catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
             {
-                reportCleanupError?.Invoke(exception, "clean obsolete export artifacts");
+                cleanupFailures.Add((exception, "clean obsolete export artifacts"));
             }
         }
+        if (cleanupFailures.Count != 0)
+        {
+            if (reportCleanupError is not null)
+            {
+                foreach (var failure in cleanupFailures)
+                    reportCleanupError(failure.Exception, failure.Operation);
+            }
+            var failures = cleanupFailures.Select(failure => failure.Exception).ToArray();
+            if (operationFailure is not null)
+                throw new ExportTransactionException(operationFailure, failures);
+            throw new ExportArtifactCleanupException(failures);
+        }
+        if (operationFailure is not null)
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(operationFailure).Throw();
     }
 
     private static void ValidateArtifactPaths(
@@ -153,19 +196,19 @@ public static class DocumentExporterSafety
         List<(string Target, string Backup)> backups,
         List<string> installedDirectories)
     {
-        foreach (var installed in installedDirectories.AsEnumerable().Reverse()) TryDeleteDirectory(installed);
+        foreach (var installed in installedDirectories.AsEnumerable().Reverse()) DeleteDirectoryArtifact(installed);
         foreach (var (target, backup) in backups.AsEnumerable().Reverse())
         {
             if (Directory.Exists(backup) && !Directory.Exists(target)) Directory.Move(backup, target);
         }
     }
 
-    private static void TryDeleteFile(string path, Action<Exception, string>? reportCleanupError = null)
+    private static void DeleteFileArtifact(string path, List<(Exception Exception, string Operation)> failures)
     {
         try { if (File.Exists(path)) File.Delete(path); }
         catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
         {
-            reportCleanupError?.Invoke(exception, "clean temporary export file");
+            failures.Add((exception, "clean temporary export file"));
         }
     }
 
@@ -239,12 +282,15 @@ public static class DocumentExporterSafety
         stream.Flush(flushToDisk: true);
     }
 
-    private static void TryDeleteDirectory(string path, Action<Exception, string>? reportCleanupError = null)
+    private static void DeleteDirectoryArtifact(
+        string path,
+        List<(Exception Exception, string Operation)>? failures = null)
     {
         try { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); }
         catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
         {
-            reportCleanupError?.Invoke(exception, "clean temporary export directory");
+            if (failures is null) throw new ExportArtifactCleanupException([exception]);
+            failures.Add((exception, "clean temporary export directory"));
         }
     }
 }

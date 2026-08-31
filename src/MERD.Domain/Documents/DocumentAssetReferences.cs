@@ -14,7 +14,7 @@ public static class DocumentAssetReferences
         }
         foreach (var entry in document.PluginQuarantine)
         {
-            AddPluginAssets(entry.AssetIds, entry.Fallback, result);
+            AddPluginAssets(entry.AssetIds, entry.RecoveryRepresentation, result);
         }
         foreach (var page in document.Traverse().Where(node => node.Page is not null).Select(node => node.Page!))
         {
@@ -56,7 +56,7 @@ public static class DocumentAssetReferences
             switch (block)
             {
                 case PluginBlock plugin:
-                    AddPluginAssets(plugin.AssetIds, plugin.Fallback, result);
+                    AddPluginAssets(plugin.AssetIds, plugin.RecoveryRepresentation, result);
                     break;
                 case ParagraphBlock paragraph:
                     CollectRuns(paragraph.Runs, result);
@@ -77,21 +77,21 @@ public static class DocumentAssetReferences
         {
             if (run.PluginContent is { } plugin)
             {
-                AddPluginAssets(plugin.AssetIds, plugin.Fallback, result);
+                    AddPluginAssets(plugin.AssetIds, plugin.RecoveryRepresentation, result);
             }
         }
     }
 
     private static void AddPluginAssets(
         IEnumerable<Guid> assetIds,
-        PluginRecoveryRepresentation? fallback,
+        PluginRecoveryRepresentation? recoveryRepresentation,
         ISet<Guid> result)
     {
         foreach (var id in assetIds.Where(id => id != Guid.Empty))
         {
             result.Add(id);
         }
-        if (fallback?.PreviewAssetId is Guid preview && preview != Guid.Empty)
+        if (recoveryRepresentation?.PreviewAssetId is Guid preview && preview != Guid.Empty)
         {
             result.Add(preview);
         }

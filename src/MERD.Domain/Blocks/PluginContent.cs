@@ -12,7 +12,7 @@ public sealed record PluginBlock : DocumentBlock
     public int SchemaVersion { get; internal init; } = 1;
     public PluginPayload Data { get; internal init; } = PluginPayload.EmptyObject;
     public ImmutableArray<Guid> AssetIds { get; internal init; } = [];
-    public PluginRecoveryRepresentation? Fallback { get; internal init; }
+    public PluginRecoveryRepresentation? RecoveryRepresentation { get; internal init; }
     public PluginPayload? ExtensionData { get; internal init; }
 
     public static PluginBlock Create(
@@ -22,7 +22,7 @@ public sealed record PluginBlock : DocumentBlock
         int schemaVersion,
         PluginPayload data,
         IEnumerable<Guid>? assetIds = null,
-        PluginRecoveryRepresentation? fallback = null,
+        PluginRecoveryRepresentation? recoveryRepresentation = null,
         PluginPayload? extensionData = null)
     {
         if (id == Guid.Empty) throw new ArgumentException("The block identifier cannot be empty.", nameof(id));
@@ -35,21 +35,21 @@ public sealed record PluginBlock : DocumentBlock
             SchemaVersion = schemaVersion,
             Data = data,
             AssetIds = (assetIds ?? []).ToImmutableArray(),
-            Fallback = fallback,
+            RecoveryRepresentation = recoveryRepresentation,
             ExtensionData = extensionData
         };
     }
 
     public PluginBlock WithPayload(PluginPayload data, int schemaVersion)
-        => Create(Id, PluginId, TypeId, schemaVersion, data, AssetIds, Fallback, ExtensionData);
+        => Create(Id, PluginId, TypeId, schemaVersion, data, AssetIds, RecoveryRepresentation, ExtensionData);
     public PluginBlock WithIdentity(Guid id, string pluginId, string typeId, int schemaVersion)
-        => Create(id, pluginId, typeId, schemaVersion, Data, AssetIds, Fallback, ExtensionData);
+        => Create(id, pluginId, typeId, schemaVersion, Data, AssetIds, RecoveryRepresentation, ExtensionData);
     public PluginBlock WithContent(
         PluginPayload data,
         IEnumerable<Guid> assetIds,
-        PluginRecoveryRepresentation? fallback,
+        PluginRecoveryRepresentation? recoveryRepresentation,
         PluginPayload? extensionData)
-        => Create(Id, PluginId, TypeId, SchemaVersion, data, assetIds, fallback, extensionData);
+        => Create(Id, PluginId, TypeId, SchemaVersion, data, assetIds, recoveryRepresentation, extensionData);
 
     public static PluginBlock Create(
         string pluginId,
@@ -57,9 +57,9 @@ public sealed record PluginBlock : DocumentBlock
         int schemaVersion,
         PluginPayload data,
         IEnumerable<Guid>? assetIds = null,
-        PluginRecoveryRepresentation? fallback = null,
+        PluginRecoveryRepresentation? recoveryRepresentation = null,
         PluginPayload? extensionData = null)
-        => Create(Guid.NewGuid(), pluginId, typeId, schemaVersion, data, assetIds, fallback, extensionData);
+        => Create(Guid.NewGuid(), pluginId, typeId, schemaVersion, data, assetIds, recoveryRepresentation, extensionData);
 
     internal static void ValidateIdentity(string pluginId, string typeId, int schemaVersion, PluginPayload data)
     {
@@ -79,7 +79,7 @@ public sealed record PluginInlineContent
     public int SchemaVersion { get; internal init; } = 1;
     public PluginPayload Data { get; internal init; } = PluginPayload.EmptyObject;
     public ImmutableArray<Guid> AssetIds { get; internal init; } = [];
-    public PluginRecoveryRepresentation? Fallback { get; internal init; }
+    public PluginRecoveryRepresentation? RecoveryRepresentation { get; internal init; }
     public PluginPayload? ExtensionData { get; internal init; }
 
     public static PluginInlineContent Create(
@@ -88,7 +88,7 @@ public sealed record PluginInlineContent
         int schemaVersion,
         PluginPayload data,
         IEnumerable<Guid>? assetIds = null,
-        PluginRecoveryRepresentation? fallback = null,
+        PluginRecoveryRepresentation? recoveryRepresentation = null,
         PluginPayload? extensionData = null)
     {
         PluginBlock.ValidateIdentity(pluginId, typeId, schemaVersion, data);
@@ -99,21 +99,21 @@ public sealed record PluginInlineContent
             SchemaVersion = schemaVersion,
             Data = data,
             AssetIds = (assetIds ?? []).ToImmutableArray(),
-            Fallback = fallback,
+            RecoveryRepresentation = recoveryRepresentation,
             ExtensionData = extensionData
         };
     }
 
     public PluginInlineContent WithPayload(PluginPayload data, int schemaVersion)
-        => Create(PluginId, TypeId, schemaVersion, data, AssetIds, Fallback, ExtensionData);
+        => Create(PluginId, TypeId, schemaVersion, data, AssetIds, RecoveryRepresentation, ExtensionData);
     public PluginInlineContent WithIdentity(string pluginId, string typeId, int schemaVersion)
-        => Create(pluginId, typeId, schemaVersion, Data, AssetIds, Fallback, ExtensionData);
+        => Create(pluginId, typeId, schemaVersion, Data, AssetIds, RecoveryRepresentation, ExtensionData);
     public PluginInlineContent WithContent(
         PluginPayload data,
         IEnumerable<Guid> assetIds,
-        PluginRecoveryRepresentation? fallback,
+        PluginRecoveryRepresentation? recoveryRepresentation,
         PluginPayload? extensionData)
-        => Create(PluginId, TypeId, SchemaVersion, data, assetIds, fallback, extensionData);
+        => Create(PluginId, TypeId, SchemaVersion, data, assetIds, recoveryRepresentation, extensionData);
 }
 
 public sealed record PluginRecoveryRepresentation

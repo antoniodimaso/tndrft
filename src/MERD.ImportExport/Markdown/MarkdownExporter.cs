@@ -178,8 +178,8 @@ public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifac
             return;
         }
 
-        var fallback = plugin.Fallback;
-        if (fallback?.PreviewAssetId is Guid previewId && project.FindAsset(previewId) is { } preview)
+        var recovery = plugin.RecoveryRepresentation;
+        if (recovery?.PreviewAssetId is Guid previewId && project.FindAsset(previewId) is { } preview)
         {
             Directory.CreateDirectory(assetDirectory);
             var extension = Path.GetExtension(preview.FileName).ToLowerInvariant();
@@ -187,7 +187,7 @@ public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifac
             await WriteAssetAsync(preview, Path.Combine(assetDirectory, outputName), cancellationToken).ConfigureAwait(false);
             var relative = Path.Combine(assetDirectoryName, outputName).Replace('\\', '/');
             builder.Append("![")
-                .Append(MarkdownEscaping.Text(fallback.Label))
+                .Append(MarkdownEscaping.Text(recovery.Label))
                 .Append("](")
                 .Append(relative)
                 .AppendLine(")")
@@ -195,7 +195,7 @@ public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifac
             return;
         }
 
-        var text = fallback?.PlainText;
+        var text = recovery?.PlainText;
         if (!string.IsNullOrWhiteSpace(text))
         {
             builder.AppendLine(MarkdownEscaping.Text(text)).AppendLine();
@@ -212,8 +212,8 @@ public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifac
 
     private static ExchangePluginContent ToExchange(PluginBlock plugin)
         => new(plugin.PluginId, plugin.TypeId, plugin.SchemaVersion, plugin.Data, plugin.AssetIds,
-            plugin.Fallback is null ? null : new ExchangePluginRecoveryRepresentation(
-                plugin.Fallback.Label, plugin.Fallback.PlainText, plugin.Fallback.PreviewAssetId),
+            plugin.RecoveryRepresentation is null ? null : new ExchangePluginRecoveryRepresentation(
+                plugin.RecoveryRepresentation.Label, plugin.RecoveryRepresentation.PlainText, plugin.RecoveryRepresentation.PreviewAssetId),
             plugin.ExtensionData);
 
     private static async Task WriteAssetAsync(

@@ -70,7 +70,7 @@ public sealed class MarkdownImporter : IDocumentImporter
                 if (TryParseBlock(projections, math.Lines.ToString().Trim()) is { } mathContent)
                     context.Blocks.Add(PluginBlock.Create(
                         Guid.NewGuid(), mathContent.PluginId, mathContent.TypeId, mathContent.SchemaVersion,
-                        mathContent.Payload, mathContent.AssetIds, ToFallback(mathContent.Fallback), mathContent.ExtensionData));
+                        mathContent.Payload, mathContent.AssetIds, ToRecovery(mathContent.Fallback), mathContent.ExtensionData));
                 else
                     context.Blocks.Add(DomainParagraphBlock.FromText(math.Lines.ToString().Trim()));
                 return;
@@ -121,7 +121,7 @@ public sealed class MarkdownImporter : IDocumentImporter
                 if (TryParseBlock(projections, code.Lines.ToString().TrimEnd()) is { } codeContent)
                     context.Blocks.Add(PluginBlock.Create(
                         Guid.NewGuid(), codeContent.PluginId, codeContent.TypeId, codeContent.SchemaVersion,
-                        codeContent.Payload, codeContent.AssetIds, ToFallback(codeContent.Fallback), codeContent.ExtensionData));
+                        codeContent.Payload, codeContent.AssetIds, ToRecovery(codeContent.Fallback), codeContent.ExtensionData));
                 else
                     context.Blocks.Add(DomainParagraphBlock.FromText(code.Lines.ToString().TrimEnd(), ParagraphRole.Code));
                 return;
@@ -205,7 +205,7 @@ public sealed class MarkdownImporter : IDocumentImporter
                             Guid.NewGuid(), string.Empty, style.Clone(),
                             PluginInlineContent.Create(
                                 mathContent.PluginId, mathContent.TypeId, mathContent.SchemaVersion,
-                                mathContent.Payload, mathContent.AssetIds, ToFallback(mathContent.Fallback),
+                                mathContent.Payload, mathContent.AssetIds, ToRecovery(mathContent.Fallback),
                                 mathContent.ExtensionData)));
                     }
                     else AddText(result, math.Content.ToString(), style);
@@ -418,7 +418,7 @@ public sealed class MarkdownImporter : IDocumentImporter
         => projections.Select(projection => projection.ParseInline?.Invoke(text))
             .FirstOrDefault(content => content is not null);
 
-    private static PluginRecoveryRepresentation? ToFallback(ExchangePluginRecoveryRepresentation? fallback)
+    private static PluginRecoveryRepresentation? ToRecovery(ExchangePluginRecoveryRepresentation? fallback)
         => fallback is null ? null : PluginRecoveryRepresentation.Create(
             fallback.Label, fallback.PlainText, fallback.PreviewAssetId, fallback.ExtensionData);
 

@@ -287,7 +287,7 @@ public static partial class DomainRules
                 case PluginBlock plugin:
                     ValidatePluginContent(
                         plugin.PluginId, plugin.TypeId, plugin.SchemaVersion, plugin.Data,
-                        plugin.AssetIds, plugin.Fallback, plugin.ExtensionData, project, errors);
+                        plugin.AssetIds, plugin.RecoveryRepresentation, plugin.ExtensionData, project, errors);
                     break;
 
                 case ParagraphBlock paragraph:
@@ -376,7 +376,7 @@ public static partial class DomainRules
             {
                 ValidatePluginContent(
                     plugin.PluginId, plugin.TypeId, plugin.SchemaVersion, plugin.Data,
-                    plugin.AssetIds, plugin.Fallback, plugin.ExtensionData, project, errors);
+                        plugin.AssetIds, plugin.RecoveryRepresentation, plugin.ExtensionData, project, errors);
             }
             foreach (var mark in run.Marks.IsDefault ? [] : run.Marks)
             {
@@ -419,7 +419,7 @@ public static partial class DomainRules
         int schemaVersion,
         PluginPayload? data,
         ImmutableArray<Guid> assetIds,
-        PluginRecoveryRepresentation? fallback,
+        PluginRecoveryRepresentation? recoveryRepresentation,
         PluginPayload? extensionData,
         DocumentProject project,
         List<string> errors)
@@ -442,18 +442,18 @@ public static partial class DomainRules
             errors.Add($"Plug-in content exceeds the {MaxPluginDataBytes}-byte data limit.");
         }
         ValidatePayload(extensionData, "plug-in content extension data", errors);
-        if (fallback is not null
-            && (string.IsNullOrWhiteSpace(fallback.Label) || fallback.Label.Length > MaxTitleLength
-                || fallback.PlainText is { Length: > MaxTextLength }))
+        if (recoveryRepresentation is not null
+            && (string.IsNullOrWhiteSpace(recoveryRepresentation.Label) || recoveryRepresentation.Label.Length > MaxTitleLength
+                || recoveryRepresentation.PlainText is { Length: > MaxTextLength }))
         {
-            errors.Add("Plug-in content has an invalid fallback representation.");
+            errors.Add("Plug-in content has an invalid recovery representation.");
         }
-        if (fallback is not null)
+        if (recoveryRepresentation is not null)
         {
-            ValidatePayload(fallback.ExtensionData, "plug-in fallback extension data", errors);
-            if (fallback.PreviewAssetId == Guid.Empty)
+            ValidatePayload(recoveryRepresentation.ExtensionData, "plug-in recovery extension data", errors);
+            if (recoveryRepresentation.PreviewAssetId == Guid.Empty)
             {
-                errors.Add("Plug-in content has an invalid fallback preview asset reference.");
+                errors.Add("Plug-in content has an invalid recovery preview asset reference.");
             }
         }
         if (assetIds.IsDefault
@@ -463,7 +463,7 @@ public static partial class DomainRules
             errors.Add($"Plug-in content '{pluginId}:{typeId}' has invalid asset references.");
         }
         IEnumerable<Guid> references = assetIds.IsDefault ? Array.Empty<Guid>() : assetIds;
-        foreach (var assetId in references.Append(fallback?.PreviewAssetId ?? Guid.Empty).Where(id => id != Guid.Empty))
+        foreach (var assetId in references.Append(recoveryRepresentation?.PreviewAssetId ?? Guid.Empty).Where(id => id != Guid.Empty))
         {
             if (project.Assets is null || !project.Assets.ContainsKey(assetId))
             {
@@ -581,20 +581,20 @@ public static partial class DomainRules
                 }
             }
             ValidatePayload(entry.ExtensionData, "plug-in quarantine extension data", errors);
-            if (entry.Fallback is not null)
+            if (entry.RecoveryRepresentation is not null)
             {
-                if (string.IsNullOrWhiteSpace(entry.Fallback.Label)
-                    || entry.Fallback.Label.Length > MaxTitleLength
-                    || entry.Fallback.PlainText is { Length: > MaxTextLength }
-                    || entry.Fallback.PreviewAssetId == Guid.Empty)
+                if (string.IsNullOrWhiteSpace(entry.RecoveryRepresentation.Label)
+                    || entry.RecoveryRepresentation.Label.Length > MaxTitleLength
+                    || entry.RecoveryRepresentation.PlainText is { Length: > MaxTextLength }
+                    || entry.RecoveryRepresentation.PreviewAssetId == Guid.Empty)
                 {
-                    errors.Add("A plug-in quarantine entry has an invalid fallback representation.");
+                    errors.Add("A plug-in quarantine entry has an invalid recovery representation.");
                 }
-                ValidatePayload(entry.Fallback.ExtensionData, "plug-in quarantine fallback extension data", errors);
-                if (entry.Fallback.PreviewAssetId is { } previewId
+                ValidatePayload(entry.RecoveryRepresentation.ExtensionData, "plug-in quarantine recovery extension data", errors);
+                if (entry.RecoveryRepresentation.PreviewAssetId is { } previewId
                     && (project.Assets is null || !project.Assets.ContainsKey(previewId)))
                 {
-                    errors.Add($"Plug-in quarantine fallback references a missing asset: {previewId}.");
+                    errors.Add($"Plug-in quarantine recovery references a missing asset: {previewId}.");
                 }
             }
         }
