@@ -1,0 +1,93 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:dockSettings="using:Dock.Settings"
+                    xmlns:docking="using:MERD.Avalonia.Docking">
+  <ControlTheme x:Key="WorkspaceHostActionButtonTheme"
+                TargetType="docking:WorkspacePanelActionButton">
+    <Setter Property="Width" Value="{DynamicResource DockChromeButtonWidth}" />
+    <Setter Property="Height" Value="{DynamicResource DockChromeButtonHeight}" />
+    <Setter Property="Padding" Value="{DynamicResource DockActionButtonPadding}" />
+    <Setter Property="Background" Value="{DynamicResource TransparentBrush}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="{DynamicResource DockActionButtonCornerRadius}" />
+    <Setter Property="Focusable" Value="True" />
+    <Setter Property="IsTabStop" Value="True" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Width="{TemplateBinding Width}" Height="{TemplateBinding Height}"
+                Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}"
+                BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="{TemplateBinding BorderThickness}"
+                CornerRadius="{TemplateBinding CornerRadius}" ClipToBounds="True">
+          <ContentPresenter Content="{TemplateBinding Content}"
+                            ContentTemplate="{TemplateBinding ContentTemplate}"
+                            HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:pointerover">
+      <Setter Property="Background" Value="{DynamicResource DockChromeButtonHoverBackgroundBrush}" />
+    </Style>
+    <Style Selector="^:pressed">
+      <Setter Property="Background" Value="{DynamicResource DockChromeButtonPressedBackgroundBrush}" />
+    </Style>
+    <Style Selector="^:focus-visible">
+      <Setter Property="BorderBrush" Value="{DynamicResource DockTabActiveIndicatorBrush}" />
+      <Setter Property="BorderThickness" Value="{DynamicResource DockChromeFocusBorderThickness}" />
+    </Style>
+    <Style Selector="^:disabled">
+      <Setter Property="Opacity" Value="0.45" />
+    </Style>
+  </ControlTheme>
+  <ControlTheme x:Key="WorkspaceHostHeaderTheme"
+                TargetType="docking:WorkspacePanelHeader">
+    <Setter Property="Height" Value="{DynamicResource DockHeaderHeight}" />
+    <Setter Property="MinHeight" Value="{DynamicResource DockHeaderHeight}" />
+    <Setter Property="Background" Value="{DynamicResource DockSurfaceHeaderBrush}" />
+    <Setter Property="ClipToBounds" Value="True" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border x:Name="PART_HeaderBorder" Background="{TemplateBinding Background}"
+                BorderThickness="0"
+                dockSettings:DockProperties.IsDragArea="{TemplateBinding IsMovable}"
+                dockSettings:DockProperties.IsDragEnabled="{TemplateBinding IsMovable}">
+          <Grid ColumnDefinitions="*,Auto" Margin="{DynamicResource DockToolChromeHeaderMargin}">
+            <Grid>
+              <TextBlock Text="{TemplateBinding Title}" IsVisible="{TemplateBinding ShowTitle}"
+                         FontSize="{DynamicResource DockFontSizeNormal}"
+                         TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              <ContentPresenter Content="{TemplateBinding HeaderContent}"
+                                VerticalAlignment="Stretch" />
+            </Grid>
+            <ContentPresenter Grid.Column="1" Content="{TemplateBinding Content}"
+                              VerticalAlignment="Center" />
+          </Grid>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:dragging /template/ Border#PART_HeaderBorder">
+      <Setter Property="Background" Value="{DynamicResource DockChromeButtonPressedBackgroundBrush}" />
+    </Style>
+  </ControlTheme>
+  <ControlTheme x:Key="{x:Type docking:WorkspacePanelActionButton}"
+                TargetType="docking:WorkspacePanelActionButton"
+                BasedOn="{StaticResource WorkspaceHostActionButtonTheme}" />
+  <ControlTheme x:Key="{x:Type docking:WorkspacePanelHeader}"
+                TargetType="docking:WorkspacePanelHeader"
+                BasedOn="{StaticResource WorkspaceHostHeaderTheme}" />
+  <ControlTheme x:Key="{x:Type docking:WorkspacePanelChrome}"
+                TargetType="docking:WorkspacePanelChrome">
+    <Setter Property="Background" Value="{DynamicResource DockSurfacePanelBrush}" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Grid RowDefinitions="Auto,*" Background="{TemplateBinding Background}">
+          <docking:WorkspacePanelHeader Title="{TemplateBinding Title}"
+                                        IsMovable="{TemplateBinding IsMovable}"
+                                        Content="{TemplateBinding HeaderActions}" />
+          <ContentPresenter Grid.Row="1" Content="{TemplateBinding Content}"
+                            ContentTemplate="{TemplateBinding ContentTemplate}" />
+        </Grid>
+      </ControlTemplate>
+    </Setter>
+  </ControlTheme>
+</ResourceDictionary>

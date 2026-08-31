@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using MERD.Application.Abstractions;
+using MERD.Avalonia.Controls;
 using MERD.Avalonia.Services;
 using MERD.Extensibility.Contracts;
 
@@ -11,6 +12,7 @@ namespace MERD.Avalonia.Views;
 
 public sealed partial class PluginsWindow : Window
 {
+    private const string InstalledPanelId = "installed";
     private readonly IPluginCatalog _catalog;
     private readonly IErrorHandler _errors;
     private readonly IMessageService _messages;
@@ -28,6 +30,8 @@ public sealed partial class PluginsWindow : Window
         _messages = messages;
         _onLoadOrderChanged = onLoadOrderChanged;
         InitializeComponent();
+        FixedPanels.AddPanel(new FixedPanelTab(InstalledPanelId, "Installed plug-ins"));
+        FixedPanels.SelectPanel(InstalledPanelId);
         RebuildRows();
     }
 

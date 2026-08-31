@@ -4,6 +4,10 @@
              x:Class="MERD.Avalonia.App"
              RequestedThemeVariant="Light">
   <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://MERD/Styles/WorkspacePanelChrome.axaml" />
+      </ResourceDictionary.MergedDictionaries>
     <FontFamily x:Key="UiFontFamily">Inter, Segoe UI, Arial</FontFamily>
     <CornerRadius x:Key="ControlCornerRadius">4</CornerRadius>
 
@@ -98,7 +102,9 @@
     <Thickness x:Key="DockToolChromeHeaderMargin">6,0</Thickness>
     <Thickness x:Key="DockToolChromeTitleMargin">0,1,4,1</Thickness>
     <Thickness x:Key="DockHeaderContentPadding">4,0</Thickness>
+    <x:Double x:Key="DockTabHeaderSpacing">4</x:Double>
 
+    </ResourceDictionary>
   </Application.Resources>
 
   <Application.Styles>
@@ -143,39 +149,6 @@
     </Style>
     <Style Selector="Separator">
       <Setter Property="Background" Value="{DynamicResource ContentSeparatorBrush}" />
-    </Style>
-
-    <Style Selector="TabControl.workspace-settings-tabs">
-      <Setter Property="Background" Value="{DynamicResource PanelHeaderBrush}" />
-      <Setter Property="BorderThickness" Value="0" />
-    </Style>
-    <Style Selector="TabControl.workspace-settings-tabs TabItem">
-      <Setter Property="Height" Value="28" />
-      <Setter Property="Padding" Value="7,0,2,0" />
-      <Setter Property="Margin" Value="0" />
-      <Setter Property="Background" Value="{DynamicResource TransparentBrush}" />
-      <Setter Property="BorderThickness" Value="0" />
-    </Style>
-    <Style Selector="TabControl.workspace-settings-tabs TabItem:selected">
-      <Setter Property="Background" Value="{DynamicResource TransparentBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource SelectionBrush}" />
-      <Setter Property="BorderThickness" Value="0,0,0,2" />
-    </Style>
-    <Style Selector="Button.compact-chrome-action">
-      <Setter Property="Width" Value="18" />
-      <Setter Property="Height" Value="18" />
-      <Setter Property="MinWidth" Value="18" />
-      <Setter Property="MinHeight" Value="18" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="Background" Value="{DynamicResource TransparentBrush}" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="2" />
-    </Style>
-    <Style Selector="Button.compact-chrome-action:pointerover">
-      <Setter Property="Background" Value="{DynamicResource DockChromeButtonHoverBackgroundBrush}" />
-    </Style>
-    <Style Selector="Button.compact-chrome-action:pressed">
-      <Setter Property="Background" Value="{DynamicResource DockChromeButtonPressedBackgroundBrush}" />
     </Style>
 
     <Style Selector="Button">

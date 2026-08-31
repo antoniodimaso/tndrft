@@ -3,10 +3,11 @@ using System.ComponentModel;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using MERD.Application.Abstractions;
+using MERD.Avalonia.Controls;
+using MERD.Avalonia.Docking;
 using MERD.Avalonia.Services;
 
 namespace MERD.Avalonia.Views;
@@ -32,10 +33,10 @@ public sealed partial class UiCustomizationWindow : Window
         _previewTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(220) };
         _previewTimer.Tick += OnPreviewTimerTick;
         InitializeComponent();
+        FixedPanels.PanelSelectionChanged += OnPanelSelectionChanged;
         BuildTabs(identity.DisplayName);
         ColorList.ItemsSource = _visibleEntries;
-        ThemeTabs.SelectedIndex = 0;
-        SelectTab(HostTabId);
+        FixedPanels.SelectPanel(HostTabId);
         _themeService.PreviewCustomized(ToCoreDictionary());
     }
 
@@ -76,27 +77,14 @@ public sealed partial class UiCustomizationWindow : Window
     private void AddTab(ThemeTabState state, string resetLabel)
     {
         _tabs.Add(state.Id, state);
-        var title = new TextBlock { Text = state.Title, VerticalAlignment = VerticalAlignment.Center };
-        var menuButton = new Button
+        var menuButton = new WorkspacePanelActionButton
         {
             Content = "⌄",
-            Classes = { "compact-chrome-action" },
             Tag = state.Id
         };
         ToolTip.SetTip(menuButton, resetLabel);
         menuButton.Click += OnTabMenuClick;
-        var header = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 4,
-            Children = { title, menuButton }
-        };
-        ThemeTabs.Items.Add(new TabItem
-        {
-            Header = header,
-            Tag = state.Id,
-            Content = new Border()
-        });
+        FixedPanels.AddPanel(new FixedPanelTab(state.Id, state.Title, menuButton));
     }
 
     private void OnTabMenuClick(object? sender, RoutedEventArgs e)
@@ -136,10 +124,10 @@ public sealed partial class UiCustomizationWindow : Window
             entry.Color = Color.Parse(colors[entry.Key]);
     }
 
-    private void OnThemeTabSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    private void OnPanelSelectionChanged(object? sender, FixedPanelSelectionChangedEventArgs e)
     {
         FlushPendingPreview();
-        if (ThemeTabs.SelectedItem is TabItem { Tag: string tabId }) SelectTab(tabId);
+        SelectTab(e.PanelId);
     }
 
     private void SelectTab(string tabId)
