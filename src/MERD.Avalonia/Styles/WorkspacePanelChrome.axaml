@@ -87,7 +87,7 @@
     <Setter Property="Template">
       <ControlTemplate>
         <Border x:Name="PART_TabBorder" Background="{TemplateBinding Background}"
-                BorderThickness="0" ClipToBounds="True">
+                Padding="{TemplateBinding Padding}" BorderThickness="0" ClipToBounds="True">
           <Grid RowDefinitions="*,Auto">
             <StackPanel Orientation="Horizontal" Spacing="{DynamicResource DockTabHeaderSpacing}"
                         HorizontalAlignment="Center" VerticalAlignment="Center">
