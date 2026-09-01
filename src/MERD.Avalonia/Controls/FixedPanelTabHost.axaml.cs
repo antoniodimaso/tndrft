@@ -9,44 +9,59 @@ internal sealed partial class FixedPanelTabHost : UserControl
 {
     private string? _reportedPanelId;
 
-    public static readonly StyledProperty<object?> PanelContentProperty =
-        AvaloniaProperty.Register<FixedPanelTabHost, object?>(nameof(PanelContent));
+    public static readonly DirectProperty<FixedPanelTabHost, Control?> SelectedPanelContentProperty =
+        AvaloniaProperty.RegisterDirect<FixedPanelTabHost, Control?>(
+            nameof(SelectedPanelContent), host => host.SelectedPanelContent);
+
+    private Control? _selectedPanelContent;
 
     public FixedPanelTabHost() => InitializeComponent();
 
-    public object? PanelContent
+    public Control? SelectedPanelContent
     {
-        get => GetValue(PanelContentProperty);
-        set => SetValue(PanelContentProperty, value);
+        get => _selectedPanelContent;
+        private set => SetAndRaise(SelectedPanelContentProperty, ref _selectedPanelContent, value);
     }
 
-    internal ObservableCollection<FixedPanelTab> Panels { get; } = [];
-    internal string? SelectedPanelId => (PanelTabs.SelectedItem as FixedPanelTab)?.Id;
-    internal WorkspacePanelHeader Header => PanelHeader;
+    internal ObservableCollection<PanelRegistration> Panels { get; } = [];
+    internal string? SelectedPanelId
+        => (PanelTabs.SelectedItem as PanelRegistration)?.Instance.Definition.Id;
+    internal PanelHeader Header => PanelHeader;
 
     internal event EventHandler<FixedPanelSelectionChangedEventArgs>? PanelSelectionChanged;
 
-    internal void AddPanel(FixedPanelTab panel)
+    internal void AddPanel(PanelRegistration panel)
     {
         ArgumentNullException.ThrowIfNull(panel);
-        if (Panels.Any(candidate => string.Equals(candidate.Id, panel.Id, StringComparison.Ordinal)))
-            throw new InvalidOperationException($"Fixed panel '{panel.Id}' is already registered.");
+        if (panel.Policy.Mode != PanelHostingMode.FixedTabSlot)
+            throw new PanelHostingContractException("Fixed panel hosts accept only fixed-slot policies.");
+        var panelId = panel.Instance.Definition.Id;
+        if (Panels.Any(candidate => string.Equals(
+                candidate.Instance.Definition.Id,
+                panelId,
+                StringComparison.Ordinal)))
+            throw new InvalidOperationException($"Fixed panel '{panelId}' is already registered.");
         Panels.Add(panel);
     }
 
     internal void SelectPanel(string panelId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(panelId);
-        PanelTabs.SelectedItem = Panels.SingleOrDefault(
-            panel => string.Equals(panel.Id, panelId, StringComparison.Ordinal))
+        var panel = Panels.SingleOrDefault(
+            panel => string.Equals(panel.Instance.Definition.Id, panelId, StringComparison.Ordinal))
             ?? throw new InvalidOperationException($"Fixed panel '{panelId}' is not registered.");
+        SelectedPanelContent = panel.Instance.Content;
+        PanelTabs.SelectedItem = panel;
         PublishSelection(panelId);
     }
 
     private void OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (PanelTabs.SelectedItem is FixedPanelTab panel)
-            PublishSelection(panel.Id);
+        if (PanelTabs.SelectedItem is PanelRegistration panel)
+        {
+            SelectedPanelContent = panel.Instance.Content;
+            PublishSelection(panel.Instance.Definition.Id);
+        }
     }
 
     private void PublishSelection(string panelId)
@@ -55,22 +70,6 @@ internal sealed partial class FixedPanelTabHost : UserControl
         _reportedPanelId = panelId;
         PanelSelectionChanged?.Invoke(this, new FixedPanelSelectionChangedEventArgs(panelId));
     }
-}
-
-internal sealed record FixedPanelTab
-{
-    public FixedPanelTab(string id, string title, Control? headerAction = null)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(id);
-        ArgumentException.ThrowIfNullOrWhiteSpace(title);
-        Id = id;
-        Title = title;
-        HeaderAction = headerAction;
-    }
-
-    public string Id { get; }
-    public string Title { get; }
-    public Control? HeaderAction { get; }
 }
 
 internal sealed class FixedPanelSelectionChangedEventArgs(string panelId) : EventArgs

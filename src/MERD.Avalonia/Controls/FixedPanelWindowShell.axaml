@@ -1,0 +1,9 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:MERD.Avalonia.Controls"
+             x:Class="MERD.Avalonia.Controls.FixedPanelWindowShell">
+  <Grid RowDefinitions="*,Auto">
+    <controls:FixedPanelTabHost x:Name="PanelHostControl" Margin="{Binding PanelHostMargin}" />
+    <ContentPresenter Grid.Row="1" Content="{Binding FooterContent}" />
+  </Grid>
+</UserControl>

@@ -151,85 +151,40 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
             Children = { _webView }
         };
         _toolbarContent = new Border { Height = 42, Background = Brushes.LightGray };
-        _workspace.Register(
-            new WorkspacePanelDescriptor(
-                "merd.core.toolbar",
-                "Toolbar",
-                WorkspaceDockPlacement.Top,
-                true,
-                0.08,
-                WorkspaceDockPlacement.Top,
-                160,
-                42,
-                WorkspacePanelCapabilities.IsRequired
-                    | WorkspacePanelCapabilities.CanCollapseContent
-                    | WorkspacePanelCapabilities.CanMove
-                    | WorkspacePanelCapabilities.IsWorkspaceEdgeBand),
-            _toolbarContent,
-            new NoopLifetime());
-        _workspace.Register(
-            new WorkspacePanelDescriptor(
-                "merd.core.editor",
-                "Editor",
-                WorkspaceDockPlacement.Center,
-                true,
-                1,
-                WorkspaceDockPlacement.Center,
-                240,
-                160,
-                WorkspacePanelCapabilities.IsRequired
-                    | WorkspacePanelCapabilities.CanMove
-                    | WorkspacePanelCapabilities.CanJoinTabGroup),
-            editorContent,
-            new NoopLifetime());
-        _workspace.Register(
-            new WorkspacePanelDescriptor(
-                "test.tabbed",
-                "Tabbed test tool",
-                WorkspaceDockPlacement.Center,
-                false,
-                0.3,
-                WorkspaceDockPlacement.Center,
-                160,
-                120,
-                WorkspacePanelCapabilities.CanMove
-                    | WorkspacePanelCapabilities.CanHide
-                    | WorkspacePanelCapabilities.CanClose
-                    | WorkspacePanelCapabilities.CanJoinTabGroup),
-            _tabbedContent,
-            new NoopLifetime());
-        _workspace.Register(
-            new WorkspacePanelDescriptor(
-                "test.tool",
-                "Test tool",
-                WorkspaceDockPlacement.Left,
-                false,
-                0.3,
-                WorkspaceDockPlacement.Left,
-                160,
-                120,
-                WorkspacePanelCapabilities.CanMove
-                    | WorkspacePanelCapabilities.CanHide
-                    | WorkspacePanelCapabilities.CanClose
-                    | WorkspacePanelCapabilities.CanJoinTabGroup),
-            _toolContent,
-            new NoopLifetime());
-        _workspace.Register(
-            new WorkspacePanelDescriptor(
-                "test.right",
-                "Right test tool",
-                WorkspaceDockPlacement.Right,
-                false,
-                0.3,
-                WorkspaceDockPlacement.Right,
-                160,
-                120,
-                WorkspacePanelCapabilities.CanMove
-                    | WorkspacePanelCapabilities.CanHide
-                    | WorkspacePanelCapabilities.CanClose
-                    | WorkspacePanelCapabilities.CanJoinTabGroup),
-            _rightContent,
-            new NoopLifetime());
+        RegisterPanel(
+            "merd.core.toolbar", "Toolbar", WorkspaceDockPlacement.Top, 0.08, 160, 42,
+            WorkspacePanelCapabilities.IsRequired
+                | WorkspacePanelCapabilities.CanCollapseContent
+                | WorkspacePanelCapabilities.CanMove
+                | WorkspacePanelCapabilities.IsWorkspaceEdgeBand,
+            _toolbarContent);
+        RegisterPanel(
+            "merd.core.editor", "Editor", WorkspaceDockPlacement.Center, 1, 240, 160,
+            WorkspacePanelCapabilities.IsRequired
+                | WorkspacePanelCapabilities.CanMove
+                | WorkspacePanelCapabilities.CanJoinTabGroup,
+            editorContent);
+        RegisterPanel(
+            "test.tabbed", "Tabbed test tool", WorkspaceDockPlacement.Center, 0.3, 160, 120,
+            WorkspacePanelCapabilities.CanMove
+                | WorkspacePanelCapabilities.CanHide
+                | WorkspacePanelCapabilities.CanClose
+                | WorkspacePanelCapabilities.CanJoinTabGroup,
+            _tabbedContent);
+        RegisterPanel(
+            "test.tool", "Test tool", WorkspaceDockPlacement.Left, 0.3, 160, 120,
+            WorkspacePanelCapabilities.CanMove
+                | WorkspacePanelCapabilities.CanHide
+                | WorkspacePanelCapabilities.CanClose
+                | WorkspacePanelCapabilities.CanJoinTabGroup,
+            _toolContent);
+        RegisterPanel(
+            "test.right", "Right test tool", WorkspaceDockPlacement.Right, 0.3, 160, 120,
+            WorkspacePanelCapabilities.CanMove
+                | WorkspacePanelCapabilities.CanHide
+                | WorkspacePanelCapabilities.CanClose
+                | WorkspacePanelCapabilities.CanJoinTabGroup,
+            _rightContent);
         _workspace.RegisterAction(
             "test.tool",
             new WorkspacePanelActionDescriptor(
@@ -442,7 +397,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
     private bool VerifyCompactPanelChrome()
     {
         var workspace = _workspace!;
-        var headers = workspace.GetVisualDescendants().OfType<WorkspacePanelHeader>().ToArray();
+        var headers = workspace.GetVisualDescendants().OfType<PanelHeader>().ToArray();
         foreach (var header in headers)
         {
             if (header.Parent is not Grid grid
@@ -456,11 +411,11 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         }
         var controls = workspace.GetVisualDescendants()
             .OfType<Control>()
-            .Where(control => control is WorkspacePanelActionButton or ToolTabStripItem)
+            .Where(control => control is PanelActionButton or ToolTabStripItem)
             .ToArray();
         foreach (var control in controls)
         {
-            var header = control.FindAncestorOfType<WorkspacePanelHeader>();
+            var header = control.FindAncestorOfType<PanelHeader>();
             var origin = header is null ? null : control.TranslatePoint(default, header);
             if (header is null || origin is null
                 || origin.Value.X < -0.5 || origin.Value.Y < -0.5
@@ -471,7 +426,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
                 Finish($"Panel chrome escaped its compact header: {control.GetType().Name}:{control.Bounds}.");
                 return false;
             }
-            if (control is WorkspacePanelActionButton action
+            if (control is PanelActionButton action
                 && (!action.Focusable || !action.IsTabStop))
             {
                 Finish("A compact panel action is no longer keyboard focusable.");
@@ -535,7 +490,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
     {
         await Task.Delay(150).ConfigureAwait(true);
         var actionButtons = _workspace!.GetVisualDescendants()
-            .OfType<WorkspacePanelActionButton>()
+            .OfType<PanelActionButton>()
             .ToArray();
         var menu = actionButtons.FirstOrDefault(button =>
             button.Name == "PART_MenuButton"
@@ -565,7 +520,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         await Task.Delay(150).ConfigureAwait(true);
 
         var toolbarMenu = _workspace.GetVisualDescendants()
-            .OfType<WorkspacePanelActionButton>()
+            .OfType<PanelActionButton>()
             .FirstOrDefault(button =>
                 button.Name == "PART_MenuButton"
                 && string.Equals(button.Tag as string, "merd.core.toolbar", StringComparison.Ordinal));
@@ -618,7 +573,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
     {
         var workspace = _workspace!;
         var headers = workspace.GetVisualDescendants()
-            .OfType<WorkspacePanelHeader>()
+            .OfType<PanelHeader>()
             .ToArray();
         var toolHeader = headers.FirstOrDefault(header =>
             string.Equals(header.Tag as string, "test.tool", StringComparison.Ordinal));
@@ -642,14 +597,14 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
             .OfType<ToolTabStrip>()
             .ToArray();
         if (headerTabStrips.Length != headers.Length
-            || headerTabStrips.Any(strip => strip.FindAncestorOfType<WorkspacePanelHeader>() is null))
+            || headerTabStrips.Any(strip => strip.FindAncestorOfType<PanelHeader>() is null))
         {
             Finish("A panel rendered a duplicate ToolTabStrip outside the shared header.");
             return false;
         }
 
         var dropTarget = workspace.GetVisualDescendants()
-            .OfType<WorkspacePanelHeader>()
+            .OfType<PanelHeader>()
             .FirstOrDefault(header => DockProperties.GetIsDockTarget(header)
                 && DockProperties.GetIsDropArea(header));
         if (dropTarget is null)
@@ -667,7 +622,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         var actionButtonBlocker = workspace.GetVisualDescendants()
             .OfType<StackPanel>()
             .FirstOrDefault(panel => panel.GetVisualDescendants()
-                .OfType<WorkspacePanelActionButton>()
+                .OfType<PanelActionButton>()
                 .Any());
         if (actionButtonBlocker is null
             || !DockProperties.GetIsDropArea(actionButtonBlocker)
@@ -697,7 +652,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
     {
         var workspace = _workspace!;
         var header = workspace.GetVisualDescendants()
-            .OfType<WorkspacePanelHeader>()
+            .OfType<PanelHeader>()
             .FirstOrDefault(candidate =>
                 string.Equals(candidate.Tag as string, "test.tool", StringComparison.Ordinal));
         var tab = workspace.GetVisualDescendants()
@@ -710,7 +665,16 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         var toolContent = _toolContent!;
         if (header is null || tab is null || dockControl is null || tab.Bounds.Width < 20)
         {
-            Finish("The movable test panel did not expose a usable drag header.");
+            var tabChrome = string.Join(
+                ";",
+                workspace.GetVisualDescendants()
+                    .OfType<PanelTabChrome>()
+                    .Select(chrome => $"{chrome.Title ?? "null"}:{chrome.Bounds.Width:0.##}"));
+            Finish(
+                $"The movable test panel did not expose a usable drag header. "
+                + $"header={header is not null}; tab={tab is not null}; "
+                + $"dock={dockControl is not null}; width={tab?.Bounds.Width ?? 0:0.##}; "
+                + $"chrome={tabChrome}.");
             return false;
         }
 
@@ -848,7 +812,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
             {
                 Id: "merd.core.toolbar"
             });
-        var ribbonHeader = ribbonTab?.FindAncestorOfType<WorkspacePanelHeader>();
+        var ribbonHeader = ribbonTab?.FindAncestorOfType<PanelHeader>();
         var dockControl = workspace.GetVisualDescendants().OfType<DockControl>().SingleOrDefault();
         if (ribbonTab is null || ribbonHeader is null || dockControl is null)
         {
@@ -856,7 +820,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
                 .OfType<ToolTabStripItem>()
                 .Select(item => (item.DataContext as Dock.Model.Core.IDockable)?.Id ?? "null"));
             var headerTags = string.Join(",", workspace.GetVisualDescendants()
-                .OfType<WorkspacePanelHeader>()
+                .OfType<PanelHeader>()
                 .Select(item => item.Tag as string ?? "null"));
             Finish($"The Ribbon did not expose the shared movable panel header. tabs={tabIds}; headers={headerTags}");
             return false;
@@ -1116,6 +1080,39 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         _workspace?.Dispose();
         _workspace = null;
         GC.SuppressFinalize(this);
+    }
+
+    private void RegisterPanel(
+        string id,
+        string title,
+        WorkspaceDockPlacement placement,
+        double proportion,
+        double minimumWidth,
+        double minimumHeight,
+        WorkspacePanelCapabilities capabilities,
+        Control content)
+    {
+        var allowedPlacements = capabilities.HasFlag(WorkspacePanelCapabilities.IsWorkspaceEdgeBand)
+            ? new[] { WorkspaceDockPlacement.Top, WorkspaceDockPlacement.Bottom }
+            : new[]
+            {
+                WorkspaceDockPlacement.Left,
+                WorkspaceDockPlacement.Right,
+                WorkspaceDockPlacement.Top,
+                WorkspaceDockPlacement.Bottom,
+                WorkspaceDockPlacement.Center
+            };
+        _workspace!.Register(new PanelRegistration(
+            new PanelInstance(
+                new PanelDefinition(id, title, minimumWidth, minimumHeight),
+                content,
+                new NoopLifetime()),
+            new PanelHostingPolicy(
+                PanelHostingMode.Workspace,
+                placement,
+                allowedPlacements,
+                capabilities,
+                proportion)));
     }
 
     private sealed class NoopLifetime : IDisposable

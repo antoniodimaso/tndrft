@@ -9,7 +9,7 @@ namespace MERD.Avalonia.Docking;
 /// </summary>
 public sealed class WorkspaceDockManager
 {
-    private readonly Dictionary<string, WorkspacePanelDescriptor> _registeredPanels = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, PanelRegistration> _registeredPanels = new(StringComparer.Ordinal);
     private WorkspaceLayoutState? _layout;
 
     public WorkspaceDockManager() { }
@@ -17,20 +17,31 @@ public sealed class WorkspaceDockManager
     public WorkspaceLayoutState? Layout => _layout;
     public bool IsInitialized => _layout is not null;
 
-    public void RegisterPanel(WorkspacePanelDescriptor descriptor)
+    public WorkspaceLayoutState CreateDefaultLayout()
+        => WorkspaceLayoutState.CreateDefault(_registeredPanels.Values.Select(CreateLayoutRecord));
+
+    public WorkspacePanelLayoutRecord GetDefaultPanelLayout(string panelId)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(descriptor.PanelId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(descriptor.Title);
-        if (!_registeredPanels.TryAdd(descriptor.PanelId, descriptor))
+        EnsureKnownPanel(panelId);
+        return CreateLayoutRecord(_registeredPanels[panelId]);
+    }
+
+    public void RegisterPanel(PanelRegistration registration)
+    {
+        ArgumentNullException.ThrowIfNull(registration);
+        if (registration.Policy.Mode != PanelHostingMode.Workspace)
+            throw new PanelHostingContractException("Workspace hosts accept only workspace panel policies.");
+        var panelId = registration.Instance.Definition.Id;
+        if (!_registeredPanels.TryAdd(panelId, registration))
         {
             throw new InvalidOperationException(
-                $"Workspace panel '{descriptor.PanelId}' is already registered.");
+                $"Workspace panel '{panelId}' is already registered.");
         }
     }
 
     public WorkspaceLayoutState Initialize(string? persistedLayout = null)
     {
-        var defaults = WorkspaceLayoutState.CreateDefault(_registeredPanels.Values);
+        var defaults = CreateDefaultLayout();
         if (persistedLayout is null
             || !WorkspaceLayoutSerializer.TryDeserialize(persistedLayout, out var saved)
             || saved is null)
@@ -45,26 +56,25 @@ public sealed class WorkspaceDockManager
     public WorkspaceLayoutState Initialize(WorkspaceLayoutState persistedLayout)
     {
         ArgumentNullException.ThrowIfNull(persistedLayout);
-        var defaults = WorkspaceLayoutState.CreateDefault(_registeredPanels.Values);
+        var defaults = CreateDefaultLayout();
 
         var compatible = persistedLayout with
         {
             Panels = _registeredPanels.Values
-                .Select(descriptor =>
+                .Select(registration =>
                 {
+                    var current = CreateLayoutRecord(registration);
                     var saved = persistedLayout.Panels.FirstOrDefault(panel =>
-                        string.Equals(panel.PanelId, descriptor.PanelId, StringComparison.Ordinal));
-                    if (saved is null) return descriptor;
-                    return descriptor with
+                        string.Equals(panel.PanelId, current.PanelId, StringComparison.Ordinal));
+                    if (saved is null) return current;
+                    var savedState = saved.State with
                     {
-                        IsVisible = saved.IsVisible,
+                        Proportion = current.Proportion,
                         LastDockedPlacement = saved.LastDockedPlacement == WorkspaceDockPlacement.Hidden
-                            ? descriptor.DefaultPlacement
-                            : saved.LastDockedPlacement,
-                        IsContentCollapsed = saved.IsContentCollapsed,
-                        RestoreSlot = saved.RestoreSlot,
-                        ExpandedProportion = saved.ExpandedProportion
+                            ? current.DefaultPlacement
+                            : saved.LastDockedPlacement
                     };
+                    return current.WithState(savedState);
                 })
                 .ToImmutableArray()
         };
@@ -79,7 +89,7 @@ public sealed class WorkspaceDockManager
         return WorkspaceLayoutSerializer.Serialize(_layout);
     }
 
-    public void Reset() => _layout = WorkspaceLayoutState.CreateDefault(_registeredPanels.Values);
+    public void Reset() => _layout = CreateDefaultLayout();
 
     public void SetPanelVisibility(string panelId, bool isVisible)
     {
@@ -112,13 +122,17 @@ public sealed class WorkspaceDockManager
         WorkspaceLayoutState defaults)
     {
         var panels = _registeredPanels.Values
-            .Select(descriptor => candidate.Panels.FirstOrDefault(panel => panel.PanelId == descriptor.PanelId)
-                ?? descriptor)
+            .Select(registration =>
+            {
+                var current = CreateLayoutRecord(registration);
+                return candidate.Panels.FirstOrDefault(panel => panel.PanelId == current.PanelId)
+                    ?? current;
+            })
             .ToArray()
             .ToImmutableArray();
         var requiredPanelIds = _registeredPanels.Values
-            .Where(panel => panel.Capabilities.HasFlag(WorkspacePanelCapabilities.IsRequired))
-            .Select(panel => panel.PanelId)
+            .Where(panel => panel.Policy.Capabilities.HasFlag(WorkspacePanelCapabilities.IsRequired))
+            .Select(panel => panel.Instance.Definition.Id)
             .ToHashSet(StringComparer.Ordinal);
         var candidatePanelIds = EnumeratePanelIds(candidate.Root).ToHashSet(StringComparer.Ordinal);
         var root = requiredPanelIds.IsSubsetOf(candidatePanelIds)
@@ -147,7 +161,13 @@ public sealed class WorkspaceDockManager
         {
             throw new ArgumentOutOfRangeException(nameof(placement));
         }
-        if (_registeredPanels[panelId].Capabilities.HasFlag(
+        var registration = _registeredPanels[panelId];
+        if (!registration.Policy.AllowedPlacements.Contains(placement))
+        {
+            throw new PanelHostingContractException(
+                $"Placement '{placement}' is not allowed for panel '{panelId}'.");
+        }
+        if (registration.Policy.Capabilities.HasFlag(
                 WorkspacePanelCapabilities.IsWorkspaceEdgeBand)
             && placement is not (WorkspaceDockPlacement.Top or WorkspaceDockPlacement.Bottom))
         {
@@ -197,5 +217,22 @@ public sealed class WorkspaceDockManager
             WorkspaceSplitNode split => split.Children.SelectMany(EnumeratePanelIds),
             _ => []
         };
+
+    private static WorkspacePanelLayoutRecord CreateLayoutRecord(PanelRegistration registration)
+    {
+        var definition = registration.Instance.Definition;
+        var policy = registration.Policy;
+        return new WorkspacePanelLayoutRecord(
+            definition.Id,
+            definition.Title,
+            policy.DefaultPlacement,
+            IsVisible: false,
+            Proportion: policy.DefaultProportion,
+            LastDockedPlacement: policy.DefaultPlacement,
+            MinWidth: definition.MinimumWidth,
+            MinHeight: definition.MinimumHeight,
+            Capabilities: policy.Capabilities,
+            ExpandedProportion: policy.DefaultProportion);
+    }
 
 }

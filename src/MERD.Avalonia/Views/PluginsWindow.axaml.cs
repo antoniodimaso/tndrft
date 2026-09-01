@@ -5,12 +5,13 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using MERD.Application.Abstractions;
 using MERD.Avalonia.Controls;
+using MERD.Avalonia.Docking;
 using MERD.Avalonia.Services;
 using MERD.Extensibility.Contracts;
 
 namespace MERD.Avalonia.Views;
 
-public sealed partial class PluginsWindow : Window
+public sealed partial class PluginsWindow : FixedPanelHostWindow
 {
     private const string InstalledPanelId = "installed";
     private readonly IPluginCatalog _catalog;
@@ -30,8 +31,15 @@ public sealed partial class PluginsWindow : Window
         _messages = messages;
         _onLoadOrderChanged = onLoadOrderChanged;
         InitializeComponent();
-        FixedPanels.AddPanel(new FixedPanelTab(InstalledPanelId, "Installed plug-ins"));
-        FixedPanels.SelectPanel(InstalledPanelId);
+        var content = PanelContent
+            ?? throw new PanelHostingContractException("Plug-in management panel content is not configured.");
+        PanelHost.AddPanel(new PanelRegistration(
+            new PanelInstance(
+                new PanelDefinition(InstalledPanelId, "Installed plug-ins"),
+                content,
+                PanelLifetime.External),
+            PanelHostingPolicy.Fixed()));
+        PanelHost.SelectPanel(InstalledPanelId);
         RebuildRows();
     }
 

@@ -12,7 +12,7 @@ using MERD.Avalonia.Services;
 
 namespace MERD.Avalonia.Views;
 
-public sealed partial class UiCustomizationWindow : Window
+public sealed partial class UiCustomizationWindow : FixedPanelHostWindow
 {
     private const string HostTabId = "host";
     private readonly UiThemeService _themeService;
@@ -33,10 +33,10 @@ public sealed partial class UiCustomizationWindow : Window
         _previewTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(220) };
         _previewTimer.Tick += OnPreviewTimerTick;
         InitializeComponent();
-        FixedPanels.PanelSelectionChanged += OnPanelSelectionChanged;
+        PanelHost.PanelSelectionChanged += OnPanelSelectionChanged;
         BuildTabs(identity.DisplayName);
         ColorList.ItemsSource = _visibleEntries;
-        FixedPanels.SelectPanel(HostTabId);
+        PanelHost.SelectPanel(HostTabId);
         _themeService.PreviewCustomized(ToCoreDictionary());
     }
 
@@ -77,14 +77,22 @@ public sealed partial class UiCustomizationWindow : Window
     private void AddTab(ThemeTabState state, string resetLabel)
     {
         _tabs.Add(state.Id, state);
-        var menuButton = new WorkspacePanelActionButton
+        var menuButton = new PanelActionButton
         {
             Content = "⌄",
             Tag = state.Id
         };
         ToolTip.SetTip(menuButton, resetLabel);
         menuButton.Click += OnTabMenuClick;
-        FixedPanels.AddPanel(new FixedPanelTab(state.Id, state.Title, menuButton));
+        var content = PanelContent
+            ?? throw new PanelHostingContractException("Customize Colors panel content is not configured.");
+        PanelHost.AddPanel(new PanelRegistration(
+            new PanelInstance(
+                new PanelDefinition(state.Id, state.Title),
+                content,
+                PanelLifetime.External,
+                menuButton),
+            PanelHostingPolicy.Fixed()));
     }
 
     private void OnTabMenuClick(object? sender, RoutedEventArgs e)

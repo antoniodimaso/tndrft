@@ -55,8 +55,8 @@ public sealed class IdeWorkspaceBoundaryTests
         Assert.DoesNotContain("DockCommandBarHost", hostView, StringComparison.Ordinal);
         Assert.DoesNotContain("PART_ManagedWindowLayer", hostView, StringComparison.Ordinal);
         Assert.DoesNotContain("DockSelectorOverlay", hostView, StringComparison.Ordinal);
-        Assert.Contains("WorkspacePanelHeader", hostView, StringComparison.Ordinal);
-        Assert.Contains("WorkspacePanelActionButton", hostView, StringComparison.Ordinal);
+        Assert.Contains("PanelHeader", hostView, StringComparison.Ordinal);
+        Assert.Contains("PanelActionButton", hostView, StringComparison.Ordinal);
         Assert.Contains("WorkspaceDockTargetLayer", hostView, StringComparison.Ordinal);
         Assert.Contains("WorkspaceHostGlobalDockTargetTheme", hostView, StringComparison.Ordinal);
         Assert.Contains("ShowDockIndicatorOnly=\"True\"", hostView, StringComparison.Ordinal);
@@ -88,6 +88,30 @@ public sealed class IdeWorkspaceBoundaryTests
         Assert.DoesNotContain("MERD.Plugin.Hyperlinks", host, StringComparison.Ordinal);
         Assert.DoesNotContain("MERD.Plugin.Navigation", host, StringComparison.Ordinal);
         Assert.DoesNotContain("MERD.Plugin.Lectern", host, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WorkspaceAndFixedHostsShareOnePanelTabChrome()
+    {
+        var root = FindRepositoryRoot();
+        var workspaceHost = File.ReadAllText(Path.Combine(
+            root, "src", "MERD.Avalonia", "Docking", "DockWorkspaceHost.axaml"));
+        var fixedHost = File.ReadAllText(Path.Combine(
+            root, "src", "MERD.Avalonia", "Controls", "FixedPanelTabHost.axaml"));
+        var panelTheme = File.ReadAllText(Path.Combine(
+            root, "src", "MERD.Avalonia", "Styles", "WorkspacePanelChrome.axaml"));
+        var colorWindow = File.ReadAllText(Path.Combine(
+            root, "src", "MERD.Avalonia", "Views", "UiCustomizationWindow.axaml"));
+        var pluginWindow = File.ReadAllText(Path.Combine(
+            root, "src", "MERD.Avalonia", "Views", "PluginsWindow.axaml"));
+
+        Assert.Contains("PanelTabChrome", workspaceHost, StringComparison.Ordinal);
+        Assert.Contains("PanelTabChrome", fixedHost, StringComparison.Ordinal);
+        Assert.Equal(1, Count(panelTheme, "TargetType=\"docking:PanelTabChrome\""));
+        Assert.DoesNotContain("fixed-panel-tabs", fixedHost, StringComparison.Ordinal);
+        Assert.DoesNotContain("Dock.Avalonia", fixedHost, StringComparison.Ordinal);
+        Assert.StartsWith("<controls:FixedPanelHostWindow", colorWindow, StringComparison.Ordinal);
+        Assert.StartsWith("<controls:FixedPanelHostWindow", pluginWindow, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -127,6 +151,9 @@ public sealed class IdeWorkspaceBoundaryTests
 
     private static XDocument LoadProject(string root, string relativePath)
         => XDocument.Load(Path.Combine(root, relativePath.Replace('/', Path.DirectorySeparatorChar)));
+
+    private static int Count(string source, string value)
+        => source.Split(value, StringSplitOptions.None).Length - 1;
 
     private static string FindRepositoryRoot()
     {

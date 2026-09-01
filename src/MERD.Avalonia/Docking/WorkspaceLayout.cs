@@ -19,20 +19,12 @@ public enum WorkspaceDockPlacement
     Hidden
 }
 
-[Flags]
-public enum WorkspacePanelCapabilities
-{
-    None = 0,
-    CanMove = 1 << 0,
-    CanHide = 1 << 1,
-    CanClose = 1 << 2,
-    CanJoinTabGroup = 1 << 3,
-    CanCollapseContent = 1 << 4,
-    IsRequired = 1 << 5,
-    IsWorkspaceEdgeBand = 1 << 6
-}
-
-public sealed record WorkspacePanelDescriptor(
+/// <summary>
+/// Persistence boundary for schema 9. Definition and policy fields remain in
+/// the serialized shape for compatibility, but runtime behavior is always
+/// derived from the current <see cref="PanelRegistration"/>.
+/// </summary>
+public sealed record WorkspacePanelLayoutRecord(
     string PanelId,
     string Title,
     WorkspaceDockPlacement DefaultPlacement,
@@ -46,7 +38,41 @@ public sealed record WorkspacePanelDescriptor(
     WorkspacePanelRestoreSlot? RestoreSlot = null,
     double ExpandedProportion = 0)
 {
+    [JsonIgnore]
+    public PanelLayoutState State => new(
+        PanelId,
+        IsVisible,
+        Proportion,
+        LastDockedPlacement,
+        IsContentCollapsed,
+        RestoreSlot,
+        ExpandedProportion);
+
+    public WorkspacePanelLayoutRecord WithState(PanelLayoutState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (!string.Equals(PanelId, state.PanelId, StringComparison.Ordinal))
+            throw new PanelHostingContractException("Panel layout state belongs to a different panel.");
+        return this with
+        {
+            IsVisible = state.IsVisible,
+            Proportion = state.Proportion,
+            LastDockedPlacement = state.LastDockedPlacement,
+            IsContentCollapsed = state.IsContentCollapsed,
+            RestoreSlot = state.RestoreSlot,
+            ExpandedProportion = state.ExpandedProportion
+        };
+    }
 }
+
+public sealed record PanelLayoutState(
+    string PanelId,
+    bool IsVisible,
+    double Proportion,
+    WorkspaceDockPlacement LastDockedPlacement,
+    bool IsContentCollapsed,
+    WorkspacePanelRestoreSlot? RestoreSlot,
+    double ExpandedProportion);
 
 /// <summary>
 /// Stable latent position retained while a panel is hidden. It is expressed in
@@ -82,7 +108,7 @@ public sealed record WorkspacePanelGroupNode(
 public sealed record WorkspaceLayoutState(
     int SchemaVersion,
     WorkspaceLayoutNode Root,
-    ImmutableArray<WorkspacePanelDescriptor> Panels,
+    ImmutableArray<WorkspacePanelLayoutRecord> Panels,
     string? ActivePanelId)
 {
     public const int CurrentSchemaVersion = 9;
@@ -146,7 +172,7 @@ public sealed record WorkspaceLayoutState(
     }
 
     public static WorkspaceLayoutState CreateDefault(
-        IEnumerable<WorkspacePanelDescriptor> panels)
+        IEnumerable<WorkspacePanelLayoutRecord> panels)
     {
         ArgumentNullException.ThrowIfNull(panels);
         var descriptors = panels
@@ -349,7 +375,7 @@ public sealed record WorkspaceLayoutState(
     private static WorkspaceLayoutNode? ComposeEdgeBandRoot(
         WorkspaceLayoutNode? contentRoot,
         IReadOnlyList<WorkspaceLayoutNode> edgeNodes,
-        IReadOnlyList<WorkspacePanelDescriptor> edgeBands)
+        IReadOnlyList<WorkspacePanelLayoutRecord> edgeBands)
     {
         var top = edgeNodes
             .Zip(edgeBands)

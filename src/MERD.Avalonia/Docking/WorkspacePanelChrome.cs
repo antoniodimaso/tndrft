@@ -17,16 +17,16 @@ namespace MERD.Avalonia.Docking;
 /// behavior is supplied separately through capabilities; this control owns only
 /// the common visual language.
 /// </summary>
-public class WorkspacePanelChrome : ContentControl
+public class PanelChrome : ContentControl
 {
     public static readonly StyledProperty<string?> TitleProperty =
-        AvaloniaProperty.Register<WorkspacePanelChrome, string?>(nameof(Title));
+        AvaloniaProperty.Register<PanelChrome, string?>(nameof(Title));
 
     public static readonly StyledProperty<object?> HeaderActionsProperty =
-        AvaloniaProperty.Register<WorkspacePanelChrome, object?>(nameof(HeaderActions));
+        AvaloniaProperty.Register<PanelChrome, object?>(nameof(HeaderActions));
 
     public static readonly StyledProperty<bool> IsMovableProperty =
-        AvaloniaProperty.Register<WorkspacePanelChrome, bool>(nameof(IsMovable));
+        AvaloniaProperty.Register<PanelChrome, bool>(nameof(IsMovable));
 
     public string? Title
     {
@@ -48,11 +48,63 @@ public class WorkspacePanelChrome : ContentControl
 }
 
 /// <summary>
+/// Host-neutral visual representation of a panel tab. Selection and movement
+/// remain responsibilities of the containing host.
+/// </summary>
+public sealed class PanelTabChrome : ContentControl
+{
+    public static readonly StyledProperty<string?> TitleProperty =
+        AvaloniaProperty.Register<PanelTabChrome, string?>(nameof(Title));
+
+    public static readonly StyledProperty<object?> HeaderActionProperty =
+        AvaloniaProperty.Register<PanelTabChrome, object?>(nameof(HeaderAction));
+
+    public static readonly StyledProperty<bool> IsSelectedProperty =
+        AvaloniaProperty.Register<PanelTabChrome, bool>(nameof(IsSelected));
+
+    public static readonly StyledProperty<bool> IsFocusVisibleProperty =
+        AvaloniaProperty.Register<PanelTabChrome, bool>(nameof(IsFocusVisible));
+
+    public string? Title
+    {
+        get => GetValue(TitleProperty);
+        set => SetValue(TitleProperty, value);
+    }
+
+    public object? HeaderAction
+    {
+        get => GetValue(HeaderActionProperty);
+        set => SetValue(HeaderActionProperty, value);
+    }
+
+    public bool IsSelected
+    {
+        get => GetValue(IsSelectedProperty);
+        set => SetValue(IsSelectedProperty, value);
+    }
+
+    public bool IsFocusVisible
+    {
+        get => GetValue(IsFocusVisibleProperty);
+        set => SetValue(IsFocusVisibleProperty, value);
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == IsSelectedProperty)
+            PseudoClasses.Set(":selected", change.GetNewValue<bool>());
+        else if (change.Property == IsFocusVisibleProperty)
+            PseudoClasses.Set(":focus-visible", change.GetNewValue<bool>());
+    }
+}
+
+/// <summary>
 /// The one header primitive for Editor, Ribbon and plug-in panels. It provides
 /// consistent hover/press/drag feedback without consuming pointer events needed
 /// by Dock.Avalonia.
 /// </summary>
-public sealed class WorkspacePanelHeader : ContentControl
+public sealed class PanelHeader : ContentControl
 {
     private const double DragThreshold = 4;
     private Point? _pressPoint;
@@ -60,43 +112,43 @@ public sealed class WorkspacePanelHeader : ContentControl
     private bool _dragStarted;
 
     public static readonly StyledProperty<string?> TitleProperty =
-        AvaloniaProperty.Register<WorkspacePanelHeader, string?>(nameof(Title));
+        AvaloniaProperty.Register<PanelHeader, string?>(nameof(Title));
 
     public static readonly StyledProperty<bool> IsMovableProperty =
-        AvaloniaProperty.Register<WorkspacePanelHeader, bool>(nameof(IsMovable));
+        AvaloniaProperty.Register<PanelHeader, bool>(nameof(IsMovable));
 
     public static readonly StyledProperty<object?> HeaderContentProperty =
-        AvaloniaProperty.Register<WorkspacePanelHeader, object?>(nameof(HeaderContent));
+        AvaloniaProperty.Register<PanelHeader, object?>(nameof(HeaderContent));
 
     public static readonly StyledProperty<bool> ShowTitleProperty =
-        AvaloniaProperty.Register<WorkspacePanelHeader, bool>(nameof(ShowTitle), true);
+        AvaloniaProperty.Register<PanelHeader, bool>(nameof(ShowTitle), true);
 
     public static readonly StyledProperty<bool> IsHostManagedDragProperty =
-        AvaloniaProperty.Register<WorkspacePanelHeader, bool>(nameof(IsHostManagedDrag));
+        AvaloniaProperty.Register<PanelHeader, bool>(nameof(IsHostManagedDrag));
 
-    public static readonly RoutedEvent<WorkspacePanelHeaderDragEventArgs> DragStartedEvent =
-        RoutedEvent.Register<WorkspacePanelHeader, WorkspacePanelHeaderDragEventArgs>(
+    public static readonly RoutedEvent<PanelHeaderDragEventArgs> DragStartedEvent =
+        RoutedEvent.Register<PanelHeader, PanelHeaderDragEventArgs>(
             nameof(DragStarted),
             RoutingStrategies.Bubble);
 
-    public static readonly RoutedEvent<WorkspacePanelHeaderDragEventArgs> DragCompletedEvent =
-        RoutedEvent.Register<WorkspacePanelHeader, WorkspacePanelHeaderDragEventArgs>(
+    public static readonly RoutedEvent<PanelHeaderDragEventArgs> DragCompletedEvent =
+        RoutedEvent.Register<PanelHeader, PanelHeaderDragEventArgs>(
             nameof(DragCompleted),
             RoutingStrategies.Bubble);
 
-    public event EventHandler<WorkspacePanelHeaderDragEventArgs> DragStarted
+    public event EventHandler<PanelHeaderDragEventArgs> DragStarted
     {
         add => AddHandler(DragStartedEvent, value);
         remove => RemoveHandler(DragStartedEvent, value);
     }
 
-    public event EventHandler<WorkspacePanelHeaderDragEventArgs> DragCompleted
+    public event EventHandler<PanelHeaderDragEventArgs> DragCompleted
     {
         add => AddHandler(DragCompletedEvent, value);
         remove => RemoveHandler(DragCompletedEvent, value);
     }
 
-    public WorkspacePanelHeader()
+    public PanelHeader()
     {
         // ToolTabStrip handles pointer input for tab reordering. Tunnelling
         // handlers keep the shared header lifecycle informed even when a
@@ -145,7 +197,7 @@ public sealed class WorkspacePanelHeader : ContentControl
     private void TrackPointerPressed(object? sender, PointerPressedEventArgs e)
     {
         if (_pressedPointer is not null) return;
-        if (e.Source is WorkspacePanelActionButton)
+        if (e.Source is PanelActionButton)
         {
             return;
         }
@@ -215,12 +267,12 @@ public sealed class WorkspacePanelHeader : ContentControl
     }
 
 
-    private WorkspacePanelHeaderDragEventArgs CreateDragEventArgs(
+    private PanelHeaderDragEventArgs CreateDragEventArgs(
         PointerEventArgs e,
-        RoutedEvent<WorkspacePanelHeaderDragEventArgs> routedEvent)
+        RoutedEvent<PanelHeaderDragEventArgs> routedEvent)
     {
         var topLevel = TopLevel.GetTopLevel(this);
-        return new WorkspacePanelHeaderDragEventArgs(
+        return new PanelHeaderDragEventArgs(
             topLevel is null ? default : topLevel.PointToScreen(e.GetPosition(topLevel)))
         {
             RoutedEvent = routedEvent
@@ -228,33 +280,33 @@ public sealed class WorkspacePanelHeader : ContentControl
     }
 }
 
-public sealed class WorkspacePanelHeaderDragEventArgs(PixelPoint screenPosition) : RoutedEventArgs
+public sealed class PanelHeaderDragEventArgs(PixelPoint screenPosition) : RoutedEventArgs
 {
     public PixelPoint ScreenPosition { get; } = screenPosition;
 }
 
 /// <summary>Compact icon-only action shared by every workspace header.</summary>
-public sealed class WorkspacePanelActionButton : Button;
+public sealed class PanelActionButton : Button;
 
 public sealed class WorkspaceToolChromeParts : Control
 {
     public static readonly StyledProperty<string?> PanelIdProperty =
         AvaloniaProperty.Register<WorkspaceToolChromeParts, string?>(nameof(PanelId));
 
-    public static readonly DirectProperty<WorkspaceToolChromeParts, WorkspacePanelHeader?> HeaderProperty =
-        AvaloniaProperty.RegisterDirect<WorkspaceToolChromeParts, WorkspacePanelHeader?>(
+    public static readonly DirectProperty<WorkspaceToolChromeParts, PanelHeader?> HeaderProperty =
+        AvaloniaProperty.RegisterDirect<WorkspaceToolChromeParts, PanelHeader?>(
             nameof(Header), parts => parts.Header, (parts, value) => parts.Header = value);
 
     public static readonly DirectProperty<WorkspaceToolChromeParts, WorkspaceDockTargetLayer?> DockTargetLayerProperty =
         AvaloniaProperty.RegisterDirect<WorkspaceToolChromeParts, WorkspaceDockTargetLayer?>(
             nameof(DockTargetLayer), parts => parts.DockTargetLayer, (parts, value) => parts.DockTargetLayer = value);
 
-    public static readonly DirectProperty<WorkspaceToolChromeParts, WorkspacePanelActionButton?> MenuButtonProperty =
-        AvaloniaProperty.RegisterDirect<WorkspaceToolChromeParts, WorkspacePanelActionButton?>(
+    public static readonly DirectProperty<WorkspaceToolChromeParts, PanelActionButton?> MenuButtonProperty =
+        AvaloniaProperty.RegisterDirect<WorkspaceToolChromeParts, PanelActionButton?>(
             nameof(MenuButton), parts => parts.MenuButton, (parts, value) => parts.MenuButton = value);
 
-    public static readonly DirectProperty<WorkspaceToolChromeParts, WorkspacePanelActionButton?> CloseButtonProperty =
-        AvaloniaProperty.RegisterDirect<WorkspaceToolChromeParts, WorkspacePanelActionButton?>(
+    public static readonly DirectProperty<WorkspaceToolChromeParts, PanelActionButton?> CloseButtonProperty =
+        AvaloniaProperty.RegisterDirect<WorkspaceToolChromeParts, PanelActionButton?>(
             nameof(CloseButton), parts => parts.CloseButton, (parts, value) => parts.CloseButton = value);
 
     public static readonly DirectProperty<WorkspaceToolChromeParts, ContentPresenter?> ContentPresenterProperty =
@@ -265,10 +317,10 @@ public sealed class WorkspaceToolChromeParts : Control
         RoutedEvent.Register<WorkspaceToolChromeParts, RoutedEventArgs>(
             "RegistrationChanged", RoutingStrategies.Bubble);
 
-    private WorkspacePanelHeader? _header;
+    private PanelHeader? _header;
     private WorkspaceDockTargetLayer? _dockTargetLayer;
-    private WorkspacePanelActionButton? _menuButton;
-    private WorkspacePanelActionButton? _closeButton;
+    private PanelActionButton? _menuButton;
+    private PanelActionButton? _closeButton;
     private ContentPresenter? _contentPresenter;
     internal bool IsRegistered { get; private set; }
 
@@ -278,7 +330,7 @@ public sealed class WorkspaceToolChromeParts : Control
         set => SetValue(PanelIdProperty, value);
     }
 
-    public WorkspacePanelHeader? Header
+    public PanelHeader? Header
     {
         get => _header;
         set => SetAndRaise(HeaderProperty, ref _header, value);
@@ -290,13 +342,13 @@ public sealed class WorkspaceToolChromeParts : Control
         set => SetAndRaise(DockTargetLayerProperty, ref _dockTargetLayer, value);
     }
 
-    public WorkspacePanelActionButton? MenuButton
+    public PanelActionButton? MenuButton
     {
         get => _menuButton;
         set => SetAndRaise(MenuButtonProperty, ref _menuButton, value);
     }
 
-    public WorkspacePanelActionButton? CloseButton
+    public PanelActionButton? CloseButton
     {
         get => _closeButton;
         set => SetAndRaise(CloseButtonProperty, ref _closeButton, value);

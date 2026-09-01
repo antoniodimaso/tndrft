@@ -92,14 +92,16 @@ internal sealed class PluginUiCoordinator(
 
     public void UpdatePanelMenuHeaders()
     {
-        foreach (var descriptor in panels.Descriptors.Where(
-                     descriptor => descriptor.Capabilities.HasFlag(WorkspacePanelCapabilities.CanHide)))
+        foreach (var registration in panels.Registrations.Where(
+                     registration => registration.Policy.Capabilities.HasFlag(
+                         WorkspacePanelCapabilities.CanHide)))
         {
-            if (_panelMenuItems.TryGetValue(descriptor.PanelId, out var item))
+            var definition = registration.Instance.Definition;
+            if (_panelMenuItems.TryGetValue(definition.Id, out var item))
             {
-                item.Header = panels.IsVisible(descriptor.PanelId)
-                    ? $"\u2713 {descriptor.Title}"
-                    : descriptor.Title;
+                item.Header = panels.IsVisible(definition.Id)
+                    ? $"\u2713 {definition.Title}"
+                    : definition.Title;
             }
         }
     }
@@ -314,11 +316,13 @@ internal sealed class PluginUiCoordinator(
     {
         hosts.PanelsMenu.Items.Clear();
         _panelMenuItems.Clear();
-        foreach (var descriptor in panels.Descriptors.Where(
-                     descriptor => descriptor.Capabilities.HasFlag(WorkspacePanelCapabilities.CanHide)))
+        foreach (var registration in panels.Registrations.Where(
+                     registration => registration.Policy.Capabilities.HasFlag(
+                         WorkspacePanelCapabilities.CanHide)))
         {
-            var panelId = descriptor.PanelId;
-            var item = new MenuItem { Header = descriptor.Title };
+            var definition = registration.Instance.Definition;
+            var panelId = definition.Id;
+            var item = new MenuItem { Header = definition.Title };
             item.Click += (_, _) => panels.Toggle(panelId);
             hosts.PanelsMenu.Items.Add(item);
             _panelMenuItems.Add(panelId, item);

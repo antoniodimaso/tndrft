@@ -20,7 +20,7 @@ public enum ToolPanelPlacement
 public sealed class WorkspacePanelManager : IDisposable
 {
     private readonly DockWorkspaceHost _host;
-    private readonly Dictionary<string, WorkspacePanelDescriptor> _descriptors = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, PanelRegistration> _registrations = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HashSet<string>> _actionIds = new(StringComparer.Ordinal);
     private bool _disposed;
 
@@ -34,8 +34,8 @@ public sealed class WorkspacePanelManager : IDisposable
 
     public event EventHandler? LayoutChanged;
 
-    public IReadOnlyList<WorkspacePanelDescriptor> Descriptors
-        => _descriptors.Values.ToArray();
+    public IReadOnlyList<PanelRegistration> Registrations
+        => _registrations.Values.ToArray();
 
     public void Register(
         string id,
@@ -51,18 +51,30 @@ public sealed class WorkspacePanelManager : IDisposable
         double proportion = 1)
     {
         var isHorizontalDock = defaultPlacement is ToolPanelPlacement.Top or ToolPanelPlacement.Bottom;
-        var descriptor = new WorkspacePanelDescriptor(
+        var placement = ToPlacement(defaultPlacement);
+        var allowedPlacements = capabilities.HasFlag(WorkspacePanelCapabilities.IsWorkspaceEdgeBand)
+            ? new[] { WorkspaceDockPlacement.Top, WorkspaceDockPlacement.Bottom }
+            : new[]
+            {
+                WorkspaceDockPlacement.Left,
+                WorkspaceDockPlacement.Right,
+                WorkspaceDockPlacement.Top,
+                WorkspaceDockPlacement.Bottom,
+                WorkspaceDockPlacement.Center,
+                WorkspaceDockPlacement.Hidden
+            };
+        var definition = new PanelDefinition(
             id,
             title,
-            ToPlacement(defaultPlacement),
-            false,
-            Math.Max(proportion, 0.01),
-            ToPlacement(defaultPlacement),
             isHorizontalDock ? 160 : Math.Max(defaultSize, 160),
-            isHorizontalDock ? Math.Max(defaultSize, 42) : 120,
+            isHorizontalDock ? Math.Max(defaultSize, 42) : 120);
+        var policy = new PanelHostingPolicy(
+            PanelHostingMode.Workspace,
+            placement,
+            allowedPlacements,
             capabilities,
-            ExpandedProportion: Math.Max(proportion, 0.01));
-        RegisterDescriptor(descriptor, content, lifetime);
+            Math.Max(proportion, 0.01));
+        RegisterPanel(new PanelRegistration(new PanelInstance(definition, content, lifetime), policy));
     }
 
     public Task InitializeAsync(CancellationToken cancellationToken = default)
@@ -83,7 +95,7 @@ public sealed class WorkspacePanelManager : IDisposable
         ArgumentException.ThrowIfNullOrWhiteSpace(action.Id);
         ArgumentException.ThrowIfNullOrWhiteSpace(action.Label);
         ArgumentException.ThrowIfNullOrWhiteSpace(action.CommandId);
-        if (!_descriptors.ContainsKey(panelId))
+        if (!_registrations.ContainsKey(panelId))
         {
             throw new InvalidOperationException($"Workspace panel '{panelId}' is not registered.");
         }
@@ -107,18 +119,15 @@ public sealed class WorkspacePanelManager : IDisposable
     public Task PrepareOwnerCloseAsync(CancellationToken cancellationToken = default)
         => _host.PrepareOwnerCloseAsync(cancellationToken);
 
-    private void RegisterDescriptor(
-        WorkspacePanelDescriptor descriptor,
-        Control content,
-        IDisposable lifetime)
+    private void RegisterPanel(PanelRegistration registration)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(descriptor.PanelId);
-        if (!_descriptors.TryAdd(descriptor.PanelId, descriptor))
+        var panelId = registration.Instance.Definition.Id;
+        if (!_registrations.TryAdd(panelId, registration))
         {
             throw new InvalidOperationException(
-                $"Workspace panel '{descriptor.PanelId}' is already registered.");
+                $"Workspace panel '{panelId}' is already registered.");
         }
-        _host.Register(descriptor, content, lifetime);
+        _host.Register(registration);
     }
 
     private void OnLayoutChanged(object? sender, EventArgs e)

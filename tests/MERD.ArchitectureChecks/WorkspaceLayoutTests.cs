@@ -11,18 +11,18 @@ public sealed class WorkspaceLayoutTests
     {
         var layout = WorkspaceLayoutState.CreateDefault(
         [
-            new WorkspacePanelDescriptor(
+            new WorkspacePanelLayoutRecord(
                 "merd.core.toolbar", "Toolbar", WorkspaceDockPlacement.Top, true,
                 Capabilities: WorkspacePanelCapabilities.IsRequired
                     | WorkspacePanelCapabilities.CanCollapseContent
                     | WorkspacePanelCapabilities.CanMove
                     | WorkspacePanelCapabilities.IsWorkspaceEdgeBand),
-            new WorkspacePanelDescriptor(
+            new WorkspacePanelLayoutRecord(
                 "merd.core.editor", "Editor", WorkspaceDockPlacement.Center, true,
                 Capabilities: WorkspacePanelCapabilities.IsRequired
                     | WorkspacePanelCapabilities.CanMove
                     | WorkspacePanelCapabilities.CanJoinTabGroup),
-            new WorkspacePanelDescriptor(
+            new WorkspacePanelLayoutRecord(
                 "test.tool", "Tool", WorkspaceDockPlacement.Right)
         ]);
 
@@ -56,14 +56,14 @@ public sealed class WorkspaceLayoutTests
     public void SerializerRoundTripsSplitsAndPanelGroups()
     {
         var panels = ImmutableArray.Create(
-            new WorkspacePanelDescriptor(
+            new WorkspacePanelLayoutRecord(
                 "merd.core.toolbar", "Toolbar", WorkspaceDockPlacement.Top, true,
                 Capabilities: WorkspacePanelCapabilities.IsRequired,
                 ExpandedProportion: 0.12),
-            new WorkspacePanelDescriptor(
+            new WorkspacePanelLayoutRecord(
                 "merd.core.editor", "Editor", WorkspaceDockPlacement.Center, true,
                 Capabilities: WorkspacePanelCapabilities.IsRequired),
-            new WorkspacePanelDescriptor(
+            new WorkspacePanelLayoutRecord(
                 "test.tool", "Tool", WorkspaceDockPlacement.Right));
         var editor = new WorkspacePanelGroupNode("editor", ["merd.core.editor"], "merd.core.editor");
         var root = new WorkspaceSplitNode(
@@ -100,10 +100,10 @@ public sealed class WorkspaceLayoutTests
     {
         var state = WorkspaceLayoutState.CreateDefault(
         [
-            new WorkspacePanelDescriptor(
+            new WorkspacePanelLayoutRecord(
                 "merd.core.editor", "Editor", WorkspaceDockPlacement.Center, true,
                 Capabilities: WorkspacePanelCapabilities.IsRequired),
-            new WorkspacePanelDescriptor(
+            new WorkspacePanelLayoutRecord(
                 "test.tool", "Tool", WorkspaceDockPlacement.Right, true)
         ]) with
         {
@@ -131,14 +131,14 @@ public sealed class WorkspaceLayoutTests
     [Fact]
     public void LayoutNormalizationPromotesEdgeBandOutOfIllegalNestedGroups()
     {
-        var toolbar = new WorkspacePanelDescriptor(
+        var toolbar = new WorkspacePanelLayoutRecord(
             "test.ribbon",
             "Ribbon",
             WorkspaceDockPlacement.Top,
             true,
             Capabilities: WorkspacePanelCapabilities.IsRequired
                 | WorkspacePanelCapabilities.IsWorkspaceEdgeBand);
-        var editor = new WorkspacePanelDescriptor(
+        var editor = new WorkspacePanelLayoutRecord(
             "test.editor",
             "Editor",
             WorkspaceDockPlacement.Center,
@@ -177,10 +177,10 @@ public sealed class WorkspaceLayoutTests
 
         var currentWorkspace = WorkspaceLayoutState.CreateDefault(
         [
-            new WorkspacePanelDescriptor(
+            new WorkspacePanelLayoutRecord(
                 "merd.core.toolbar", "Toolbar", WorkspaceDockPlacement.Top, true,
                 Capabilities: WorkspacePanelCapabilities.IsRequired),
-            new WorkspacePanelDescriptor(
+            new WorkspacePanelLayoutRecord(
                 "merd.core.editor", "Editor", WorkspaceDockPlacement.Center, true,
                 Capabilities: WorkspacePanelCapabilities.IsRequired)
         ]);
@@ -223,17 +223,21 @@ public sealed class WorkspaceLayoutTests
             InsertAfterSibling: false);
         var state = WorkspaceLayoutState.CreateDefault(
         [
-            new WorkspacePanelDescriptor(
+            new WorkspacePanelLayoutRecord(
                 "merd.core.editor", "Editor", WorkspaceDockPlacement.Center, true,
                 Capabilities: WorkspacePanelCapabilities.IsRequired
                     | WorkspacePanelCapabilities.CanMove
                     | WorkspacePanelCapabilities.CanJoinTabGroup),
-            new WorkspacePanelDescriptor(
+            new WorkspacePanelLayoutRecord(
                 "test.tool", "Tool", WorkspaceDockPlacement.Left,
                 RestoreSlot: slot)
         ]);
 
         var json = WorkspaceLayoutSerializer.Serialize(state);
+        Assert.Contains("\"title\": \"Editor\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"defaultPlacement\":", json, StringComparison.Ordinal);
+        Assert.Contains("\"capabilities\":", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"state\":", json, StringComparison.Ordinal);
         Assert.True(WorkspaceLayoutSerializer.TryDeserialize(json, out var restored));
         Assert.Equal(slot, restored!.Panels.Single(panel => panel.PanelId == "test.tool").RestoreSlot);
 
@@ -250,13 +254,13 @@ public sealed class WorkspaceLayoutTests
     public void ManagerDiscardsUnknownPanelsButPreservesValidLayoutState()
     {
         var manager = new WorkspaceDockManager();
-        manager.RegisterPanel(new WorkspacePanelDescriptor(
-                "merd.core.toolbar", "Toolbar", WorkspaceDockPlacement.Top, true,
-                Capabilities: WorkspacePanelCapabilities.IsRequired));
-        manager.RegisterPanel(new WorkspacePanelDescriptor(
-            "merd.core.editor", "Editor", WorkspaceDockPlacement.Center, true,
-            Capabilities: WorkspacePanelCapabilities.IsRequired));
-        manager.RegisterPanel(new WorkspacePanelDescriptor(
+        manager.RegisterPanel(Registration(
+            "merd.core.toolbar", "Toolbar", WorkspaceDockPlacement.Top,
+            WorkspacePanelCapabilities.IsRequired));
+        manager.RegisterPanel(Registration(
+            "merd.core.editor", "Editor", WorkspaceDockPlacement.Center,
+            WorkspacePanelCapabilities.IsRequired));
+        manager.RegisterPanel(Registration(
             "test.tool", "Tool", WorkspaceDockPlacement.Right));
 
         var layout = manager.Initialize();
@@ -272,19 +276,20 @@ public sealed class WorkspaceLayoutTests
     public void ManagerUsesRegisteredCapabilitiesInsteadOfPersistedCapabilities()
     {
         var manager = new WorkspaceDockManager();
-        var registered = new WorkspacePanelDescriptor(
+        var registered = Registration(
             "merd.core.editor",
             "Editor",
             WorkspaceDockPlacement.Center,
-            true,
-            Capabilities: WorkspacePanelCapabilities.IsRequired
+            WorkspacePanelCapabilities.IsRequired
                 | WorkspacePanelCapabilities.CanMove
                 | WorkspacePanelCapabilities.CanJoinTabGroup);
         manager.RegisterPanel(registered);
+        var persistedRecord = manager.GetDefaultPanelLayout(registered.Instance.Definition.Id);
         var persisted = WorkspaceLayoutState.CreateDefault(
         [
-            registered with
+            persistedRecord with
             {
+                IsVisible = true,
                 Capabilities = WorkspacePanelCapabilities.CanHide
                     | WorkspacePanelCapabilities.CanClose
             }
@@ -292,7 +297,31 @@ public sealed class WorkspaceLayoutTests
 
         var restored = manager.Initialize(persisted);
         var editor = Assert.Single(restored.Panels);
-        Assert.Equal(registered.Capabilities, editor.Capabilities);
+        Assert.Equal(registered.Policy.Capabilities, editor.Capabilities);
         Assert.False(editor.Capabilities.HasFlag(WorkspacePanelCapabilities.CanClose));
     }
+
+    private static PanelRegistration Registration(
+        string id,
+        string title,
+        WorkspaceDockPlacement placement,
+        WorkspacePanelCapabilities capabilities = WorkspacePanelCapabilities.None)
+        => new(
+            new PanelInstance(
+                new PanelDefinition(id, title),
+                new global::Avalonia.Controls.Border(),
+                PanelLifetime.External),
+            new PanelHostingPolicy(
+                PanelHostingMode.Workspace,
+                placement,
+                capabilities.HasFlag(WorkspacePanelCapabilities.IsWorkspaceEdgeBand)
+                    ? [WorkspaceDockPlacement.Top, WorkspaceDockPlacement.Bottom]
+                    : [
+                        WorkspaceDockPlacement.Left,
+                        WorkspaceDockPlacement.Right,
+                        WorkspaceDockPlacement.Top,
+                        WorkspaceDockPlacement.Bottom,
+                        WorkspaceDockPlacement.Center
+                    ],
+                capabilities));
 }

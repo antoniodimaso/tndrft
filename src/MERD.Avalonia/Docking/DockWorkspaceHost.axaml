@@ -27,7 +27,7 @@
             <docking:WorkspaceDockTargetLayer x:Name="PART_DockTargetLayer"
                                                Grid.RowSpan="3"
                                                IsEdgeBand="{Binding ActiveDockable.IsWorkspaceEdgeBand}" />
-            <docking:WorkspacePanelHeader x:Name="PART_Grip"
+            <docking:PanelHeader x:Name="PART_Grip"
                                           Theme="{StaticResource WorkspaceHostHeaderTheme}"
                                           Title="{Binding ActiveDockable.Title, FallbackValue=Panel}"
                                           ShowTitle="False"
@@ -40,7 +40,7 @@
                                           dockSettings:DockProperties.IndicatorDockOperation="Fill"
                                           dockSettings:DockProperties.IsDragArea="True"
                                           dockSettings:DockProperties.IsDragEnabled="{Binding CanDrag}">
-              <docking:WorkspacePanelHeader.HeaderContent>
+              <docking:PanelHeader.HeaderContent>
                 <dock:ToolTabStrip Classes="workspace-header-tabs"
                                    Height="{DynamicResource DockCompactTabHeight}"
                                    MinHeight="{DynamicResource DockCompactTabHeight}"
@@ -56,10 +56,9 @@
                     </DataTemplate>
                   </dock:ToolTabStrip.IconTemplate>
                   <dock:ToolTabStrip.HeaderTemplate>
-                    <DataTemplate>
-                      <TextBlock Text="{Binding Title}"
-                                 FontSize="{DynamicResource DockFontSizeNormal}"
-                                 VerticalAlignment="Center" />
+                    <DataTemplate x:CompileBindings="False">
+                      <docking:PanelTabChrome Title="{Binding Title}"
+                                              IsSelected="{Binding IsActive}" />
                     </DataTemplate>
                   </dock:ToolTabStrip.HeaderTemplate>
                   <dock:ToolTabStrip.ModifiedTemplate>
@@ -68,23 +67,23 @@
                     </DataTemplate>
                   </dock:ToolTabStrip.ModifiedTemplate>
                 </dock:ToolTabStrip>
-              </docking:WorkspacePanelHeader.HeaderContent>
+              </docking:PanelHeader.HeaderContent>
               <StackPanel Orientation="Horizontal"
                           dockSettings:DockProperties.IsDropArea="True"
                           dockSettings:DockProperties.IsDockTarget="False"
                           dockSettings:DockProperties.IsDropEnabled="False">
-                <docking:WorkspacePanelActionButton x:Name="PART_MenuButton"
+                <docking:PanelActionButton x:Name="PART_MenuButton"
                                                     Theme="{StaticResource WorkspaceHostActionButtonTheme}"
                                                     IsVisible="False">
                   <Image Width="{DynamicResource DockChromeIconSize}" Height="{DynamicResource DockChromeIconSize}" IsHitTestVisible="False" Source="avares://MERD/Assets/Workspace/menu.png" />
-                </docking:WorkspacePanelActionButton>
-                <docking:WorkspacePanelActionButton x:Name="PART_CloseButton"
+                </docking:PanelActionButton>
+                <docking:PanelActionButton x:Name="PART_CloseButton"
                                                     Theme="{StaticResource WorkspaceHostActionButtonTheme}"
                                                     IsVisible="False">
                   <Image Width="{DynamicResource DockChromeIconSize}" Height="{DynamicResource DockChromeIconSize}" IsHitTestVisible="False" Source="avares://MERD/Assets/Workspace/close.png" />
-                </docking:WorkspacePanelActionButton>
+                </docking:PanelActionButton>
               </StackPanel>
-            </docking:WorkspacePanelHeader>
+            </docking:PanelHeader>
             <pluginUi:PanelDivider Grid.Row="1" />
             <!-- A single immediate presenter is essential for NativeWebView.
                  The panel view has one owner and survives Dock tree changes. -->
@@ -115,7 +114,7 @@
       <Setter Property="MaxHeight" Value="{Binding MaxHeight}" />
       <Setter Property="Template">
         <ControlTemplate>
-          <!-- Tabs live in WorkspacePanelHeader. A second ToolTabStrip here
+          <!-- Tabs live in PanelHeader. A second ToolTabStrip here
                would create blank bands around every workspace panel. -->
           <Border Background="{DynamicResource DockSurfacePanelBrush}"
                   BorderThickness="0">
@@ -256,22 +255,10 @@
       <Setter Property="MinHeight" Value="{DynamicResource DockCompactTabHeight}" />
       <Setter Property="MaxHeight" Value="{DynamicResource DockCompactTabHeight}" />
       <Setter Property="VerticalAlignment" Value="Center" />
-      <Setter Property="Padding" Value="4,0" />
+      <Setter Property="Padding" Value="0" />
       <Setter Property="Margin" Value="0" />
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="Background" Value="{DynamicResource TransparentBrush}" />
-    </Style>
-    <Style Selector="dock|ToolTabStrip.workspace-header-tabs dock|ToolTabStripItem:selected">
-      <Setter Property="Background" Value="{DynamicResource TransparentBrush}" />
-      <Setter Property="BorderThickness" Value="{DynamicResource DockSelectedTabBorderThickness}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource DockTabActiveIndicatorBrush}" />
-    </Style>
-    <Style Selector="dock|ToolTabStrip.workspace-header-tabs dock|ToolTabStripItem:pointerover">
-      <Setter Property="Background" Value="{DynamicResource DockTabHoverBackgroundBrush}" />
-    </Style>
-    <Style Selector="dock|ToolTabStrip.workspace-header-tabs dock|ToolTabStripItem:focus-visible">
-      <Setter Property="BorderThickness" Value="{DynamicResource DockChromeFocusBorderThickness}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource DockTabActiveIndicatorBrush}" />
     </Style>
   </UserControl.Styles>
   <Grid Background="{DynamicResource DockSurfacePanelBrush}">

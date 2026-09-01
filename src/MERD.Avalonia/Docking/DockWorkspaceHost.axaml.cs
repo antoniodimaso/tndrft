@@ -30,6 +30,14 @@ namespace MERD.Avalonia.Docking;
 /// </summary>
 public sealed partial class DockWorkspaceHost : UserControl, IDisposable
 {
+    private const WorkspacePanelCapabilities SupportedPanelCapabilities =
+        WorkspacePanelCapabilities.CanMove
+        | WorkspacePanelCapabilities.CanHide
+        | WorkspacePanelCapabilities.CanClose
+        | WorkspacePanelCapabilities.CanJoinTabGroup
+        | WorkspacePanelCapabilities.CanCollapseContent
+        | WorkspacePanelCapabilities.IsRequired
+        | WorkspacePanelCapabilities.IsWorkspaceEdgeBand;
     private const double PanelHeaderHeight = 22;
     private const double PanelDividerThickness = 1;
     private const double HorizontalCollapsedPanelHeight = PanelHeaderHeight + PanelDividerThickness;
@@ -94,11 +102,11 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
             RoutingStrategies.Tunnel,
             handledEventsToo: true);
         AddHandler(
-            WorkspacePanelHeader.DragStartedEvent,
+            PanelHeader.DragStartedEvent,
             OnPanelHeaderDragStarted,
             handledEventsToo: true);
         AddHandler(
-            WorkspacePanelHeader.DragCompletedEvent,
+            PanelHeader.DragCompletedEvent,
             OnPanelHeaderDragCompleted,
             handledEventsToo: true);
         AddHandler(
@@ -147,21 +155,27 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
 
     public bool IsWorkspaceInitialized => _initialized;
 
-    public void Register(
-        WorkspacePanelDescriptor descriptor,
-        Control content,
-        IDisposable lifetime)
+    public void Register(PanelRegistration registration)
     {
-        ArgumentNullException.ThrowIfNull(content);
-        ArgumentNullException.ThrowIfNull(lifetime);
+        ArgumentNullException.ThrowIfNull(registration);
+        if (registration.Policy.Mode != PanelHostingMode.Workspace)
+            throw new PanelHostingContractException("Dock workspace accepts only workspace panel policies.");
+        var effectivePolicy = new PanelHostingPolicy(
+            registration.Policy.Mode,
+            registration.Policy.DefaultPlacement,
+            registration.Policy.AllowedPlacements,
+            registration.Policy.EffectiveCapabilities(SupportedPanelCapabilities),
+            registration.Policy.DefaultProportion);
+        var effectiveRegistration = new PanelRegistration(registration.Instance, effectivePolicy);
+        var panelId = registration.Instance.Definition.Id;
         if (!_panels.TryAdd(
-                descriptor.PanelId,
-                new WorkspacePanelRegistration(descriptor, content, lifetime)))
+                panelId,
+                new WorkspacePanelRegistration(effectiveRegistration)))
         {
             throw new InvalidOperationException(
-                $"Workspace panel '{descriptor.PanelId}' is already registered.");
+                $"Workspace panel '{panelId}' is already registered.");
         }
-        _layoutManager.RegisterPanel(descriptor);
+        _layoutManager.RegisterPanel(effectiveRegistration);
     }
 
     public void RegisterAction(string panelId, WorkspacePanelActionDescriptor action)
@@ -205,13 +219,10 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         {
             var savedPanel = _layoutManager.Layout?.Panels
                 .FirstOrDefault(candidate => candidate.PanelId == panel.Descriptor.PanelId);
-            panel.IsContentCollapsed = savedPanel?.IsContentCollapsed
-                ?? panel.Descriptor.IsContentCollapsed;
+            panel.IsContentCollapsed = savedPanel?.IsContentCollapsed ?? false;
             panel.ExpandedProportion = savedPanel is { ExpandedProportion: > 0 } savedProportion
                 ? SanitizeProportion(savedProportion.ExpandedProportion)
-                : SanitizeProportion(panel.Descriptor.ExpandedProportion > 0
-                    ? panel.Descriptor.ExpandedProportion
-                    : panel.Descriptor.Proportion);
+                : SanitizeProportion(panel.Policy.DefaultProportion);
             CreatePanel(panel);
         }
 
@@ -221,7 +232,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         {
             dockedPanelIds.Clear();
             contentRoot = BuildDockNode(
-                WorkspaceLayoutState.CreateDefault(_panels.Values.Select(panel => panel.Descriptor)).Root,
+                _layoutManager.CreateDefaultLayout().Root,
                 dockedPanelIds);
         }
         if (contentRoot is null)
@@ -376,11 +387,8 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
                 ?? throw new InvalidOperationException("The default workspace layout is unavailable.");
             foreach (var panel in _panels.Values)
             {
-                panel.IsContentCollapsed = panel.Descriptor.IsContentCollapsed;
-                panel.ExpandedProportion = SanitizeProportion(
-                    panel.Descriptor.ExpandedProportion > 0
-                        ? panel.Descriptor.ExpandedProportion
-                        : panel.Descriptor.Proportion);
+                panel.IsContentCollapsed = false;
+                panel.ExpandedProportion = SanitizeProportion(panel.Policy.DefaultProportion);
                 CreatePanel(panel);
             }
 
@@ -505,8 +513,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
 
     private WorkspaceLayoutState CaptureLayout()
     {
-        var current = _layoutManager.Layout
-            ?? WorkspaceLayoutState.CreateDefault(_panels.Values.Select(panel => panel.Descriptor));
+        var current = _layoutManager.Layout ?? _layoutManager.CreateDefaultLayout();
         var capturedRoot = _root is null
             ? null
             : CaptureDockNode(_root, new HashSet<string>(StringComparer.Ordinal));
@@ -515,7 +522,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
             {
                 var saved = current.Panels.FirstOrDefault(
                     descriptor => descriptor.PanelId == panel.Descriptor.PanelId)
-                    ?? panel.Descriptor;
+                    ?? _layoutManager.GetDefaultPanelLayout(panel.Definition.Id);
                 var visible = IsPanelVisible(panel.Descriptor.PanelId);
                 var placement = DeterminePlacement(panel, saved.LastDockedPlacement);
                 var lastDocked = IsDockedPlacement(placement) ? placement : saved.LastDockedPlacement;
@@ -816,7 +823,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         => _layoutManager.Layout?.Panels
             .FirstOrDefault(candidate => candidate.PanelId == panel.Descriptor.PanelId)
             ?.LastDockedPlacement
-            ?? panel.Descriptor.LastDockedPlacement;
+            ?? panel.Policy.DefaultPlacement;
 
     private void SubscribeToDockEvents()
     {
@@ -1051,7 +1058,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         var placement = _layoutManager.Layout?.Panels
             .FirstOrDefault(candidate => candidate.PanelId == panel.Descriptor.PanelId)
             ?.LastDockedPlacement
-            ?? panel.Descriptor.LastDockedPlacement;
+            ?? panel.Policy.DefaultPlacement;
         if (!IsDockedPlacement(placement))
         {
             placement = panel.Descriptor.DefaultPlacement;
@@ -1178,9 +1185,9 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
 
     private void OnPanelHeaderDragStarted(
         object? sender,
-        WorkspacePanelHeaderDragEventArgs e)
+        PanelHeaderDragEventArgs e)
     {
-        if (sender is not WorkspacePanelHeader { Tag: string panelId }
+        if (sender is not PanelHeader { Tag: string panelId }
             || !_panels.TryGetValue(panelId, out var panel)
             || !panel.Descriptor.Capabilities.HasFlag(WorkspacePanelCapabilities.CanMove)
             || _dockMutationInProgress)
@@ -1210,9 +1217,9 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
 
     private void OnPanelHeaderDragCompleted(
         object? sender,
-        WorkspacePanelHeaderDragEventArgs e)
+        PanelHeaderDragEventArgs e)
     {
-        if (sender is not WorkspacePanelHeader { Tag: string panelId }
+        if (sender is not PanelHeader { Tag: string panelId }
             || !string.Equals(panelId, _dragPanelId, StringComparison.Ordinal)) return;
         SchedulePanelDragCompletion(panelId);
     }
@@ -1545,7 +1552,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         object? sender,
         global::Avalonia.Interactivity.RoutedEventArgs e)
     {
-        if (sender is not WorkspacePanelActionButton { Flyout: { } flyout }) return;
+        if (sender is not PanelActionButton { Flyout: { } flyout }) return;
         // This handler owns opening the host action flyout because Dock owns the
         // surrounding chrome input lifecycle.
         if (!flyout.IsOpen && sender is Control button)
@@ -1559,7 +1566,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         object? sender,
         global::Avalonia.Interactivity.RoutedEventArgs e)
     {
-        if (sender is WorkspacePanelActionButton { Tag: string panelId })
+        if (sender is PanelActionButton { Tag: string panelId })
         {
             ToggleContentCollapsed(panelId);
             e.Handled = true;
@@ -1578,7 +1585,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
 
     private void OnPanelCloseClicked(object? sender, global::Avalonia.Interactivity.RoutedEventArgs e)
     {
-        if (sender is WorkspacePanelActionButton { Tag: string panelId })
+        if (sender is PanelActionButton { Tag: string panelId })
         {
             Hide(panelId);
             e.Handled = true;
@@ -2277,15 +2284,14 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         }
     }
 
-    private sealed class WorkspacePanelRegistration(
-        WorkspacePanelDescriptor descriptor,
-        Control content,
-        IDisposable lifetime)
+    private sealed class WorkspacePanelRegistration(PanelRegistration registration)
     {
-        public WorkspacePanelDescriptor Descriptor { get; } = descriptor;
-        public Control Content { get; } = content;
-        public WorkspacePanelViewContext ViewContext { get; } = new(content);
-        public IDisposable Lifetime { get; } = lifetime;
+        public PanelRegistration Descriptor { get; } = registration;
+        public PanelDefinition Definition { get; } = registration.Instance.Definition;
+        public PanelHostingPolicy Policy { get; } = registration.Policy;
+        public Control Content { get; } = registration.Instance.Content;
+        public WorkspacePanelViewContext ViewContext { get; } = new(registration.Instance.Content);
+        public IDisposable Lifetime { get; } = registration.Instance.Lifetime;
         public WorkspaceTool Dockable { get; set; } = null!;
         public bool IsContentCollapsed { get; set; }
         public double ExpandedProportion { get; set; }
