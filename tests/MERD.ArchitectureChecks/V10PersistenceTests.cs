@@ -194,15 +194,25 @@ public sealed class V10PersistenceTests
         var root = CreateRoot();
         try
         {
+            var canonical = Path.Combine(root, "canonical.merd");
             var path = Path.Combine(root, "zip-bomb.merd");
-            await new ProjectPackageRepository().SaveV11CompatibilityAsync(path, DocumentProject.CreateNew("bomb"));
-            using (var archive = ZipFile.Open(path, ZipArchiveMode.Update))
+            await new ProjectPackageRepository().SaveV11CompatibilityAsync(canonical, DocumentProject.CreateNew("bomb"));
+            using (var source = ZipFile.OpenRead(canonical))
+            using (var archive = ZipFile.Open(path, ZipArchiveMode.Create))
             {
+                foreach (var sourceEntry in source.Entries)
+                {
+                    var destinationEntry = archive.CreateEntry(sourceEntry.FullName, CompressionLevel.NoCompression);
+                    await using var input = sourceEntry.Open();
+                    await using var output = destinationEntry.Open();
+                    await input.CopyToAsync(output);
+                }
+
                 var entry = archive.CreateEntry("bomb.bin", CompressionLevel.Optimal);
-                using var stream = entry.Open();
+                await using var stream = entry.Open();
                 var zeros = new byte[64 * 1024];
                 for (var written = 0L; written < 513L * 1024L * 1024L; written += zeros.Length)
-                    stream.Write(zeros);
+                    await stream.WriteAsync(zeros);
             }
 
             Assert.True(new FileInfo(path).Length < 512L * 1024L * 1024L);
