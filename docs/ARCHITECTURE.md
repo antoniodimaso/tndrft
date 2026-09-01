@@ -27,6 +27,13 @@ the same validated public factories and explicit copy methods. Rehydration build
 and runs `DomainRules` before returning it. Domain internals are visible only to test assemblies; no
 production assembly is a friend of Domain.
 
+Definitions, contextual policies, mutable state, and technology adapters are separate throughout the
+system. The composition root assigns policy; a host applies the intersection of that policy and its own
+constraints. Persisted DTOs restore state only and cannot override current registrations or policy.
+Desktop panels follow this model through `PanelDefinition`, `PanelInstance`, `PanelHostingPolicy`, and
+`PanelLayoutState`. `DockWorkspaceHost` is the sole Dock.Avalonia adapter, while fixed-window hosting uses
+the same panel contracts and shared chrome without participating in workspace layout persistence.
+
 ## Persistence
 
 Format v11 stores persistence DTOs, a hash-and-length manifest, and content-addressed immutable assets in a self-contained ZIP package. MERD 0.10 reads that format and upgrades it automatically on the first save. Format v12 is a single-file append-only container: metadata, one compressed chunk per page, and content-addressed asset records are referenced by a checksummed commit footer. Unchanged page and asset hashes are reused, so a normal edit does not rewrite the whole live document.

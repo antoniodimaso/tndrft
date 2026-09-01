@@ -11,6 +11,7 @@
 !Directory.Build.props
 !Directory.Packages.props
 !MERD.sln
+!AGENTS.md
 !run.cmd
 !publish.cmd
 !run.sh
@@ -40,6 +41,7 @@
 !src/**/*.xml
 !src/**/*.manifest
 !src/**/*.png
+!src/**/AGENTS.md
 !tests/
 !tests/**/
 !tests/**/*.cs
