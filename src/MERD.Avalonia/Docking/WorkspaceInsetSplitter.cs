@@ -10,14 +10,17 @@ internal sealed class WorkspaceInsetSplitter : ProportionalStackPanelSplitter
 {
     private readonly Action<WorkspaceInsetSplitter> _register;
     private readonly Action<WorkspaceInsetSplitter> _unregister;
+    private readonly Func<bool> _isDividerVisible;
     private bool _hostDriven;
 
     public WorkspaceInsetSplitter(
         Action<WorkspaceInsetSplitter> register,
-        Action<WorkspaceInsetSplitter> unregister)
+        Action<WorkspaceInsetSplitter> unregister,
+        Func<bool> isDividerVisible)
     {
         _register = register ?? throw new ArgumentNullException(nameof(register));
         _unregister = unregister ?? throw new ArgumentNullException(nameof(unregister));
+        _isDividerVisible = isDividerVisible ?? throw new ArgumentNullException(nameof(isDividerVisible));
         AttachedToVisualTree += OnAttachedToVisualTree;
         DetachedFromVisualTree += OnDetachedFromVisualTree;
     }
@@ -60,7 +63,13 @@ internal sealed class WorkspaceInsetSplitter : ProportionalStackPanelSplitter
     public override void Render(DrawingContext context)
     {
         base.Render(context);
-        if (BorderBrush is null || Bounds.Width <= 0 || Bounds.Height <= 0) return;
+        if (!_isDividerVisible()
+            || BorderBrush is null
+            || Bounds.Width <= 0
+            || Bounds.Height <= 0)
+        {
+            return;
+        }
         var pen = new Pen(BorderBrush, 1);
         if (Bounds.Width <= Bounds.Height)
         {

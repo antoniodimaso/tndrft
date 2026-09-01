@@ -118,7 +118,8 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         DockSurface.DataTemplates.Add(new DockControlDataTemplate<IProportionalDock, ProportionalDockControl>());
         DockSurface.DataTemplates.Add(new ProportionalSplitterDataTemplate(
             splitter => _resizeSplitters.Add(splitter),
-            splitter => _resizeSplitters.Remove(splitter)));
+            splitter => _resizeSplitters.Remove(splitter),
+            splitter => !IsWorkspaceEdgeBandBoundary(splitter)));
         DockSurface.DataTemplates.Add(new DockControlDataTemplate<IToolDock, ToolDockControl>());
     }
 
@@ -1021,6 +1022,26 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         => dock is not IRootDock
             && (dock.VisibleDockables is null
                 || !dock.VisibleDockables.Any(child => child is not IProportionalDockSplitter));
+
+    private static bool IsWorkspaceEdgeBandBoundary(IProportionalDockSplitter splitter)
+    {
+        if (splitter.Owner is not IDock { VisibleDockables: { } visibleDockables }) return false;
+        var siblings = visibleDockables.ToArray();
+        var splitterIndex = Array.IndexOf(siblings, splitter);
+        if (splitterIndex < 0)
+        {
+            throw new InvalidOperationException("The workspace splitter is absent from its owning dock.");
+        }
+
+        return splitterIndex > 0 && ContainsWorkspaceEdgeBand(siblings[splitterIndex - 1])
+            || splitterIndex + 1 < siblings.Length
+            && ContainsWorkspaceEdgeBand(siblings[splitterIndex + 1]);
+    }
+
+    private static bool ContainsWorkspaceEdgeBand(IDockable dockable)
+        => dockable is WorkspaceTool { IsWorkspaceEdgeBand: true }
+            || dockable is IDock { VisibleDockables: { } children }
+            && children.Any(ContainsWorkspaceEdgeBand);
 
     private static int GetDockDepth(IDock dock)
     {
@@ -2362,11 +2383,20 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
 
     private sealed class ProportionalSplitterDataTemplate(
         Action<WorkspaceInsetSplitter> register,
-        Action<WorkspaceInsetSplitter> unregister) : IDataTemplate
+        Action<WorkspaceInsetSplitter> unregister,
+        Func<IProportionalDockSplitter, bool> isDividerVisible) : IDataTemplate
     {
         public Control Build(object? parameter)
         {
-            var splitter = new WorkspaceInsetSplitter(register, unregister);
+            if (parameter is not IProportionalDockSplitter splitterModel)
+            {
+                throw new InvalidOperationException(
+                    "The proportional splitter template requires a splitter model.");
+            }
+            var splitter = new WorkspaceInsetSplitter(
+                register,
+                unregister,
+                () => isDividerVisible(splitterModel));
             splitter.Bind(
                 ProportionalStackPanelSplitter.IsResizingEnabledProperty,
                 new Binding(nameof(IProportionalDockSplitter.CanResize)));
