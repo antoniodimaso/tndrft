@@ -90,7 +90,7 @@
                 BorderThickness="0" ClipToBounds="True">
           <Grid RowDefinitions="*,Auto">
             <StackPanel Orientation="Horizontal" Spacing="{DynamicResource DockTabHeaderSpacing}"
-                        VerticalAlignment="Center">
+                        HorizontalAlignment="Center" VerticalAlignment="Center">
               <TextBlock Text="{TemplateBinding Title}"
                          Foreground="{TemplateBinding Foreground}"
                          FontSize="{DynamicResource DockFontSizeNormal}"
