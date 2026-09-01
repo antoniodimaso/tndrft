@@ -238,7 +238,7 @@ public sealed partial class ArchitectureComplianceTests
     }
 
     [Fact]
-    public void PluginSdkIsExactlyMajorThree()
+    public void PluginSdkIsExactlyMajorFour()
     {
         var root = FindRepositoryRoot();
         var project = XDocument.Load(Path.Combine(root, "src", "MERD.Plugin.SDK", "MERD.Plugin.SDK.csproj"));
@@ -248,7 +248,7 @@ public sealed partial class ArchitectureComplianceTests
             .ToArray();
         Xunit.Assert.NotEmpty(properties);
         foreach (var value in properties)
-            Xunit.Assert.StartsWith("3.0", value, StringComparison.Ordinal);
+            Xunit.Assert.StartsWith("4.0", value, StringComparison.Ordinal);
         Xunit.Assert.False(File.Exists(Path.Combine(root, "docs", "PLUGIN_SDK_2_1.md")));
     }
 }

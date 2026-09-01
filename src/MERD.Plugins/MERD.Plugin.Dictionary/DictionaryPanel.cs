@@ -49,7 +49,6 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
         var header = new Border
         {
             Padding = new Thickness(8),
-            BorderThickness = new Thickness(0, 0, 0, 1),
             Child = new Grid
             {
                 RowDefinitions = new RowDefinitions("Auto,Auto"),
@@ -69,7 +68,6 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
                 }
             }
         };
-        SemanticTheme.BindBrush(header, Border.BorderBrushProperty, "BorderBrush");
         Grid.SetColumn(_summary, 1);
         Grid.SetRow(_search, 1);
 
@@ -80,7 +78,6 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
         var detail = new Border
         {
             Padding = new Thickness(12, 10),
-            BorderThickness = new Thickness(0, 1, 0, 0),
             Child = new StackPanel
             {
                 Spacing = 7,
@@ -92,7 +89,6 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
                 }
             }
         };
-        SemanticTheme.BindBrush(detail, Border.BorderBrushProperty, "BorderBrush");
         _sourceButton.HorizontalAlignment = HorizontalAlignment.Left;
         _sourceButton.Padding = new Thickness(0);
         SemanticTheme.BindBrush(_sourceButton, Button.BackgroundProperty, "TransparentBrush");
@@ -100,11 +96,17 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
         _sourceButton.Content = _source;
         _sourceButton.Click += OnSourceClick;
 
-        var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
+        var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto,Auto") };
         grid.Children.Add(header);
-        Grid.SetRow(list, 1);
+        var headerDivider = new PanelDivider();
+        Grid.SetRow(headerDivider, 1);
+        grid.Children.Add(headerDivider);
+        Grid.SetRow(list, 2);
         grid.Children.Add(list);
-        Grid.SetRow(detail, 2);
+        var detailDivider = new PanelDivider();
+        Grid.SetRow(detailDivider, 3);
+        grid.Children.Add(detailDivider);
+        Grid.SetRow(detail, 4);
         grid.Children.Add(detail);
         ShowEmptyDetail();
         return grid;

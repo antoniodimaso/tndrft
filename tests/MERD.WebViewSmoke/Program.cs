@@ -17,6 +17,7 @@ using MERD.Application.Abstractions;
 using MERD.Avalonia.Docking;
 using MERD.Avalonia.Editor;
 using MERD.Editor.Contracts;
+using MERD.Plugin.UI.Contracts;
 
 namespace MERD.WebViewSmoke;
 
@@ -78,7 +79,8 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         Resources["DockTabActiveIndicatorBrush"] = Brushes.DodgerBlue;
         Resources["DockBorderSubtleBrush"] = Brushes.LightGray;
         Resources["DockSeparatorBrush"] = Brushes.LightGray;
-        Resources["WorkspaceDividerBrush"] = Brushes.LightGray;
+        Resources["PanelBorderBrush"] = Brushes.LightGray;
+        Resources["PanelDividerBrush"] = Brushes.LightGray;
         Resources["DockTabForegroundBrush"] = Brushes.Gray;
         Resources["DockTabActiveForegroundBrush"] = Brushes.Black;
         Resources["DockChromeButtonForegroundBrush"] = Brushes.Gray;
@@ -355,7 +357,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
             .ToArray();
         if (splitters.Length == 0)
         {
-            Finish("The workspace did not create the resize splitters required by the panel layout.");
+            Finish("The workspace did not create the adjacency boundaries required by the panel layout.");
             return false;
         }
 
@@ -366,7 +368,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
                 || splitter.Bounds.Width > 0 && splitter.Bounds.Height > 0
                     && Math.Min(splitter.Bounds.Width, splitter.Bounds.Height) is < 3.5 or > 4.5))
         {
-            Finish("A workspace divider lost its single visible line or inset resize target.");
+            Finish("A panel border lost its single visible line or inset resize target.");
             return false;
         }
         return true;
@@ -440,6 +442,18 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
     private bool VerifyCompactPanelChrome()
     {
         var workspace = _workspace!;
+        var headers = workspace.GetVisualDescendants().OfType<WorkspacePanelHeader>().ToArray();
+        foreach (var header in headers)
+        {
+            if (header.Parent is not Grid grid
+                || grid.Children.OfType<PanelDivider>().SingleOrDefault() is not { } divider
+                || Math.Abs(divider.Bounds.Height - 1) > 0.1
+                || divider.Bounds.Y + 0.1 < header.Bounds.Bottom)
+            {
+                Finish("A panel header lost its internal one-pixel divider.");
+                return false;
+            }
+        }
         var controls = workspace.GetVisualDescendants()
             .OfType<Control>()
             .Where(control => control is WorkspacePanelActionButton or ToolTabStripItem)
@@ -501,7 +515,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         if (Math.Abs(_toolContent.Bounds.Width - before) < 10)
         {
             Finish(
-                "Dragging the inset splitter did not resize the adjacent panel. "
+                "Dragging the panel adjacency boundary did not resize the adjacent panel. "
                 + $"enabled={splitter.IsResizingEnabled}, "
                 + $"before={before}, after={_toolContent.Bounds.Width}.");
             return false;

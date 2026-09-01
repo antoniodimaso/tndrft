@@ -48,7 +48,7 @@ public sealed class PluginManifestCoverageTests
             AssertInvalid(root, manifest => manifest.ManifestVersion = 2);
             AssertInvalid(root, manifest => manifest.Version = "not-a-version");
             AssertInvalid(root, manifest => manifest.MinimumHostVersion = "not-a-version");
-            AssertInvalid(root, manifest => manifest.SdkMajorVersion = 2);
+            AssertInvalid(root, manifest => manifest.SdkMajorVersion = 3);
             AssertInvalid(root, manifest => manifest.Origin = "unknown");
             AssertInvalid(root, manifest => manifest.Origin = "native");
             AssertInvalid(root, manifest => manifest.EntryPoint.Assembly = string.Empty);

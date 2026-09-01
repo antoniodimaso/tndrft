@@ -1,10 +1,8 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:pluginUi="using:MERD.Plugin.UI.Contracts"
              x:Class="MERD.Avalonia.Docking.PageTabWorkspace">
-  <Border Background="{DynamicResource PageTabBarBrush}"
-          BorderBrush="{DynamicResource ContentSeparatorBrush}"
-          BorderThickness="0,0,0,1"
-          MinHeight="32">
+  <Grid RowDefinitions="*,Auto" MinHeight="32" Background="{DynamicResource PageTabBarBrush}">
     <ScrollViewer HorizontalScrollBarVisibility="Auto"
                   VerticalScrollBarVisibility="Disabled">
       <StackPanel x:Name="TabStrip"
@@ -12,5 +10,6 @@
                   Margin="4,3"
                   Spacing="2" />
     </ScrollViewer>
-  </Border>
+    <pluginUi:PanelDivider Grid.Row="1" />
+  </Grid>
 </UserControl>

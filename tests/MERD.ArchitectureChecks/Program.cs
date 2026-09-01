@@ -401,7 +401,7 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
             WriteTestPluginPackage(root, "b-duplicate", "test.duplicate", typeof(ValidTestPlugin));
             WriteTestPluginPackage(root, "c-incompatible", "test.incompatible", typeof(ValidTestPlugin), minimumMerdVersion: "99.0.0");
             WriteTestPluginPackage(root, "d-disabled", "test.disabled", typeof(ValidTestPlugin));
-            WriteTestPluginPackage(root, "e-sdk-2", "test.sdk-2", typeof(ValidTestPlugin), sdkMajorVersion: 2);
+            WriteTestPluginPackage(root, "e-sdk-3", "test.sdk-3", typeof(ValidTestPlugin), sdkMajorVersion: 3);
             var store = new MemoryPluginSettingsStore(new PluginSettings
             {
                 Enabled = new Dictionary<string, bool>(StringComparer.Ordinal) { ["test.disabled"] = false }
@@ -416,8 +416,8 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
                 "Disabled plug-in was activated.");
             Assert(catalog.Entries.Count(item => item.Metadata.Id == "test.duplicate") == 1 && errors.Count >= 2,
                 "Duplicate identifier was not rejected and logged.");
-            Assert(errors.Any(error => error.ToString().Contains("targets SDK major 2", StringComparison.Ordinal)),
-                "An SDK 2.x package was not rejected with an explicit compatibility diagnostic.");
+            Assert(errors.Any(error => error.ToString().Contains("targets SDK major 3", StringComparison.Ordinal)),
+                "An SDK 3 package was not rejected with an explicit compatibility diagnostic.");
             await catalog.SetEnabledAsync("test.disabled", true);
             Assert(catalog.Entries.Single(item => item.Metadata.Id == "test.disabled").RestartRequired,
                 "Configuration change took effect without restart.");

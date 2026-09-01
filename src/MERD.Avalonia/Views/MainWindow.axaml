@@ -78,9 +78,7 @@
     <docking:WorkspaceToolbarPanel x:Name="ToolbarPanel"
                                    Grid.Row="1"
                                    ScrollViewer="{Binding ElementName=ToolbarScrollViewer}"
-                                   Background="{DynamicResource CommandBarBrush}"
-                                   BorderBrush="{DynamicResource ContentSeparatorBrush}"
-                                   BorderThickness="0,0,0,1">
+                                   Background="{DynamicResource CommandBarBrush}">
       <ScrollViewer x:Name="ToolbarScrollViewer"
                     HorizontalScrollBarVisibility="Auto"
                     VerticalScrollBarVisibility="Disabled">
@@ -349,7 +347,7 @@
                 Padding="24,18"
                 CornerRadius="8"
                 Background="{DynamicResource SurfaceBrush}"
-                BorderBrush="{DynamicResource ControlBorderBrush}"
+                BorderBrush="{DynamicResource ControlOutlineBrush}"
                 BorderThickness="1">
           <StackPanel Spacing="10">
             <ProgressBar Width="220" IsIndeterminate="True" />
@@ -363,8 +361,6 @@
 
     <Border Grid.Row="2"
             Background="{DynamicResource StatusBarBrush}"
-            BorderBrush="{DynamicResource ContentSeparatorBrush}"
-            BorderThickness="0,1,0,0"
             Padding="6,2">
       <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto">
         <TextBlock Grid.Column="0"

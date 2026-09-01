@@ -210,7 +210,8 @@ public enum PluginThemeRole
     MutedText,
     Surface,
     Input,
-    Border,
+    ControlOutline,
+    Divider,
     Accent,
     AccentText,
     Error
@@ -223,7 +224,8 @@ public static class PluginThemeSlots
     public const string MutedText = "muted-text";
     public const string Surface = "surface";
     public const string Input = "input";
-    public const string Border = "border";
+    public const string ControlOutline = "control-outline";
+    public const string Divider = "divider";
     public const string Accent = "accent";
     public const string AccentText = "accent-text";
     public const string Error = "error";
@@ -240,7 +242,6 @@ public sealed record PluginThemeColorSlot(
     string Group,
     PluginThemeRole DefaultRole,
     string? DefaultColor = null,
-    ImmutableArray<string> LegacyKeys = default,
     int Order = 0);
 
 public sealed record PluginAppearanceContribution(

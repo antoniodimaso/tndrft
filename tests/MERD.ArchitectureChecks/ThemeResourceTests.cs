@@ -1,5 +1,8 @@
 using Avalonia.Media;
+using Avalonia;
+using Avalonia.Layout;
 using MERD.Avalonia.Services;
+using MERD.Plugin.UI.Contracts;
 using Xunit;
 
 namespace MERD.ArchitectureChecks;
@@ -17,9 +20,12 @@ public sealed class ThemeResourceTests
         Assert.Contains(definitions, definition => definition.Key == "MenuBarBrush");
         Assert.Contains(definitions, definition => definition.Key == "CommandBarBrush");
         Assert.Contains(definitions, definition => definition.Key == "PageTabBarBrush");
-        Assert.Contains(definitions, definition => definition.Key == "ControlBorderBrush");
-        Assert.Contains(definitions, definition => definition.Key == "ContentSeparatorBrush");
-        Assert.Contains(definitions, definition => definition.Key == "WorkspaceDividerBrush");
+        Assert.Contains(definitions, definition => definition.Key == "ControlOutlineBrush");
+        Assert.Contains(definitions, definition => definition.Key == "MenuSeparatorBrush");
+        Assert.Contains(definitions, definition => definition.Key == "PanelBorderBrush");
+        Assert.Contains(definitions, definition => definition.Key == "PanelDividerBrush");
+        Assert.DoesNotContain(definitions, definition => definition.Key is
+            "ControlBorderBrush" or "ContentSeparatorBrush" or "WorkspaceDividerBrush");
     }
 
     [Fact]
@@ -41,6 +47,23 @@ public sealed class ThemeResourceTests
         service.PreviewCustomizedColor("WindowBackgroundBrush", "#654321");
         Assert.Equal(Color.Parse("#654321"), Assert.IsType<SolidColorBrush>(
             application.Resources["WindowBackgroundBrush"]).Color);
+    }
+
+    [Fact]
+    public void PanelDividerHasOneLogicalPixelAndExplicitOrientationAndExtent()
+    {
+        _ = CreateApplication();
+        var divider = new PanelDivider();
+        divider.Measure(new Size(100, 100));
+        Assert.Equal(1, divider.DesiredSize.Height);
+        Assert.Equal(PanelDividerExtent.Full, divider.Extent);
+
+        divider.Orientation = Orientation.Vertical;
+        divider.Extent = PanelDividerExtent.Inset;
+        divider.Inset = 6;
+        divider.Measure(new Size(100, 100));
+        Assert.Equal(1, divider.DesiredSize.Width);
+        Assert.Equal(6, divider.Inset);
     }
 
     [Theory]

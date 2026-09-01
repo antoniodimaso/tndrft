@@ -7,7 +7,7 @@ MERD separates document rules from desktop and web technologies. The compiled pr
 - `MERD.Application` coordinates sessions, document operations, recovery, and conversion contracts.
 - `MERD.Presentation` contains workspace state and commands without Avalonia controls.
 - `MERD.Infrastructure` implements `.merd` storage, recovery files, clocks, paths, and diagnostics.
-- `MERD.Plugin.SDK` defines the host-independent plug-in API (SDK 3.0).
+- `MERD.Plugin.SDK` defines the host-independent plug-in API (SDK 4.0).
 - `MERD.Extensibility.Contracts` exposes stable host contracts (`IPluginCatalog`, `IWorkspaceNavigator`,
   `IEditorHost`, `IEditorPluginChannel`, and `IFileDropRouter`) without depending on the plug-in loader.
 - `MERD.Extensibility` verifies, loads, and projects plug-in content through host-owned capabilities.
@@ -60,15 +60,16 @@ the desktop composition root; domain, application, persistence, and plug-ins con
 never derive behavior from the `MERD` assembly or display name. `MERD.*` assembly and namespace names,
 persisted plug-in IDs, protocol identifiers, and file extensions remain external compatibility boundaries.
 
-Plug-ins register declared capabilities through SDK 3.0. The host validates the manifest and SDK major
-version before loading; SDK 2.x packages are rejected with a typed incompatibility diagnostic and no
+Plug-ins register declared capabilities through SDK 4.0. The host validates the manifest and SDK major
+version before loading; SDK 3 and earlier packages are rejected with a typed incompatibility diagnostic and no
 compatibility shim. Each package owns its implementation, UI, protocol, state, and assets and can be
 packaged independently of the host.
 
 Appearance is also a declared plug-in capability. Native panels receive a host-provided, panel-local
 semantic palette; editor extensions opt in with `PluginAppearanceContribution`. The host stores colors by
-plug-in, surface, and slot, but never interprets a concrete plug-in ID or label. Panel chrome, docking,
-dividers, and focus behavior remain host-owned and cannot be overridden by a plug-in palette. Missing
+plug-in, surface, and slot, but never interprets a concrete plug-in ID or label. Panel borders, chrome,
+docking, and focus behavior remain host-owned. Plug-ins place explicit `PanelDivider` controls between
+their own functional regions and can theme those dividers only within their panel-local scope. Missing
 packages retain their saved color overrides without exposing an inactive customization tab.
 
 The host exposes generic capabilities only. A failed plug-in is isolated at its boundary and represented by
@@ -76,7 +77,7 @@ the explicit `PluginRecoveryRepresentation` quarantine/export contract; no plug-
 is selected by the host. SDK validators receive typed values and must be pure, deterministic, bounded, and
 UI-independent. External packages are copied, verified, and loaded from a fingerprint-addressed cache.
 
-SDK 3.0 uses the same immutable
+SDK 4.0 uses the same immutable
 `PluginValidationResult` contract for document state, block, inline, and host-adapted content;
 validators receive typed SDK values and must be pure, deterministic, bounded, and UI-independent.
 External packages are disabled until their fingerprint is trusted; packages are copied, verified,
@@ -92,9 +93,9 @@ plug-in remains opaque and active because unavailability is not a validation fai
 
 Application I/O does not depend on the caller synchronization context. Session mutations are dispatched explicitly by the desktop host. Recoverable operations return structured results; unexpected programming errors trigger diagnostic logging and emergency recovery instead of being silently consumed.
 
-Desktop color settings use schema version 2. Legacy aggregate bar and border colors are deterministically
-expanded into the current semantic roles. Legacy plug-in colors are claimed only through aliases declared
-by the owning plug-in, so migration does not introduce concrete plug-in knowledge into the host.
+Desktop color settings use schema version 3. Upgrading schema 1 or 2 resets the complete appearance to
+Modern and removes host and plug-in color overrides atomically. Panel borders, panel dividers, control
+outlines, and menu separators are independent semantic roles; non-appearance state is unaffected.
 
 Document change sets expose dependency helpers for host components and plug-ins.
 Workspace commits use a page-only SQLite update when the change set proves that
@@ -113,5 +114,5 @@ Repository cleanup is enforced as part of the architecture suite: production bui
 MERD 0.10 accepts canonical v11 ZIP packages for reading and v12 containers
 for reading and writing. v10 packages are rejected explicitly and require the
 external migration tool used by the previous release. The public plugin API
-does not expose either container. SDK 3.0 is the current contract; migration
-from SDK 2.1 is described in `docs/PLUGIN_SDK_3_0_MIGRATION.md`.
+does not expose either container. SDK 4.0 is the current contract; migration
+from SDK 3 is described in `docs/PLUGIN_SDK_4_0_MIGRATION.md`.

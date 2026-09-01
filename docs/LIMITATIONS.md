@@ -8,7 +8,7 @@
 - Markdown and PDF cannot represent every MERD or plug-in feature. MERD reports known losses before export.
 - Automated tests exercise the bridge components. Full WebView lifecycle and pointer-gesture testing
   remains platform-dependent and must run in an environment that permits native WebView interaction.
-- SDK 3.0 intentionally removes source and binary compatibility shims for SDK 2.x. Existing plug-ins must
+- SDK 4.0 intentionally removes source and binary compatibility shims for SDK 3 and earlier. Existing plug-ins must
   be rebuilt against the new contracts; persisted plug-in IDs, payloads, and assets remain unchanged.
 - Plug-in appearance settings are exposed only for native panels or explicitly declared editor surfaces.
   Plug-ins without visual UI do not receive a customization tab.

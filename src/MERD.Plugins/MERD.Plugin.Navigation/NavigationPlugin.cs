@@ -43,14 +43,12 @@ public sealed class NavigationPlugin : IPluginContributionProvider, IPluginUiCon
                     PluginThemeSlots.Background,
                     "Chapters and pages background",
                     "Content",
-                    PluginThemeRole.Background,
-                    LegacyKeys: ["PanelBrush"]),
+                    PluginThemeRole.Background),
                 new PluginThemeColorSlot(
                     PluginThemeSlots.Text,
                     "Navigator text",
                     "Content",
-                    PluginThemeRole.Text,
-                    LegacyKeys: ["PanelTextBrush"])
+                    PluginThemeRole.Text)
             ],
             100));
         registry.AddPanelAction(new PluginPanelActionContribution(

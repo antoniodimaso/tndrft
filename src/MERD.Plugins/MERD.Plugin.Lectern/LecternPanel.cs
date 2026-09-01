@@ -64,14 +64,15 @@ internal sealed class LecternPanel :
         {
             Padding = new Thickness(6, 2),
             MinHeight = 22,
-            BorderThickness = new Thickness(0, 0, 0, 1),
             Child = _status
         };
-        SemanticTheme.BindBrush(header, Border.BorderBrushProperty, "BorderBrush");
 
-        var layout = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
+        var layout = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*") };
         layout.Children.Add(header);
-        Grid.SetRow(_viewer, 1);
+        var divider = new PanelDivider();
+        Grid.SetRow(divider, 1);
+        layout.Children.Add(divider);
+        Grid.SetRow(_viewer, 2);
         layout.Children.Add(_viewer);
         Content = layout;
 
@@ -347,7 +348,7 @@ internal sealed class LecternPanel :
             ["ink"] = colors[PluginThemeSlots.Text],
             ["muted"] = colors[PluginThemeSlots.MutedText],
             ["surface"] = colors[PluginThemeSlots.Surface],
-            ["border"] = colors[PluginThemeSlots.Border],
+            ["border"] = colors[PluginThemeSlots.ControlOutline],
             ["selection"] = colors[PluginThemeSlots.Accent],
             ["selectionText"] = colors[PluginThemeSlots.AccentText]
         };

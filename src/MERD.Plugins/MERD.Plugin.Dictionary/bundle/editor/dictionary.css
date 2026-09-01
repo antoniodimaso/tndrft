@@ -1,6 +1,6 @@
 .merd-definition {
   margin: 14pt 0;
-  border: 2px solid var(--plugin-border);
+  border: 2px solid var(--plugin-control-outline);
   border-radius: 5px;
   background: var(--plugin-background);
   overflow: visible;
@@ -16,7 +16,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  border-bottom: 1px solid var(--plugin-border);
+  border-bottom: 1px solid var(--plugin-divider);
   background: color-mix(in srgb, var(--plugin-error) 12%, var(--plugin-background));
   color: var(--plugin-error);
   font: 600 13px "Segoe UI", Inter, sans-serif;
@@ -42,7 +42,7 @@
 .merd-definition-actions button {
   min-height: 24px;
   padding: 2px 7px;
-  border: 1px solid color-mix(in srgb, var(--plugin-error) 44%, var(--plugin-border));
+  border: 1px solid color-mix(in srgb, var(--plugin-error) 44%, var(--plugin-control-outline));
   border-radius: 3px;
   background: var(--plugin-surface);
   color: var(--plugin-text);

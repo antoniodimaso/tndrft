@@ -31,6 +31,8 @@ namespace MERD.Avalonia.Docking;
 public sealed partial class DockWorkspaceHost : UserControl, IDisposable
 {
     private const double PanelHeaderHeight = 22;
+    private const double PanelDividerThickness = 1;
+    private const double HorizontalCollapsedPanelHeight = PanelHeaderHeight + PanelDividerThickness;
     private const double CollapsedPanelProportion = 0.01;
     private static readonly TimeSpan DockPointerTrackingInterval = TimeSpan.FromMilliseconds(16);
     private readonly Dictionary<string, WorkspacePanelRegistration> _panels = new(StringComparer.Ordinal);
@@ -42,9 +44,9 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
     private readonly Dictionary<string, List<WorkspacePanelActionDescriptor>> _panelActions = new(StringComparer.Ordinal);
     private readonly HashSet<WorkspaceToolChromeParts> _chromeParts = [];
     private readonly HashSet<WorkspaceDockTargetLayer> _dockTargetLayers = [];
-    private readonly HashSet<WorkspaceInsetSplitter> _resizeSplitters = [];
+    private readonly HashSet<PanelAdjacencyBoundary> _resizeSplitters = [];
     private readonly DispatcherTimer _dockPointerTrackingTimer;
-    private WorkspaceInsetSplitter? _activeResizeSplitter;
+    private PanelAdjacencyBoundary? _activeResizeSplitter;
     private IErrorHandler? _errors;
     private IRootDock? _root;
     private bool _initialized;
@@ -1160,7 +1162,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         e.Handled = true;
     }
 
-    private WorkspaceInsetSplitter? FindResizeSplitter(Point point)
+    private PanelAdjacencyBoundary? FindResizeSplitter(Point point)
     {
         foreach (var splitter in _resizeSplitters)
         {
@@ -1918,8 +1920,8 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
             dock.CollapsedProportion = CollapsedPanelProportion;
             panel.Dockable.Proportion = CollapsedPanelProportion;
             panel.Dockable.CollapsedProportion = CollapsedPanelProportion;
-            SetPanelBounds(dock, isHorizontal, PanelHeaderHeight, PanelHeaderHeight);
-            SetPanelBounds(panel.Dockable, isHorizontal, PanelHeaderHeight, PanelHeaderHeight);
+            SetPanelBounds(dock, isHorizontal, PanelHeaderHeight, HorizontalCollapsedPanelHeight);
+            SetPanelBounds(panel.Dockable, isHorizontal, PanelHeaderHeight, HorizontalCollapsedPanelHeight);
             return;
         }
 
@@ -1953,8 +1955,8 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         {
             dockable.MinWidth = Math.Max(minWidth, 1);
             dockable.MaxWidth = double.PositiveInfinity;
-            dockable.MinHeight = collapsed ? PanelHeaderHeight : Math.Max(minHeight, PanelHeaderHeight);
-            dockable.MaxHeight = collapsed ? PanelHeaderHeight : double.PositiveInfinity;
+            dockable.MinHeight = collapsed ? HorizontalCollapsedPanelHeight : Math.Max(minHeight, HorizontalCollapsedPanelHeight);
+            dockable.MaxHeight = collapsed ? HorizontalCollapsedPanelHeight : double.PositiveInfinity;
         }
         else
         {
@@ -2361,12 +2363,12 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
     }
 
     private sealed class ProportionalSplitterDataTemplate(
-        Action<WorkspaceInsetSplitter> register,
-        Action<WorkspaceInsetSplitter> unregister) : IDataTemplate
+        Action<PanelAdjacencyBoundary> register,
+        Action<PanelAdjacencyBoundary> unregister) : IDataTemplate
     {
         public Control Build(object? parameter)
         {
-            var splitter = new WorkspaceInsetSplitter(register, unregister);
+            var splitter = new PanelAdjacencyBoundary(register, unregister);
             splitter.Bind(
                 ProportionalStackPanelSplitter.IsResizingEnabledProperty,
                 new Binding(nameof(IProportionalDockSplitter.CanResize)));

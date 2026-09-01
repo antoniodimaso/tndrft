@@ -16,7 +16,8 @@ internal sealed class PluginThemeScope : Border, IPluginPanelReparentingAware, I
             [PluginThemeSlots.MutedText] = ["PluginMutedTextBrush", "MutedTextBrush"],
             [PluginThemeSlots.Surface] = ["PluginSurfaceBrush", "SurfaceBrush"],
             [PluginThemeSlots.Input] = ["PluginInputBrush", "InputBrush"],
-            [PluginThemeSlots.Border] = ["PluginBorderBrush", "BorderBrush", "ControlBorderBrush"],
+            [PluginThemeSlots.ControlOutline] = ["PluginControlOutlineBrush", "ControlOutlineBrush"],
+            [PluginThemeSlots.Divider] = ["PluginDividerBrush", "PanelDividerBrush"],
             [PluginThemeSlots.Accent] = ["PluginAccentBrush", "SelectionBrush"],
             [PluginThemeSlots.AccentText] = ["PluginAccentTextBrush", "SelectionTextBrush"],
             [PluginThemeSlots.Error] = ["PluginErrorBrush", "ErrorBrush"]

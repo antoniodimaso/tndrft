@@ -43,7 +43,8 @@ public sealed class CodePlugin : IPluginContributionProvider
                 new PluginThemeColorSlot(PluginThemeSlots.Surface, "Line-number background", "Code", PluginThemeRole.Surface, "#F0EDE4"),
                 new PluginThemeColorSlot(PluginThemeSlots.Text, "Code text", "Code", PluginThemeRole.Text),
                 new PluginThemeColorSlot(PluginThemeSlots.MutedText, "Line numbers", "Code", PluginThemeRole.MutedText, "#B76C1A"),
-                new PluginThemeColorSlot(PluginThemeSlots.Border, "Block border", "Code", PluginThemeRole.Border, "#D6D0C1"),
+                new PluginThemeColorSlot(PluginThemeSlots.ControlOutline, "Block outline", "Code", PluginThemeRole.ControlOutline, "#D6D0C1"),
+                new PluginThemeColorSlot(PluginThemeSlots.Divider, "Line-number divider", "Code", PluginThemeRole.Divider, "#D6D0C1"),
                 new PluginThemeColorSlot(PluginThemeSlots.Accent, "Selected block", "Code", PluginThemeRole.Accent, "#4A4334")
             ],
             600));

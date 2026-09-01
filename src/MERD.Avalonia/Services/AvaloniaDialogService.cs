@@ -12,7 +12,7 @@ public sealed class AvaloniaDialogService(DesktopWindowContext windows, ProductI
     private static IBrush DialogBackgroundBrush => UiThemeService.GetBrush("SurfaceBrush");
     private static IBrush DialogTextBrush => UiThemeService.GetBrush("TextBrush");
     private static IBrush DialogInputBrush => UiThemeService.GetBrush("InputBrush");
-    private static IBrush DialogBorderBrush => UiThemeService.GetBrush("ControlBorderBrush");
+    private static IBrush DialogBorderBrush => UiThemeService.GetBrush("ControlOutlineBrush");
     private static IBrush DialogErrorBrush => UiThemeService.GetBrush("ErrorBrush");
 
     private readonly FilePickerFileType _projectFiles = new(identity.DocumentTypeLabel)

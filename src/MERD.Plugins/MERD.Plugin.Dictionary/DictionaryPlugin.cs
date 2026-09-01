@@ -36,7 +36,8 @@ public sealed class DictionaryPlugin :
                 new PluginThemeColorSlot(PluginThemeSlots.Background, "Entry background", "Entry", PluginThemeRole.Background),
                 new PluginThemeColorSlot(PluginThemeSlots.Text, "Entry text", "Entry", PluginThemeRole.Text),
                 new PluginThemeColorSlot(PluginThemeSlots.Surface, "Action surface", "Entry", PluginThemeRole.Surface),
-                new PluginThemeColorSlot(PluginThemeSlots.Border, "Entry border", "Entry", PluginThemeRole.Error),
+                new PluginThemeColorSlot(PluginThemeSlots.ControlOutline, "Entry outline", "Entry", PluginThemeRole.Error),
+                new PluginThemeColorSlot(PluginThemeSlots.Divider, "Entry section divider", "Entry", PluginThemeRole.Divider),
                 new PluginThemeColorSlot(PluginThemeSlots.Accent, "Reference accent", "References", PluginThemeRole.Accent),
                 new PluginThemeColorSlot(PluginThemeSlots.Error, "Destructive accent", "Entry", PluginThemeRole.Error)
             ],

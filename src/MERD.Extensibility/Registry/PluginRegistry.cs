@@ -386,10 +386,6 @@ public sealed class PluginRegistry : IReadOnlyPluginRegistry
                     throw new InvalidDataException($"Appearance '{item.Contribution.Id}' declares duplicate color '{slot.Id}'.");
                 if (slot.DefaultColor is not null && !IsHexColor(slot.DefaultColor))
                     throw new InvalidDataException($"Appearance '{item.Contribution.Id}' has invalid default color '{slot.DefaultColor}'.");
-                if (!slot.LegacyKeys.IsDefault
-                    && slot.LegacyKeys.Any(key => string.IsNullOrWhiteSpace(key)
-                        || key.Any(character => !(char.IsAsciiLetterOrDigit(character) || character is '.' or '-' or '_'))))
-                    throw new InvalidDataException($"Appearance '{item.Contribution.Id}' declares an invalid legacy color key.");
             }
         }
     }

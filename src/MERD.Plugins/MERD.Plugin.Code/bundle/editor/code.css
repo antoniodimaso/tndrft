@@ -1,7 +1,7 @@
 .tiptap pre[data-merd-code-block] { margin: 0 0 7pt; }
 .merd-code-block {
   margin: 0 0 7pt;
-  border: 1px solid var(--plugin-border);
+  border: 1px solid var(--plugin-control-outline);
   border-left: 2px solid var(--plugin-accent);
   border-radius: 3px;
   background: var(--plugin-background);
@@ -19,7 +19,7 @@
   min-width: 40px;
   padding: 7pt 8pt 7pt 10pt;
   background: var(--plugin-surface);
-  border-right: 1px solid var(--plugin-border);
+  border-right: 1px solid var(--plugin-divider);
   color: var(--plugin-muted-text);
   font: 400 10pt/1.4 "Cascadia Mono", Consolas, monospace;
   text-align: right;

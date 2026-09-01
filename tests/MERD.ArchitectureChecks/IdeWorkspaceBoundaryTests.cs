@@ -91,21 +91,23 @@ public sealed class IdeWorkspaceBoundaryTests
     }
 
     [Fact]
-    public void WorkspaceChromeOwnsExactlyOneDividerPerSplit()
+    public void WorkspaceTopologyOwnsExactlyOneBorderPerAdjacency()
     {
         var root = FindRepositoryRoot();
         var hostView = File.ReadAllText(Path.Combine(
             root, "src", "MERD.Avalonia", "Docking", "DockWorkspaceHost.axaml"));
-        var splitter = File.ReadAllText(Path.Combine(
-            root, "src", "MERD.Avalonia", "Docking", "WorkspaceInsetSplitter.cs"));
+        var boundary = File.ReadAllText(Path.Combine(
+            root, "src", "MERD.Avalonia", "Docking", "PanelAdjacencyBoundary.cs"));
 
         Assert.DoesNotContain("BorderThickness=\"1,0,1,0\"", hostView, StringComparison.Ordinal);
         Assert.DoesNotContain("BorderThickness=\"0,0,0,1\"", hostView, StringComparison.Ordinal);
-        Assert.Contains("WorkspaceDividerBrush", hostView, StringComparison.Ordinal);
-        Assert.Contains("new Pen(BorderBrush, 1)", splitter, StringComparison.Ordinal);
+        Assert.Contains("PanelBorderBrush", hostView, StringComparison.Ordinal);
+        Assert.Contains("new Pen(BorderBrush, LogicalBorderThickness)", boundary, StringComparison.Ordinal);
         Assert.Contains("DockResizeHitThickness", hostView, StringComparison.Ordinal);
         Assert.Contains("DockHorizontalResizeInset", hostView, StringComparison.Ordinal);
         Assert.Contains("DockVerticalResizeInset", hostView, StringComparison.Ordinal);
+        Assert.Contains("pluginUi:PanelDivider", hostView, StringComparison.Ordinal);
+        Assert.DoesNotContain("WorkspaceInsetSplitter", hostView + boundary, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -45,7 +45,6 @@ public sealed class UiThemeService
     private ThemePalette? _customizedPalette;
     private PluginThemeCatalog? _pluginThemes;
     private Dictionary<string, Dictionary<string, Dictionary<string, string>>> _pluginOverrides = new(StringComparer.Ordinal);
-    private Dictionary<string, string> _legacyColors = new(StringComparer.Ordinal);
 
     public UiThemeService()
         : this(GetApplicationResources())
@@ -82,7 +81,6 @@ public sealed class UiThemeService
     internal void ConfigurePluginAppearances(IReadOnlyPluginRegistry plugins, IPluginCatalog catalog)
     {
         _pluginThemes = new PluginThemeCatalog(plugins, catalog);
-        MigratePluginLegacyColors();
         ValidatePluginOverrides(_pluginOverrides);
         ThemeChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -118,7 +116,7 @@ public sealed class UiThemeService
             var json = await File.ReadAllTextAsync(_settingsPath, cancellationToken).ConfigureAwait(true);
             settings = JsonSerializer.Deserialize<UiSettings>(json, SettingsJson)
                 ?? throw new ThemeValidationException("UI settings must contain a JSON object.");
-            if (settings.SchemaVersion is < 1 or > 2)
+            if (settings.SchemaVersion is < 1 or > 3)
                 throw new ThemeValidationException($"UI settings schema version {settings.SchemaVersion} is unsupported.");
         }
         catch (ThemeStorageException)
@@ -130,11 +128,12 @@ public sealed class UiThemeService
             throw new ThemeStorageException($"Could not load UI settings from '{_settingsPath}'.", exception);
         }
 
-        var customizedPalette = ReadCustomizedPalette(settings);
-        _legacyColors = (settings.CustomizedColors ?? settings.Colors ?? [])
-            .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-        _pluginOverrides = NormalizeStoredPluginColors(settings.PluginColors);
-        var requestedTheme = ParseStoredTheme(settings.Theme);
+        var requiresAppearanceReset = settings.SchemaVersion < 3;
+        var customizedPalette = requiresAppearanceReset ? null : ReadCustomizedPalette(settings);
+        _pluginOverrides = requiresAppearanceReset
+            ? new Dictionary<string, Dictionary<string, Dictionary<string, string>>>(StringComparer.Ordinal)
+            : NormalizeStoredPluginColors(settings.PluginColors);
+        var requestedTheme = requiresAppearanceReset ? UiTheme.Modern : ParseStoredTheme(settings.Theme);
         var palette = requestedTheme switch
         {
             UiTheme.Modern => ModernPalette,
@@ -149,7 +148,8 @@ public sealed class UiThemeService
         CurrentTheme = requestedTheme;
         ThemeChanged?.Invoke(this, EventArgs.Empty);
 
-        if (!string.Equals(settings.Theme, requestedTheme.ToString(), StringComparison.Ordinal))
+        if (requiresAppearanceReset
+            || !string.Equals(settings.Theme, requestedTheme.ToString(), StringComparison.Ordinal))
         {
             await PersistStateAsync(cancellationToken).ConfigureAwait(true);
         }
@@ -362,8 +362,8 @@ public sealed class UiThemeService
             ["subtle"] = colors["SurfaceBrush"],
             ["surface"] = colors["SurfaceBrush"],
             ["input"] = colors["InputBrush"],
-            ["border"] = colors["ControlBorderBrush"],
-            ["strongBorder"] = colors["ControlBorderBrush"],
+            ["border"] = colors["ControlOutlineBrush"],
+            ["strongBorder"] = colors["ControlOutlineBrush"],
             ["selection"] = colors["SelectionBrush"],
             ["selectionText"] = colors["SelectionTextBrush"],
             ["accent"] = colors["SelectionBrush"],
@@ -491,7 +491,7 @@ public sealed class UiThemeService
         var selectionText = GetRequiredSolidBrush(resources, "SelectionTextBrush");
         var surface = GetRequiredSolidBrush(resources, "SurfaceBrush");
         var input = GetRequiredSolidBrush(resources, "InputBrush");
-        var border = GetRequiredSolidBrush(resources, "ControlBorderBrush");
+        var border = GetRequiredSolidBrush(resources, "ControlOutlineBrush");
         var text = GetRequiredSolidBrush(resources, "TextBrush");
         var muted = GetRequiredSolidBrush(resources, "MutedTextBrush");
 
@@ -513,14 +513,12 @@ public sealed class UiThemeService
 
         resources["ChromeBrush"] = GetRequiredSolidBrush(resources, "CommandBarBrush");
         resources["ChromeControlBrush"] = GetRequiredSolidBrush(resources, "CommandControlBrush");
-        resources["BorderBrush"] = border;
-
         SetAliases(resources, DockWorkspaceAliases, GetRequiredSolidBrush(resources, "WorkspaceBrush"));
         SetAliases(resources, DockAccentAliases, selection);
         SetAliases(resources, DockSurfaceAliases, surface);
         SetAliases(resources, DockHeaderAliases, GetRequiredSolidBrush(resources, "PanelHeaderBrush"));
         SetAliases(resources, DockActiveSurfaceAliases, GetRequiredSolidBrush(resources, "PanelHeaderBrush"));
-        SetAliases(resources, DockBorderAliases, GetRequiredSolidBrush(resources, "WorkspaceDividerBrush"));
+        SetAliases(resources, DockBorderAliases, GetRequiredSolidBrush(resources, "TransparentBrush"));
         SetAliases(resources, DockTextAliases, text);
         SetAliases(resources, DockMutedAliases, muted);
     }
@@ -552,65 +550,21 @@ public sealed class UiThemeService
 
     private static ThemePalette? ReadCustomizedPalette(UiSettings settings)
     {
-        var isLegacyCustom = string.Equals(settings.Theme, "Custom", StringComparison.OrdinalIgnoreCase) ||
-                             string.Equals(settings.Theme, "Customized", StringComparison.OrdinalIgnoreCase);
-        var storedColors = settings.CustomizedColors ?? (isLegacyCustom ? settings.Colors : null);
+        var storedColors = settings.CustomizedColors;
         if (storedColors is not { Count: > 0 })
         {
             return null;
         }
 
-        var colors = MigrateLegacyColors(storedColors);
         var fontFamily = settings.CustomizedFontFamily
-            ?? (isLegacyCustom ? settings.FontFamily : null)
             ?? ModernPalette.FontFamily;
         var cornerRadius = settings.CustomizedCornerRadius
-            ?? (isLegacyCustom ? settings.CornerRadius : null)
             ?? ModernPalette.CornerRadius;
         ValidateTypography(fontFamily, cornerRadius);
         return new ThemePalette(
             fontFamily,
             cornerRadius,
-            MergeColors(colors, ModernPalette.Brushes, rejectUnknownKeys: false));
-    }
-
-    private static Dictionary<string, string> MigrateLegacyColors(IReadOnlyDictionary<string, string> stored)
-    {
-        var migrated = stored.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-        CopyLegacyColor(migrated, stored, "MenuBarBrush", "ChromeBrush", "MenuBrush", "ToolbarBrush");
-        CopyLegacyColor(migrated, stored, "CommandBarBrush", "ChromeBrush", "ToolbarBrush", "MenuBrush");
-        CopyLegacyColor(migrated, stored, "PageTabBarBrush", "ChromeBrush", "ToolbarBrush", "MenuBrush");
-        CopyLegacyColor(migrated, stored, "PanelHeaderBrush", "ChromeBrush", "ToolbarBrush", "MenuBrush");
-        CopyLegacyColor(migrated, stored, "CommandControlBrush", "ChromeControlBrush", "ToolbarButtonBrush");
-        CopyLegacyColor(migrated, stored, "InputBrush", "ToolbarInputBrush", "DialogInputBrush");
-        CopyLegacyColor(migrated, stored, "SurfaceBrush", "SurfaceBrush", "DialogBackgroundBrush", "MenuPopupBrush");
-        CopyLegacyColor(migrated, stored, "ControlBorderBrush", "BorderBrush", "StrongBorderBrush", "TreeGuideBrush");
-        CopyLegacyColor(migrated, stored, "ContentSeparatorBrush", "BorderBrush", "StrongBorderBrush", "TreeGuideBrush");
-        CopyLegacyColor(migrated, stored, "WorkspaceDividerBrush", "BorderBrush", "StrongBorderBrush", "TreeGuideBrush");
-        CopyLegacyColor(migrated, stored, "SelectionBrush", "HighlightBrush", "AccentBrush");
-        CopyLegacyColor(migrated, stored, "SelectionTextBrush", "HighlightTextBrush");
-        return migrated;
-    }
-
-    private static void CopyLegacyColor(
-        Dictionary<string, string> target,
-        IReadOnlyDictionary<string, string> source,
-        string destination,
-        params string[] candidates)
-    {
-        if (target.ContainsKey(destination))
-        {
-            return;
-        }
-
-        foreach (var candidate in candidates)
-        {
-            if (source.TryGetValue(candidate, out var value))
-            {
-                target[destination] = value;
-                return;
-            }
-        }
+            MergeColors(storedColors, ModernPalette.Brushes, rejectUnknownKeys: false));
     }
 
     private static UiTheme ParseStoredTheme(string? value)
@@ -619,8 +573,7 @@ public sealed class UiThemeService
         {
             return UiTheme.Modern;
         }
-        if (string.Equals(value, "Customized", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(value, "Custom", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(value, "Customized", StringComparison.OrdinalIgnoreCase))
         {
             return UiTheme.Customized;
         }
@@ -638,7 +591,7 @@ public sealed class UiThemeService
     {
         var settings = new UiSettings
         {
-            SchemaVersion = 2,
+            SchemaVersion = 3,
             Theme = theme.ToString(),
             CustomizedColors = customizedPalette?.Brushes.ToDictionary(
                 pair => pair.Key,
@@ -782,32 +735,14 @@ public sealed class UiThemeService
             PluginThemeRole.MutedText => "MutedTextBrush",
             PluginThemeRole.Surface => "SurfaceBrush",
             PluginThemeRole.Input => "InputBrush",
-            PluginThemeRole.Border => "ControlBorderBrush",
+            PluginThemeRole.ControlOutline => "ControlOutlineBrush",
+            PluginThemeRole.Divider => "PanelDividerBrush",
             PluginThemeRole.Accent => "SelectionBrush",
             PluginThemeRole.AccentText => "SelectionTextBrush",
             PluginThemeRole.Error => "ErrorBrush",
             _ => throw new ThemeContractException($"Plug-in theme role '{definition.DefaultRole}' is unsupported.")
         };
         return ModernPalette.Brushes[key];
-    }
-
-    private void MigratePluginLegacyColors()
-    {
-        if (_pluginThemes is null || _legacyColors.Count == 0) return;
-        foreach (var tab in _pluginThemes.Tabs)
-        foreach (var section in tab.Sections)
-        foreach (var color in section.Colors)
-        {
-            if (TryGetPluginOverride(tab.PluginId, section.SurfaceId, color.Id) is not null) continue;
-            foreach (var legacyKey in color.LegacyKeys)
-            {
-                if (!_legacyColors.TryGetValue(legacyKey, out var legacyColor)) continue;
-                if (!TryNormalizeColor(legacyColor, out var normalized))
-                    throw new ThemeValidationException($"Stored legacy color '{legacyKey}' is invalid.");
-                GetOrCreateSurface(_pluginOverrides, tab.PluginId, section.SurfaceId)[color.Id] = normalized;
-                break;
-            }
-        }
     }
 
     private string? TryGetPluginOverride(string pluginId, string surfaceId, string slotId)
@@ -921,11 +856,6 @@ public sealed class UiThemeService
         public string? CustomizedFontFamily { get; init; }
         public double? CustomizedCornerRadius { get; init; }
         public Dictionary<string, Dictionary<string, Dictionary<string, string>>>? PluginColors { get; init; }
-
-
-        public Dictionary<string, string>? Colors { get; init; }
-        public string? FontFamily { get; init; }
-        public double? CornerRadius { get; init; }
     }
 
     private sealed record ThemePalette(
@@ -946,9 +876,10 @@ public sealed class UiThemeService
         new("InputBrush", "Input fields", "Surfaces"),
         new("WorkspaceBrush", "Background around the sheet", "Editor"),
         new("PageBrush", "A4 sheet", "Editor"),
-        new("ControlBorderBrush", "Control outlines", "Structure"),
-        new("ContentSeparatorBrush", "Menu and content separators", "Structure"),
-        new("WorkspaceDividerBrush", "Workspace panel dividers", "Structure"),
+        new("ControlOutlineBrush", "Control outlines", "Structure"),
+        new("MenuSeparatorBrush", "Menu separators", "Structure"),
+        new("PanelBorderBrush", "Panel borders", "Structure"),
+        new("PanelDividerBrush", "Panel dividers", "Structure"),
         new("TextBrush", "Primary text", "Text"),
         new("MutedTextBrush", "Secondary and disabled text", "Text"),
         new("ChromeTextBrush", "Text on bars and toolbar controls", "Text"),
@@ -1053,9 +984,10 @@ public sealed class UiThemeService
             ["InputBrush"] = "#FFFFFF",
             ["WorkspaceBrush"] = "#E1E1E1",
             ["PageBrush"] = "#FFFFFF",
-            ["ControlBorderBrush"] = "#D1D1D1",
-            ["ContentSeparatorBrush"] = "#D1D1D1",
-            ["WorkspaceDividerBrush"] = "#D1D1D1",
+            ["ControlOutlineBrush"] = "#D1D1D1",
+            ["MenuSeparatorBrush"] = "#D1D1D1",
+            ["PanelBorderBrush"] = "#D1D1D1",
+            ["PanelDividerBrush"] = "#D1D1D1",
             ["TextBrush"] = "#202020",
             ["MutedTextBrush"] = "#666666",
             ["ChromeTextBrush"] = "#202020",

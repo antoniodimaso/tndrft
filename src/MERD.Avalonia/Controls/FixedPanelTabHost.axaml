@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:docking="using:MERD.Avalonia.Docking"
+             xmlns:pluginUi="using:MERD.Plugin.UI.Contracts"
              x:Class="MERD.Avalonia.Controls.FixedPanelTabHost"
              x:Name="Root">
   <UserControl.Styles>
@@ -39,7 +40,7 @@
     </Style>
   </UserControl.Styles>
 
-  <Grid RowDefinitions="Auto,*" Background="{DynamicResource DockSurfacePanelBrush}">
+  <Grid RowDefinitions="Auto,Auto,*" Background="{DynamicResource DockSurfacePanelBrush}">
     <docking:WorkspacePanelHeader x:Name="PanelHeader" ShowTitle="False" IsMovable="False">
       <docking:WorkspacePanelHeader.HeaderContent>
         <TabControl x:Name="PanelTabs" Classes="fixed-panel-tabs"
@@ -58,6 +59,7 @@
         </TabControl>
       </docking:WorkspacePanelHeader.HeaderContent>
     </docking:WorkspacePanelHeader>
-    <ContentPresenter Grid.Row="1" Content="{Binding PanelContent, ElementName=Root}" />
+    <pluginUi:PanelDivider Grid.Row="1" />
+    <ContentPresenter Grid.Row="2" Content="{Binding PanelContent, ElementName=Root}" />
   </Grid>
 </UserControl>

@@ -5,6 +5,7 @@
              xmlns:deferred="using:Dock.Controls.DeferredContentControl"
              xmlns:dockSettings="using:Dock.Settings"
              xmlns:docking="using:MERD.Avalonia.Docking"
+             xmlns:pluginUi="using:MERD.Plugin.UI.Contracts"
              x:Class="MERD.Avalonia.Docking.DockWorkspaceHost">
   <UserControl.Resources>
     <ResourceDictionary>
@@ -22,9 +23,9 @@
       <Setter Property="Padding" Value="0" />
       <Setter Property="Template">
         <ControlTemplate>
-          <Grid RowDefinitions="Auto,*" Background="{DynamicResource DockSurfacePanelBrush}">
+          <Grid RowDefinitions="Auto,Auto,*" Background="{DynamicResource DockSurfacePanelBrush}">
             <docking:WorkspaceDockTargetLayer x:Name="PART_DockTargetLayer"
-                                               Grid.RowSpan="2"
+                                               Grid.RowSpan="3"
                                                IsEdgeBand="{Binding ActiveDockable.IsWorkspaceEdgeBand}" />
             <docking:WorkspacePanelHeader x:Name="PART_Grip"
                                           Theme="{StaticResource WorkspaceHostHeaderTheme}"
@@ -84,10 +85,11 @@
                 </docking:WorkspacePanelActionButton>
               </StackPanel>
             </docking:WorkspacePanelHeader>
+            <pluginUi:PanelDivider Grid.Row="1" />
             <!-- A single immediate presenter is essential for NativeWebView.
                  The panel view has one owner and survives Dock tree changes. -->
             <ContentPresenter x:Name="PART_ContentPresenter"
-                              Grid.Row="1"
+                              Grid.Row="2"
                               Content="{TemplateBinding Content}"
                               ContentTemplate="{TemplateBinding ContentTemplate}"
                               Padding="{TemplateBinding Padding}" />
@@ -231,18 +233,18 @@
     <Style Selector="dock|GlobalDockTarget">
       <Setter Property="Theme" Value="{StaticResource WorkspaceHostGlobalDockTargetTheme}" />
     </Style>
-    <Style Selector="docking|WorkspaceInsetSplitter">
+    <Style Selector="docking|PanelAdjacencyBoundary">
       <Setter Property="Thickness" Value="0" />
       <Setter Property="Background" Value="{DynamicResource TransparentBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource WorkspaceDividerBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PanelBorderBrush}" />
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="ZIndex" Value="{DynamicResource DockResizeHandleZIndex}" />
     </Style>
-    <Style Selector="docking|WorkspaceInsetSplitter:horizontal">
+    <Style Selector="docking|PanelAdjacencyBoundary:horizontal">
       <Setter Property="MinWidth" Value="{DynamicResource DockResizeHitThickness}" />
       <Setter Property="Margin" Value="{DynamicResource DockHorizontalResizeInset}" />
     </Style>
-    <Style Selector="docking|WorkspaceInsetSplitter:vertical">
+    <Style Selector="docking|PanelAdjacencyBoundary:vertical">
       <Setter Property="MinHeight" Value="{DynamicResource DockResizeHitThickness}" />
       <Setter Property="Margin" Value="{DynamicResource DockVerticalResizeInset}" />
     </Style>

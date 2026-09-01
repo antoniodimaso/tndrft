@@ -215,8 +215,7 @@ public sealed class PluginValidationContractTests
 
         Assert.Contains(registry.Appearances, appearance =>
             appearance.SurfaceKind == PluginAppearanceSurfaceKind.Panel
-            && appearance.TargetId == "navigator"
-            && appearance.Colors.Any(color => color.LegacyKeys.Contains("PanelBrush")));
+            && appearance.TargetId == "navigator");
         Assert.Contains(registry.Appearances, appearance =>
             appearance.SurfaceKind == PluginAppearanceSurfaceKind.Editor
             && appearance.TargetId == "dictionary");

@@ -11,7 +11,6 @@ internal sealed record PluginThemeColorDefinition(
     string Group,
     PluginThemeRole DefaultRole,
     string? DefaultColor,
-    IReadOnlyList<string> LegacyKeys,
     int Order);
 
 internal sealed record PluginThemeSectionDefinition(
@@ -36,7 +35,8 @@ internal sealed class PluginThemeCatalog
         Standard(PluginThemeSlots.MutedText, "Secondary text", "Text", PluginThemeRole.MutedText, 20),
         Standard(PluginThemeSlots.Surface, "Controls and surfaces", "Content", PluginThemeRole.Surface, 30),
         Standard(PluginThemeSlots.Input, "Input fields", "Content", PluginThemeRole.Input, 40),
-        Standard(PluginThemeSlots.Border, "Internal borders", "Structure", PluginThemeRole.Border, 50),
+        Standard(PluginThemeSlots.ControlOutline, "Control outlines", "Structure", PluginThemeRole.ControlOutline, 50),
+        Standard(PluginThemeSlots.Divider, "Internal dividers", "Structure", PluginThemeRole.Divider, 60),
         Standard(PluginThemeSlots.Accent, "Selection and accent", "Interaction", PluginThemeRole.Accent, 60),
         Standard(PluginThemeSlots.AccentText, "Selected text", "Interaction", PluginThemeRole.AccentText, 70),
         Standard(PluginThemeSlots.Error, "Errors and destructive actions", "Feedback", PluginThemeRole.Error, 80)
@@ -136,7 +136,7 @@ internal sealed class PluginThemeCatalog
         string group,
         PluginThemeRole role,
         int order)
-        => new(id, label, group, role, null, [], order);
+        => new(id, label, group, role, null, order);
 
     private static PluginThemeColorDefinition ToDefinition(PluginThemeColorSlot slot)
         => new(
@@ -145,6 +145,5 @@ internal sealed class PluginThemeCatalog
             slot.Group,
             slot.DefaultRole,
             slot.DefaultColor,
-            slot.LegacyKeys.IsDefault ? [] : slot.LegacyKeys,
             slot.Order);
 }

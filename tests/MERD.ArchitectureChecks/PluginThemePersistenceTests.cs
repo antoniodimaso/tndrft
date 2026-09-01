@@ -1,4 +1,4 @@
-using System.Collections.Immutable;
+using System.Text.Json;
 using Avalonia.Media;
 using MERD.Avalonia.Services;
 using MERD.Extensibility.Contracts;
@@ -12,7 +12,7 @@ namespace MERD.ArchitectureChecks;
 public sealed class PluginThemePersistenceTests
 {
     [Fact]
-    public async Task LegacyColorsMigrateThroughGenericHostAndPluginAliases()
+    public async Task PreviousAppearanceSchemaResetsAtomicallyToModern()
     {
         var directory = Path.Combine(Path.GetTempPath(), $"theme-{Guid.NewGuid():N}");
         Directory.CreateDirectory(directory);
@@ -51,18 +51,20 @@ public sealed class PluginThemePersistenceTests
             service.ConfigurePluginAppearances(registry, catalog);
 
             var core = service.GetCustomizedColors();
-            Assert.Equal("#112233", core["MenuBarBrush"]);
-            Assert.Equal("#112233", core["CommandBarBrush"]);
-            Assert.Equal("#112233", core["PageTabBarBrush"]);
-            Assert.Equal("#445566", core["ControlBorderBrush"]);
-            Assert.Equal("#445566", core["ContentSeparatorBrush"]);
-            Assert.Equal("#445566", core["WorkspaceDividerBrush"]);
+            Assert.Equal(UiTheme.Modern, service.CurrentTheme);
+            Assert.False(service.HasCustomizedPalette);
+            Assert.Equal(UiThemeService.GetModernColors(), core);
 
             var plugin = service.GetCustomizedPluginColors();
-            Assert.Equal("#778899", plugin[metadata.Id]["navigator"][PluginThemeSlots.Background]);
-            Assert.Equal("#AABBCC", plugin[metadata.Id]["navigator"][PluginThemeSlots.Text]);
+            Assert.Equal(UiThemeService.GetModernColors()["SurfaceBrush"],
+                plugin[metadata.Id]["navigator"][PluginThemeSlots.Background]);
+            Assert.Equal(UiThemeService.GetModernColors()["PanelDividerBrush"],
+                plugin[metadata.Id]["navigator"][PluginThemeSlots.Divider]);
 
-            Assert.True(service.CaptureSnapshot().PluginColors.ContainsKey("missing.plugin"));
+            using var persisted = JsonDocument.Parse(await File.ReadAllTextAsync(path));
+            Assert.Equal(3, persisted.RootElement.GetProperty("SchemaVersion").GetInt32());
+            Assert.Equal("Modern", persisted.RootElement.GetProperty("Theme").GetString());
+            Assert.Empty(persisted.RootElement.GetProperty("PluginColors").EnumerateObject());
         }
         finally
         {
@@ -82,11 +84,9 @@ public sealed class PluginThemePersistenceTests
                 "navigator",
                 [
                     new PluginThemeColorSlot(
-                        PluginThemeSlots.Background, "Background", "Content", PluginThemeRole.Background,
-                        LegacyKeys: ImmutableArray.Create("PanelBrush")),
+                        PluginThemeSlots.Background, "Background", "Content", PluginThemeRole.Background),
                     new PluginThemeColorSlot(
-                        PluginThemeSlots.Text, "Text", "Content", PluginThemeRole.Text,
-                        LegacyKeys: ImmutableArray.Create("PanelTextBrush"))
+                        PluginThemeSlots.Text, "Text", "Content", PluginThemeRole.Text)
                 ]));
         }
     }

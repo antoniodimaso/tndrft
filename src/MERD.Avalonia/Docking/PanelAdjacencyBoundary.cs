@@ -6,15 +6,16 @@ using Dock.Controls.ProportionalStackPanel;
 
 namespace MERD.Avalonia.Docking;
 
-internal sealed class WorkspaceInsetSplitter : ProportionalStackPanelSplitter
+internal sealed class PanelAdjacencyBoundary : ProportionalStackPanelSplitter
 {
-    private readonly Action<WorkspaceInsetSplitter> _register;
-    private readonly Action<WorkspaceInsetSplitter> _unregister;
+    private const double LogicalBorderThickness = 1d;
+    private readonly Action<PanelAdjacencyBoundary> _register;
+    private readonly Action<PanelAdjacencyBoundary> _unregister;
     private bool _hostDriven;
 
-    public WorkspaceInsetSplitter(
-        Action<WorkspaceInsetSplitter> register,
-        Action<WorkspaceInsetSplitter> unregister)
+    public PanelAdjacencyBoundary(
+        Action<PanelAdjacencyBoundary> register,
+        Action<PanelAdjacencyBoundary> unregister)
     {
         _register = register ?? throw new ArgumentNullException(nameof(register));
         _unregister = unregister ?? throw new ArgumentNullException(nameof(unregister));
@@ -61,7 +62,7 @@ internal sealed class WorkspaceInsetSplitter : ProportionalStackPanelSplitter
     {
         base.Render(context);
         if (BorderBrush is null || Bounds.Width <= 0 || Bounds.Height <= 0) return;
-        var pen = new Pen(BorderBrush, 1);
+        var pen = new Pen(BorderBrush, LogicalBorderThickness);
         if (Bounds.Width <= Bounds.Height)
         {
             var x = Bounds.Width / 2;

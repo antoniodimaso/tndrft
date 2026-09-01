@@ -96,8 +96,7 @@ public sealed partial class ArchitectureComplianceTests
                     PluginThemeSlots.Background,
                     "Background",
                     "Content",
-                    PluginThemeRole.Background,
-                    LegacyKeys: ["LegacyPanelBrush"])]));
+                    PluginThemeRole.Background)]));
             registry.AddImporter(new PluginImporterContribution("test.sdk.import", "Import", () => new TestImporter()));
             registry.AddExporter(new PluginExporterContribution("test.sdk.export", "Export", ".sdk", () => new TestExporter()));
             var migration = ImmutableArray.Create(new PluginMigrationStep(1, payload =>
