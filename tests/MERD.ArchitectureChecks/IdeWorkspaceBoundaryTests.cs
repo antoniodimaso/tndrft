@@ -115,6 +115,7 @@ public sealed class IdeWorkspaceBoundaryTests
         Assert.DoesNotContain("IsFocusVisible=", fixedHost, StringComparison.Ordinal);
         Assert.Contains("TargetType=\"TabStripItem\"", panelTheme, StringComparison.Ordinal);
         Assert.Contains("Content=\"Reset to default\"", colorWindow, StringComparison.Ordinal);
+        Assert.Contains("HorizontalAlignment=\"Center\" Content=\"Reset to default\"", colorWindow, StringComparison.Ordinal);
         Assert.DoesNotContain("PanelActionButton", colorWindowCode, StringComparison.Ordinal);
         Assert.DoesNotContain("OnTabMenuClick", colorWindowCode, StringComparison.Ordinal);
         Assert.DoesNotContain("fixed-panel-tabs", fixedHost, StringComparison.Ordinal);

@@ -48,7 +48,7 @@
         </Grid>
       </Border>
       <Button Grid.Row="1" Grid.ColumnSpan="3" Margin="0,10,0,0"
-              HorizontalAlignment="Left" Content="Reset to default"
+              HorizontalAlignment="Center" Content="Reset to default"
               Click="OnResetToDefaultClick" />
     </Grid>
     </controls:ColorCustomizationPanel>
