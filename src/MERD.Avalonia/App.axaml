@@ -74,7 +74,7 @@
     <SolidColorBrush x:Key="DockTabActiveBackgroundBrush" Color="#F3F3F3" />
     <SolidColorBrush x:Key="DockTabActiveIndicatorBrush" Color="#315F8F" />
     <SolidColorBrush x:Key="DockTabForegroundBrush" Color="#666666" />
-    <SolidColorBrush x:Key="DockTabActiveForegroundBrush" Color="#202020" />
+    <SolidColorBrush x:Key="DockTabActiveForegroundBrush" Color="#315F8F" />
     <SolidColorBrush x:Key="DockChromeButtonForegroundBrush" Color="#666666" />
     <SolidColorBrush x:Key="DockChromeButtonHoverBackgroundBrush" Color="#E8EEF5" />
     <SolidColorBrush x:Key="DockChromeButtonPressedBackgroundBrush" Color="#D6E2F0" />

@@ -50,6 +50,23 @@ public sealed class ThemeResourceTests
     }
 
     [Fact]
+    public void SelectedPanelTabUsesTheThemeAccentInsteadOfBodyTextColor()
+    {
+        var application = CreateApplication();
+        var service = new UiThemeService(application.Resources);
+        var palette = CreatePalette("#111111");
+        palette["SelectionBrush"] = "#315F8F";
+        palette["TextBrush"] = "#202020";
+
+        service.PreviewCustomized(palette);
+
+        Assert.Equal(Color.Parse("#315F8F"), Assert.IsType<SolidColorBrush>(
+            application.Resources["DockTabActiveForegroundBrush"]).Color);
+        Assert.Equal(Color.Parse("#202020"), Assert.IsType<SolidColorBrush>(
+            application.Resources["DockThemeForegroundBrush"]).Color);
+    }
+
+    [Fact]
     public void PanelDividerHasOneLogicalPixelAndExplicitOrientationAndExtent()
     {
         _ = CreateApplication();

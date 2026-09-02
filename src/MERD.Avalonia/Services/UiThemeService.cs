@@ -948,7 +948,7 @@ public sealed class UiThemeService
     ["DockThemeBackgroundBrush", "DockSurfaceWorkbenchBrush"];
 
     private static readonly string[] DockAccentAliases =
-    ["DockThemeAccentBrush", "DockTabActiveIndicatorBrush"];
+    ["DockThemeAccentBrush", "DockTabActiveIndicatorBrush", "DockTabActiveForegroundBrush"];
 
     private static readonly string[] DockSurfaceAliases =
     ["DockSurfacePanelBrush", "DockTabBackgroundBrush"];
@@ -963,7 +963,7 @@ public sealed class UiThemeService
     ["DockBorderSubtleBrush", "DockSeparatorBrush"];
 
     private static readonly string[] DockTextAliases =
-    ["DockThemeForegroundBrush", "DockTabActiveForegroundBrush"];
+    ["DockThemeForegroundBrush"];
 
     private static readonly string[] DockMutedAliases =
     ["DockToolChromeIconBrush", "DockTabForegroundBrush", "DockChromeButtonForegroundBrush"];
