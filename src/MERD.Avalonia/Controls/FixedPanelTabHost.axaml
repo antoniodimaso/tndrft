@@ -7,24 +7,24 @@
   <Grid RowDefinitions="Auto,Auto,*" Background="{DynamicResource DockSurfacePanelBrush}">
     <docking:PanelHeader x:Name="PanelHeader" ShowTitle="False" IsMovable="False">
       <docking:PanelHeader.HeaderContent>
-        <TabControl x:Name="PanelTabs"
-                    Height="{DynamicResource DockCompactTabHeight}"
-                    MinHeight="{DynamicResource DockCompactTabHeight}"
-                    MaxHeight="{DynamicResource DockCompactTabHeight}"
-                    VerticalAlignment="Center" ClipToBounds="True"
-                    Background="{DynamicResource TransparentBrush}" BorderThickness="0"
-                    ItemContainerTheme="{StaticResource PanelTabItemContainerTheme}"
-                    ItemsSource="{Binding Panels, ElementName=Root}"
-                    SelectionChanged="OnSelectionChanged">
-          <TabControl.ItemTemplate>
+        <TabStrip x:Name="PanelTabs"
+                  Height="{DynamicResource DockCompactTabHeight}"
+                  MinHeight="{DynamicResource DockCompactTabHeight}"
+                  MaxHeight="{DynamicResource DockCompactTabHeight}"
+                  VerticalAlignment="Center" ClipToBounds="True"
+                  Background="{DynamicResource TransparentBrush}" BorderThickness="0"
+                  ItemContainerTheme="{StaticResource PanelTabStripItemContainerTheme}"
+                  ItemsSource="{Binding Panels, ElementName=Root}"
+                  SelectionChanged="OnSelectionChanged">
+          <TabStrip.ItemTemplate>
             <DataTemplate x:CompileBindings="False">
               <docking:PanelTabChrome Title="{Binding Instance.Definition.Title}"
                                       HeaderAction="{Binding Instance.HeaderAction}"
-                                      IsSelected="{Binding $parent[TabItem].IsSelected}"
-                                      IsFocusVisible="{Binding $parent[TabItem].IsKeyboardFocusWithin}" />
+                                      IsSelected="{Binding $parent[TabStripItem].IsSelected}"
+                                      IsFocusVisible="{Binding $parent[TabStripItem].IsKeyboardFocusWithin}" />
             </DataTemplate>
-          </TabControl.ItemTemplate>
-        </TabControl>
+          </TabStrip.ItemTemplate>
+        </TabStrip>
       </docking:PanelHeader.HeaderContent>
     </docking:PanelHeader>
     <pluginUi:PanelDivider Grid.Row="1" />

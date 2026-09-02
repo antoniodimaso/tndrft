@@ -121,7 +121,7 @@
       <Setter Property="BorderThickness" Value="{DynamicResource DockChromeFocusBorderThickness}" />
     </Style>
   </ControlTheme>
-  <ControlTheme x:Key="PanelTabItemContainerTheme" TargetType="TabItem">
+  <ControlTheme x:Key="PanelTabStripItemContainerTheme" TargetType="TabStripItem">
     <Setter Property="Height" Value="{DynamicResource DockCompactTabHeight}" />
     <Setter Property="MinHeight" Value="{DynamicResource DockCompactTabHeight}" />
     <Setter Property="MaxHeight" Value="{DynamicResource DockCompactTabHeight}" />
@@ -131,8 +131,8 @@
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Template">
       <ControlTemplate>
-        <ContentPresenter Content="{TemplateBinding Header}"
-                          ContentTemplate="{TemplateBinding HeaderTemplate}"
+        <ContentPresenter Content="{TemplateBinding Content}"
+                          ContentTemplate="{TemplateBinding ContentTemplate}"
                           HorizontalAlignment="Stretch"
                           VerticalAlignment="Stretch" />
       </ControlTemplate>
