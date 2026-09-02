@@ -96,6 +96,8 @@ public sealed class PanelTabChrome : ContentControl
             PseudoClasses.Set(":selected", change.GetNewValue<bool>());
         else if (change.Property == IsFocusVisibleProperty)
             PseudoClasses.Set(":focus-visible", change.GetNewValue<bool>());
+        else if (change.Property == HeaderActionProperty)
+            PseudoClasses.Set(":has-header-action", change.GetNewValue<object?>() is not null);
     }
 }
 

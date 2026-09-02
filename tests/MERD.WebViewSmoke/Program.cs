@@ -288,6 +288,8 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
                 Finish("The workspace did not show a second side-docked tool panel.");
                 return;
             }
+            await Task.Delay(50).ConfigureAwait(true);
+            if (!VerifySlotLocalPanelSelection()) return;
 
             _workspace.Show("test.tabbed");
             if (!_workspace.IsPanelVisible("test.tabbed"))
@@ -432,6 +434,24 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
                 Finish("A compact panel action is no longer keyboard focusable.");
                 return false;
             }
+        }
+        return true;
+    }
+
+    private bool VerifySlotLocalPanelSelection()
+    {
+        var selectedPanelIds = _workspace!.GetVisualDescendants()
+            .OfType<PanelTabChrome>()
+            .Where(chrome => chrome.IsSelected)
+            .Select(chrome => (chrome.DataContext as Dock.Model.Core.IDockable)?.Id)
+            .Where(id => id is not null)
+            .ToHashSet(StringComparer.Ordinal);
+        if (!selectedPanelIds.Contains("test.tool") || !selectedPanelIds.Contains("test.right"))
+        {
+            Finish(
+                "Activating a panel cleared the selected tab in another workspace slot. "
+                + $"Selected={string.Join(',', selectedPanelIds)}");
+            return false;
         }
         return true;
     }

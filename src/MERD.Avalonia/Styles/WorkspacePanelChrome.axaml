@@ -89,7 +89,7 @@
         <Border x:Name="PART_TabBorder" Background="{TemplateBinding Background}"
                 Padding="{TemplateBinding Padding}" BorderThickness="0" ClipToBounds="True">
           <Grid RowDefinitions="*,Auto">
-            <StackPanel Orientation="Horizontal" Spacing="{DynamicResource DockTabHeaderSpacing}"
+            <StackPanel x:Name="PART_TabContent" Orientation="Horizontal" Spacing="0"
                         HorizontalAlignment="Center" VerticalAlignment="Center">
               <TextBlock Text="{TemplateBinding Title}"
                          Foreground="{TemplateBinding Foreground}"
@@ -112,6 +112,9 @@
     </Style>
     <Style Selector="^:selected /template/ Border#PART_ActiveMark">
       <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="^:has-header-action /template/ StackPanel#PART_TabContent">
+      <Setter Property="Spacing" Value="{DynamicResource DockTabHeaderSpacing}" />
     </Style>
     <Style Selector="^:focus-visible /template/ Border#PART_TabBorder">
       <Setter Property="BorderBrush" Value="{DynamicResource DockTabActiveIndicatorBrush}" />

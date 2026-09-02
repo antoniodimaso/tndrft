@@ -58,7 +58,7 @@
                   <dock:ToolTabStrip.HeaderTemplate>
                     <DataTemplate x:CompileBindings="False">
                       <docking:PanelTabChrome Title="{Binding Title}"
-                                              IsSelected="{Binding IsActive}" />
+                                              IsSelected="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=dock:ToolTabStripItem}}" />
                     </DataTemplate>
                   </dock:ToolTabStrip.HeaderTemplate>
                   <dock:ToolTabStrip.ModifiedTemplate>
