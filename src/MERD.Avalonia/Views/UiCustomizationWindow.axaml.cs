@@ -52,7 +52,7 @@ public sealed partial class UiCustomizationWindow : FixedPanelHostWindow
                 throw new ThemeContractException($"The theme palette is missing required color '{definition.Key}'.");
             core.Entries.Add(new UiColorEntry(definition.Key, definition.Label, definition.Group, Color.Parse(value), null, null));
         }
-        AddTab(core, "Reset Modern");
+        AddTab(core);
 
         var resolved = _themeService.GetCustomizedPluginColors();
         foreach (var definition in _themeService.PluginThemeTabs)
@@ -70,39 +70,30 @@ public sealed partial class UiCustomizationWindow : FixedPanelHostWindow
                     definition.PluginId,
                     section.SurfaceId));
             }
-            AddTab(tab, "Reset to plugin defaults");
+            AddTab(tab);
         }
     }
 
-    private void AddTab(ThemeTabState state, string resetLabel)
+    private void AddTab(ThemeTabState state)
     {
         _tabs.Add(state.Id, state);
-        var menuButton = new PanelActionButton
-        {
-            Content = "⌄",
-            Tag = state.Id
-        };
-        ToolTip.SetTip(menuButton, resetLabel);
-        menuButton.Click += OnTabMenuClick;
         var content = PanelContent
             ?? throw new PanelHostingContractException("Customize Colors panel content is not configured.");
         PanelHost.AddPanel(new PanelRegistration(
             new PanelInstance(
                 new PanelDefinition(state.Id, state.Title),
                 content,
-                PanelLifetime.External,
-                menuButton),
+                PanelLifetime.External),
             PanelHostingPolicy.Fixed()));
     }
 
-    private void OnTabMenuClick(object? sender, RoutedEventArgs e)
+    private void OnResetToDefaultClick(object? sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: string tabId } button || !_tabs.TryGetValue(tabId, out var tab)) return;
-        var reset = new MenuItem { Header = tab.PluginId is null ? "Reset Modern" : "Reset to plugin defaults" };
-        reset.Click += (_, _) => ResetTab(tab);
-        var menu = new ContextMenu { Items = { reset } };
-        menu.Open(button);
-        e.Handled = true;
+        var tabId = PanelHost.SelectedPanelId
+            ?? throw new PanelHostingContractException("Customize Colors has no selected panel to reset.");
+        if (!_tabs.TryGetValue(tabId, out var tab))
+            throw new ThemeContractException($"Customize Colors panel '{tabId}' is not registered.");
+        ResetTab(tab);
     }
 
     private void ResetTab(ThemeTabState tab)

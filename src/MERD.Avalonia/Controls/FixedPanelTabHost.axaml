@@ -20,8 +20,7 @@
             <DataTemplate x:CompileBindings="False">
               <docking:PanelTabChrome Title="{Binding Instance.Definition.Title}"
                                       HeaderAction="{Binding Instance.HeaderAction}"
-                                      IsSelected="{Binding $parent[TabStripItem].IsSelected}"
-                                      IsFocusVisible="{Binding $parent[TabStripItem].IsKeyboardFocusWithin}" />
+                                      IsSelected="{Binding $parent[TabStripItem].IsSelected}" />
             </DataTemplate>
           </TabStrip.ItemTemplate>
         </TabStrip>

@@ -102,6 +102,8 @@ public sealed class IdeWorkspaceBoundaryTests
             root, "src", "MERD.Avalonia", "Styles", "WorkspacePanelChrome.axaml"));
         var colorWindow = File.ReadAllText(Path.Combine(
             root, "src", "MERD.Avalonia", "Views", "UiCustomizationWindow.axaml"));
+        var colorWindowCode = File.ReadAllText(Path.Combine(
+            root, "src", "MERD.Avalonia", "Views", "UiCustomizationWindow.axaml.cs"));
         var pluginWindow = File.ReadAllText(Path.Combine(
             root, "src", "MERD.Avalonia", "Views", "PluginsWindow.axaml"));
 
@@ -110,7 +112,11 @@ public sealed class IdeWorkspaceBoundaryTests
         Assert.Equal(1, Count(panelTheme, "TargetType=\"docking:PanelTabChrome\""));
         Assert.Contains("<TabStrip x:Name=\"PanelTabs\"", fixedHost, StringComparison.Ordinal);
         Assert.DoesNotContain("<TabControl", fixedHost, StringComparison.Ordinal);
+        Assert.DoesNotContain("IsFocusVisible=", fixedHost, StringComparison.Ordinal);
         Assert.Contains("TargetType=\"TabStripItem\"", panelTheme, StringComparison.Ordinal);
+        Assert.Contains("Content=\"Reset to default\"", colorWindow, StringComparison.Ordinal);
+        Assert.DoesNotContain("PanelActionButton", colorWindowCode, StringComparison.Ordinal);
+        Assert.DoesNotContain("OnTabMenuClick", colorWindowCode, StringComparison.Ordinal);
         Assert.DoesNotContain("fixed-panel-tabs", fixedHost, StringComparison.Ordinal);
         Assert.DoesNotContain("Dock.Avalonia", fixedHost, StringComparison.Ordinal);
         Assert.StartsWith("<controls:FixedPanelHostWindow", colorWindow, StringComparison.Ordinal);
