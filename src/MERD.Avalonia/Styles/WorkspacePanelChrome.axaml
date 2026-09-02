@@ -131,8 +131,8 @@
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Template">
       <ControlTemplate>
-        <ContentPresenter Content="{TemplateBinding Content}"
-                          ContentTemplate="{TemplateBinding ContentTemplate}"
+        <ContentPresenter Content="{TemplateBinding Header}"
+                          ContentTemplate="{TemplateBinding HeaderTemplate}"
                           HorizontalAlignment="Stretch"
                           VerticalAlignment="Stretch" />
       </ControlTemplate>

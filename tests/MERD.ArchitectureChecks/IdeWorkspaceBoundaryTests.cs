@@ -108,6 +108,8 @@ public sealed class IdeWorkspaceBoundaryTests
         Assert.Contains("PanelTabChrome", workspaceHost, StringComparison.Ordinal);
         Assert.Contains("PanelTabChrome", fixedHost, StringComparison.Ordinal);
         Assert.Equal(1, Count(panelTheme, "TargetType=\"docking:PanelTabChrome\""));
+        Assert.Contains("Content=\"{TemplateBinding Header}\"", panelTheme, StringComparison.Ordinal);
+        Assert.Contains("ContentTemplate=\"{TemplateBinding HeaderTemplate}\"", panelTheme, StringComparison.Ordinal);
         Assert.DoesNotContain("fixed-panel-tabs", fixedHost, StringComparison.Ordinal);
         Assert.DoesNotContain("Dock.Avalonia", fixedHost, StringComparison.Ordinal);
         Assert.StartsWith("<controls:FixedPanelHostWindow", colorWindow, StringComparison.Ordinal);
