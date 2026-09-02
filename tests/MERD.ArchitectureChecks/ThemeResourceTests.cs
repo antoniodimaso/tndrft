@@ -56,12 +56,17 @@ public sealed class ThemeResourceTests
         var service = new UiThemeService(application.Resources);
         var palette = CreatePalette("#111111");
         palette["SelectionBrush"] = "#315F8F";
+        palette["PanelTabAccentBrush"] = "#316AC5";
         palette["TextBrush"] = "#202020";
 
         service.PreviewCustomized(palette);
 
-        Assert.Equal(Color.Parse("#315F8F"), Assert.IsType<SolidColorBrush>(
+        Assert.Equal(Color.Parse("#316AC5"), Assert.IsType<SolidColorBrush>(
             application.Resources["DockTabActiveForegroundBrush"]).Color);
+        Assert.Equal(Color.Parse("#316AC5"), Assert.IsType<SolidColorBrush>(
+            application.Resources["DockTabActiveIndicatorBrush"]).Color);
+        Assert.Equal(Color.Parse("#315F8F"), Assert.IsType<SolidColorBrush>(
+            application.Resources["DockThemeAccentBrush"]).Color);
         Assert.Equal(Color.Parse("#202020"), Assert.IsType<SolidColorBrush>(
             application.Resources["DockThemeForegroundBrush"]).Color);
     }

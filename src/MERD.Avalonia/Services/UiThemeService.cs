@@ -488,6 +488,7 @@ public sealed class UiThemeService
     private static void ApplyFluentResourceAliases(global::Avalonia.Controls.IResourceDictionary resources)
     {
         var selection = GetRequiredSolidBrush(resources, "SelectionBrush");
+        var panelTabAccent = GetRequiredSolidBrush(resources, "PanelTabAccentBrush");
         var selectionText = GetRequiredSolidBrush(resources, "SelectionTextBrush");
         var surface = GetRequiredSolidBrush(resources, "SurfaceBrush");
         var input = GetRequiredSolidBrush(resources, "InputBrush");
@@ -515,6 +516,7 @@ public sealed class UiThemeService
         resources["ChromeControlBrush"] = GetRequiredSolidBrush(resources, "CommandControlBrush");
         SetAliases(resources, DockWorkspaceAliases, GetRequiredSolidBrush(resources, "WorkspaceBrush"));
         SetAliases(resources, DockAccentAliases, selection);
+        SetAliases(resources, DockPanelTabAccentAliases, panelTabAccent);
         SetAliases(resources, DockSurfaceAliases, surface);
         SetAliases(resources, DockHeaderAliases, GetRequiredSolidBrush(resources, "PanelHeaderBrush"));
         SetAliases(resources, DockActiveSurfaceAliases, GetRequiredSolidBrush(resources, "PanelHeaderBrush"));
@@ -884,6 +886,7 @@ public sealed class UiThemeService
         new("MutedTextBrush", "Secondary and disabled text", "Text"),
         new("ChromeTextBrush", "Text on bars and toolbar controls", "Text"),
         new("SelectionBrush", "Hover, selection and accent", "Interaction"),
+        new("PanelTabAccentBrush", "Selected panel tabs", "Interaction"),
         new("SelectionTextBrush", "Text on hover and selection", "Interaction"),
         new("ErrorBrush", "Errors and destructive actions", "Feedback"),
         new("BusyOverlayBrush", "Busy overlay", "Feedback"),
@@ -948,7 +951,10 @@ public sealed class UiThemeService
     ["DockThemeBackgroundBrush", "DockSurfaceWorkbenchBrush"];
 
     private static readonly string[] DockAccentAliases =
-    ["DockThemeAccentBrush", "DockTabActiveIndicatorBrush", "DockTabActiveForegroundBrush"];
+    ["DockThemeAccentBrush"];
+
+    private static readonly string[] DockPanelTabAccentAliases =
+    ["DockTabActiveIndicatorBrush", "DockTabActiveForegroundBrush"];
 
     private static readonly string[] DockSurfaceAliases =
     ["DockSurfacePanelBrush", "DockTabBackgroundBrush"];
@@ -992,6 +998,7 @@ public sealed class UiThemeService
             ["MutedTextBrush"] = "#666666",
             ["ChromeTextBrush"] = "#202020",
             ["SelectionBrush"] = "#315F8F",
+            ["PanelTabAccentBrush"] = "#316AC5",
             ["SelectionTextBrush"] = "#FFFFFF",
             ["ErrorBrush"] = "#A4262C",
             ["BusyOverlayBrush"] = "#000000",

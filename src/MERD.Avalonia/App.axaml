@@ -42,6 +42,7 @@
     <SolidColorBrush x:Key="MutedTextBrush">#666666</SolidColorBrush>
     <SolidColorBrush x:Key="ChromeTextBrush">#202020</SolidColorBrush>
     <SolidColorBrush x:Key="SelectionBrush">#315F8F</SolidColorBrush>
+    <SolidColorBrush x:Key="PanelTabAccentBrush">#316AC5</SolidColorBrush>
     <SolidColorBrush x:Key="SelectionTextBrush">#FFFFFF</SolidColorBrush>
     <SolidColorBrush x:Key="ErrorBrush">#A4262C</SolidColorBrush>
     <SolidColorBrush x:Key="BusyOverlayBrush">#000000</SolidColorBrush>
@@ -72,9 +73,9 @@
     <SolidColorBrush x:Key="DockTabBackgroundBrush" Color="#FFFFFF" />
     <SolidColorBrush x:Key="DockTabHoverBackgroundBrush" Color="#E8EEF5" />
     <SolidColorBrush x:Key="DockTabActiveBackgroundBrush" Color="#F3F3F3" />
-    <SolidColorBrush x:Key="DockTabActiveIndicatorBrush" Color="#315F8F" />
+    <SolidColorBrush x:Key="DockTabActiveIndicatorBrush" Color="#316AC5" />
     <SolidColorBrush x:Key="DockTabForegroundBrush" Color="#666666" />
-    <SolidColorBrush x:Key="DockTabActiveForegroundBrush" Color="#315F8F" />
+    <SolidColorBrush x:Key="DockTabActiveForegroundBrush" Color="#316AC5" />
     <SolidColorBrush x:Key="DockChromeButtonForegroundBrush" Color="#666666" />
     <SolidColorBrush x:Key="DockChromeButtonHoverBackgroundBrush" Color="#E8EEF5" />
     <SolidColorBrush x:Key="DockChromeButtonPressedBackgroundBrush" Color="#D6E2F0" />
