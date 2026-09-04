@@ -83,6 +83,8 @@ The host exposes generic capabilities only. A failed plug-in is isolated at its 
 the explicit `PluginRecoveryRepresentation` quarantine/export contract; no plug-in-specific fallback path
 is selected by the host. SDK validators receive typed values and must be pure, deterministic, bounded, and
 UI-independent. External packages are copied, verified, and loaded from a fingerprint-addressed cache.
+The composition root declares the public contract assemblies shared with plug-ins. The loader derives their
+exact dependency closure and never selects assembly identity from the product name or a namespace prefix.
 
 SDK 4.0 uses the same immutable
 `PluginValidationResult` contract for document state, block, inline, and host-adapted content;

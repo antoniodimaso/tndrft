@@ -43,6 +43,12 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
     private static readonly string[] NativeBlockTypeNames =
         ["MathBlock", "ImageBlock", "DrawingBlock", "DefinitionBlock"];
     private static PluginPayload Payload(JsonObject value) => PluginPayload.FromJsonObject(value);
+    private static PluginAssemblySharingPolicy ContractAssemblySharingPolicy()
+        => PluginAssemblySharingPolicy.CreateForContractAssemblies(
+            typeof(IPluginContributionProvider).Assembly,
+            typeof(IPluginUiContributionProvider).Assembly);
+    private static PluginLoader CreatePluginLoader(PluginLifecycleOptions? lifecycleOptions = null)
+        => new(ContractAssemblySharingPolicy(), lifecycleOptions: lifecycleOptions);
 
     public void Dispose() => TestDirectories.Cleanup();
 
@@ -336,7 +342,7 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
             WriteTestPluginPackage(root, "valid", "test.external", typeof(ValidTestPlugin));
             var store = new MemoryPluginSettingsStore();
             var errors = new List<Exception>();
-            await using (var discoveryLoader = new PluginLoader())
+            await using (var discoveryLoader = CreatePluginLoader())
             using (var discovery = await LoadAsync(discoveryLoader, root, new PluginRegistry(), store, errors))
             {
                 Assert(discovery.Entries.Single().State == PluginState.Disabled,
@@ -346,7 +352,7 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
 
             errors.Clear();
             var registry = new PluginRegistry();
-            await using var loader = new PluginLoader();
+            await using var loader = CreatePluginLoader();
             using var catalog = await LoadAsync(loader, root, registry, store, errors);
             Assert(errors.Count == 0 && catalog.Entries.Single().State == PluginState.Active,
                 errors.FirstOrDefault()?.ToString() ?? "Explicitly trusted external package did not activate.");
@@ -354,7 +360,7 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
             Assert(registry.TryGetCommand("test.fixture.command", out _), "External contribution is missing.");
 
             File.AppendAllText(Path.Combine(root, "valid", "plugin.json"), Environment.NewLine);
-            await using var changedLoader = new PluginLoader();
+            await using var changedLoader = CreatePluginLoader();
             using var changed = await LoadAsync(changedLoader, root, new PluginRegistry(), store, []);
             Assert(changed.Entries.Single().State == PluginState.Disabled,
                 "A changed external package retained trust without confirmation.");
@@ -375,14 +381,14 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
             WriteTestPluginPackage(root, "d-missing-entry", "test.missing-entry", typeof(ValidTestPlugin), entryType: "Missing.Type");
             var store = new MemoryPluginSettingsStore();
             var errors = new List<Exception>();
-            await using (var discoveryLoader = new PluginLoader())
+            await using (var discoveryLoader = CreatePluginLoader())
             using (var discovery = await LoadAsync(discoveryLoader, root, new PluginRegistry(), store, errors))
             {
                 await discovery.SetEnabledAsync("test.missing-assembly", true);
                 await discovery.SetEnabledAsync("test.missing-entry", true);
             }
             var registry = new PluginRegistry();
-            await using var loader = new PluginLoader();
+            await using var loader = CreatePluginLoader();
             using var catalog = await LoadAsync(loader, root, registry, store, errors);
             Assert(errors.Count >= 4, "Invalid packages were not all logged.");
             Assert(catalog.Entries.Count == 2 && catalog.Entries.All(item => item.State == PluginState.Failed),
@@ -408,7 +414,7 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
             });
             var registry = new PluginRegistry();
             var errors = new List<Exception>();
-            await using var loader = new PluginLoader();
+            await using var loader = CreatePluginLoader();
             using var catalog = await LoadAsync(loader, root, registry, store, errors);
             Assert(catalog.Entries.Single(item => item.Metadata.Id == "test.incompatible").State == PluginState.Incompatible,
                 "Incompatible plug-in was not isolated.");
@@ -433,14 +439,14 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
             WriteTestPluginPackage(root, "failing", "test.lifecycle", typeof(FailingLifecyclePlugin));
             var store = new MemoryPluginSettingsStore();
             var errors = new List<Exception>();
-            await using (var discoveryLoader = new PluginLoader())
+            await using (var discoveryLoader = CreatePluginLoader())
             using (var discovery = await LoadAsync(discoveryLoader, root, new PluginRegistry(), store, errors))
             {
                 await discovery.SetEnabledAsync("test.lifecycle", true);
             }
             errors.Clear();
             var registry = new PluginRegistry();
-            await using var loader = new PluginLoader();
+            await using var loader = CreatePluginLoader();
             using var catalog = await LoadAsync(loader, root, registry, store, errors);
             Assert(catalog.Entries.Single().State == PluginState.Failed && registry.Commands.Count == 0,
                 "Initialization failure did not roll back contributions.");
@@ -471,8 +477,8 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
             var errors = new List<Exception>();
             var registry = new PluginRegistry();
             var stopwatch = Stopwatch.StartNew();
-            await using var loader = new PluginLoader(
-                lifecycleOptions: new PluginLifecycleOptions(
+            await using var loader = CreatePluginLoader(
+                new PluginLifecycleOptions(
                     TimeSpan.FromMilliseconds(80),
                     TimeSpan.FromMilliseconds(120)));
             using var catalog = await loader.LoadAsync(
@@ -512,7 +518,7 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
         {
             WriteTestPluginPackage(root, "sdk", "test.sdk-context", typeof(SdkTestPlugin), origin: "native");
             var tracker = new TrackingPluginCapabilities();
-            var loader = new PluginLoader();
+            var loader = CreatePluginLoader();
             using var catalog = await loader.LoadAsync(
                 [new PluginSource(root, PluginOrigin.Native)],
                 new Version(0, 4, 0), new PluginRegistry(),
@@ -534,7 +540,7 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
             var invalidDirectory = Path.Combine(root, "a-file");
             File.WriteAllText(invalidDirectory, "file");
             var errors = new List<Exception>();
-            await using var loader = new PluginLoader();
+            await using var loader = CreatePluginLoader();
             using var catalog = await loader.LoadAsync(
                     [
                         new PluginSource(missing, PluginOrigin.External, true),

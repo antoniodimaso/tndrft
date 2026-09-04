@@ -5,6 +5,18 @@ namespace MERD.ArchitectureChecks;
 
 public sealed partial class ArchitectureComplianceTests
 {
+    [Fact]
+    public void PluginLoaderDoesNotSelectAssembliesByBrandOrFrameworkPrefix()
+    {
+        var root = FindRepositoryRoot();
+        var loader = File.ReadAllText(Path.Combine(
+            root, "src", "MERD.Extensibility", "Loading", "PluginLoader.cs"));
+
+        Xunit.Assert.DoesNotContain("StartsWith(\"MERD.", loader, StringComparison.Ordinal);
+        Xunit.Assert.DoesNotContain("StartsWith(\"Avalonia", loader, StringComparison.Ordinal);
+        Xunit.Assert.DoesNotContain("StartsWith(\"CommunityToolkit.", loader, StringComparison.Ordinal);
+    }
+
     private static readonly string[] RemovedCompatibilitySymbols =
     [
         "MERD.Plugin.Contracts",

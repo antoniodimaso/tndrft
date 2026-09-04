@@ -28,16 +28,20 @@ public sealed class PluginLoader : IAsyncDisposable
     private readonly List<LoadedSdkLifecycle> _sdkLifecycles = [];
     private readonly List<LoadedSdkContext> _sdkContexts = [];
     private readonly VerifiedPluginCache _verifiedCache;
+    private readonly PluginAssemblySharingPolicy _assemblySharingPolicy;
     private readonly PluginLifecycleOptions _lifecycleOptions;
     private readonly CancellationTokenSource _shutdown = new();
     private Action<Exception, string>? _reportError;
     private bool _disposed;
 
     public PluginLoader(
+        PluginAssemblySharingPolicy assemblySharingPolicy,
         string? verifiedCacheDirectory = null,
         IClock? clock = null,
         PluginLifecycleOptions? lifecycleOptions = null)
     {
+        _assemblySharingPolicy = assemblySharingPolicy
+            ?? throw new ArgumentNullException(nameof(assemblySharingPolicy));
         var cacheDirectory = Path.GetFullPath(verifiedCacheDirectory ?? Path.Combine(
             Path.GetTempPath(),
             "DocumentHost",
@@ -255,7 +259,7 @@ public sealed class PluginLoader : IAsyncDisposable
             throw new FileNotFoundException("Plug-in entry assembly is missing.", assemblyPath);
         }
 
-        var context = new PluginLoadContext(assemblyPath);
+        var context = new PluginLoadContext(assemblyPath, _assemblySharingPolicy);
         PluginContext? sdkContext = null;
         IPluginLifecycle? initializedLifecycle = null;
         try
@@ -532,17 +536,16 @@ public sealed class PluginLoader : IAsyncDisposable
         }
     }
 
-    private sealed class PluginLoadContext(string mainAssemblyPath) : AssemblyLoadContext(isCollectible: true)
+    private sealed class PluginLoadContext(
+        string mainAssemblyPath,
+        PluginAssemblySharingPolicy sharingPolicy) : AssemblyLoadContext(isCollectible: true)
     {
         private readonly AssemblyDependencyResolver _resolver = new(mainAssemblyPath);
 
         protected override Assembly? Load(AssemblyName assemblyName)
         {
             var name = assemblyName.Name ?? string.Empty;
-            if (string.Equals(name, "MERD", StringComparison.Ordinal)
-                || name.StartsWith("MERD.", StringComparison.Ordinal)
-                || name.StartsWith("Avalonia", StringComparison.Ordinal)
-                || name.StartsWith("CommunityToolkit.", StringComparison.Ordinal))
+            if (sharingPolicy.IsShared(assemblyName))
             {
                 var shared = AssemblyLoadContext.Default.Assemblies.FirstOrDefault(assembly =>
                     string.Equals(assembly.GetName().Name, name, StringComparison.Ordinal));
@@ -556,7 +559,9 @@ public sealed class PluginLoader : IAsyncDisposable
                 }
             }
             var path = _resolver.ResolveAssemblyToPath(assemblyName);
-            return path is null ? null : LoadFromAssemblyPath(path);
+            return path is null
+                ? throw new PluginDependencyResolutionException(assemblyName.FullName)
+                : LoadFromAssemblyPath(path);
         }
 
         protected override nint LoadUnmanagedDll(string unmanagedDllName)

@@ -1,9 +1,25 @@
 using Xunit;
+using MERD.Extensibility.Loading;
+using MERD.Plugin.SDK;
+using MERD.Plugin.UI.Contracts;
 
 namespace MERD.ArchitectureChecks;
 
 public sealed partial class ArchitectureComplianceTests
 {
+    [Fact]
+    public void PluginAssemblySharingUsesContractIdentityInsteadOfProductPrefixes()
+    {
+        var policy = PluginAssemblySharingPolicy.CreateForContractAssemblies(
+            typeof(IPluginContributionProvider).Assembly,
+            typeof(IPluginUiContributionProvider).Assembly);
+
+        Xunit.Assert.True(policy.IsShared(typeof(IPluginContributionProvider).Assembly.GetName()));
+        Xunit.Assert.True(policy.IsShared(typeof(IPluginUiContributionProvider).Assembly.GetName()));
+        Xunit.Assert.False(policy.IsShared(new System.Reflection.AssemblyName("MERD.Plugin.PrivateDependency")));
+        Xunit.Assert.False(policy.IsShared(new System.Reflection.AssemblyName("RenamedProduct.Contracts")));
+    }
+
     [Fact] public void ManifestBackedOrigin() => CheckExplicitOrigin();
     [Fact] public void RegistryCollisionsAndRollback() => CheckRegistryIsolation();
     [Fact] public void RegistryOrderingAndEditorProtection() => CheckRegistryValidation();

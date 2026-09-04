@@ -34,7 +34,13 @@ internal static class PluginRuntimeCompositionFactory
         IFileDialogService files,
         Func<IEditorHost> editorHost)
     {
-        var runtime = new PluginLoader(Path.Combine(paths.CacheDirectory, "VerifiedPlugins"), clock);
+        var assemblySharing = PluginAssemblySharingPolicy.CreateForContractAssemblies(
+            typeof(IPluginContributionProvider).Assembly,
+            typeof(IPluginUiContributionProvider).Assembly);
+        var runtime = new PluginLoader(
+            assemblySharing,
+            Path.Combine(paths.CacheDirectory, "VerifiedPlugins"),
+            clock);
         var settings = new JsonPluginSettingsStore(paths);
         var uiContributions = new PluginUiContributionCatalog();
         var contextFactory = new PluginCapabilityFactory(
