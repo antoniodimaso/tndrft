@@ -23,6 +23,8 @@ internal sealed class NavigationPanel :
 {
     private const string ExpandedNodesSettingPrefix = "ui.expanded-nodes.v1.";
     private const string DragDataPrefix = "merd.navigation.node:";
+    // The two-pixel edge is intrinsic hit feedback, not theme appearance.
+    private const double DropEdgeThickness = 2;
     private readonly PluginContext _context;
     private readonly TreeView _tree = new();
     private readonly ObservableCollection<NavigationItem> _roots = [];
@@ -76,15 +78,18 @@ internal sealed class NavigationPanel :
             {
                 var row = new StackPanel
                 {
-                    Orientation = Orientation.Horizontal,
-                    Spacing = 6,
-                    Margin = new Thickness(3, 3)
+                    Orientation = Orientation.Horizontal
                 };
+                SemanticTheme.BindRequired(
+                    row, StackPanel.SpacingProperty, PluginSemanticResources.StandardSpacing);
+                SemanticTheme.BindRequired(
+                    row, StackPanel.MarginProperty, PluginSemanticResources.TreeRowMargin);
+                var iconSize = SemanticTheme.Require(this, PluginSemanticResources.CompactIconSize);
                 if (item is not null)
                 {
                     if (item.Depth > 0)
                     {
-                        row.Children.Add(new Border { Width = item.Depth * 18 });
+                        row.Children.Add(new Border { Width = item.Depth * iconSize });
                     }
                 }
                 Bitmap? icon = item is null
@@ -95,8 +100,8 @@ internal sealed class NavigationPanel :
                     row.Children.Add(new Image
                     {
                         Source = icon,
-                        Width = 18,
-                        Height = 18,
+                        Width = iconSize,
+                        Height = iconSize,
                         Stretch = Avalonia.Media.Stretch.Uniform
                     });
                 }
@@ -105,7 +110,7 @@ internal sealed class NavigationPanel :
                     row.Children.Add(new TextBlock
                     {
                         Text = item?.Kind == PluginDocumentNodeKind.Section ? "📁" : "📄",
-                        Width = 18
+                        Width = iconSize
                     });
                 }
                 row.Children.Add(new TextBlock
@@ -344,8 +349,8 @@ internal sealed class NavigationPanel :
             : SemanticTheme.RequireBrush(this, "TransparentBrush");
         target.BorderThickness = placement switch
         {
-            PluginDocumentNodeMovePlacement.Before => new Thickness(0, 2, 0, 0),
-            PluginDocumentNodeMovePlacement.After => new Thickness(0, 0, 0, 2),
+            PluginDocumentNodeMovePlacement.Before => new Thickness(0, DropEdgeThickness, 0, 0),
+            PluginDocumentNodeMovePlacement.After => new Thickness(0, 0, 0, DropEdgeThickness),
             _ => new Thickness(0)
         };
     }

@@ -18,9 +18,16 @@
     <x:Double x:Key="PluginStandardSpacing">6</x:Double>
     <x:Double x:Key="PluginSectionSpacing">8</x:Double>
     <x:Double x:Key="PluginListIndent">20</x:Double>
+    <x:Double x:Key="PluginActionSpacing">12</x:Double>
+    <x:Double x:Key="PluginPopupListMaxHeight">240</x:Double>
     <Thickness x:Key="PluginCompactPadding">3,0</Thickness>
     <Thickness x:Key="PluginContentPadding">8</Thickness>
     <Thickness x:Key="PluginDetailPadding">12,10</Thickness>
+    <Thickness x:Key="PluginIndentedItemPadding">20,3,0,3</Thickness>
+    <Thickness x:Key="PluginPanelMargin">10</Thickness>
+    <Thickness x:Key="PluginStatusMargin">10,4,10,8</Thickness>
+    <Thickness x:Key="PluginTreeRowMargin">3</Thickness>
+    <Thickness x:Key="PluginToolbarButtonPadding">6,2</Thickness>
 
     <Color x:Key="SystemAccentColor">#315F8F</Color>
     <Color x:Key="SystemAccentColorLight1">#315F8F</Color>

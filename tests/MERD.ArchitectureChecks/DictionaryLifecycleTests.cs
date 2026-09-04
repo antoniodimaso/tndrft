@@ -10,6 +10,38 @@ namespace MERD.ArchitectureChecks;
 public sealed class DictionaryLifecycleTests
 {
     [Fact]
+    public void DictionaryListReconcilesByStableIdentityAcrossFilteringReorderingAndCollapse()
+    {
+        var firstId = Guid.NewGuid();
+        var secondId = Guid.NewGuid();
+        var first = Entry(firstId, "Alpha", 0);
+        var second = Entry(secondId, "Beta", 1);
+        var model = new DictionaryListModel();
+
+        model.Reconcile([first, second], new HashSet<Guid> { firstId, secondId }, new HashSet<string>());
+        var firstRow = model.FindEntry(firstId);
+        var secondRow = model.FindEntry(secondId);
+        Xunit.Assert.NotNull(firstRow);
+        Xunit.Assert.NotNull(secondRow);
+
+        model.Reconcile([second, first], new HashSet<Guid> { firstId, secondId }, new HashSet<string>());
+        Xunit.Assert.Same(firstRow, model.FindEntry(firstId));
+        Xunit.Assert.Same(secondRow, model.FindEntry(secondId));
+
+        model.Reconcile([second, first], new HashSet<Guid> { secondId }, new HashSet<string>());
+        Xunit.Assert.DoesNotContain(model.Rows, row => ReferenceEquals(row, firstRow));
+        model.Reconcile([second, first], new HashSet<Guid> { firstId, secondId }, new HashSet<string> { "A" });
+        Xunit.Assert.Same(firstRow, model.FindEntry(firstId));
+        Xunit.Assert.DoesNotContain(model.Rows, row => ReferenceEquals(row, firstRow));
+
+        model.Reconcile([second, first], new HashSet<Guid> { firstId, secondId }, new HashSet<string>());
+        Xunit.Assert.Contains(model.Rows, row => ReferenceEquals(row, firstRow));
+    }
+
+    private static DictionaryEntryReference Entry(Guid id, string term, int order)
+        => new(id, term, $"Definition {term}", Guid.NewGuid(), Guid.NewGuid(), "Page", order);
+
+    [Fact]
     public async Task DictionarySynchronizesAndActivatesEntriesWithoutAnOpenPanel()
     {
         var pageNodeId = Guid.NewGuid();

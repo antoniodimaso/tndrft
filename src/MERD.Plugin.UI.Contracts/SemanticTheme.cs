@@ -27,9 +27,16 @@ public static class PluginSemanticResources
     public static SemanticResourceKey<double> StandardSpacing { get; } = new("PluginStandardSpacing");
     public static SemanticResourceKey<double> SectionSpacing { get; } = new("PluginSectionSpacing");
     public static SemanticResourceKey<double> ListIndent { get; } = new("PluginListIndent");
+    public static SemanticResourceKey<double> ActionSpacing { get; } = new("PluginActionSpacing");
+    public static SemanticResourceKey<double> PopupListMaxHeight { get; } = new("PluginPopupListMaxHeight");
     public static SemanticResourceKey<Thickness> CompactPadding { get; } = new("PluginCompactPadding");
     public static SemanticResourceKey<Thickness> ContentPadding { get; } = new("PluginContentPadding");
     public static SemanticResourceKey<Thickness> DetailPadding { get; } = new("PluginDetailPadding");
+    public static SemanticResourceKey<Thickness> IndentedItemPadding { get; } = new("PluginIndentedItemPadding");
+    public static SemanticResourceKey<Thickness> PanelMargin { get; } = new("PluginPanelMargin");
+    public static SemanticResourceKey<Thickness> StatusMargin { get; } = new("PluginStatusMargin");
+    public static SemanticResourceKey<Thickness> TreeRowMargin { get; } = new("PluginTreeRowMargin");
+    public static SemanticResourceKey<Thickness> ToolbarButtonPadding { get; } = new("PluginToolbarButtonPadding");
     public static SemanticResourceKey<CornerRadius> ControlCornerRadius { get; } = new("ControlCornerRadius");
 }
 

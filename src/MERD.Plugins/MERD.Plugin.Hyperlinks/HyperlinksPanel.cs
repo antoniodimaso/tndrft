@@ -22,14 +22,14 @@ internal sealed class HyperlinksPanel :
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap };
     private readonly ObservableCollection<HyperlinkItem> _visibleItems = [];
     private readonly Grid _manageView = new();
-    private readonly StackPanel _creationView = new() { Margin = new Thickness(10), Spacing = 8, IsVisible = false };
-    private readonly TextBlock _creationTitle = new() { FontSize = 16, FontWeight = FontWeight.SemiBold };
+    private readonly StackPanel _creationView = new() { IsVisible = false };
+    private readonly TextBlock _creationTitle = new() { FontWeight = FontWeight.SemiBold };
     private readonly TextBox _value = new();
     private readonly TextBox _displayText = new();
     private readonly TextBox _targetSearch = new() { PlaceholderText = "Search…" };
-    private readonly ListBox _targetList = new() { MaxHeight = 240 };
+    private readonly ListBox _targetList = new();
     private readonly ObservableCollection<object> _visibleTargets = [];
-    private readonly StackPanel _creationFields = new() { Spacing = 7 };
+    private readonly StackPanel _creationFields = new();
     private HyperlinkItem[] _allItems = [];
     private object[] _allTargets = [];
     private PluginDocumentSnapshot? _creationSnapshot;
@@ -60,10 +60,17 @@ internal sealed class HyperlinksPanel :
 
     private Grid BuildView()
     {
+        SemanticTheme.BindRequired(_creationView, MarginProperty, PluginSemanticResources.PanelMargin);
+        SemanticTheme.BindRequired(_creationView, StackPanel.SpacingProperty, PluginSemanticResources.SectionSpacing);
+        SemanticTheme.BindRequired(
+            _creationTitle, TextBlock.FontSizeProperty, PluginSemanticResources.SectionTitleFontSize);
+        SemanticTheme.BindRequired(
+            _targetList, ListBox.MaxHeightProperty, PluginSemanticResources.PopupListMaxHeight);
+        SemanticTheme.BindRequired(
+            _creationFields, StackPanel.SpacingProperty, PluginSemanticResources.SectionSpacing);
         var actions = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 12,
             Children =
             {
                 ActionButton("Navigate", OnNavigateClick),
@@ -71,9 +78,10 @@ internal sealed class HyperlinksPanel :
                 ActionButton("Remove", OnRemoveClick)
             }
         };
+        SemanticTheme.BindRequired(actions, StackPanel.SpacingProperty, PluginSemanticResources.ActionSpacing);
         _manageView.RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto,Auto");
-        _manageView.Margin = new Thickness(10);
-        _manageView.RowSpacing = 8;
+        SemanticTheme.BindRequired(_manageView, MarginProperty, PluginSemanticResources.PanelMargin);
+        SemanticTheme.BindRequired(_manageView, Grid.RowSpacingProperty, PluginSemanticResources.SectionSpacing);
         _manageView.Children.Add(new TextBlock
         {
             Text = "Manage external links, page links and named bookmarks.",
@@ -92,12 +100,14 @@ internal sealed class HyperlinksPanel :
         var cancel = ActionButton("Cancel", OnCancelCreationClick);
         _creationView.Children.Add(_creationTitle);
         _creationView.Children.Add(_creationFields);
-        _creationView.Children.Add(new StackPanel
+        var creationActions = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 12,
             Children = { create, cancel }
-        });
+        };
+        SemanticTheme.BindRequired(
+            creationActions, StackPanel.SpacingProperty, PluginSemanticResources.ActionSpacing);
+        _creationView.Children.Add(creationActions);
 
         var views = new Grid();
         views.Children.Add(_manageView);
@@ -105,7 +115,7 @@ internal sealed class HyperlinksPanel :
         var root = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
         root.Children.Add(views);
         Grid.SetRow(_status, 1);
-        _status.Margin = new Thickness(10, 4, 10, 8);
+        SemanticTheme.BindRequired(_status, MarginProperty, PluginSemanticResources.StatusMargin);
         root.Children.Add(_status);
         return root;
     }
@@ -117,24 +127,9 @@ internal sealed class HyperlinksPanel :
         flyout.Items.Add(item);
     }
 
-    private static Button LinkButton(string text, string tooltip)
-    {
-        var label = new TextBlock { Text = text };
-        SemanticTheme.BindBrush(label, TextBlock.ForegroundProperty, "SelectionBrush");
-        var button = new Button
-        {
-            Content = label,
-            Padding = new Thickness(3, 0),
-            MinHeight = 20,
-            BorderThickness = new Thickness(0)
-        };
-        SemanticTheme.BindBrush(button, Button.BackgroundProperty, "TransparentBrush");
-        SemanticTheme.BindBrush(button, Button.BorderBrushProperty, "TransparentBrush");
-        ToolTip.SetTip(button, tooltip);
-        return button;
-    }
+    private static PanelLinkButton LinkButton(string text, string tooltip) => new(text, tooltip);
 
-    private static Button ActionButton(
+    private static PanelLinkButton ActionButton(
         string text,
         EventHandler<Avalonia.Interactivity.RoutedEventArgs> handler)
     {

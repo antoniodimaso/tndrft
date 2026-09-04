@@ -21,7 +21,6 @@ internal sealed class LecternPanel :
     private readonly NativeWebView _viewer = new();
     private readonly TextBlock _status = new()
     {
-        FontSize = 12,
         TextWrapping = TextWrapping.NoWrap,
         TextTrimming = TextTrimming.CharacterEllipsis,
         VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
@@ -59,13 +58,17 @@ internal sealed class LecternPanel :
         _viewer.NavigationCompleted += OnNavigationCompleted;
         _viewer.WebMessageReceived += OnWebMessageReceived;
         _context.Documents.Changed += OnDocumentChanged;
+        SemanticTheme.BindRequired(
+            _status, TextBlock.FontSizeProperty, PluginSemanticResources.BodyFontSize);
 
         var header = new Border
         {
-            Padding = new Thickness(6, 2),
-            MinHeight = 22,
             Child = _status
         };
+        SemanticTheme.BindRequired(
+            header, Border.PaddingProperty, PluginSemanticResources.ToolbarButtonPadding);
+        SemanticTheme.BindRequired(
+            header, Border.MinHeightProperty, PluginSemanticResources.CompactControlHeight);
 
         var layout = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*") };
         layout.Children.Add(header);

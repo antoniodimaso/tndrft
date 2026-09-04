@@ -5,6 +5,8 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Interactivity;
+using Avalonia.Controls.Templates;
+using Avalonia.Data;
 using MERD.Plugin.SDK;
 using MERD.Plugin.UI.Contracts;
 
@@ -15,28 +17,29 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
     private const string CollapsedGroupsSettingKey = "ui.collapsed-groups.v1";
     private readonly PluginContext _context;
     private readonly DictionaryRuntime _runtime;
-    private readonly TextBox _search = new() { PlaceholderText = "Search dictionary" };
-    private readonly TextBlock _summary = new() { TextWrapping = TextWrapping.Wrap };
-    private readonly StackPanel _groups = new() { Margin = new Thickness(8, 6), Spacing = 1 };
-    private readonly TextBlock _empty = new() { Margin = new Thickness(12), TextWrapping = TextWrapping.Wrap };
-    private readonly TextBlock _term = new() { FontSize = 17, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
+    private readonly PanelSearchHeader _header = new("Dictionary", "Search dictionary");
+    private readonly ListBox _list = new();
+    private readonly PanelEmptyState _empty = new();
+    private readonly TextBlock _term = new() { FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _source = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _definition = new() { TextWrapping = TextWrapping.Wrap };
     private readonly Button _sourceButton = new();
-    private readonly ObservableCollection<DictionaryEntryItem> _items = [];
+    private readonly DictionaryListModel _listModel = new();
     private readonly HashSet<string> _collapsedGroups = new(StringComparer.Ordinal);
-    private readonly SemaphoreSlim _refreshGate = new(1, 1);
     private readonly SemaphoreSlim _settingsWriteGate = new(1, 1);
+    private readonly object _refreshRequestGate = new();
     private CancellationTokenSource? _searchDebounceCancellation;
     private Task _initialization = Task.CompletedTask;
-    private DictionaryEntryItem? _selected;
+    private DictionaryEntryRow? _selected;
+    private Task? _refreshLoop;
+    private long _refreshRequestVersion;
     private bool _disposed;
 
     public DictionaryPanel(PluginContext context, DictionaryRuntime runtime)
     {
         _context = context;
         _runtime = runtime;
-        _search.TextChanged += OnSearchChanged;
+        _header.SearchBox.TextChanged += OnSearchChanged;
         Content = BuildView();
         _runtime.EntriesChanged += OnEntriesChanged;
         _runtime.EntryActivated += OnEntryActivated;
@@ -46,49 +49,27 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
     private Grid BuildView()
     {
         SemanticTheme.BindBrush(_source, TextBlock.ForegroundProperty, "SelectionBrush");
-        var header = new Border
-        {
-            Padding = new Thickness(8),
-            Child = new Grid
-            {
-                RowDefinitions = new RowDefinitions("Auto,Auto"),
-                RowSpacing = 6,
-                Children =
-                {
-                    new Grid
-                    {
-                        ColumnDefinitions = new ColumnDefinitions("*,Auto"),
-                        Children =
-                        {
-                            new TextBlock { Text = "Dictionary", FontWeight = FontWeight.SemiBold },
-                            _summary
-                        }
-                    },
-                    _search
-                }
-            }
-        };
-        Grid.SetColumn(_summary, 1);
-        Grid.SetRow(_search, 1);
+        SemanticTheme.BindRequired(_term, TextBlock.FontSizeProperty, PluginSemanticResources.SectionTitleFontSize);
+        _list.ItemsSource = _listModel.Rows;
+        _list.ItemTemplate = new FuncDataTemplate<DictionaryListRow>(CreateListRow);
 
         var list = new Grid();
-        list.Children.Add(new ScrollViewer { Content = _groups });
+        list.Children.Add(_list);
         list.Children.Add(_empty);
 
-        var detail = new Border
+        var detailContent = new StackPanel
         {
-            Padding = new Thickness(12, 10),
-            Child = new StackPanel
+            Children =
             {
-                Spacing = 7,
-                Children =
-                {
-                    _term,
-                    _sourceButton,
-                    _definition
-                }
+                _term,
+                _sourceButton,
+                _definition
             }
         };
+        SemanticTheme.BindRequired(
+            detailContent, StackPanel.SpacingProperty, PluginSemanticResources.SectionSpacing);
+        var detail = new Border { Child = detailContent };
+        SemanticTheme.BindRequired(detail, Border.PaddingProperty, PluginSemanticResources.DetailPadding);
         _sourceButton.HorizontalAlignment = HorizontalAlignment.Left;
         _sourceButton.Padding = new Thickness(0);
         SemanticTheme.BindBrush(_sourceButton, Button.BackgroundProperty, "TransparentBrush");
@@ -97,7 +78,7 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
         _sourceButton.Click += OnSourceClick;
 
         var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto,Auto") };
-        grid.Children.Add(header);
+        grid.Children.Add(_header);
         var headerDivider = new PanelDivider();
         Grid.SetRow(headerDivider, 1);
         grid.Children.Add(headerDivider);
@@ -113,12 +94,12 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
     }
 
     private void OnEntriesChanged(object? sender, EventArgs e)
-        => Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = RefreshAsync());
+        => Avalonia.Threading.Dispatcher.UIThread.Post(QueueRefresh);
 
     private void OnEntryActivated(object? sender, Guid blockId)
         => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
-            var item = _items.FirstOrDefault(candidate => candidate.BlockId == blockId);
+            var item = _listModel.FindEntry(blockId);
             if (item is not null) SelectEntry(item);
         });
 
@@ -134,7 +115,7 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
         try
         {
             await Task.Delay(TimeSpan.FromMilliseconds(120), cancellation.Token);
-            await RefreshAsync();
+            QueueRefresh();
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { return; }
         finally
@@ -144,107 +125,70 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
         }
     }
 
-    private void RebuildGroups(IReadOnlyList<DictionaryEntryItem> entries)
+    private Button CreateListRow(DictionaryListRow row, INameScope scope)
     {
-        _groups.Children.Clear();
-        var search = _search.Text?.Trim() ?? string.Empty;
-        _empty.Text = entries.Count == 0
-            ? search.Length == 0 ? "Add entries from Insert." : "No matches."
-            : string.Empty;
-        _empty.IsVisible = entries.Count == 0;
-
-        foreach (var group in entries.GroupBy(item => item.GroupKey)
-                     .OrderBy(group => group.Key == "#" ? 1 : 0)
-                     .ThenBy(group => group.Key, StringComparer.CurrentCultureIgnoreCase))
+        _ = scope;
+        if (row is DictionaryGroupRow group)
         {
-            var arrow = new TextBlock { Width = 20 };
-            var entriesPanel = new StackPanel
-            {
-                Margin = new Thickness(20, 1, 0, 5),
-                Spacing = 1
-            };
-            var section = new GroupSection(group.Key, arrow, entriesPanel);
-            var expanded = !_collapsedGroups.Contains(group.Key);
-            SetGroupExpanded(section, expanded);
-
-            var headerRow = new StackPanel
+            var arrow = new TextBlock { Text = _collapsedGroups.Contains(group.GroupKey) ? "▸" : "▾" };
+            SemanticTheme.BindRequired(arrow, TextBlock.WidthProperty, PluginSemanticResources.ListIndent);
+            var label = new TextBlock { FontWeight = FontWeight.Bold };
+            label.Bind(TextBlock.TextProperty, new Binding(nameof(DictionaryGroupRow.Label)) { Source = group });
+            var count = new TextBlock { Opacity = 0.65 };
+            count.Bind(TextBlock.TextProperty, new Binding(nameof(DictionaryGroupRow.Count)) { Source = group });
+            var content = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
-                Spacing = 4,
-                Children =
-                {
-                    arrow,
-                    new TextBlock { Text = group.Key, FontWeight = FontWeight.Bold },
-                    new TextBlock
-                    {
-                        Text = $"{group.Count()}",
-                        Margin = new Thickness(16, 0, 4, 0),
-                        Opacity = 0.65
-                    }
-                }
+                Children = { arrow, label, count }
             };
-            var header = new Button
+            SemanticTheme.BindRequired(
+                content, StackPanel.SpacingProperty, PluginSemanticResources.CompactSpacing);
+            var button = new Button
             {
-                Tag = section,
-                Content = headerRow,
+                Tag = group,
+                Content = content,
                 BorderThickness = new Thickness(0),
-                Padding = new Thickness(0, 3),
                 HorizontalContentAlignment = HorizontalAlignment.Stretch
             };
-            SemanticTheme.BindBrush(header, Button.BackgroundProperty, "TransparentBrush");
-            SemanticTheme.BindBrush(header, Button.BorderBrushProperty, "TransparentBrush");
-            header.Click += OnGroupClick;
-
-            foreach (var item in group)
-            {
-                var entryButton = new Button
-                {
-                    Tag = item,
-                    Content = new TextBlock
-                    {
-                        Text = item.Term,
-                        TextTrimming = TextTrimming.CharacterEllipsis
-                    },
-                    BorderThickness = new Thickness(0),
-                    Padding = new Thickness(0, 3),
-                    HorizontalContentAlignment = HorizontalAlignment.Stretch
-                };
-                SemanticTheme.BindBrush(entryButton, Button.BackgroundProperty, "TransparentBrush");
-                SemanticTheme.BindBrush(entryButton, Button.BorderBrushProperty, "TransparentBrush");
-                entryButton.Click += OnEntryClick;
-                entriesPanel.Children.Add(entryButton);
-            }
-
-            var groupPanel = new StackPanel
-            {
-                Children = { header, entriesPanel }
-            };
-            _groups.Children.Add(groupPanel);
+            SemanticTheme.BindRequired(button, Button.PaddingProperty, PluginSemanticResources.CompactPadding);
+            SemanticTheme.BindBrush(button, Button.BackgroundProperty, "TransparentBrush");
+            SemanticTheme.BindBrush(button, Button.BorderBrushProperty, "TransparentBrush");
+            button.Click += OnGroupClick;
+            return button;
         }
-    }
 
-    private static void SetGroupExpanded(GroupSection section, bool expanded)
-    {
-        section.Entries.IsVisible = expanded;
-        section.Arrow.Text = expanded ? "▾" : "▸";
+        var entry = (DictionaryEntryRow)row;
+        var text = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
+        text.Bind(TextBlock.TextProperty, new Binding(nameof(DictionaryEntryRow.Term)) { Source = entry });
+        var entryButton = new Button
+        {
+            Tag = entry,
+            Content = text,
+            BorderThickness = new Thickness(0),
+            HorizontalContentAlignment = HorizontalAlignment.Stretch
+        };
+        SemanticTheme.BindRequired(
+            entryButton, Button.PaddingProperty, PluginSemanticResources.IndentedItemPadding);
+        SemanticTheme.BindBrush(entryButton, Button.BackgroundProperty, "TransparentBrush");
+        SemanticTheme.BindBrush(entryButton, Button.BorderBrushProperty, "TransparentBrush");
+        entryButton.Click += OnEntryClick;
+        return entryButton;
     }
 
     private void OnGroupClick(object? sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: GroupSection section }) return;
-        var expanded = !section.Entries.IsVisible;
-        if (expanded) _collapsedGroups.Remove(section.Key);
-        else _collapsedGroups.Add(section.Key);
-        SetGroupExpanded(section, expanded);
+        if (sender is not Button { Tag: DictionaryGroupRow group }) return;
+        if (!_collapsedGroups.Remove(group.GroupKey)) _collapsedGroups.Add(group.GroupKey);
+        QueueRefresh();
         _ = PersistCollapsedGroupsAsync(_collapsedGroups.Order(StringComparer.Ordinal).ToArray());
     }
 
     private void OnEntryClick(object? sender, RoutedEventArgs e)
     {
-        if (sender is Button { Tag: DictionaryEntryItem item }) SelectEntry(item);
+        if (sender is Button { Tag: DictionaryEntryRow item }) SelectEntry(item);
     }
 
-    private void SelectEntry(DictionaryEntryItem? item)
+    private void SelectEntry(DictionaryEntryRow? item)
     {
         _selected = item;
         if (_selected is null) ShowEmptyDetail();
@@ -316,43 +260,59 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
         await RefreshCoreAsync();
     }
 
-    private async Task RefreshAsync()
+    private void QueueRefresh()
     {
-        await _initialization;
-        await RefreshCoreAsync();
+        lock (_refreshRequestGate)
+        {
+            _refreshRequestVersion++;
+            if (_refreshLoop is null || _refreshLoop.IsCompleted)
+                _refreshLoop = RunRefreshLoopAsync();
+        }
     }
 
-    private async Task RefreshCoreAsync()
+    private async Task RunRefreshLoopAsync()
     {
-        await _refreshGate.WaitAsync(_context.ShutdownToken);
+        await _initialization;
+        while (!_disposed)
+        {
+            long version;
+            lock (_refreshRequestGate) version = _refreshRequestVersion;
+            await RefreshCoreAsync();
+            lock (_refreshRequestGate)
+            {
+                if (version == _refreshRequestVersion) return;
+            }
+        }
+    }
+
+    private Task RefreshCoreAsync()
+    {
         try
         {
-            var search = _search.Text?.Trim() ?? string.Empty;
+            var search = _header.SearchBox.Text?.Trim() ?? string.Empty;
             var selectedId = _selected?.BlockId ?? _runtime.SelectedBlockId;
-            var entries = _runtime.Entries
+            var allEntries = _runtime.Entries.ToArray();
+            var visibleIds = allEntries
                 .Where(entry => search.Length == 0
                     || entry.Term.Contains(search, StringComparison.CurrentCultureIgnoreCase)
                     || entry.DefinitionText.Contains(search, StringComparison.CurrentCultureIgnoreCase))
-                .Select(entry => new DictionaryEntryItem(entry))
-                .ToArray();
-            _items.Clear();
-            foreach (var item in entries) _items.Add(item);
-            RebuildGroups(entries);
-            _summary.Text = entries.Length == 0
+                .Select(entry => entry.BlockId)
+                .ToHashSet();
+            _listModel.Reconcile(allEntries, visibleIds, _collapsedGroups);
+            _empty.Text = visibleIds.Count == 0
+                ? search.Length == 0 ? "Add entries from Insert." : "No matches."
+                : string.Empty;
+            _empty.IsVisible = visibleIds.Count == 0;
+            _header.Summary.Text = visibleIds.Count == 0
                 ? "No entries"
-                : $"{entries.Length} entr{(entries.Length == 1 ? "y" : "ies")}";
-            SelectEntry(selectedId is null
-                ? null
-                : _items.FirstOrDefault(item => item.BlockId == selectedId));
+                : $"{visibleIds.Count} entr{(visibleIds.Count == 1 ? "y" : "ies")}";
+            SelectEntry(selectedId is null ? null : _listModel.FindEntry(selectedId.Value));
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             _context.Logger.LogError(exception, "refresh dictionary panel");
         }
-        finally
-        {
-            _refreshGate.Release();
-        }
+        return Task.CompletedTask;
     }
 
     private async Task PersistCollapsedGroupsAsync(string[] collapsedGroups)
@@ -381,20 +341,9 @@ internal sealed class DictionaryPanel : UserControl, IDisposable
         _disposed = true;
         _runtime.EntriesChanged -= OnEntriesChanged;
         _runtime.EntryActivated -= OnEntryActivated;
-        _search.TextChanged -= OnSearchChanged;
+        _header.SearchBox.TextChanged -= OnSearchChanged;
         _sourceButton.Click -= OnSourceClick;
         Interlocked.Exchange(ref _searchDebounceCancellation, null)?.Cancel();
     }
 
-    private sealed record GroupSection(string Key, TextBlock Arrow, StackPanel Entries);
-
-    private sealed class DictionaryEntryItem(DictionaryEntryReference entry)
-    {
-        public Guid BlockId => entry.BlockId;
-        public Guid PageNodeId => entry.PageNodeId;
-        public string Term => entry.Term;
-        public string DefinitionText => entry.DefinitionText;
-        public string PageTitle => entry.PageTitle;
-        public string GroupKey => DictionaryContentIndex.GetGroupKey(Term);
-    }
 }

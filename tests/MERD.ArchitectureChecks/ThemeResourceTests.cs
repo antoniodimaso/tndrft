@@ -34,9 +34,16 @@ public sealed class ThemeResourceTests
         Assert.IsType<double>(application.Resources[PluginSemanticResources.StandardSpacing.Name]);
         Assert.IsType<double>(application.Resources[PluginSemanticResources.SectionSpacing.Name]);
         Assert.IsType<double>(application.Resources[PluginSemanticResources.ListIndent.Name]);
+        Assert.IsType<double>(application.Resources[PluginSemanticResources.ActionSpacing.Name]);
+        Assert.IsType<double>(application.Resources[PluginSemanticResources.PopupListMaxHeight.Name]);
         Assert.IsType<Thickness>(application.Resources[PluginSemanticResources.CompactPadding.Name]);
         Assert.IsType<Thickness>(application.Resources[PluginSemanticResources.ContentPadding.Name]);
         Assert.IsType<Thickness>(application.Resources[PluginSemanticResources.DetailPadding.Name]);
+        Assert.IsType<Thickness>(application.Resources[PluginSemanticResources.IndentedItemPadding.Name]);
+        Assert.IsType<Thickness>(application.Resources[PluginSemanticResources.PanelMargin.Name]);
+        Assert.IsType<Thickness>(application.Resources[PluginSemanticResources.StatusMargin.Name]);
+        Assert.IsType<Thickness>(application.Resources[PluginSemanticResources.TreeRowMargin.Name]);
+        Assert.IsType<Thickness>(application.Resources[PluginSemanticResources.ToolbarButtonPadding.Name]);
         Assert.IsType<CornerRadius>(application.Resources[PluginSemanticResources.ControlCornerRadius.Name]);
     }
 
