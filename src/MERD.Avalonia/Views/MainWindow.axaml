@@ -317,7 +317,7 @@
       </ScrollViewer>
     </docking:WorkspaceToolbarPanel>
 
-    <docking:DockWorkspaceHost x:Name="WorkspaceHost" Grid.Row="1" />
+    <ContentControl x:Name="WorkspaceHostSlot" Grid.Row="1" />
 
     <Grid x:Name="EditorSurface"
           Grid.Row="1"

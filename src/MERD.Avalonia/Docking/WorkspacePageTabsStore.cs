@@ -29,12 +29,10 @@ public sealed class WorkspacePageTabsStore : IDisposable
     private readonly string _path;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    public WorkspacePageTabsStore(string? path = null)
+    public WorkspacePageTabsStore(string path)
     {
-        _path = path ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "MERD",
-            "workspace-page-tabs.json");
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        _path = Path.GetFullPath(path);
     }
 
     public async Task<WorkspacePageTabsDocumentState?> LoadAsync(

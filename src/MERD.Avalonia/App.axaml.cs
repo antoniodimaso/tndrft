@@ -12,11 +12,7 @@ namespace MERD.Avalonia;
 
 public sealed partial class App : global::Avalonia.Application
 {
-    private static readonly ProductIdentity Identity = new(
-        "MERD",
-        "MERD documents",
-        "MERD Core",
-        "MERD");
+    private static ProductIdentity Identity => DesktopProduct.Identity;
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
@@ -69,7 +65,9 @@ public sealed partial class App : global::Avalonia.Application
         {
             var message = ReportStartupFailure(
                 exception,
-                new FileDiagnosticLog(new AppPaths(), DiagnosticLogPaths.ApplicationVersion),
+                new FileDiagnosticLog(
+                    new AppPaths(Identity.StorageNamespace),
+                    DiagnosticLogPaths.ApplicationVersion),
                 Identity);
             bootstrap.Content = new TextBlock
             {

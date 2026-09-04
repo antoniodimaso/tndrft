@@ -90,7 +90,7 @@ public sealed class ThemeResourceTests
         Assert.Equal("ImmutableSolidColorBrush", initial!.GetType().Name);
         Assert.IsNotType<SolidColorBrush>(initial);
 
-        var service = new UiThemeService(application.Resources);
+        var service = new UiThemeService(application.Resources, CreateThemePath());
         service.PreviewCustomized(CreatePalette("#123456"));
 
         var updated = application.Resources["WindowBackgroundBrush"];
@@ -106,7 +106,7 @@ public sealed class ThemeResourceTests
     public void SelectedPanelTabUsesTheThemeAccentInsteadOfBodyTextColor()
     {
         var application = CreateApplication();
-        var service = new UiThemeService(application.Resources);
+        var service = new UiThemeService(application.Resources, CreateThemePath());
         var palette = CreatePalette("#111111");
         palette["SelectionBrush"] = "#315F8F";
         palette["PanelTabAccentBrush"] = "#316AC5";
@@ -147,7 +147,7 @@ public sealed class ThemeResourceTests
     public void InvalidThemeResourceFailsWithoutMutatingEarlierResources(bool wrongType)
     {
         var application = CreateApplication();
-        var service = new UiThemeService(application.Resources);
+        var service = new UiThemeService(application.Resources, CreateThemePath());
         var firstBrush = application.Resources["WindowBackgroundBrush"];
         const string invalidKey = "DefaultHighlightBrush";
         var original = application.Resources[invalidKey];
@@ -186,4 +186,7 @@ public sealed class ThemeResourceTests
         application.Initialize();
         return application;
     }
+
+    private static string CreateThemePath()
+        => Path.Combine(Path.GetTempPath(), $"merd-theme-{Guid.NewGuid():N}.json");
 }

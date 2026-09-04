@@ -68,11 +68,6 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
     private CancellationTokenSource? _layoutSaveDebounce;
     private Task _pendingLayoutSave = Task.CompletedTask;
 
-    public DockWorkspaceHost()
-        : this(new WorkspaceLayoutStore())
-    {
-    }
-
     public DockWorkspaceHost(WorkspaceLayoutStore layoutStore)
     {
         _layoutStore = layoutStore ?? throw new ArgumentNullException(nameof(layoutStore));

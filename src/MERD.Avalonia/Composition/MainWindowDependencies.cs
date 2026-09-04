@@ -1,6 +1,7 @@
 using MERD.Application.Abstractions;
 using MERD.Application.Services;
 using MERD.Avalonia.Editor;
+using MERD.Avalonia.Docking;
 using MERD.Avalonia.Services;
 using MERD.Extensibility.Contracts;
 using MERD.Extensibility.Loading;
@@ -30,4 +31,6 @@ public sealed record MainWindowDependencies(
     IDocumentRecoveryService Recovery,
     IToolPanelService ToolPanels,
     PluginLoader PluginRuntime,
-    DocumentOperationGate DocumentOperations);
+    DocumentOperationGate DocumentOperations,
+    WorkspaceLayoutStore WorkspaceLayoutStore,
+    WorkspacePageTabsStore WorkspacePageTabsStore);

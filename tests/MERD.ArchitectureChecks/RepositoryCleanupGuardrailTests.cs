@@ -144,6 +144,24 @@ public sealed partial class ArchitectureComplianceTests
     }
 
     [Fact]
+    public void ApplicationLayerDoesNotPerformConcreteFileSystemIo()
+    {
+        var root = FindRepositoryRoot();
+        var files = Directory.EnumerateFiles(
+            Path.Combine(root, "src", "MERD.Application"), "*.cs", SearchOption.AllDirectories)
+            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+                && !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase));
+        string[] forbidden = ["File.", "Directory.", "FileStream"];
+
+        foreach (var path in files)
+        {
+            var content = File.ReadAllText(path);
+            foreach (var api in forbidden)
+                Xunit.Assert.DoesNotContain(api, content, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public void RemovedCompatibilityInfrastructureDoesNotReturn()
     {
         var root = FindRepositoryRoot();

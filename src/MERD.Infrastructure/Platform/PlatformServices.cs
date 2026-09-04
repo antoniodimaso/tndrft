@@ -9,16 +9,26 @@ public sealed class SystemClock : IClock
 
 public sealed class AppPaths : IAppPaths
 {
-    private readonly string _root = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "MERD");
+    public AppPaths(string storageNamespace)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(storageNamespace);
+        if (Path.GetFileName(storageNamespace) != storageNamespace)
+            throw new ArgumentException("The storage namespace must be one path segment.", nameof(storageNamespace));
+        ApplicationDataDirectory = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            storageNamespace);
+    }
 
-    public string LogsDirectory => Path.Combine(_root, "Logs");
-    public string CacheDirectory => Path.Combine(_root, "Cache");
-    public string PluginsDirectory => Path.Combine(_root, "Plugins");
-    public string PluginSettingsPath => Path.Combine(_root, "plugin-settings.json");
-    public string RecoveryDirectory => Path.Combine(_root, "Recovery");
-    public string WorkspacesDirectory => Path.Combine(_root, "Workspaces");
+    public string ApplicationDataDirectory { get; }
+    public string LogsDirectory => Path.Combine(ApplicationDataDirectory, "Logs");
+    public string CacheDirectory => Path.Combine(ApplicationDataDirectory, "Cache");
+    public string PluginsDirectory => Path.Combine(ApplicationDataDirectory, "Plugins");
+    public string PluginSettingsPath => Path.Combine(ApplicationDataDirectory, "plugin-settings.json");
+    public string UiSettingsPath => Path.Combine(ApplicationDataDirectory, "ui-settings.json");
+    public string WorkspaceLayoutPath => Path.Combine(ApplicationDataDirectory, "workspace-layout.json");
+    public string WorkspacePageTabsPath => Path.Combine(ApplicationDataDirectory, "workspace-page-tabs.json");
+    public string RecoveryDirectory => Path.Combine(ApplicationDataDirectory, "Recovery");
+    public string WorkspacesDirectory => Path.Combine(ApplicationDataDirectory, "Workspaces");
 }
 
 public sealed class LocalAssetFileReader : IAssetFileReader

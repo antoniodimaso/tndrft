@@ -135,12 +135,19 @@ public sealed class InfrastructurePlatformTests
         var after = DateTimeOffset.UtcNow;
         Assert.InRange(now, before, after);
 
-        var paths = new AppPaths();
+        var paths = new AppPaths("MERD");
         Assert.EndsWith(Path.Combine("MERD", "Logs"), paths.LogsDirectory);
         Assert.EndsWith(Path.Combine("MERD", "Cache"), paths.CacheDirectory);
         Assert.EndsWith(Path.Combine("MERD", "Plugins"), paths.PluginsDirectory);
         Assert.EndsWith(Path.Combine("MERD", "plugin-settings.json"), paths.PluginSettingsPath);
+        Assert.EndsWith(Path.Combine("MERD", "ui-settings.json"), paths.UiSettingsPath);
+        Assert.EndsWith(Path.Combine("MERD", "workspace-layout.json"), paths.WorkspaceLayoutPath);
+        Assert.EndsWith(Path.Combine("MERD", "workspace-page-tabs.json"), paths.WorkspacePageTabsPath);
         Assert.EndsWith(Path.Combine("MERD", "Recovery"), paths.RecoveryDirectory);
+        Assert.Throws<ArgumentException>(() => new AppPaths("invalid/name"));
+
+        var renamed = new ProductIdentity("Renamed", "Documents", "Core", "MERD");
+        Assert.Equal(paths.ApplicationDataDirectory, new AppPaths(renamed.StorageNamespace).ApplicationDataDirectory);
     }
 
     private static string CreateRoot()
@@ -152,6 +159,7 @@ public sealed class InfrastructurePlatformTests
 
     private sealed class TestPaths(string root) : IAppPaths
     {
+        public string ApplicationDataDirectory => root;
         public string LogsDirectory => Path.Combine(root, "logs");
         public string CacheDirectory => Path.Combine(root, "cache");
         public string PluginsDirectory => Path.Combine(root, "plugins");

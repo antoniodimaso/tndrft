@@ -86,8 +86,9 @@ public sealed class AvaloniaCoreServicesCoverageTests
         Assert.Throws<ArgumentException>(() => DiagnosticLogPaths.GetVersionDirectory(""));
         Assert.EndsWith(DiagnosticLogPaths.ApplicationVersion,
             DiagnosticLogPaths.GetVersionDirectory("logs"));
-        Assert.Contains(Path.Combine("MERD", "Logs"),
-            DiagnosticLogPaths.GetDefaultVersionDirectory());
+        var paths = new Paths(Path.Combine("root", "MERD"));
+        Assert.EndsWith(DiagnosticLogPaths.ApplicationVersion,
+            DiagnosticLogPaths.GetVersionDirectory(paths.LogsDirectory));
         Assert.True(PluginBoundaryExceptionPolicy.IsIsolatedFailure(new IOException()));
         var fatal = (Exception)System.Runtime.CompilerServices.RuntimeHelpers
             .GetUninitializedObject(typeof(OutOfMemoryException));
@@ -151,6 +152,7 @@ public sealed class AvaloniaCoreServicesCoverageTests
 
     private sealed class Paths(string root) : IAppPaths
     {
+        public string ApplicationDataDirectory => root;
         public string LogsDirectory => Path.Combine(root, "logs");
         public string CacheDirectory => Path.Combine(root, "cache");
         public string PluginsDirectory => Path.Combine(root, "plugins");

@@ -99,6 +99,7 @@ public sealed class DocumentRecoveryCoverageTests
 
     private sealed class Paths(string root) : IAppPaths
     {
+        public string ApplicationDataDirectory => root;
         public string LogsDirectory => Path.Combine(root, "logs");
         public string CacheDirectory => Path.Combine(root, "cache");
         public string PluginsDirectory => Path.Combine(root, "plugins");

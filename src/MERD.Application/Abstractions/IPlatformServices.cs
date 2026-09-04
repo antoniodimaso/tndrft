@@ -85,11 +85,15 @@ public interface IApplicationDispatcher
 
 public interface IAppPaths
 {
-    string LogsDirectory { get; }
-    string CacheDirectory { get; }
-    string PluginsDirectory { get; }
-    string PluginSettingsPath { get; }
-    string RecoveryDirectory { get; }
+    string ApplicationDataDirectory { get; }
+    string LogsDirectory => Path.Combine(ApplicationDataDirectory, "Logs");
+    string CacheDirectory => Path.Combine(ApplicationDataDirectory, "Cache");
+    string PluginsDirectory => Path.Combine(ApplicationDataDirectory, "Plugins");
+    string PluginSettingsPath => Path.Combine(ApplicationDataDirectory, "plugin-settings.json");
+    string UiSettingsPath => Path.Combine(ApplicationDataDirectory, "ui-settings.json");
+    string WorkspaceLayoutPath => Path.Combine(ApplicationDataDirectory, "workspace-layout.json");
+    string WorkspacePageTabsPath => Path.Combine(ApplicationDataDirectory, "workspace-page-tabs.json");
+    string RecoveryDirectory => Path.Combine(ApplicationDataDirectory, "Recovery");
     string WorkspacesDirectory => Path.Combine(RecoveryDirectory, "Workspaces");
 }
 

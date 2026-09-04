@@ -100,6 +100,11 @@ plug-in remains opaque and active because unavailability is not a validation fai
 
 Application I/O does not depend on the caller synchronization context. Session mutations are dispatched explicitly by the desktop host. Recoverable operations return structured results; unexpected programming errors trigger diagnostic logging and emergency recovery instead of being silently consumed.
 
+Application selects importers and exporters and delegates publication through `IDocumentExportPublisher`.
+Infrastructure owns the atomic export transaction, including staging, validation, backup, rollback, and cleanup.
+The desktop composition supplies a stable storage namespace independently from the display name; `AppPaths`
+is the sole source of settings, workspace, diagnostics, cache, plug-in, and recovery locations.
+
 Desktop color settings use schema version 3. Upgrading schema 1 or 2 resets the complete appearance to
 Modern and removes host and plug-in color overrides atomically. Panel borders, panel dividers, control
 outlines, and menu separators are independent semantic roles; non-appearance state is unaffected.

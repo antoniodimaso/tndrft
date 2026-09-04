@@ -1,55 +1,19 @@
 using MERD.Application.Abstractions;
 using MERD.Domain;
 using MERD.Domain.Validation;
-using System.Collections.Immutable;
+namespace MERD.Infrastructure.Storage;
 
-namespace MERD.Application.Services;
-
-public static class DocumentExporterSafety
+public sealed class AtomicDocumentExportPublisher : IDocumentExportPublisher
 {
     private const int MaximumArtifactFiles = 10_000;
     private const long MaximumArtifactBytes = 512L * 1024L * 1024L;
     private const int ValidationBufferBytes = 64 * 1024;
 
-    public sealed class ExportArtifactCleanupException : IOException
-    {
-        public ExportArtifactCleanupException(IReadOnlyList<Exception> failures)
-            : base("The export completed, but one or more temporary artifacts could not be removed.",
-                failures.Count == 1 ? failures[0] : new AggregateException(failures))
-            => Failures = failures.ToImmutableArray();
-
-        public ImmutableArray<Exception> Failures { get; }
-    }
-
-    public sealed class ExportTransactionException : IOException
-    {
-        public ExportTransactionException(Exception operationFailure, IReadOnlyList<Exception> cleanupFailures)
-            : base("The export failed and cleanup also reported one or more failures.", operationFailure)
-            => CleanupFailures = cleanupFailures.ToImmutableArray();
-
-        public ImmutableArray<Exception> CleanupFailures { get; }
-    }
-    public static Task ExportAtomicallyAsync(
+    public async Task PublishAsync(
         IDocumentExporter exporter,
         DocumentProject project,
         string path,
         CancellationToken cancellationToken = default)
-        => ExportAtomicallyCoreAsync(exporter, project, path, null, cancellationToken);
-
-    public static Task ExportAtomicallyAsync(
-        IDocumentExporter exporter,
-        DocumentProject project,
-        string path,
-        Action<Exception, string>? reportCleanupError,
-        CancellationToken cancellationToken = default)
-        => ExportAtomicallyCoreAsync(exporter, project, path, reportCleanupError, cancellationToken);
-
-    private static async Task ExportAtomicallyCoreAsync(
-        IDocumentExporter exporter,
-        DocumentProject project,
-        string path,
-        Action<Exception, string>? reportCleanupError,
-        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(exporter);
         ArgumentNullException.ThrowIfNull(project);
@@ -130,15 +94,10 @@ public static class DocumentExporterSafety
         }
         if (cleanupFailures.Count != 0)
         {
-            if (reportCleanupError is not null)
-            {
-                foreach (var failure in cleanupFailures)
-                    reportCleanupError(failure.Exception, failure.Operation);
-            }
             var failures = cleanupFailures.Select(failure => failure.Exception).ToArray();
             if (operationFailure is not null)
-                throw new ExportTransactionException(operationFailure, failures);
-            throw new ExportArtifactCleanupException(failures);
+                throw new DocumentExportTransactionException(operationFailure, failures);
+            throw new DocumentExportCleanupException(failures);
         }
         if (operationFailure is not null)
             System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(operationFailure).Throw();
@@ -289,7 +248,7 @@ public static class DocumentExporterSafety
         try { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); }
         catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
         {
-            if (failures is null) throw new ExportArtifactCleanupException([exception]);
+            if (failures is null) throw new DocumentExportCleanupException([exception]);
             failures.Add((exception, "clean temporary export directory"));
         }
     }

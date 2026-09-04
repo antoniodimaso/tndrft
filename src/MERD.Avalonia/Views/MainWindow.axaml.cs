@@ -37,6 +37,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private readonly IDocumentStateCoordinator _stateCoordinator;
     private readonly MERD.Presentation.Services.WorkspaceNavigator _navigator;
     private readonly PageTabController _pageTabs;
+    private readonly DockWorkspaceHost _workspaceHost;
     private readonly DocumentSession _session;
     private bool _started;
     private bool _disposed;
@@ -55,6 +56,8 @@ public sealed partial class MainWindow : Window, IDisposable
         _session = dependencies.Session;
         _stateCoordinator = dependencies.StateCoordinator;
         _navigator = dependencies.Navigator;
+        _workspaceHost = new DockWorkspaceHost(dependencies.WorkspaceLayoutStore);
+        WorkspaceHostSlot.Content = _workspaceHost;
         _documentRecovery = new DesktopDocumentRecoveryCoordinator(
             dependencies.Session,
             _stateCoordinator,
@@ -66,11 +69,12 @@ public sealed partial class MainWindow : Window, IDisposable
         DataContext = _viewModel;
         ToolbarPanel.DataContext = _viewModel;
         EditorSurface.DataContext = _viewModel;
-        _pageTabs = new PageTabController(dependencies.Session, _navigator, PageTabs, _errors);
+        _pageTabs = new PageTabController(
+            dependencies.Session, _navigator, PageTabs, _errors, dependencies.WorkspacePageTabsStore);
 
         (ToolbarPanel.Parent as Panel)?.Children.Remove(ToolbarPanel);
         (EditorSurface.Parent as Panel)?.Children.Remove(EditorSurface);
-        _toolPanels = new WorkspacePanelManager(WorkspaceHost, _errors);
+        _toolPanels = new WorkspacePanelManager(_workspaceHost, _errors);
         _toolPanels.Register(
             "merd.core.toolbar",
             "Toolbar",

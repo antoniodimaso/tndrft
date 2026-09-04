@@ -9,6 +9,7 @@ public sealed class ImportExportCoordinator(
     IEnumerable<IDocumentImporter> importers,
     IEnumerable<IDocumentExporter> exporters,
     DocumentSession session,
+    IDocumentExportPublisher exportPublisher,
     IErrorHandler? errors = null,
     DocumentOperationGate? operations = null,
     IApplicationDispatcher? dispatcher = null)
@@ -17,6 +18,9 @@ public sealed class ImportExportCoordinator(
     private readonly IReadOnlyList<IDocumentExporter> _exporters = exporters.ToArray();
     private readonly DocumentOperationGate _operations = operations ?? new DocumentOperationGate();
     private readonly IApplicationDispatcher _dispatcher = dispatcher ?? InlineApplicationDispatcher.Instance;
+
+    private readonly IDocumentExportPublisher _exportPublisher = exportPublisher
+        ?? throw new ArgumentNullException(nameof(exportPublisher));
 
     public IReadOnlyList<string> ImportExtensions => SupportedExtensions(_importers.SelectMany(importer => importer.SupportedExtensions));
     public IReadOnlyList<string> ExportExtensions => SupportedExtensions(_exporters.SelectMany(exporter => exporter.SupportedExtensions));
@@ -108,12 +112,12 @@ public sealed class ImportExportCoordinator(
                 if (exporter is IBackgroundDocumentConverter)
                 {
                     await Task.Run(
-                        () => DocumentExporterSafety.ExportAtomicallyAsync(exporter, snapshot, path, token),
+                        () => _exportPublisher.PublishAsync(exporter, snapshot, path, token),
                         token).ConfigureAwait(false);
                 }
                 else
                 {
-                    await DocumentExporterSafety.ExportAtomicallyAsync(exporter, snapshot, path, token).ConfigureAwait(false);
+                    await _exportPublisher.PublishAsync(exporter, snapshot, path, token).ConfigureAwait(false);
                 }
                 return OperationResult.Success();
             }, cancellationToken).ConfigureAwait(false);

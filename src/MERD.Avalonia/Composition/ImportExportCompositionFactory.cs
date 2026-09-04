@@ -4,6 +4,7 @@ using MERD.Avalonia.Services;
 using MERD.Extensibility.Registry;
 using MERD.ImportExport.Markdown;
 using MERD.ImportExport.Pdf;
+using MERD.Infrastructure.Storage;
 
 namespace MERD.Avalonia.Composition;
 
@@ -27,6 +28,7 @@ internal static class ImportExportCompositionFactory
             importers,
             exporters.Values,
             session,
+            new AtomicDocumentExportPublisher(),
             errors,
             operations,
             dispatcher);

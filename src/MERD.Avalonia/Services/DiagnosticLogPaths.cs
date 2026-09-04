@@ -18,16 +18,6 @@ internal static class DiagnosticLogPaths
         return Path.Combine(baseLogsDirectory, ApplicationVersion);
     }
 
-    public static string GetDefaultVersionDirectory()
-    {
-        var baseDirectory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "MERD",
-            "Logs");
-
-        return GetVersionDirectory(baseDirectory);
-    }
-
     private static string ResolveApplicationVersion()
     {
         var version = typeof(DiagnosticLogPaths).Assembly

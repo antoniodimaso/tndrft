@@ -1,3 +1,4 @@
+using MERD.Infrastructure.Storage;
 using System.Text.Json.Nodes;
 using MERD.Application.Abstractions;
 using MERD.Application.Results;
@@ -193,7 +194,8 @@ public sealed class PresentationWorkflowTests
         await fixture.Workflow.SaveAsAsync();
         await fixture.Workflow.OpenAsync();
 
-        var emptyConversion = new ImportExportCoordinator([], [], fixture.Session);
+        var emptyConversion = new ImportExportCoordinator(
+            [], [], fixture.Session, new AtomicDocumentExportPublisher());
         var emptyWorkflow = new MainWindowDocumentWorkflow(
             fixture.Session, fixture.Documents, emptyConversion, fixture.Files, fixture.Messages,
             fixture.State, new DocumentClosePipeline(fixture.Session, fixture.State, fixture.Messages, fixture.Recovery),
@@ -287,7 +289,8 @@ public sealed class PresentationWorkflowTests
         {
             var close = new DocumentClosePipeline(Session, State, Messages, Recovery);
             Documents = new DocumentService(Session, Repository, Clock);
-            Conversion = new ImportExportCoordinator([new MarkdownImporterFake()], [], Session);
+            Conversion = new ImportExportCoordinator(
+                [new MarkdownImporterFake()], [], Session, new AtomicDocumentExportPublisher());
             Workflow = new MainWindowDocumentWorkflow(
                 Session, Documents, Conversion, Files, Messages, State, close, Navigator, FileDrops);
             Binding = new MainWindowEditorBinding(Session, Editor, Errors, Navigator);
@@ -315,7 +318,7 @@ public sealed class PresentationWorkflowTests
                 Workflow,
                 Binding,
                 Errors,
-                new ProductIdentity("Test Product", "Test documents", "Test Core", "Test.Assembly")));
+                new ProductIdentity("Test Product", "Test documents", "Test Core", "TestStorage")));
     }
 
     private sealed class FixedClock : IClock { public DateTimeOffset UtcNow => DateTimeOffset.UnixEpoch; }

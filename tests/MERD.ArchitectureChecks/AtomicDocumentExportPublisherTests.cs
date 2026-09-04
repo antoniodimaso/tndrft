@@ -1,3 +1,4 @@
+using MERD.Infrastructure.Storage;
 using MERD.Application.Abstractions;
 using MERD.Application.Services;
 using MERD.Domain;
@@ -5,7 +6,7 @@ using Xunit;
 
 namespace MERD.ArchitectureChecks;
 
-public sealed class DocumentExporterSafetyCoverageTests
+public sealed class AtomicDocumentExportPublisherTests
 {
     [Fact]
     public async Task ExportBoundaryRejectsMissingDuplicateAndEscapedArtifacts()
@@ -15,11 +16,11 @@ public sealed class DocumentExporterSafetyCoverageTests
         {
             var target = Path.Combine(root, "document.txt");
             await Assert.ThrowsAsync<InvalidDataException>(() =>
-                DocumentExporterSafety.ExportAtomicallyAsync(new MissingOutputExporter(), DocumentProject.CreateNew(), target));
+                new AtomicDocumentExportPublisher().PublishAsync(new MissingOutputExporter(), DocumentProject.CreateNew(), target));
             await Assert.ThrowsAsync<InvalidDataException>(() =>
-                DocumentExporterSafety.ExportAtomicallyAsync(new DuplicateArtifactExporter(), DocumentProject.CreateNew(), target));
+                new AtomicDocumentExportPublisher().PublishAsync(new DuplicateArtifactExporter(), DocumentProject.CreateNew(), target));
             await Assert.ThrowsAsync<InvalidDataException>(() =>
-                DocumentExporterSafety.ExportAtomicallyAsync(new EscapedArtifactExporter(), DocumentProject.CreateNew(), target));
+                new AtomicDocumentExportPublisher().PublishAsync(new EscapedArtifactExporter(), DocumentProject.CreateNew(), target));
             Assert.False(File.Exists(target));
         }
         finally { Directory.Delete(root, recursive: true); }
@@ -31,14 +32,11 @@ public sealed class DocumentExporterSafetyCoverageTests
         var root = CreateRoot();
         try
         {
-            var errors = new List<string>();
             var target = Path.Combine(root, "document.txt");
-            await Assert.ThrowsAsync<DocumentExporterSafety.ExportArtifactCleanupException>(() =>
-                DocumentExporterSafety.ExportAtomicallyAsync(
-                    new FailingCleanerExporter(), DocumentProject.CreateNew(), target,
-                    (_, operation) => errors.Add(operation)));
+            await Assert.ThrowsAsync<DocumentExportCleanupException>(() =>
+                new AtomicDocumentExportPublisher().PublishAsync(
+                    new FailingCleanerExporter(), DocumentProject.CreateNew(), target));
             Assert.Equal("committed", await File.ReadAllTextAsync(target));
-            Assert.Contains("clean obsolete export artifacts", errors);
         }
         finally { Directory.Delete(root, recursive: true); }
     }

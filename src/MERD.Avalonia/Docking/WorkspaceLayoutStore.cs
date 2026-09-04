@@ -20,12 +20,10 @@ public sealed class WorkspaceLayoutStore : IDisposable
     private readonly string _path;
     private readonly SemaphoreSlim _saveGate = new(1, 1);
 
-    public WorkspaceLayoutStore(string? path = null)
+    public WorkspaceLayoutStore(string path)
     {
-        _path = path ?? System.IO.Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "MERD",
-            "workspace-layout.json");
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        _path = System.IO.Path.GetFullPath(path);
     }
 
     public string Path => _path;

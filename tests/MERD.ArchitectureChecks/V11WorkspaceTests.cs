@@ -234,6 +234,7 @@ public sealed class V11WorkspaceTests
 
     private sealed class TestPaths(string root) : IAppPaths
     {
+        public string ApplicationDataDirectory => root;
         public string LogsDirectory => Path.Combine(root, "Logs");
         public string CacheDirectory => Path.Combine(root, "Cache");
         public string PluginsDirectory => Path.Combine(root, "Plugins");

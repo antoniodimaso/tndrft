@@ -1,6 +1,7 @@
 using Avalonia;
 using MERD.Application.Abstractions;
 using MERD.Avalonia.Services;
+using MERD.Avalonia.Composition;
 using MERD.Infrastructure.Platform;
 
 namespace MERD.Avalonia;
@@ -11,7 +12,9 @@ internal static class Program
     public static void Main(string[] args)
     {
         var fatalErrors = new FatalExceptionReporter(
-            new FileDiagnosticLog(new AppPaths(), DiagnosticLogPaths.ApplicationVersion));
+            new FileDiagnosticLog(
+                new AppPaths(DesktopProduct.Identity.StorageNamespace),
+                DiagnosticLogPaths.ApplicationVersion));
         AppDomain.CurrentDomain.UnhandledException += (_, eventArgs)
             => fatalErrors.Write("unhandled application-domain exception", NormalizeException(eventArgs.ExceptionObject));
         TaskScheduler.UnobservedTaskException += (_, eventArgs) =>

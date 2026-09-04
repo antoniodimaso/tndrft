@@ -958,7 +958,8 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
     {
         var session = new DocumentSession();
         var original = session.Snapshot;
-        var coordinator = new ImportExportCoordinator([new InvalidDocumentImporter()], [], session);
+        var coordinator = new ImportExportCoordinator(
+            [new InvalidDocumentImporter()], [], session, new AtomicDocumentExportPublisher());
         var result = await coordinator.ImportAsync("invalid.fixture");
         Assert(!result.Succeeded
             && session.ChangeVersion == original.Revision
@@ -1138,7 +1139,8 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
         var coordinator = new ImportExportCoordinator(
             [new InvalidDocumentImporter()],
             [new MutatingExporter()],
-            session);
+            session,
+            new AtomicDocumentExportPublisher());
         AssertThrows<OperationCanceledException>(
             () => coordinator.ImportAsync("cancelled.fixture", cancellation.Token).GetAwaiter().GetResult(),
             "Import converted cancellation into an ordinary failure.");
@@ -1161,7 +1163,8 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
                     assetId, "original.bin", "application/octet-stream", [1, 2, 3]))
             };
             await session.LoadDocumentAsync(project, path: null, isDirty: true);
-            var coordinator = new ImportExportCoordinator([], [new MutatingExporter()], session);
+            var coordinator = new ImportExportCoordinator(
+                [], [new MutatingExporter()], session, new AtomicDocumentExportPublisher());
             var result = await coordinator.ExportAsync(Path.Combine(root, "document.mutating"));
             Assert(result.Succeeded
                 && session.Snapshot.Title == "Original"
@@ -1580,7 +1583,7 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
             };
             project = WithFirstPageBlocks(project, PluginImage(assetId));
             var target = Path.Combine(root, "export.md");
-            DocumentExporterSafety.ExportAtomicallyAsync(new MarkdownExporter(), project, target).GetAwaiter().GetResult();
+            new AtomicDocumentExportPublisher().PublishAsync(new MarkdownExporter(), project, target).GetAwaiter().GetResult();
             var markdown = File.ReadAllText(target);
             var referencedDirectory = Directory.EnumerateDirectories(root, "export_assets.*").Single();
             Assert(markdown.Contains(Path.GetFileName(referencedDirectory) + "/", StringComparison.Ordinal)
@@ -1588,7 +1591,7 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
                 && !markdown.Contains(".tmp_assets", StringComparison.Ordinal),
                 "Atomic Markdown export did not commit its sidecar asset directory consistently.");
 
-            DocumentExporterSafety.ExportAtomicallyAsync(new MarkdownExporter(), project, target).GetAwaiter().GetResult();
+            new AtomicDocumentExportPublisher().PublishAsync(new MarkdownExporter(), project, target).GetAwaiter().GetResult();
             var currentDirectory = Directory.EnumerateDirectories(root, "export_assets.*").Single();
             Assert(!string.Equals(referencedDirectory, currentDirectory, StringComparison.OrdinalIgnoreCase)
                    && !Directory.Exists(referencedDirectory),
@@ -1646,7 +1649,7 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
             var target = Path.Combine(root, "export.txt");
             File.WriteAllText(target, "previous generation");
             AssertThrows<InvalidDataException>(
-                () => DocumentExporterSafety.ExportAtomicallyAsync(
+                () => new AtomicDocumentExportPublisher().PublishAsync(
                     new MalformedArtifactExporter(), DocumentProject.CreateNew(), target).GetAwaiter().GetResult(),
                 "A file declared as an auxiliary directory was accepted.");
             Assert(File.ReadAllText(target) == "previous generation",
@@ -2098,6 +2101,7 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
 
     sealed class TestAppPaths(string root) : IAppPaths
     {
+        public string ApplicationDataDirectory => root;
         public string LogsDirectory => Path.Combine(root, "logs");
         public string CacheDirectory => Path.Combine(root, "cache");
         public string PluginsDirectory => Path.Combine(root, "plugins");

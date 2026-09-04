@@ -46,18 +46,8 @@ public sealed class UiThemeService
     private PluginThemeCatalog? _pluginThemes;
     private Dictionary<string, Dictionary<string, Dictionary<string, string>>> _pluginOverrides = new(StringComparer.Ordinal);
 
-    public UiThemeService()
-        : this(GetApplicationResources())
-    {
-    }
-
-    internal UiThemeService(IResourceDictionary resources)
-        : this(
-            resources,
-            Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "MERD",
-                "ui-settings.json"))
+    public UiThemeService(string settingsPath)
+        : this(GetApplicationResources(), settingsPath)
     {
     }
 

@@ -13,7 +13,7 @@ internal sealed class PageTabController : IDisposable
     private readonly WorkspaceNavigator _navigator;
     private readonly PageTabWorkspace _view;
     private readonly IErrorHandler _errors;
-    private readonly WorkspacePageTabsStore _tabStore = new();
+    private readonly WorkspacePageTabsStore _tabStore;
     private readonly List<PageTabItem> _tabs = [];
     private Guid? _documentId;
     private bool _disposed;
@@ -22,12 +22,14 @@ internal sealed class PageTabController : IDisposable
         DocumentSession session,
         WorkspaceNavigator navigator,
         PageTabWorkspace view,
-        IErrorHandler errors)
+        IErrorHandler errors,
+        WorkspacePageTabsStore tabStore)
     {
         _session = session;
         _navigator = navigator;
         _view = view;
         _errors = errors;
+        _tabStore = tabStore ?? throw new ArgumentNullException(nameof(tabStore));
         _documentId = session.Snapshot.DocumentId;
         _navigator.NavigationChanged += OnNavigationChanged;
         _navigator.PageOpenRequested += OnPageOpenRequested;

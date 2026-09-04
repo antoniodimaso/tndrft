@@ -1,6 +1,7 @@
 using MERD.Application.Abstractions;
 using MERD.Application.Services;
 using MERD.Avalonia.Editor;
+using MERD.Avalonia.Docking;
 using MERD.Avalonia.Services;
 using MERD.Avalonia.Views;
 using MERD.Extensibility.Contracts;
@@ -25,14 +26,14 @@ public static class DesktopComposition
     public static async Task<MainWindow> CreateMainWindowAsync(ProductIdentity identity)
     {
         var windows = new DesktopWindowContext();
-        var paths = new AppPaths();
+        var paths = new AppPaths(identity.StorageNamespace);
         ArgumentNullException.ThrowIfNull(identity);
         var dialogs = new AvaloniaDialogService(windows, identity);
         var dispatcher = new AvaloniaApplicationDispatcher();
         var clock = new SystemClock();
         var diagnosticLog = new FileDiagnosticLog(paths, DiagnosticLogPaths.ApplicationVersion, clock);
         var errors = new ApplicationErrorHandler(dialogs, diagnosticLog);
-        var theme = new UiThemeService();
+        var theme = new UiThemeService(paths.UiSettingsPath);
         await theme.ApplyStoredThemeAsync().ConfigureAwait(true);
 
         var plugins = new PluginRegistry();
@@ -147,7 +148,9 @@ public static class DesktopComposition
             recovery,
             toolPanels,
             pluginComposition.Runtime,
-            documentOperations);
+            documentOperations,
+            new WorkspaceLayoutStore(paths.WorkspaceLayoutPath),
+            new WorkspacePageTabsStore(paths.WorkspacePageTabsPath));
         var window = new MainWindow(dependencies);
         windows.Attach(window);
         return window;
