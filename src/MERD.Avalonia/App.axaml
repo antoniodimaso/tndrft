@@ -10,6 +10,17 @@
       </ResourceDictionary.MergedDictionaries>
     <FontFamily x:Key="UiFontFamily">Inter, Segoe UI, Arial</FontFamily>
     <CornerRadius x:Key="ControlCornerRadius">4</CornerRadius>
+    <x:Double x:Key="PluginBodyFontSize">13</x:Double>
+    <x:Double x:Key="PluginSectionTitleFontSize">17</x:Double>
+    <x:Double x:Key="PluginCompactControlHeight">22</x:Double>
+    <x:Double x:Key="PluginCompactIconSize">18</x:Double>
+    <x:Double x:Key="PluginCompactSpacing">4</x:Double>
+    <x:Double x:Key="PluginStandardSpacing">6</x:Double>
+    <x:Double x:Key="PluginSectionSpacing">8</x:Double>
+    <x:Double x:Key="PluginListIndent">20</x:Double>
+    <Thickness x:Key="PluginCompactPadding">3,0</Thickness>
+    <Thickness x:Key="PluginContentPadding">8</Thickness>
+    <Thickness x:Key="PluginDetailPadding">12,10</Thickness>
 
     <Color x:Key="SystemAccentColor">#315F8F</Color>
     <Color x:Key="SystemAccentColorLight1">#315F8F</Color>

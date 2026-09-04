@@ -1,5 +1,6 @@
 using Avalonia.Media;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Layout;
 using MERD.Avalonia.Services;
 using MERD.Plugin.UI.Contracts;
@@ -9,6 +10,58 @@ namespace MERD.ArchitectureChecks;
 
 public sealed class ThemeResourceTests
 {
+    [Fact]
+    public void PluginSemanticResourcesAreCompleteTypedAndDynamic()
+    {
+        var application = CreateApplication();
+        var control = new TextBlock();
+        var host = new Border { Child = control };
+        host.Resources[PluginSemanticResources.BodyFontSize.Name] = 13d;
+
+        SemanticTheme.BindRequired(
+            control,
+            TextBlock.FontSizeProperty,
+            PluginSemanticResources.BodyFontSize);
+
+        Assert.Equal(13d, control.FontSize);
+        host.Resources[PluginSemanticResources.BodyFontSize.Name] = 15d;
+        Assert.Equal(15d, control.FontSize);
+
+        Assert.IsType<double>(application.Resources[PluginSemanticResources.SectionTitleFontSize.Name]);
+        Assert.IsType<double>(application.Resources[PluginSemanticResources.CompactControlHeight.Name]);
+        Assert.IsType<double>(application.Resources[PluginSemanticResources.CompactIconSize.Name]);
+        Assert.IsType<double>(application.Resources[PluginSemanticResources.CompactSpacing.Name]);
+        Assert.IsType<double>(application.Resources[PluginSemanticResources.StandardSpacing.Name]);
+        Assert.IsType<double>(application.Resources[PluginSemanticResources.SectionSpacing.Name]);
+        Assert.IsType<double>(application.Resources[PluginSemanticResources.ListIndent.Name]);
+        Assert.IsType<Thickness>(application.Resources[PluginSemanticResources.CompactPadding.Name]);
+        Assert.IsType<Thickness>(application.Resources[PluginSemanticResources.ContentPadding.Name]);
+        Assert.IsType<Thickness>(application.Resources[PluginSemanticResources.DetailPadding.Name]);
+        Assert.IsType<CornerRadius>(application.Resources[PluginSemanticResources.ControlCornerRadius.Name]);
+    }
+
+    [Fact]
+    public void PluginSemanticResourcesRejectMissingAndWrongTypesBeforeBinding()
+    {
+        _ = CreateApplication();
+        var control = new TextBlock();
+        var key = PluginSemanticResources.BodyFontSize.Name;
+        Assert.Throws<UiThemeContractException>(() => SemanticTheme.BindRequired(
+            control, TextBlock.FontSizeProperty, PluginSemanticResources.BodyFontSize));
+
+        control.Resources[key] = "invalid";
+        Assert.Throws<UiThemeContractException>((Action)(() =>
+            _ = SemanticTheme.Require(control, PluginSemanticResources.BodyFontSize)));
+    }
+
+    [Fact]
+    public void SharedPluginPanelPrimitivesUseThePublicResourceContract()
+    {
+        Assert.Throws<UiThemeContractException>(() => new PanelSearchHeader("Dictionary", "Search dictionary"));
+        Assert.Throws<UiThemeContractException>(() => new PanelEmptyState());
+        Assert.Throws<UiThemeContractException>(() => new PanelLinkButton("Open"));
+    }
+
     [Fact]
     public void HostThemeCatalogContainsOnlyHostOwnedSemanticColors()
     {

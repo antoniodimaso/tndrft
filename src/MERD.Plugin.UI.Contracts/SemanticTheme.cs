@@ -6,8 +6,61 @@ namespace MERD.Plugin.UI.Contracts;
 
 public sealed class UiThemeContractException(string message) : InvalidOperationException(message);
 
+public readonly record struct SemanticResourceKey<T>
+{
+    public SemanticResourceKey(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        Name = name;
+    }
+
+    public string Name { get; }
+}
+
+public static class PluginSemanticResources
+{
+    public static SemanticResourceKey<double> BodyFontSize { get; } = new("PluginBodyFontSize");
+    public static SemanticResourceKey<double> SectionTitleFontSize { get; } = new("PluginSectionTitleFontSize");
+    public static SemanticResourceKey<double> CompactControlHeight { get; } = new("PluginCompactControlHeight");
+    public static SemanticResourceKey<double> CompactIconSize { get; } = new("PluginCompactIconSize");
+    public static SemanticResourceKey<double> CompactSpacing { get; } = new("PluginCompactSpacing");
+    public static SemanticResourceKey<double> StandardSpacing { get; } = new("PluginStandardSpacing");
+    public static SemanticResourceKey<double> SectionSpacing { get; } = new("PluginSectionSpacing");
+    public static SemanticResourceKey<double> ListIndent { get; } = new("PluginListIndent");
+    public static SemanticResourceKey<Thickness> CompactPadding { get; } = new("PluginCompactPadding");
+    public static SemanticResourceKey<Thickness> ContentPadding { get; } = new("PluginContentPadding");
+    public static SemanticResourceKey<Thickness> DetailPadding { get; } = new("PluginDetailPadding");
+    public static SemanticResourceKey<CornerRadius> ControlCornerRadius { get; } = new("ControlCornerRadius");
+}
+
 public static class SemanticTheme
 {
+    public static void BindRequired<T>(
+        Control control,
+        StyledProperty<T> property,
+        SemanticResourceKey<T> resourceKey)
+    {
+        ArgumentNullException.ThrowIfNull(control);
+        ArgumentNullException.ThrowIfNull(property);
+        _ = Require(control, resourceKey);
+        control.Bind(property, control.GetResourceObservable(resourceKey.Name));
+    }
+
+    public static T Require<T>(Control control, SemanticResourceKey<T> resourceKey)
+    {
+        ArgumentNullException.ThrowIfNull(control);
+        var resource = control.FindResource(resourceKey.Name);
+        if (resource is null
+            && Application.Current?.TryGetResource(resourceKey.Name, null, out var applicationResource) == true)
+        {
+            resource = applicationResource;
+        }
+        return resource is T value
+            ? value
+            : throw new UiThemeContractException(
+                $"Required semantic resource '{resourceKey.Name}' is missing or has the wrong type; expected '{typeof(T).Name}'.");
+    }
+
     public static void BindBrush(
         Control control,
         StyledProperty<IBrush?> property,

@@ -19,6 +19,12 @@ one logical pixel and supports horizontal or vertical, full or inset placement. 
 panel-local divider and control-outline colors; borders between adjacent workspace panels remain exclusively
 host-owned and cannot be overridden by a plug-in.
 
+`MERD.Plugin.UI.Contracts` 1.1 adds typed semantic resources for native panels. Use
+`PluginSemanticResources` with `SemanticTheme.BindRequired` for replaceable typography, spacing, padding,
+dimensions, and corner radii. Missing resources and resources of the wrong type fail immediately with
+`UiThemeContractException`. `PanelSearchHeader`, `PanelEmptyState`, and `PanelLinkButton` provide the shared
+search, empty-state, and link-button primitives used by native panels.
+
 Legacy appearance aliases were removed. Upgrading UI settings from schema 1 or 2 resets the complete
 appearance to Modern and writes schema 3 atomically. Documents and workspace layouts are not affected.
 
