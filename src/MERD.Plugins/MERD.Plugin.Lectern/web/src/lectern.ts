@@ -15,6 +15,7 @@ import {
   PDFLinkService,
   PDFViewer,
 } from 'pdfjs-dist/legacy/web/pdf_viewer.mjs'
+import { combineOperationAndCleanupFailure, LoadGeneration, runDocumentCleanup } from './document-cleanup'
 import 'pdfjs-dist/legacy/web/pdf_viewer.css'
 import './lectern.css'
 
@@ -131,7 +132,7 @@ let currentLoadId = ''
 let currentFileName = ''
 let restoring = false
 let stateTimer: number | undefined
-let loadGeneration = 0
+const loadGeneration = new LoadGeneration()
 let pendingGeneration = 0
 
 function errorMessage(error: unknown): string {
@@ -145,7 +146,8 @@ function post(message: HostMessage): boolean {
   try {
     window.invokeCSharpAction(JSON.stringify(message))
     return true
-  } catch {
+  } catch (error) {
+    console.error('Lectern could not send a message to the native host.', error)
     return false
   }
 }
@@ -296,21 +298,11 @@ async function destroyDocument(): Promise<void> {
   pendingLength = 0
   updateToolbar()
 
-  try {
-    pdfViewer.setDocument(null)
-  } catch {
-    pdfViewer.cleanup()
-    viewerElement.replaceChildren()
-  }
-  linkService.setDocument(null)
-
-  if (task) {
-    try {
-      await task.destroy()
-    } catch {
-
-    }
-  }
+  await runDocumentCleanup([
+    () => pdfViewer.setDocument(null),
+    () => linkService.setDocument(null),
+    ...(task ? [() => task.destroy()] : []),
+  ])
 }
 
 function waitForEvent(name: string, timeoutMilliseconds: number): Promise<void> {
@@ -356,13 +348,15 @@ async function openPendingDocument(generation: number): Promise<void> {
   }
 
   await destroyDocument()
-  currentLoadId = options.loadId
-  currentFileName = options.fileName
-  showOnly(loadingState)
-  loadingDetail.textContent = options.fileName
-  post({ type: 'loading', loadId: currentLoadId, fileName: currentFileName })
+  if (!loadGeneration.runIfCurrent(generation, () => {
+    currentLoadId = options.loadId
+    currentFileName = options.fileName
+    showOnly(loadingState)
+    loadingDetail.textContent = options.fileName
+    post({ type: 'loading', loadId: currentLoadId, fileName: currentFileName })
+  })) return
 
-  loadingTask = getDocument({
+  const task = getDocument({
     data: bytes,
     cMapUrl: assetUrl('cmaps/'),
     iccUrl: assetUrl('iccs/'),
@@ -377,17 +371,31 @@ async function openPendingDocument(generation: number): Promise<void> {
     isImageDecoderSupported: false,
     ownerDocument: document,
   })
-  const task = loadingTask
+  loadingTask = task
   task.onProgress = (progress: OnProgressParameters) => {
-    if (progress.total > 0) {
+    if (loadGeneration.isCurrent(generation) && loadingTask === task && progress.total > 0) {
       const percent = Math.max(0, Math.min(100, Math.round(progress.loaded / progress.total * 100)))
       loadingDetail.textContent = `${options.fileName} — ${percent}%`
     }
   }
 
-  documentProxy = await task.promise
-  if (generation !== loadGeneration) {
-    await task.destroy()
+  let loadedDocument: PDFDocumentProxy
+  try {
+    loadedDocument = await task.promise
+  } catch (error) {
+    if (!loadGeneration.isCurrent(generation)) {
+      if (loadingTask === task) loadingTask = null
+      try {
+        await runDocumentCleanup([() => task.destroy()])
+      } catch (cleanupError) {
+        throw combineOperationAndCleanupFailure(error, cleanupError)
+      }
+    }
+    throw error
+  }
+  if (!loadGeneration.isCurrent(generation)) {
+    if (loadingTask === task) loadingTask = null
+    await runDocumentCleanup([() => task.destroy()])
     return
   }
   if (loadingTask !== task) {
@@ -395,12 +403,16 @@ async function openPendingDocument(generation: number): Promise<void> {
     throw new Error('The PDF load was superseded by a newer request.')
   }
   loadingTask = null
+  documentProxy = loadedDocument
 
   linkService.setDocument(documentProxy, null)
   const pagesInitialized = waitForEvent('pagesinit', 20_000)
   pdfViewer.setDocument(documentProxy)
   await pagesInitialized
-  if (generation !== loadGeneration) return
+  if (!loadGeneration.isCurrent(generation)) {
+    if (documentProxy === loadedDocument) await destroyDocument()
+    return
+  }
 
   showOnly(null)
   await restorePosition(options)
@@ -471,8 +483,7 @@ new ResizeObserver(() => {
 
 window.lecternHost = {
   beginLoad(options): void {
-    loadGeneration += 1
-    pendingGeneration = loadGeneration
+    pendingGeneration = loadGeneration.advance()
     pendingChunks = []
     pendingLength = 0
     pendingOptions = {
@@ -499,18 +510,27 @@ window.lecternHost = {
     try {
       await openPendingDocument(generation)
     } catch (error) {
-      if (generation !== loadGeneration) return
-      await destroyDocument()
+      if (!loadGeneration.isCurrent(generation)) throw error
+      let reportedError = error
+      try {
+        await destroyDocument()
+      } catch (cleanupError) {
+        reportedError = combineOperationAndCleanupFailure(error, cleanupError)
+      }
       currentLoadId = loadId
-      showError(error, loadId)
+      showError(reportedError, loadId)
     }
   },
 
   async clear(): Promise<void> {
-    loadGeneration += 1
-    pendingGeneration = loadGeneration
-    await destroyDocument()
-    showOnly(emptyState)
+    pendingGeneration = loadGeneration.advance()
+    try {
+      await destroyDocument()
+      showOnly(emptyState)
+    } catch (error) {
+      showError(error, currentLoadId)
+      throw error
+    }
   },
 
   setZoom(zoomPercent): void {

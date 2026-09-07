@@ -265,9 +265,11 @@ internal sealed class LecternPanel :
             _bundleDirectory = directory;
             NavigateViewerIfReady();
         }
-        catch
+        catch (Exception operationFailure) when (!IsFatal(operationFailure))
         {
-            DeleteDirectoryArtifact(directory);
+            TemporaryArtifactCleanup.RunAfterSetupFailure(
+                operationFailure,
+                () => DeleteDirectoryArtifact(directory));
             throw;
         }
     }
@@ -601,15 +603,11 @@ internal sealed class LecternPanel :
 
     private static void DeleteDirectoryArtifact(string path)
     {
-        try
-        {
-            if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
-        }
-        catch
-        {
-            // Temporary viewer files are best-effort cleanup only.
-        }
+        if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
     }
+
+    private static bool IsFatal(Exception exception)
+        => exception is OutOfMemoryException or StackOverflowException or AccessViolationException;
 
     public void Dispose()
     {
@@ -623,7 +621,12 @@ internal sealed class LecternPanel :
         _context.Documents.Changed -= OnDocumentChanged;
         _viewerReady.TrySetCanceled();
         _loadGate.Dispose();
-        if (_bundleDirectory is not null) DeleteDirectoryArtifact(_bundleDirectory);
+        if (_bundleDirectory is not null)
+        {
+            TemporaryArtifactCleanup.RunDuringDispose(
+                () => DeleteDirectoryArtifact(_bundleDirectory),
+                exception => _context.Logger.LogError(exception, "clean temporary Lectern viewer assets"));
+        }
     }
 
     private static TaskCompletionSource<bool> CreateViewerReadySource()

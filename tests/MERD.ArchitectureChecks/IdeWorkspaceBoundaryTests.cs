@@ -35,6 +35,8 @@ public sealed class IdeWorkspaceBoundaryTests
         var root = FindRepositoryRoot();
         var mainWindow = File.ReadAllText(Path.Combine(
             root, "src", "MERD.Avalonia", "Views", "MainWindow.axaml"));
+        var mainWindowCode = File.ReadAllText(Path.Combine(
+            root, "src", "MERD.Avalonia", "Views", "MainWindow.axaml.cs"));
         var host = File.ReadAllText(Path.Combine(
             root, "src", "MERD.Avalonia", "Docking", "DockWorkspaceHost.axaml.cs"));
         var hostView = File.ReadAllText(Path.Combine(
@@ -42,7 +44,9 @@ public sealed class IdeWorkspaceBoundaryTests
         var themeResources = File.ReadAllText(Path.Combine(
             root, "src", "MERD.Avalonia", "App.axaml"));
 
-        Assert.Contains("DockWorkspaceHost", mainWindow, StringComparison.Ordinal);
+        Assert.Contains("x:Name=\"WorkspaceHostSlot\"", mainWindow, StringComparison.Ordinal);
+        Assert.Contains("new DockWorkspaceHost(dependencies.WorkspaceLayoutStore)", mainWindowCode, StringComparison.Ordinal);
+        Assert.Contains("WorkspaceHostSlot.Content = _workspaceHost", mainWindowCode, StringComparison.Ordinal);
         Assert.DoesNotContain("ToolPanelHost", mainWindow, StringComparison.Ordinal);
         Assert.DoesNotContain("WorkspaceGrid", mainWindow, StringComparison.Ordinal);
         Assert.Contains("IsDockingEnabled=\"True\"", hostView, StringComparison.Ordinal);

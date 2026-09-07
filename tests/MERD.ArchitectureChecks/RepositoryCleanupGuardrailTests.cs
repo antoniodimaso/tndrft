@@ -280,5 +280,8 @@ public sealed partial class ArchitectureComplianceTests
         foreach (var value in properties)
             Xunit.Assert.StartsWith("4.0", value, StringComparison.Ordinal);
         Xunit.Assert.False(File.Exists(Path.Combine(root, "docs", "PLUGIN_SDK_2_1.md")));
+        var security = File.ReadAllText(Path.Combine(root, "docs", "PLUGIN_SECURITY.md"));
+        Xunit.Assert.Contains("requires SDK major version 4", security, StringComparison.Ordinal);
+        Xunit.Assert.DoesNotContain("requires SDK major version 3", security, StringComparison.Ordinal);
     }
 }

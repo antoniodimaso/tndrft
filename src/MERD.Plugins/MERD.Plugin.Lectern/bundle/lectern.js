@@ -113686,6 +113686,44 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
     XfaLayerBuilder
   };
 
+  // src/document-cleanup.ts
+  var LoadGeneration = class {
+    constructor() {
+      __publicField(this, "current", 0);
+    }
+    advance() {
+      this.current += 1;
+      return this.current;
+    }
+    isCurrent(generation) {
+      return generation === this.current;
+    }
+    runIfCurrent(generation, operation) {
+      if (!this.isCurrent(generation)) return false;
+      operation();
+      return true;
+    }
+  };
+  async function runDocumentCleanup(operations) {
+    const failures = [];
+    for (const operation of operations) {
+      try {
+        await operation();
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+    if (failures.length !== 0) {
+      throw new AggregateError(failures, "Lectern could not completely release the previous PDF document.");
+    }
+  }
+  function combineOperationAndCleanupFailure(operation, cleanup) {
+    return new AggregateError(
+      [operation, cleanup],
+      "Lectern failed to open the PDF and could not completely release its intermediate state."
+    );
+  }
+
   // src/lectern.ts
   globalThis.pdfjsWorker = { WorkerMessageHandler };
   var container = document.querySelector("#viewerContainer");
@@ -113736,7 +113774,7 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
   var currentFileName = "";
   var restoring = false;
   var stateTimer;
-  var loadGeneration = 0;
+  var loadGeneration = new LoadGeneration();
   var pendingGeneration = 0;
   function errorMessage(error) {
     if (error instanceof Error) return error.message;
@@ -113748,7 +113786,8 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
     try {
       window.invokeCSharpAction(JSON.stringify(message));
       return true;
-    } catch {
+    } catch (error) {
+      console.error("Lectern could not send a message to the native host.", error);
       return false;
     }
   }
@@ -113882,19 +113921,11 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
     pendingChunks = [];
     pendingLength = 0;
     updateToolbar();
-    try {
-      pdfViewer.setDocument(null);
-    } catch {
-      pdfViewer.cleanup();
-      viewerElement.replaceChildren();
-    }
-    linkService.setDocument(null);
-    if (task) {
-      try {
-        await task.destroy();
-      } catch {
-      }
-    }
+    await runDocumentCleanup([
+      () => pdfViewer.setDocument(null),
+      () => linkService.setDocument(null),
+      ...task ? [() => task.destroy()] : []
+    ]);
   }
   function waitForEvent(name, timeoutMilliseconds) {
     return new Promise((resolve, reject) => {
@@ -113936,12 +113967,14 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
       throw new Error("The selected PDF is empty.");
     }
     await destroyDocument();
-    currentLoadId = options.loadId;
-    currentFileName = options.fileName;
-    showOnly(loadingState);
-    loadingDetail.textContent = options.fileName;
-    post({ type: "loading", loadId: currentLoadId, fileName: currentFileName });
-    loadingTask = getDocument({
+    if (!loadGeneration.runIfCurrent(generation, () => {
+      currentLoadId = options.loadId;
+      currentFileName = options.fileName;
+      showOnly(loadingState);
+      loadingDetail.textContent = options.fileName;
+      post({ type: "loading", loadId: currentLoadId, fileName: currentFileName });
+    })) return;
+    const task = getDocument({
       data: bytes,
       cMapUrl: assetUrl("cmaps/"),
       iccUrl: assetUrl("iccs/"),
@@ -113956,16 +113989,30 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
       isImageDecoderSupported: false,
       ownerDocument: document
     });
-    const task = loadingTask;
+    loadingTask = task;
     task.onProgress = (progress) => {
-      if (progress.total > 0) {
+      if (loadGeneration.isCurrent(generation) && loadingTask === task && progress.total > 0) {
         const percent = Math.max(0, Math.min(100, Math.round(progress.loaded / progress.total * 100)));
         loadingDetail.textContent = `${options.fileName} \u2014 ${percent}%`;
       }
     };
-    documentProxy = await task.promise;
-    if (generation !== loadGeneration) {
-      await task.destroy();
+    let loadedDocument;
+    try {
+      loadedDocument = await task.promise;
+    } catch (error) {
+      if (!loadGeneration.isCurrent(generation)) {
+        if (loadingTask === task) loadingTask = null;
+        try {
+          await runDocumentCleanup([() => task.destroy()]);
+        } catch (cleanupError) {
+          throw combineOperationAndCleanupFailure(error, cleanupError);
+        }
+      }
+      throw error;
+    }
+    if (!loadGeneration.isCurrent(generation)) {
+      if (loadingTask === task) loadingTask = null;
+      await runDocumentCleanup([() => task.destroy()]);
       return;
     }
     if (loadingTask !== task) {
@@ -113973,11 +114020,15 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
       throw new Error("The PDF load was superseded by a newer request.");
     }
     loadingTask = null;
+    documentProxy = loadedDocument;
     linkService.setDocument(documentProxy, null);
     const pagesInitialized = waitForEvent("pagesinit", 2e4);
     pdfViewer.setDocument(documentProxy);
     await pagesInitialized;
-    if (generation !== loadGeneration) return;
+    if (!loadGeneration.isCurrent(generation)) {
+      if (documentProxy === loadedDocument) await destroyDocument();
+      return;
+    }
     showOnly(null);
     await restorePosition(options);
     updateToolbar();
@@ -114043,8 +114094,7 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
   window.lecternHost = {
     beginLoad(options) {
       var _a3;
-      loadGeneration += 1;
-      pendingGeneration = loadGeneration;
+      pendingGeneration = loadGeneration.advance();
       pendingChunks = [];
       pendingLength = 0;
       pendingOptions = {
@@ -114069,17 +114119,26 @@ fn fs_main(in : VertexOutput) -> @location(0) vec4<f32> {
       try {
         await openPendingDocument(generation);
       } catch (error) {
-        if (generation !== loadGeneration) return;
-        await destroyDocument();
+        if (!loadGeneration.isCurrent(generation)) throw error;
+        let reportedError = error;
+        try {
+          await destroyDocument();
+        } catch (cleanupError) {
+          reportedError = combineOperationAndCleanupFailure(error, cleanupError);
+        }
         currentLoadId = loadId;
-        showError(error, loadId);
+        showError(reportedError, loadId);
       }
     },
     async clear() {
-      loadGeneration += 1;
-      pendingGeneration = loadGeneration;
-      await destroyDocument();
-      showOnly(emptyState);
+      pendingGeneration = loadGeneration.advance();
+      try {
+        await destroyDocument();
+        showOnly(emptyState);
+      } catch (error) {
+        showError(error, currentLoadId);
+        throw error;
+      }
     },
     setZoom(zoomPercent) {
       if (!documentProxy || !Number.isFinite(zoomPercent)) return;

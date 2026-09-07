@@ -49,8 +49,9 @@ public static class SemanticTheme
     {
         ArgumentNullException.ThrowIfNull(control);
         ArgumentNullException.ThrowIfNull(property);
-        _ = Require(control, resourceKey);
+        var initialValue = Require(control, resourceKey);
         control.Bind(property, control.GetResourceObservable(resourceKey.Name));
+        control.SetCurrentValue(property, initialValue);
     }
 
     public static T Require<T>(Control control, SemanticResourceKey<T> resourceKey)

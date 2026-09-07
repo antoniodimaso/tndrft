@@ -37,6 +37,22 @@ public sealed class LecternWebBoundaryTests
     }
 
     [Fact]
+    public void LecternCleanupIsExplicitTestedAndDoesNotSwallowFailures()
+    {
+        var root = FindRepositoryRoot();
+        var webRoot = Path.Combine(root, "src", "MERD.Plugins", "MERD.Plugin.Lectern", "web");
+        var lectern = File.ReadAllText(Path.Combine(webRoot, "src", "lectern.ts"));
+        var cleanup = File.ReadAllText(Path.Combine(webRoot, "src", "document-cleanup.ts"));
+        var package = File.ReadAllText(Path.Combine(webRoot, "package.json"));
+
+        Assert.Contains("runDocumentCleanup", lectern, StringComparison.Ordinal);
+        Assert.Contains("combineOperationAndCleanupFailure", lectern, StringComparison.Ordinal);
+        Assert.Contains("AggregateError", cleanup, StringComparison.Ordinal);
+        Assert.DoesNotContain("catch {", lectern, StringComparison.Ordinal);
+        Assert.Contains("document-cleanup.test.ts", package, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void NativePluginWebBuildDiscoveryIsGeneric()
     {
         var root = FindRepositoryRoot();

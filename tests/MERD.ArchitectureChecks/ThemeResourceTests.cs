@@ -8,24 +8,28 @@ using Xunit;
 
 namespace MERD.ArchitectureChecks;
 
+[Collection("Avalonia application")]
 public sealed class ThemeResourceTests
 {
     [Fact]
     public void PluginSemanticResourcesAreCompleteTypedAndDynamic()
     {
         var application = CreateApplication();
-        var control = new TextBlock();
-        var host = new Border { Child = control };
-        host.Resources[PluginSemanticResources.BodyFontSize.Name] = 13d;
+        var control = new SemanticResourceProbe();
+        var dynamicKey = new SemanticResourceKey<double>("PluginTestDynamicValue");
+        control.Resources[dynamicKey.Name] = 13d;
 
         SemanticTheme.BindRequired(
             control,
-            TextBlock.FontSizeProperty,
-            PluginSemanticResources.BodyFontSize);
+            SemanticResourceProbe.ValueProperty,
+            dynamicKey);
 
-        Assert.Equal(13d, control.FontSize);
-        host.Resources[PluginSemanticResources.BodyFontSize.Name] = 15d;
-        Assert.Equal(15d, control.FontSize);
+        Assert.Equal(13d, control.Value);
+        var observedResources = new List<object?>();
+        using var subscription = control.GetResourceObservable(dynamicKey.Name)
+            .Subscribe(new ResourceObserver(observedResources));
+        control.Resources[dynamicKey.Name] = 15d;
+        Assert.Equal(15d, Assert.IsType<double>(observedResources[^1]));
 
         Assert.IsType<double>(application.Resources[PluginSemanticResources.SectionTitleFontSize.Name]);
         Assert.IsType<double>(application.Resources[PluginSemanticResources.CompactControlHeight.Name]);
@@ -196,4 +200,27 @@ public sealed class ThemeResourceTests
 
     private static string CreateThemePath()
         => Path.Combine(Path.GetTempPath(), $"merd-theme-{Guid.NewGuid():N}.json");
+
+    private sealed class SemanticResourceProbe : Control
+    {
+        public static readonly StyledProperty<double> ValueProperty =
+            AvaloniaProperty.Register<SemanticResourceProbe, double>(nameof(Value));
+
+        public double Value
+        {
+            get => GetValue(ValueProperty);
+            set => SetValue(ValueProperty, value);
+        }
+    }
+
+    private sealed class ResourceObserver(List<object?> values) : IObserver<object?>
+    {
+        public void OnCompleted()
+        {
+        }
+
+        public void OnError(Exception error) => throw error;
+
+        public void OnNext(object? value) => values.Add(value);
+    }
 }

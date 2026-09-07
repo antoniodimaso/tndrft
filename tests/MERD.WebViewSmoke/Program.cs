@@ -474,7 +474,17 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
 
         var before = _toolContent!.Bounds.Width;
         var start = splitter.PointToScreen(new Point(1, splitter.Bounds.Height / 2));
-        NativeMouse.SetCursorPos(start.X, start.Y);
+        if (TopLevel.GetTopLevel(splitter) is Window owner
+            && owner.TryGetPlatformHandle() is { } platformHandle)
+        {
+            NativeMouse.SetForegroundWindow(platformHandle.Handle);
+            await Task.Delay(100).ConfigureAwait(true);
+        }
+        if (!NativeMouse.SetCursorPos(start.X, start.Y))
+        {
+            Finish("The pointer could not be positioned over the panel adjacency boundary.");
+            return false;
+        }
         await Task.Delay(100).ConfigureAwait(true);
         NativeMouse.mouse_event(NativeMouse.LeftDown, 0, 0, 0, UIntPtr.Zero);
         try

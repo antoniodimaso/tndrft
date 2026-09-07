@@ -9,6 +9,7 @@ using Xunit;
 
 namespace MERD.ArchitectureChecks;
 
+[Collection("Avalonia application")]
 public sealed class PluginThemePersistenceTests
 {
     [Fact]
