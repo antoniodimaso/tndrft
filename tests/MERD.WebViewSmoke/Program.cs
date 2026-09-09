@@ -104,6 +104,8 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         Resources["WorkspaceDockTargetZIndex"] = 10;
         Resources["DockActionButtonPadding"] = new Thickness(3);
         Resources["DockActionButtonCornerRadius"] = new CornerRadius(2);
+        Resources[PluginSemanticResources.BodyFontSize.Name] = 13d;
+        Resources[PluginSemanticResources.PanelMargin.Name] = new Thickness(10);
         Resources["WorkspaceDockIndicatorThickness"] = 3d;
         Resources["DockToolChromeHeaderMargin"] = new Thickness(6, 0);
         Resources["DockToolChromeTitleMargin"] = new Thickness(0, 2, 6, 2);
@@ -120,6 +122,21 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         }
 
         _desktop = desktop;
+        var detachedText = new TextBlock();
+        SemanticTheme.BindRequired(
+            detachedText,
+            TextBlock.FontSizeProperty,
+            PluginSemanticResources.BodyFontSize);
+        var detachedPanel = new Border();
+        SemanticTheme.BindRequired(
+            detachedPanel,
+            Border.MarginProperty,
+            PluginSemanticResources.PanelMargin);
+        if (detachedText.FontSize != 13 || detachedPanel.Margin != new Thickness(10))
+        {
+            Finish("Detached plug-in controls could not resolve host semantic resources during panel creation.");
+            return;
+        }
         desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
         _webView = new NativeWebView();
         _editorLifecycle = new EditorWebViewLifecycle(new SmokeErrorHandler());

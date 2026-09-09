@@ -57,8 +57,8 @@ public static class SemanticTheme
     public static T Require<T>(Control control, SemanticResourceKey<T> resourceKey)
     {
         ArgumentNullException.ThrowIfNull(control);
-        var resource = control.FindResource(resourceKey.Name);
-        if (resource is null
+        object? resource;
+        if (!control.TryFindResource(resourceKey.Name, out resource)
             && Application.Current?.TryGetResource(resourceKey.Name, null, out var applicationResource) == true)
         {
             resource = applicationResource;

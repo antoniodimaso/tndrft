@@ -12,6 +12,8 @@ using MERD.Presentation.Abstractions;
 using MERD.Presentation.Services;
 using MERD.UI.Contracts;
 using MERD.Plugin.UI.Contracts;
+using Avalonia.Controls;
+using Avalonia.Markup.Xaml;
 
 namespace MERD.Avalonia.Composition;
 
@@ -34,9 +36,11 @@ internal static class PluginRuntimeCompositionFactory
         IFileDialogService files,
         Func<IEditorHost> editorHost)
     {
-        var assemblySharing = PluginAssemblySharingPolicy.CreateForContractAssemblies(
+        var assemblySharing = PluginAssemblySharingPolicy.CreateForSharedAssemblyClosure(
             typeof(IPluginContributionProvider).Assembly,
-            typeof(IPluginUiContributionProvider).Assembly);
+            typeof(IPluginUiContributionProvider).Assembly,
+            typeof(AvaloniaXamlLoader).Assembly,
+            typeof(NativeWebView).Assembly);
         var runtime = new PluginLoader(
             assemblySharing,
             Path.Combine(paths.CacheDirectory, "VerifiedPlugins"),

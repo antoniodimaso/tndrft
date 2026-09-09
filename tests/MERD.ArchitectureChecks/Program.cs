@@ -44,7 +44,7 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
         ["MathBlock", "ImageBlock", "DrawingBlock", "DefinitionBlock"];
     private static PluginPayload Payload(JsonObject value) => PluginPayload.FromJsonObject(value);
     private static PluginAssemblySharingPolicy ContractAssemblySharingPolicy()
-        => PluginAssemblySharingPolicy.CreateForContractAssemblies(
+        => PluginAssemblySharingPolicy.CreateForSharedAssemblyClosure(
             typeof(IPluginContributionProvider).Assembly,
             typeof(IPluginUiContributionProvider).Assembly);
     private static PluginLoader CreatePluginLoader(PluginLifecycleOptions? lifecycleOptions = null)

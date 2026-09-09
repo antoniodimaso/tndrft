@@ -10,24 +10,24 @@ public sealed class PluginAssemblySharingPolicy
     private PluginAssemblySharingPolicy(IReadOnlySet<string> sharedAssemblyNames)
         => _sharedAssemblyNames = sharedAssemblyNames;
 
-    public static PluginAssemblySharingPolicy CreateForContractAssemblies(params Assembly[] contractAssemblies)
+    public static PluginAssemblySharingPolicy CreateForSharedAssemblyClosure(params Assembly[] rootAssemblies)
     {
-        ArgumentNullException.ThrowIfNull(contractAssemblies);
-        if (contractAssemblies.Length == 0 || contractAssemblies.Any(assembly => assembly is null))
-            throw new ArgumentException("At least one contract assembly is required.", nameof(contractAssemblies));
+        ArgumentNullException.ThrowIfNull(rootAssemblies);
+        if (rootAssemblies.Length == 0 || rootAssemblies.Any(assembly => assembly is null))
+            throw new ArgumentException("At least one shared assembly root is required.", nameof(rootAssemblies));
 
         var names = new HashSet<string>(StringComparer.Ordinal);
-        var pending = new Queue<Assembly>(contractAssemblies.Distinct());
+        var pending = new Queue<Assembly>(rootAssemblies.Distinct());
         while (pending.TryDequeue(out var assembly))
         {
             var name = assembly.GetName().Name
-                ?? throw new InvalidOperationException("A contract assembly has no simple name.");
+                ?? throw new InvalidOperationException("A shared assembly root has no simple name.");
             if (!names.Add(name)) continue;
 
             foreach (var reference in assembly.GetReferencedAssemblies())
             {
                 var referencedName = reference.Name
-                    ?? throw new InvalidOperationException("A contract dependency has no simple name.");
+                    ?? throw new InvalidOperationException("A shared assembly dependency has no simple name.");
                 if (names.Contains(referencedName)) continue;
                 var loaded = AssemblyLoadContext.Default.Assemblies.FirstOrDefault(candidate =>
                     string.Equals(candidate.GetName().Name, referencedName, StringComparison.Ordinal))
