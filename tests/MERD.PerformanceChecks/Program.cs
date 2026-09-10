@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using MERD.Avalonia.Editor;
+using MERD.Avalonia.Docking;
 using MERD.Application.Results;
 using MERD.Application.Services;
 using MERD.Domain;
@@ -66,6 +67,7 @@ try
         .Select(index => CreateQuarantineEntry(quarantineContentIds[index % quarantineContentIds.Length]))
         .ToImmutableArray();
     var deepHyperlinkSnapshot = CreateDeepHyperlinkSnapshot(depth: 256);
+    var maximumToolbarGroupExtents = Enumerable.Repeat(48d, 1_024).ToArray();
 
     _ = DocumentSnapshot.Create(project);
     _ = DocumentIndex.Build(project);
@@ -98,6 +100,8 @@ try
                 .GetAwaiter().GetResult()),
         Measure("hyperlinks-deep-pages", 10, () =>
             _ = HyperlinkWorkflow.Pages(deepHyperlinkSnapshot)),
+        Measure("toolbar-pagination-1024", 1_000, () =>
+            _ = ToolbarPagePartitioner.Partition(maximumToolbarGroupExtents, 960)),
         Measure("editor-envelope", 10_000, () =>
         {
             _ = JsonSerializer.Serialize(envelope, JsonOptions());

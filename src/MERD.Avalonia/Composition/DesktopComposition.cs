@@ -150,6 +150,7 @@ public static class DesktopComposition
             pluginComposition.Runtime,
             documentOperations,
             new WorkspaceLayoutStore(paths.WorkspaceLayoutPath),
+            new ToolbarLayoutStore(paths.ToolbarLayoutPath, clock),
             new WorkspacePageTabsStore(paths.WorkspacePageTabsPath));
         var window = new MainWindow(dependencies);
         windows.Attach(window);

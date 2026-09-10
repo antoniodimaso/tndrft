@@ -72,6 +72,28 @@ public sealed class PanelHostingPolicyTests
         Assert.Equal(WorkspaceDockPlacement.Left, state.LastDockedPlacement);
     }
 
+    [Fact]
+    public void WorkspaceEdgeBandAllowsEveryEdgeButRejectsCenter()
+    {
+        var policy = new PanelHostingPolicy(
+            PanelHostingMode.Workspace,
+            WorkspaceDockPlacement.Top,
+            [
+                WorkspaceDockPlacement.Left,
+                WorkspaceDockPlacement.Right,
+                WorkspaceDockPlacement.Top,
+                WorkspaceDockPlacement.Bottom
+            ],
+            WorkspacePanelCapabilities.IsWorkspaceEdgeBand);
+
+        Assert.Equal(4, policy.AllowedPlacements.Length);
+        Assert.Throws<PanelHostingContractException>(() => new PanelHostingPolicy(
+            PanelHostingMode.Workspace,
+            WorkspaceDockPlacement.Top,
+            [WorkspaceDockPlacement.Top, WorkspaceDockPlacement.Center],
+            WorkspacePanelCapabilities.IsWorkspaceEdgeBand));
+    }
+
     private static PanelHostingPolicy WorkspacePolicy(WorkspacePanelCapabilities capabilities)
         => new(
             PanelHostingMode.Workspace,

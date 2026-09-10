@@ -20,7 +20,7 @@ public enum WorkspaceDockPlacement
 }
 
 /// <summary>
-/// Persistence boundary for schema 9. Definition and policy fields remain in
+/// Persistence boundary for schema 10. Definition and policy fields remain in
 /// the serialized shape for compatibility, but runtime behavior is always
 /// derived from the current <see cref="PanelRegistration"/>.
 /// </summary>
@@ -111,7 +111,7 @@ public sealed record WorkspaceLayoutState(
     ImmutableArray<WorkspacePanelLayoutRecord> Panels,
     string? ActivePanelId)
 {
-    public const int CurrentSchemaVersion = 9;
+    public const int CurrentSchemaVersion = 10;
 
     /// <summary>
     /// Removes empty structural nodes and duplicate panel references from a
@@ -389,25 +389,52 @@ public sealed record WorkspaceLayoutState(
                 == WorkspaceDockPlacement.Bottom)
             .Select(pair => pair.First)
             .ToList();
-        var children = top
+        var left = edgeNodes
+            .Zip(edgeBands)
+            .Where(pair => NormalizeEdgeBandPlacement(pair.Second.LastDockedPlacement)
+                == WorkspaceDockPlacement.Left)
+            .Select(pair => pair.First)
+            .ToList();
+        var right = edgeNodes
+            .Zip(edgeBands)
+            .Where(pair => NormalizeEdgeBandPlacement(pair.Second.LastDockedPlacement)
+                == WorkspaceDockPlacement.Right)
+            .Select(pair => pair.First)
+            .ToList();
+        var verticalChildren = top
             .Concat(contentRoot is null ? [] : [contentRoot])
             .Concat(bottom)
             .ToImmutableArray();
-        return children.Length switch
+        WorkspaceLayoutNode? verticalRoot = verticalChildren.Length switch
         {
             0 => null,
-            1 => children[0],
+            1 => verticalChildren[0],
+            _ => new WorkspaceSplitNode(
+                "merd.workspace.vertical-root",
+                WorkspaceDockOrientation.Vertical,
+                verticalChildren)
+        };
+        var horizontalChildren = left
+            .Concat(verticalRoot is null ? [] : [verticalRoot])
+            .Concat(right)
+            .ToImmutableArray();
+        return horizontalChildren.Length switch
+        {
+            0 => null,
+            1 => horizontalChildren[0],
             _ => new WorkspaceSplitNode(
                 "merd.workspace.root",
-                WorkspaceDockOrientation.Vertical,
-                children)
+                WorkspaceDockOrientation.Horizontal,
+                horizontalChildren)
         };
     }
 
     private static WorkspaceDockPlacement NormalizeEdgeBandPlacement(
         WorkspaceDockPlacement placement)
-        => placement is WorkspaceDockPlacement.Bottom
-            ? WorkspaceDockPlacement.Bottom
+        => placement is WorkspaceDockPlacement.Left
+            or WorkspaceDockPlacement.Right
+            or WorkspaceDockPlacement.Bottom
+            ? placement
             : WorkspaceDockPlacement.Top;
 
     private static bool ContainsPanel(WorkspaceLayoutNode node, string panelId)

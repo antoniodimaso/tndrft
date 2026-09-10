@@ -132,10 +132,11 @@ public sealed class WorkspaceLayoutTests
     public void LayoutNormalizationPromotesEdgeBandOutOfIllegalNestedGroups()
     {
         var toolbar = new WorkspacePanelLayoutRecord(
-            "test.ribbon",
-            "Ribbon",
+            "test.toolbar",
+            "Toolbar",
             WorkspaceDockPlacement.Top,
             true,
+            LastDockedPlacement: WorkspaceDockPlacement.Top,
             Capabilities: WorkspacePanelCapabilities.IsRequired
                 | WorkspacePanelCapabilities.IsWorkspaceEdgeBand);
         var editor = new WorkspacePanelLayoutRecord(
@@ -161,13 +162,46 @@ public sealed class WorkspaceLayoutTests
 
         var root = Assert.IsType<WorkspaceSplitNode>(normalized.Root);
         Assert.Equal(WorkspaceDockOrientation.Vertical, root.Orientation);
-        var ribbonGroup = Assert.IsType<WorkspacePanelGroupNode>(root.Children[0]);
-        Assert.True(ribbonGroup.PanelIds.SequenceEqual([toolbar.PanelId]));
+        var toolbarGroup = Assert.IsType<WorkspacePanelGroupNode>(root.Children[0]);
+        Assert.True(toolbarGroup.PanelIds.SequenceEqual([toolbar.PanelId]));
         Assert.DoesNotContain(
             root.Children.Skip(1),
             child => child is WorkspacePanelGroupNode group
                 && group.PanelIds.Contains(toolbar.PanelId, StringComparer.Ordinal));
         Assert.Contains(normalized.Panels, panel => panel.PanelId == toolbar.PanelId && panel.IsVisible);
+    }
+
+    [Theory]
+    [InlineData(WorkspaceDockPlacement.Left, 0)]
+    [InlineData(WorkspaceDockPlacement.Right, 1)]
+    public void SideEdgeBandsOwnTheFullWorkspaceEdge(
+        WorkspaceDockPlacement placement,
+        int expectedBandIndex)
+    {
+        var toolbar = new WorkspacePanelLayoutRecord(
+            "test.toolbar",
+            "Toolbar",
+            placement,
+            true,
+            LastDockedPlacement: placement,
+            Capabilities: WorkspacePanelCapabilities.IsRequired
+                | WorkspacePanelCapabilities.IsWorkspaceEdgeBand);
+        var editor = new WorkspacePanelLayoutRecord(
+            "test.editor",
+            "Editor",
+            WorkspaceDockPlacement.Center,
+            true,
+            Capabilities: WorkspacePanelCapabilities.IsRequired);
+
+        var layout = WorkspaceLayoutState.CreateDefault([toolbar, editor]);
+
+        var root = Assert.IsType<WorkspaceSplitNode>(layout.Root);
+        Assert.Equal(WorkspaceDockOrientation.Horizontal, root.Orientation);
+        var band = Assert.IsType<WorkspacePanelGroupNode>(root.Children[expectedBandIndex]);
+        Assert.Equal(toolbar.PanelId, Assert.Single(band.PanelIds));
+        var contentIndex = expectedBandIndex == 0 ? 1 : 0;
+        Assert.Equal(editor.PanelId, Assert.Single(
+            Assert.IsType<WorkspacePanelGroupNode>(root.Children[contentIndex]).PanelIds));
     }
 
     [Fact]
@@ -301,6 +335,45 @@ public sealed class WorkspaceLayoutTests
         Assert.False(editor.Capabilities.HasFlag(WorkspacePanelCapabilities.CanClose));
     }
 
+    [Fact]
+    public void ManagerRestoresSideEdgeBandPlacementAndSize()
+    {
+        var manager = new WorkspaceDockManager();
+        manager.RegisterPanel(Registration(
+            "merd.core.toolbar",
+            "Toolbar",
+            WorkspaceDockPlacement.Top,
+            WorkspacePanelCapabilities.IsRequired
+                | WorkspacePanelCapabilities.IsWorkspaceEdgeBand));
+        manager.RegisterPanel(Registration(
+            "merd.core.editor",
+            "Editor",
+            WorkspaceDockPlacement.Center,
+            WorkspacePanelCapabilities.IsRequired));
+        var persisted = manager.CreateDefaultLayout();
+        persisted = persisted with
+        {
+            Panels = persisted.Panels.Select(panel => panel.PanelId == "merd.core.toolbar"
+                ? panel with
+                {
+                    LastDockedPlacement = WorkspaceDockPlacement.Left,
+                    Proportion = 0.22,
+                    ExpandedProportion = 0.22
+                }
+                : panel).ToImmutableArray()
+        };
+
+        var restored = manager.Initialize(persisted);
+
+        var toolbar = restored.Panels.Single(panel => panel.PanelId == "merd.core.toolbar");
+        Assert.Equal(WorkspaceDockPlacement.Left, toolbar.LastDockedPlacement);
+        Assert.Equal(0.22, toolbar.Proportion);
+        var root = Assert.IsType<WorkspaceSplitNode>(restored.Root);
+        Assert.Equal(WorkspaceDockOrientation.Horizontal, root.Orientation);
+        Assert.Equal("merd.core.toolbar", Assert.Single(
+            Assert.IsType<WorkspacePanelGroupNode>(root.Children[0]).PanelIds));
+    }
+
     private static PanelRegistration Registration(
         string id,
         string title,
@@ -315,7 +388,12 @@ public sealed class WorkspaceLayoutTests
                 PanelHostingMode.Workspace,
                 placement,
                 capabilities.HasFlag(WorkspacePanelCapabilities.IsWorkspaceEdgeBand)
-                    ? [WorkspaceDockPlacement.Top, WorkspaceDockPlacement.Bottom]
+                    ? [
+                        WorkspaceDockPlacement.Left,
+                        WorkspaceDockPlacement.Right,
+                        WorkspaceDockPlacement.Top,
+                        WorkspaceDockPlacement.Bottom
+                    ]
                     : [
                         WorkspaceDockPlacement.Left,
                         WorkspaceDockPlacement.Right,

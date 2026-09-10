@@ -11,5 +11,6 @@
   { "name": "quarantine-dedupe-10000", "elapsedMilliseconds": 4.0, "allocatedBytes": 1200000 },
   { "name": "markdown-export-plugin-blocks", "elapsedMilliseconds": 25.0, "allocatedBytes": 3500000 },
   { "name": "hyperlinks-deep-pages", "elapsedMilliseconds": 0.001, "allocatedBytes": 100 },
+  { "name": "toolbar-pagination-1024", "elapsedMilliseconds": 0.08, "allocatedBytes": 1300 },
   { "name": "editor-envelope", "elapsedMilliseconds": 0.1, "allocatedBytes": 1600 }
 ]

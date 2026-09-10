@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text.Json;
 
 namespace MERD.Avalonia.Docking;
@@ -39,7 +40,7 @@ public sealed class WorkspaceLayoutSerializer
                 // Schemas 6 and 7 already used the generic split/group tree.
                 // Schema 8 adds the expanded proportion used by collapsible panels;
                 // absent values are reconstructed from the registered descriptor.
-                6 or 7 or 8 => candidate with { SchemaVersion = WorkspaceLayoutState.CurrentSchemaVersion },
+                6 or 7 or 8 or 9 => MigrateLegacyEdgeBands(candidate),
                 WorkspaceLayoutState.CurrentSchemaVersion => candidate,
                 _ => null
             };
@@ -58,6 +59,23 @@ public sealed class WorkspaceLayoutSerializer
             return false;
         }
     }
+
+    private static WorkspaceLayoutState MigrateLegacyEdgeBands(WorkspaceLayoutState state)
+        => state with
+        {
+            SchemaVersion = WorkspaceLayoutState.CurrentSchemaVersion,
+            Panels = state.Panels
+                .Select(panel => panel.Capabilities.HasFlag(
+                        WorkspacePanelCapabilities.IsWorkspaceEdgeBand)
+                    ? panel with
+                    {
+                        LastDockedPlacement = panel.LastDockedPlacement == WorkspaceDockPlacement.Bottom
+                            ? WorkspaceDockPlacement.Bottom
+                            : WorkspaceDockPlacement.Top
+                    }
+                    : panel)
+                .ToImmutableArray()
+        };
 
     private static bool ContainsLegacyWorkspaceProperty(JsonElement element)
     {
@@ -104,7 +122,9 @@ public sealed class WorkspaceLayoutSerializer
         var knownPanels = panels.ToHashSet(StringComparer.Ordinal);
         foreach (var panel in state.Panels)
         {
-            if (!double.IsFinite(panel.ExpandedProportion)
+            if (!double.IsFinite(panel.Proportion)
+                || panel.Proportion <= 0
+                || !double.IsFinite(panel.ExpandedProportion)
                 || panel.ExpandedProportion < 0)
             {
                 throw new InvalidDataException("Workspace panel expanded proportion is invalid.");

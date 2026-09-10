@@ -27,6 +27,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private readonly IEmbeddedWebAssetProvider _webAssets;
     private readonly DesktopDocumentRecoveryCoordinator _documentRecovery;
     private readonly WorkspacePanelManager _toolPanels;
+    private readonly ToolbarLayoutCoordinator _toolbarLayout;
     private readonly IReadOnlyPluginRegistry _plugins;
     private readonly PluginUiCoordinator _pluginUi;
     private readonly MainWindowLifecycleCoordinator _lifecycle;
@@ -89,6 +90,19 @@ public sealed partial class MainWindow : Window, IDisposable
                 | WorkspacePanelCapabilities.CanMove
                 | WorkspacePanelCapabilities.IsWorkspaceEdgeBand,
             proportion: 0.08);
+        _toolbarLayout = new ToolbarLayoutCoordinator(
+            ToolbarPanel,
+            dependencies.ToolbarLayoutStore,
+            dependencies.PluginCatalog,
+            dependencies.Messages,
+            _errors);
+        _toolPanels.RegisterAction(
+            "merd.core.toolbar",
+            new WorkspacePanelActionDescriptor(
+                "merd.core.toolbar.reset-layout",
+                "Reset Toolbar",
+                "merd.core.toolbar.reset-layout",
+                ExecuteAsync: _toolbarLayout.ResetAsync));
         _toolPanels.Register(
             "merd.core.editor",
             "Editor",
@@ -110,6 +124,7 @@ public sealed partial class MainWindow : Window, IDisposable
             async cancellationToken =>
             {
                 await _pageTabs.FlushAsync(cancellationToken).ConfigureAwait(true);
+                await _toolbarLayout.FlushAsync(cancellationToken).ConfigureAwait(true);
                 await _toolPanels.PrepareOwnerCloseAsync(cancellationToken).ConfigureAwait(true);
             },
             dependencies.PluginRuntime);
@@ -178,6 +193,7 @@ public sealed partial class MainWindow : Window, IDisposable
         _started = true;
         await _errors.RunAsync("start MERD", async () =>
         {
+            await _toolbarLayout.InitializeAsync().ConfigureAwait(true);
             await _toolPanels.InitializeAsync().ConfigureAwait(true);
             await _pageTabs.InitializeAsync().ConfigureAwait(true);
             _pluginUi.UpdatePanelMenuHeaders();
@@ -236,6 +252,7 @@ public sealed partial class MainWindow : Window, IDisposable
         Dispatcher.UIThread.UnhandledException -= OnUnhandledUiException;
         _bindings.Dispose();
         _pageTabs.Dispose();
+        _toolbarLayout.Dispose();
         _toolPanels.Dispose();
         _pluginUi.Dispose();
         ToolbarPanel.Dispose();

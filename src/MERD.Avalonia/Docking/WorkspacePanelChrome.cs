@@ -102,7 +102,7 @@ public sealed class PanelTabChrome : ContentControl
 }
 
 /// <summary>
-/// The one header primitive for Editor, Ribbon and plug-in panels. It provides
+/// The one header primitive for Editor, Toolbar and plug-in panels. It provides
 /// consistent hover/press/drag feedback without consuming pointer events needed
 /// by Dock.Avalonia.
 /// </summary>
@@ -532,17 +532,16 @@ public sealed class WorkspaceDockTargetLayer : Grid
     {
         // Root targets are exclusively for moving the structural edge band.
         // Normal panels use the edges of visible groups; this keeps every
-        // normal split inside the content tree and therefore below/above the
-        // full-width Ribbon. Top/bottom own the semantic edge corners deterministically.
+        // normal split inside the content tree and therefore inside the
+        // structural edge bands. Edge placement owns corners deterministically.
         var visible = _isDragging
             && !IsWorkspaceRoot
             && !IsEdgeBand
             && !_isEdgeBandSource;
         for (var index = 0; index < _edgeTargets.Length; index++)
         {
-            var isVerticalEdge = index is 0 or 1;
             _edgeTargets[index].IsVisible = visible
-                || (_isDragging && IsWorkspaceRoot && _isEdgeBandSource && isVerticalEdge);
+                || (_isDragging && IsWorkspaceRoot && _isEdgeBandSource);
         }
         IsVisible = visible || (_isDragging && IsWorkspaceRoot && _isEdgeBandSource);
     }

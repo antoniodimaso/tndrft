@@ -26,6 +26,7 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
     private int _currentPage;
     private int _pendingPageOffset;
     private bool _initialized;
+    private bool _isReorderingEnabled = true;
     private bool _disposed;
 
     public WorkspaceToolbarPanel()
@@ -35,8 +36,14 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
             Orientation = Orientation.Horizontal,
             Classes = { "toolbar-group-surface" }
         };
-        _previousPage = CreatePageButton("‹", "Previous toolbar page", -1);
-        _nextPage = CreatePageButton("›", "Next toolbar page", 1);
+        _previousPage = CreatePageButton(
+            ToolbarPresentationText.PreviousGlyph,
+            ToolbarPresentationText.PreviousPageAccessibleName,
+            -1);
+        _nextPage = CreatePageButton(
+            ToolbarPresentationText.NextGlyph,
+            ToolbarPresentationText.NextPageAccessibleName,
+            1);
         _pageIndicator = new TextBlock
         {
             Classes = { "toolbar-page-indicator" },
@@ -73,6 +80,16 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
     public IReadOnlyList<string> OrderedGroupIds => _orderedGroups.Select(group => group.GroupId).ToArray();
     public int CurrentPage => _currentPage;
     public int PageCount => _pages.Count;
+    public bool IsReorderingEnabled
+    {
+        get => _isReorderingEnabled;
+        set
+        {
+            if (_isReorderingEnabled == value) return;
+            _isReorderingEnabled = value;
+            UpdateMoveAvailability();
+        }
+    }
 
     public event EventHandler<ToolbarOrderChangedEventArgs>? OrderChanged;
 
@@ -259,7 +276,8 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
 
     private async void OnGroupDragRequested(object? sender, PointerPressedEventArgs args)
     {
-        if (sender is not ToolbarGroupView group
+        if (!_isReorderingEnabled
+            || sender is not ToolbarGroupView group
             || !args.GetCurrentPoint(group).Properties.IsLeftButtonPressed)
             return;
         var transfer = new DataTransfer();
@@ -282,7 +300,8 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
 
     private void OnGroupDragOver(object? sender, DragEventArgs args)
     {
-        if (sender is not ToolbarGroupView target
+        if (!_isReorderingEnabled
+            || sender is not ToolbarGroupView target
             || args.DataTransfer.TryGetText() is not string sourceId
             || sourceId == target.GroupId)
             return;
@@ -295,7 +314,8 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
 
     private void OnGroupDrop(object? sender, DragEventArgs args)
     {
-        if (sender is not ToolbarGroupView target
+        if (!_isReorderingEnabled
+            || sender is not ToolbarGroupView target
             || args.DataTransfer.TryGetText() is not string sourceId
             || sourceId == target.GroupId)
             return;
@@ -308,7 +328,7 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
 
     private void OnGroupMoveRequested(object? sender, int offset)
     {
-        if (sender is not ToolbarGroupView group) return;
+        if (!_isReorderingEnabled || sender is not ToolbarGroupView group) return;
         var current = _orderedGroups.IndexOf(group);
         Reorder(group.GroupId, current + offset + (offset > 0 ? 1 : 0));
     }
@@ -317,19 +337,37 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
     {
         var source = _orderedGroups.FindIndex(group => group.GroupId == sourceId);
         if (source < 0) return;
-        var previousOrder = OrderedGroupIds;
+        var previousOrder = CreateCompleteOrder();
         var group = _orderedGroups[source];
-        _orderedGroups.RemoveAt(source);
+        var activeWithoutSource = _orderedGroups
+            .Where(candidate => !ReferenceEquals(candidate, group))
+            .Select(candidate => candidate.GroupId)
+            .ToArray();
         if (source < insertionIndex) insertionIndex--;
-        insertionIndex = Math.Clamp(insertionIndex, 0, _orderedGroups.Count);
-        _orderedGroups.Insert(insertionIndex, group);
-        _preferredOrder = OrderedGroupIds;
-        UpdateMoveAvailability();
-        RebuildPages(preserveAnchor: false);
+        insertionIndex = Math.Clamp(insertionIndex, 0, activeWithoutSource.Length);
+
+        var completeOrder = previousOrder.ToList();
+        completeOrder.Remove(sourceId);
+        int globalInsertionIndex;
+        if (insertionIndex < activeWithoutSource.Length)
+        {
+            globalInsertionIndex = completeOrder.IndexOf(activeWithoutSource[insertionIndex]);
+        }
+        else if (activeWithoutSource.Length > 0)
+        {
+            globalInsertionIndex = completeOrder.IndexOf(activeWithoutSource[^1]) + 1;
+        }
+        else
+        {
+            globalInsertionIndex = completeOrder.Count;
+        }
+        completeOrder.Insert(globalInsertionIndex, sourceId);
+        _preferredOrder = completeOrder;
+        RecomposeGroups();
         var page = _pages.FindIndex(items => items.Contains(group));
         if (page >= 0) _currentPage = page;
         ShowCurrentPage();
-        var newOrder = OrderedGroupIds;
+        var newOrder = CreateCompleteOrder();
         if (!previousOrder.SequenceEqual(newOrder, StringComparer.Ordinal))
             OrderChanged?.Invoke(this, new ToolbarOrderChangedEventArgs(previousOrder, newOrder));
     }
@@ -337,7 +375,20 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
     private void UpdateMoveAvailability()
     {
         for (var index = 0; index < _orderedGroups.Count; index++)
-            _orderedGroups[index].UpdateMoveAvailability(index > 0, index + 1 < _orderedGroups.Count);
+        {
+            _orderedGroups[index].UpdateMoveAvailability(
+                index > 0,
+                index + 1 < _orderedGroups.Count);
+            _orderedGroups[index].SetReorderingEnabled(_isReorderingEnabled);
+        }
+    }
+
+    private List<string> CreateCompleteOrder()
+    {
+        var active = OrderedGroupIds;
+        var result = _preferredOrder.Distinct(StringComparer.Ordinal).ToList();
+        result.AddRange(active.Where(id => !result.Contains(id, StringComparer.Ordinal)));
+        return result;
     }
 
     private static bool IsBeforeHalf(Control target, Point position)

@@ -41,7 +41,14 @@ internal static class Program
 
 internal sealed class SmokeApplication : global::Avalonia.Application, IDisposable
 {
-    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
+    private static readonly string[] WorkspaceEdgeClasses =
+    [
+        "workspace-dock-edge-top",
+        "workspace-dock-edge-bottom",
+        "workspace-dock-edge-left",
+        "workspace-dock-edge-right"
+    ];
     private int _completed;
     private bool _adapterCreated;
     private bool _navigationCompleted;
@@ -167,7 +174,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         {
             Children = { _webView }
         };
-        _toolbarContent = new Border { Height = 42, Background = Brushes.LightGray };
+        _toolbarContent = new Border { Background = Brushes.LightGray };
         RegisterPanel(
             "merd.core.toolbar", "Toolbar", WorkspaceDockPlacement.Top, 0.08, 160, 42,
             WorkspacePanelCapabilities.IsRequired
@@ -294,10 +301,10 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
             }
             if (!await VerifyPanelActionsAsync()) return;
             if (!VerifyCompactPanelChrome()) return;
+            if (!await VerifyToolbarDragGestureAsync()) return;
             if (!await VerifyInsetSplitterResizeAsync()) return;
             if (!VerifyDockInteractionSurface()) return;
             if (!await VerifyPanelDragGestureAsync()) return;
-            if (!await VerifyRibbonDragGestureAsync()) return;
 
             _workspace.Show("test.right");
             if (!_workspace.IsPanelVisible("test.right"))
@@ -573,21 +580,21 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
                 && string.Equals(button.Tag as string, "merd.core.toolbar", StringComparison.Ordinal));
         if (toolbarMenu is null)
         {
-            Finish("The Ribbon did not receive its functional collapse action.");
+            Finish("The Toolbar did not receive its functional collapse action.");
             return false;
         }
         toolbarMenu.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await Task.Delay(150).ConfigureAwait(true);
         if (_toolbarContent!.IsVisible)
         {
-            Finish("The Ribbon collapse action did not collapse its content.");
+            Finish("The Toolbar collapse action did not collapse its content.");
             return false;
         }
         var collapsedHeight = GetToolbarHostHeight();
         if (collapsedHeight is <= 0 or > 30)
         {
             Finish(
-                "The collapsed Ribbon kept its old dock height instead of releasing the workspace. "
+                "The collapsed Toolbar kept its old dock height instead of releasing the workspace. "
                 + $"height={collapsedHeight}.");
             return false;
         }
@@ -595,12 +602,12 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         await Task.Delay(150).ConfigureAwait(true);
         if (!_toolbarContent.IsVisible)
         {
-            Finish("The Ribbon collapse action did not restore its content.");
+            Finish("The Toolbar collapse action did not restore its content.");
             return false;
         }
         if (GetToolbarHostHeight() < 36)
         {
-            Finish("The Ribbon did not restore a usable expanded dock height.");
+            Finish("The Toolbar did not restore a usable expanded dock height.");
             return false;
         }
         return true;
@@ -848,34 +855,57 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         return true;
     }
 
-    private async Task<bool> VerifyRibbonDragGestureAsync()
+    private async Task<bool> VerifyToolbarDragGestureAsync()
+    {
+        var placements = new[]
+        {
+            (ClassName: "workspace-dock-edge-bottom", Placement: WorkspaceDockPlacement.Bottom),
+            (ClassName: "workspace-dock-edge-left", Placement: WorkspaceDockPlacement.Left),
+            (ClassName: "workspace-dock-edge-right", Placement: WorkspaceDockPlacement.Right)
+        };
+        foreach (var target in placements)
+        {
+            if (!await DragToolbarToEdgeAsync(target.ClassName, target.Placement).ConfigureAwait(true))
+                return false;
+            _workspace!.ResetLayout();
+            _workspace.Show("test.tool");
+            await Task.Delay(250).ConfigureAwait(true);
+        }
+        var toolbar = _toolbarContent!;
+        var workspace = _workspace!;
+        var toolbarOrigin = toolbar.PointToScreen(new Point(1, 1));
+        var editorOrigin = _webView!.PointToScreen(new Point(1, 1));
+        if (toolbarOrigin.Y >= editorOrigin.Y
+            || Math.Abs(toolbar.Bounds.Width - workspace.Bounds.Width) > 4)
+        {
+            Finish("Resetting the Toolbar did not restore the complete top workspace edge.");
+            return false;
+        }
+        return true;
+    }
+
+    private async Task<bool> DragToolbarToEdgeAsync(
+        string edgeClass,
+        WorkspaceDockPlacement placement)
     {
         await Task.Delay(250).ConfigureAwait(true);
         var workspace = _workspace!;
-        var toolbarContent = _toolbarContent!;
-        var ribbonTab = workspace.GetVisualDescendants()
+        var toolbarTab = workspace.GetVisualDescendants()
             .OfType<ToolTabStripItem>()
             .FirstOrDefault(candidate => candidate.DataContext is Dock.Model.Core.IDockable
             {
                 Id: "merd.core.toolbar"
             });
-        var ribbonHeader = ribbonTab?.FindAncestorOfType<PanelHeader>();
         var dockControl = workspace.GetVisualDescendants().OfType<DockControl>().SingleOrDefault();
-        if (ribbonTab is null || ribbonHeader is null || dockControl is null)
+        if (toolbarTab?.FindAncestorOfType<PanelHeader>() is null || dockControl is null)
         {
-            var tabIds = string.Join(",", workspace.GetVisualDescendants()
-                .OfType<ToolTabStripItem>()
-                .Select(item => (item.DataContext as Dock.Model.Core.IDockable)?.Id ?? "null"));
-            var headerTags = string.Join(",", workspace.GetVisualDescendants()
-                .OfType<PanelHeader>()
-                .Select(item => item.Tag as string ?? "null"));
-            Finish($"The Ribbon did not expose the shared movable panel header. tabs={tabIds}; headers={headerTags}");
+            Finish("The Toolbar did not expose the shared movable panel header.");
             return false;
         }
 
-        var start = ribbonTab.PointToScreen(new Point(
-            Math.Max(ribbonTab.Bounds.Width / 2, 1),
-            Math.Max(ribbonTab.Bounds.Height / 2, 1)));
+        var start = toolbarTab.PointToScreen(new Point(
+            Math.Max(toolbarTab.Bounds.Width / 2, 1),
+            Math.Max(toolbarTab.Bounds.Height / 2, 1)));
         var buttonDown = false;
         try
         {
@@ -887,24 +917,24 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
             await Task.Delay(180).ConfigureAwait(true);
             if (!dockControl.IsDraggingDock)
             {
-                Finish("Dragging the Ribbon header did not start a Dock operation.");
+                Finish("Dragging the Toolbar header did not start a Dock operation.");
                 return false;
             }
 
-            var rootBottom = workspace.GetVisualDescendants()
+            var rootEdges = workspace.GetVisualDescendants()
                 .OfType<Control>()
-                .FirstOrDefault(control => control.Classes.Contains("workspace-dock-edge-bottom")
-                    && control.IsVisible
+                .Where(control => control.IsVisible
                     && control.FindAncestorOfType<WorkspaceDockTargetLayer>() is
                     {
                         IsWorkspaceRoot: true
-                    });
-            if (rootBottom is null)
+                    })
+                .ToArray();
+            var target = rootEdges.FirstOrDefault(control => control.Classes.Contains(edgeClass));
+            if (target is null
+                || !WorkspaceEdgeClasses.All(name =>
+                    rootEdges.Any(control => control.Classes.Contains(name))))
             {
-                var layers = string.Join("; ", workspace.GetVisualDescendants()
-                    .OfType<WorkspaceDockTargetLayer>()
-                    .Select(layer => $"root={layer.IsWorkspaceRoot},band={layer.IsEdgeBand},visible={layer.IsVisible},source={layer.IsEdgeBandSource}"));
-                Finish($"Dragging the Ribbon did not expose the workspace bottom edge. {layers}");
+                Finish("Dragging the Toolbar did not expose all four workspace edges.");
                 return false;
             }
             if (workspace.GetVisualDescendants()
@@ -912,14 +942,14 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
                 .Where(layer => layer.IsVisible)
                 .Any(layer => !layer.IsWorkspaceRoot))
             {
-                Finish("Dragging the Ribbon exposed panel-local docking targets.");
+                Finish("Dragging the Toolbar exposed panel-local docking targets.");
                 return false;
             }
 
-            var target = rootBottom.PointToScreen(new Point(
-                rootBottom.Bounds.Width / 2,
-                rootBottom.Bounds.Height / 2));
-            NativeMouse.SetCursorPos(target.X, target.Y);
+            var targetPoint = target.PointToScreen(new Point(
+                target.Bounds.Width / 2,
+                target.Bounds.Height / 2));
+            NativeMouse.SetCursorPos(targetPoint.X, targetPoint.Y);
             await Task.Delay(180).ConfigureAwait(true);
             NativeMouse.mouse_event(NativeMouse.LeftUp, 0, 0, 0, UIntPtr.Zero);
             buttonDown = false;
@@ -927,28 +957,34 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         }
         finally
         {
-            if (buttonDown)
-            {
-                NativeMouse.mouse_event(NativeMouse.LeftUp, 0, 0, 0, UIntPtr.Zero);
-            }
+            if (buttonDown) NativeMouse.mouse_event(NativeMouse.LeftUp, 0, 0, 0, UIntPtr.Zero);
         }
 
-        var ribbonCenter = toolbarContent.PointToScreen(new Point(1, 1)).Y;
-        var editorCenter = _webView!.PointToScreen(new Point(1, 1)).Y;
-        if (ribbonCenter <= editorCenter)
+        var toolbarContent = _toolbarContent!;
+        var editor = _webView!;
+        var toolbarOrigin = toolbarContent.PointToScreen(new Point(1, 1));
+        var editorOrigin = editor.PointToScreen(new Point(1, 1));
+        var correctlyPlaced = placement switch
         {
-            Finish("Dropping the Ribbon on the workspace bottom edge did not move the full-width band below the panel tree.");
+            WorkspaceDockPlacement.Top => toolbarOrigin.Y < editorOrigin.Y,
+            WorkspaceDockPlacement.Bottom => toolbarOrigin.Y > editorOrigin.Y,
+            WorkspaceDockPlacement.Left => toolbarOrigin.X < editorOrigin.X,
+            WorkspaceDockPlacement.Right => toolbarOrigin.X > editorOrigin.X,
+            _ => false
+        };
+        if (!correctlyPlaced)
+        {
+            Finish($"Dropping the Toolbar on {placement} did not move the structural edge band.");
             return false;
         }
-        if (Math.Abs(toolbarContent.Bounds.Width - workspace.Bounds.Width) > 4)
+        var isHorizontal = placement is WorkspaceDockPlacement.Top or WorkspaceDockPlacement.Bottom;
+        if (isHorizontal && Math.Abs(toolbarContent.Bounds.Width - workspace.Bounds.Width) > 4
+            || !isHorizontal && toolbarContent.Bounds.Height < workspace.Bounds.Height * 0.7
+            || !isHorizontal && Math.Abs(toolbarContent.Bounds.Width - 220) > 40)
         {
-            Finish("The bottom-docked Ribbon no longer occupied the full workspace width.");
+            Finish($"The {placement}-docked Toolbar did not occupy the complete workspace edge.");
             return false;
         }
-
-        workspace.ResetLayout();
-        workspace.Show("test.tool");
-        await Task.Delay(250).ConfigureAwait(true);
         return true;
     }
 
@@ -1140,7 +1176,13 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         Control content)
     {
         var allowedPlacements = capabilities.HasFlag(WorkspacePanelCapabilities.IsWorkspaceEdgeBand)
-            ? new[] { WorkspaceDockPlacement.Top, WorkspaceDockPlacement.Bottom }
+            ? new[]
+            {
+                WorkspaceDockPlacement.Left,
+                WorkspaceDockPlacement.Right,
+                WorkspaceDockPlacement.Top,
+                WorkspaceDockPlacement.Bottom
+            }
             : new[]
             {
                 WorkspaceDockPlacement.Left,

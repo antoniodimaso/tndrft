@@ -69,7 +69,6 @@ public sealed class WorkspaceDockManager
                     if (saved is null) return current;
                     var savedState = saved.State with
                     {
-                        Proportion = current.Proportion,
                         LastDockedPlacement = saved.LastDockedPlacement == WorkspaceDockPlacement.Hidden
                             ? current.DefaultPlacement
                             : saved.LastDockedPlacement
@@ -169,12 +168,15 @@ public sealed class WorkspaceDockManager
         }
         if (registration.Policy.Capabilities.HasFlag(
                 WorkspacePanelCapabilities.IsWorkspaceEdgeBand)
-            && placement is not (WorkspaceDockPlacement.Top or WorkspaceDockPlacement.Bottom))
+            && placement is not (WorkspaceDockPlacement.Left
+                or WorkspaceDockPlacement.Right
+                or WorkspaceDockPlacement.Top
+                or WorkspaceDockPlacement.Bottom))
         {
             throw new ArgumentOutOfRangeException(
                 nameof(placement),
                 placement,
-                "Workspace edge-band panels can only be placed at the top or bottom.");
+                "Workspace edge-band panels can only be placed at a workspace edge.");
         }
         if (_layout is null) throw new InvalidOperationException("Workspace has not been initialized.");
         _layout = _layout with

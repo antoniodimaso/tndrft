@@ -67,10 +67,13 @@ public sealed record PanelHostingPolicy
             throw new PanelHostingContractException("Fixed panel policies cannot grant workspace capabilities.");
         if (capabilities.HasFlag(WorkspacePanelCapabilities.IsWorkspaceEdgeBand)
             && (mode != PanelHostingMode.Workspace
-                || placements.Any(placement => placement is not (WorkspaceDockPlacement.Top or WorkspaceDockPlacement.Bottom))))
+                || placements.Any(placement => placement is not (WorkspaceDockPlacement.Left
+                    or WorkspaceDockPlacement.Right
+                    or WorkspaceDockPlacement.Top
+                    or WorkspaceDockPlacement.Bottom))))
         {
             throw new PanelHostingContractException(
-                "Workspace edge-band panels can only use top and bottom workspace placements.");
+                "Workspace edge-band panels can only use workspace edge placements.");
         }
 
         Mode = mode;

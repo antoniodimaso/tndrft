@@ -33,4 +33,5 @@ public sealed record MainWindowDependencies(
     PluginLoader PluginRuntime,
     DocumentOperationGate DocumentOperations,
     WorkspaceLayoutStore WorkspaceLayoutStore,
+    ToolbarLayoutStore ToolbarLayoutStore,
     WorkspacePageTabsStore WorkspacePageTabsStore);

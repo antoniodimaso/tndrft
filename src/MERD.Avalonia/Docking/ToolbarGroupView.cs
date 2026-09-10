@@ -16,6 +16,10 @@ public sealed class ToolbarGroupView : Border
     private Control? _groupContent;
     private Button? _movePrevious;
     private Button? _moveNext;
+    private Button? _dragHandle;
+    private bool _canMovePrevious;
+    private bool _canMoveNext;
+    private bool _isReorderingEnabled = true;
     private bool _initialized;
 
     public string GroupId
@@ -43,26 +47,33 @@ public sealed class ToolbarGroupView : Border
         _initialized = true;
         Classes.Add("toolbar-group");
         _groupContent = Child ?? throw new InvalidOperationException($"Toolbar group '{GroupId}' has no content.");
+        Child = null;
 
-        var handle = new Button
+        _dragHandle = new Button
         {
-            Content = "⋮⋮",
+            Content = ToolbarPresentationText.DragHandleGlyph,
             Classes = { "toolbar-group-handle" },
             Focusable = true
         };
-        AutomationProperties.SetName(handle, $"Reorder {Title} group");
-        ToolTip.SetTip(handle, $"Drag to reorder {Title}");
-        handle.PointerPressed += (_, args) => DragRequested?.Invoke(this, args);
+        AutomationProperties.SetName(_dragHandle, ToolbarPresentationText.ReorderGroup(Title));
+        ToolTip.SetTip(_dragHandle, ToolbarPresentationText.DragGroup(Title));
+        _dragHandle.PointerPressed += (_, args) => DragRequested?.Invoke(this, args);
 
-        _movePrevious = CreateMoveButton("‹", $"Move {Title} previous", -1);
-        _moveNext = CreateMoveButton("›", $"Move {Title} next", 1);
+        _movePrevious = CreateMoveButton(
+            ToolbarPresentationText.PreviousGlyph,
+            ToolbarPresentationText.MoveGroupPrevious(Title),
+            -1);
+        _moveNext = CreateMoveButton(
+            ToolbarPresentationText.NextGlyph,
+            ToolbarPresentationText.MoveGroupNext(Title),
+            1);
 
         var footer = new Grid
         {
             ColumnDefinitions = ColumnDefinitions.Parse("Auto,*,Auto,Auto"),
             Classes = { "toolbar-group-footer" }
         };
-        footer.Children.Add(handle);
+        footer.Children.Add(_dragHandle);
         var label = new TextBlock { Text = Title, Classes = { "toolbar-group-label" } };
         Grid.SetColumn(label, 1);
         footer.Children.Add(label);
@@ -94,8 +105,18 @@ public sealed class ToolbarGroupView : Border
 
     internal void UpdateMoveAvailability(bool canMovePrevious, bool canMoveNext)
     {
-        if (_movePrevious is not null) _movePrevious.IsEnabled = canMovePrevious;
-        if (_moveNext is not null) _moveNext.IsEnabled = canMoveNext;
+        _canMovePrevious = canMovePrevious;
+        _canMoveNext = canMoveNext;
+        if (_movePrevious is not null) _movePrevious.IsEnabled = _isReorderingEnabled && canMovePrevious;
+        if (_moveNext is not null) _moveNext.IsEnabled = _isReorderingEnabled && canMoveNext;
+    }
+
+    internal void SetReorderingEnabled(bool enabled)
+    {
+        _isReorderingEnabled = enabled;
+        if (_dragHandle is not null) _dragHandle.IsEnabled = enabled;
+        if (_movePrevious is not null) _movePrevious.IsEnabled = enabled && _canMovePrevious;
+        if (_moveNext is not null) _moveNext.IsEnabled = enabled && _canMoveNext;
     }
 
     private Button CreateMoveButton(string content, string accessibleName, int offset)
@@ -104,7 +125,8 @@ public sealed class ToolbarGroupView : Border
         {
             Content = content,
             Classes = { "toolbar-group-move" },
-            IsVisible = false
+            Opacity = 0,
+            IsHitTestVisible = false
         };
         AutomationProperties.SetName(button, accessibleName);
         ToolTip.SetTip(button, accessibleName);
@@ -114,7 +136,15 @@ public sealed class ToolbarGroupView : Border
 
     private void SetMoveButtonsVisible(bool visible)
     {
-        if (_movePrevious is not null) _movePrevious.IsVisible = visible;
-        if (_moveNext is not null) _moveNext.IsVisible = visible;
+        if (_movePrevious is not null)
+        {
+            _movePrevious.Opacity = visible ? 1 : 0;
+            _movePrevious.IsHitTestVisible = visible;
+        }
+        if (_moveNext is not null)
+        {
+            _moveNext.Opacity = visible ? 1 : 0;
+            _moveNext.IsHitTestVisible = visible;
+        }
     }
 }

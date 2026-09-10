@@ -53,7 +53,13 @@ public sealed class WorkspacePanelManager : IDisposable
         var isHorizontalDock = defaultPlacement is ToolPanelPlacement.Top or ToolPanelPlacement.Bottom;
         var placement = ToPlacement(defaultPlacement);
         var allowedPlacements = capabilities.HasFlag(WorkspacePanelCapabilities.IsWorkspaceEdgeBand)
-            ? new[] { WorkspaceDockPlacement.Top, WorkspaceDockPlacement.Bottom }
+            ? new[]
+            {
+                WorkspaceDockPlacement.Left,
+                WorkspaceDockPlacement.Right,
+                WorkspaceDockPlacement.Top,
+                WorkspaceDockPlacement.Bottom
+            }
             : new[]
             {
                 WorkspaceDockPlacement.Left,
