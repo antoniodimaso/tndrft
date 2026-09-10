@@ -22,12 +22,16 @@ public sealed class MathPlugin : IPluginContributionProvider
         registry.AddMenuItem(new PluginMenuItemContribution(
             "antoniodim.merd.math.menu.inline", PluginMenuSlot.Insert,
             "Math _Inline…", InlineCommandId, 500));
-        registry.AddToolbarItem(new PluginToolbarItemContribution(
-            "antoniodim.merd.math.toolbar.formula", "insert", FormulaCommandId,
-            "Insert math formula", 400, Icon: "Assets/math-formula.png"));
-        registry.AddToolbarItem(new PluginToolbarItemContribution(
-            "antoniodim.merd.math.toolbar.inline", "insert", InlineCommandId,
-            "Insert inline math", 500, Icon: "Assets/math-function.png"));
+        registry.AddToolbarGroup(new PluginToolbarGroupContribution(
+            "antoniodim.merd.math.toolbar", "Math",
+            [
+                new PluginToolbarButtonContribution(
+                    "antoniodim.merd.math.toolbar.formula", FormulaCommandId,
+                    "Insert math formula", 400, Icon: "Assets/math-formula.png"),
+                new PluginToolbarButtonContribution(
+                    "antoniodim.merd.math.toolbar.inline", InlineCommandId,
+                    "Insert inline math", 500, Icon: "Assets/math-function.png")
+            ]));
         registry.AddBlock(new PluginContentContribution(
             "antoniodim.merd.math.formula", "formula", 1, "mathBlock",
             MathContentAdapter.ToEditorBlock, MathContentAdapter.FromEditorBlock,

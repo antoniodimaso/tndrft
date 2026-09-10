@@ -7,7 +7,7 @@ public interface IPluginRegistry
 {
     void AddCommand(HostCommandContribution contribution);
     void AddMenuItem(HostMenuItemContribution contribution);
-    void AddToolbarItem(HostToolbarItemContribution contribution);
+    void AddToolbarGroup(HostToolbarGroupContribution contribution);
     void AddPanel(HostPanelContribution contribution);
     void AddPanelAction(HostPanelActionContribution contribution);
     void AddImporter(HostImporterContribution contribution);
@@ -27,7 +27,7 @@ public interface IReadOnlyPluginRegistry
 {
     IReadOnlyList<RegisteredContribution<HostCommandContribution>> Commands { get; }
     IReadOnlyList<RegisteredContribution<HostMenuItemContribution>> MenuItems { get; }
-    IReadOnlyList<RegisteredContribution<HostToolbarItemContribution>> ToolbarItems { get; }
+    IReadOnlyList<RegisteredContribution<HostToolbarGroupContribution>> ToolbarGroups { get; }
     IReadOnlyList<RegisteredContribution<HostPanelContribution>> Panels { get; }
     IReadOnlyList<RegisteredContribution<HostPanelActionContribution>> PanelActions { get; }
     IReadOnlyList<RegisteredContribution<HostImporterContribution>> Importers { get; }

@@ -24,32 +24,6 @@ public sealed class PluginCatalogCoverageTests
     }
 
     [Fact]
-    public async Task CatalogPersistsAndNormalizesLoadOrder()
-    {
-        var store = new RecordingSettingsStore();
-        var settings = new PluginSettings
-        {
-            LoadOrder = new Dictionary<string, int>(StringComparer.Ordinal)
-            {
-                ["test.zulu"] = 1
-            }
-        };
-        using var catalog = new PluginCatalog(
-            [Entry("test.zulu", "Zulu"), Entry("test.alpha", "alpha")], settings, store);
-
-        Assert.Equal(["test.zulu", "test.alpha"], catalog.Entries.Select(item => item.Metadata.Id));
-        Assert.Equal([1, 2], catalog.Entries.Select(item => item.LoadOrder));
-
-        await catalog.SetLoadOrderAsync(["test.alpha", "test.zulu"]);
-
-        Assert.Equal(1, store.SaveCount);
-        Assert.Equal(1, settings.LoadOrder["test.alpha"]);
-        Assert.Equal(2, settings.LoadOrder["test.zulu"]);
-        Assert.Equal(["test.alpha", "test.zulu"], catalog.Entries.Select(item => item.Metadata.Id));
-        await Assert.ThrowsAsync<ArgumentException>(() => catalog.SetLoadOrderAsync(["test.alpha", "test.alpha"]));
-    }
-
-    [Fact]
     public async Task ExternalConfigurationMaintainsTrustAndRollsBackExistingValuesOnFailure()
     {
         var package = CreatePackage();

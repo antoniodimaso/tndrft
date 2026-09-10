@@ -38,19 +38,26 @@ public sealed class JsonPluginSettingsStore(IAppPaths paths) :
         {
             throw new InvalidDataException("Plug-in settings are too large.");
         }
-        await using var stream = new FileStream(
-            paths.PluginSettingsPath, FileMode.Open, FileAccess.Read, FileShare.Read, 16 * 1024,
-            FileOptions.Asynchronous | FileOptions.SequentialScan);
-        var settings = await JsonSerializer.DeserializeAsync<PluginSettings>(stream, Json, cancellationToken)
-            .ConfigureAwait(false) ?? throw new InvalidDataException("Plug-in settings are invalid.");
+        PluginSettings settings;
+        await using (var stream = new FileStream(
+                         paths.PluginSettingsPath, FileMode.Open, FileAccess.Read, FileShare.Read, 16 * 1024,
+                         FileOptions.Asynchronous | FileOptions.SequentialScan))
+        {
+            settings = await JsonSerializer.DeserializeAsync<PluginSettings>(stream, Json, cancellationToken)
+                .ConfigureAwait(false) ?? throw new InvalidDataException("Plug-in settings are invalid.");
+        }
+        var requiresMigration = settings.Version == 2;
         ValidateAndNormalize(settings);
+        if (requiresMigration)
+            await SaveCoreAsync(settings, cancellationToken).ConfigureAwait(false);
         return _cached = settings;
     }
 
     private static void ValidateAndNormalize(PluginSettings settings)
     {
-        if (settings.Version is < 1 or > 2) throw new InvalidDataException($"Unsupported plug-in settings version {settings.Version}.");
-        settings.Version = 2;
+        if (settings.Version is not (2 or 3))
+            throw new InvalidDataException($"Unsupported plug-in settings version {settings.Version}.");
+        settings.Version = 3;
         settings.Enabled = new Dictionary<string, bool>(settings.Enabled ?? [], StringComparer.Ordinal);
         settings.TrustedPackageHashes = new Dictionary<string, string>(settings.TrustedPackageHashes ?? [], StringComparer.Ordinal);
         settings.Values = (settings.Values ?? [])
@@ -58,21 +65,15 @@ public sealed class JsonPluginSettingsStore(IAppPaths paths) :
                 item => item.Key,
                 item => new Dictionary<string, string?>(item.Value ?? [], StringComparer.Ordinal),
                 StringComparer.Ordinal);
-        settings.LoadOrder = new Dictionary<string, int>(settings.LoadOrder ?? [], StringComparer.Ordinal);
         if (settings.Enabled.Keys.Any(id => !ExternalIdentifierPolicy.IsValid(id)))
         {
             throw new InvalidDataException("Plug-in settings contain an invalid identifier.");
         }
         if (settings.Enabled.Count > 1_000
             || settings.TrustedPackageHashes.Count > 1_000
-            || settings.Values.Count > 1_000
-            || settings.LoadOrder.Count > 1_000)
+            || settings.Values.Count > 1_000)
         {
             throw new InvalidDataException("Plug-in settings contain too many entries.");
-        }
-        if (settings.LoadOrder.Any(item => !ExternalIdentifierPolicy.IsValid(item.Key) || item.Value <= 0))
-        {
-            throw new InvalidDataException("Plug-in settings contain an invalid load order.");
         }
         if (settings.Values.Any(item =>
                 !ExternalIdentifierPolicy.IsValid(item.Key)
@@ -149,7 +150,7 @@ public sealed class JsonPluginSettingsStore(IAppPaths paths) :
             var current = await LoadCoreAsync(cancellationToken).ConfigureAwait(false);
 
 
-            current.Version = settings.Version;
+            current.Version = 3;
             current.Enabled = new Dictionary<string, bool>(settings.Enabled, StringComparer.Ordinal);
             current.TrustedPackageHashes = new Dictionary<string, string>(
                 settings.TrustedPackageHashes, StringComparer.Ordinal);
@@ -157,7 +158,6 @@ public sealed class JsonPluginSettingsStore(IAppPaths paths) :
                 item => item.Key,
                 item => new Dictionary<string, string?>(item.Value, StringComparer.Ordinal),
                 StringComparer.Ordinal);
-            current.LoadOrder = new Dictionary<string, int>(settings.LoadOrder, StringComparer.Ordinal);
             await SaveCoreAsync(current, cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -168,7 +168,6 @@ public sealed class JsonPluginSettingsStore(IAppPaths paths) :
 
     private async Task SaveCoreAsync(PluginSettings settings, CancellationToken cancellationToken)
     {
-        _cached = settings;
         var path = Path.GetFullPath(paths.PluginSettingsPath);
         var directory = Path.GetDirectoryName(path) ?? throw new InvalidOperationException("Invalid settings path.");
         Directory.CreateDirectory(directory);
@@ -183,6 +182,7 @@ public sealed class JsonPluginSettingsStore(IAppPaths paths) :
                 await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
             }
             File.Move(temporaryPath, path, overwrite: true);
+            _cached = settings;
         }
         finally
         {
@@ -200,8 +200,7 @@ public sealed class JsonPluginSettingsStore(IAppPaths paths) :
             Values = settings.Values.ToDictionary(
                 item => item.Key,
                 item => new Dictionary<string, string?>(item.Value, StringComparer.Ordinal),
-                StringComparer.Ordinal),
-            LoadOrder = new Dictionary<string, int>(settings.LoadOrder, StringComparer.Ordinal)
+                StringComparer.Ordinal)
         };
 
     private static void ValidateValueKey(string pluginId, string key)

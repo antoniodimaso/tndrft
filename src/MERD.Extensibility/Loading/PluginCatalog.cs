@@ -17,7 +17,7 @@ public sealed class PluginCatalog : IPluginCatalog
     {
         _settings = settings;
         _store = store;
-        _entries = OrderEntries(entries, settings.LoadOrder);
+        _entries = OrderEntries(entries);
     }
 
     public IReadOnlyList<PluginCatalogEntry> Entries => _entries;
@@ -74,58 +74,10 @@ public sealed class PluginCatalog : IPluginCatalog
         }
     }
 
-    public async Task SetLoadOrderAsync(
-        IReadOnlyList<string> orderedPluginIds,
-        CancellationToken cancellationToken = default)
-    {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        ArgumentNullException.ThrowIfNull(orderedPluginIds);
-
-        var installedIds = _entries.Select(entry => entry.Metadata.Id).ToHashSet(StringComparer.Ordinal);
-        if (orderedPluginIds.Count != installedIds.Count
-            || orderedPluginIds.Any(id => !installedIds.Contains(id))
-            || orderedPluginIds.Distinct(StringComparer.Ordinal).Count() != orderedPluginIds.Count)
-        {
-            throw new ArgumentException("The load order must contain every installed plug-in exactly once.", nameof(orderedPluginIds));
-        }
-
-        await _writeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            var previous = new Dictionary<string, int>(_settings.LoadOrder, StringComparer.Ordinal);
-            foreach (var pluginId in installedIds) _settings.LoadOrder.Remove(pluginId);
-            for (var index = 0; index < orderedPluginIds.Count; index++)
-            {
-                _settings.LoadOrder[orderedPluginIds[index]] = index + 1;
-            }
-
-            try
-            {
-                await _store.SaveAsync(_settings, cancellationToken).ConfigureAwait(false);
-            }
-            catch
-            {
-                _settings.LoadOrder.Clear();
-                foreach (var item in previous) _settings.LoadOrder[item.Key] = item.Value;
-                throw;
-            }
-
-            _entries = OrderEntries(_entries, _settings.LoadOrder);
-        }
-        finally
-        {
-            _writeLock.Release();
-        }
-    }
-
-    private static PluginCatalogEntry[] OrderEntries(
-        IEnumerable<PluginCatalogEntry> entries,
-        Dictionary<string, int> loadOrder)
+    private static PluginCatalogEntry[] OrderEntries(IEnumerable<PluginCatalogEntry> entries)
         => entries
-            .OrderBy(entry => loadOrder.TryGetValue(entry.Metadata.Id, out var order) ? order : int.MaxValue)
-            .ThenBy(entry => entry.Metadata.Name, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(entry => entry.Metadata.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(entry => entry.Metadata.Id, StringComparer.Ordinal)
-            .Select((entry, index) => entry with { LoadOrder = index + 1 })
             .ToArray();
 
     public void Dispose()

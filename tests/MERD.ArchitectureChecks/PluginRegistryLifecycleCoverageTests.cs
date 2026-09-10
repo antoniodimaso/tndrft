@@ -87,9 +87,10 @@ public sealed class PluginRegistryLifecycleCoverageTests
                 new HostMenuItemContribution("bad.menu.command", HostMenuSlots.File, "Bad", "bad command"))),
             ("menu-reference", ["menus"], r => r.AddMenuItem(
                 new HostMenuItemContribution("bad.menu.reference", HostMenuSlots.File, "Bad", "missing.command"))),
-            ("toolbar", ["toolbar"], r => r.AddToolbarItem(
-                new HostToolbarItemContribution("bad.toolbar", HostToolbarGroups.Insert,
-                    "missing.command", "Bad"))),
+            ("toolbar", ["toolbar"], r => r.AddToolbarGroup(
+                new HostToolbarGroupContribution("bad.toolbar", "Bad",
+                    [new HostToolbarButtonContribution(
+                        "bad.toolbar.button", "missing.command", "Bad", Text: "B")]))),
             ("panel", ["panels"], r => r.AddPanel(
                 new HostPanelContribution("bad.panel", "Bad", HostPanelPlacement.Left,
                     double.NaN))),
@@ -170,8 +171,10 @@ public sealed class PluginRegistryLifecycleCoverageTests
             ("toolbar-capability", ["commands"], r =>
             {
                 r.AddCommand(new HostCommandContribution("cap.toolbar.command", "Command", _ => ValueTask.CompletedTask));
-                r.AddToolbarItem(new HostToolbarItemContribution(
-                    "cap.toolbar", HostToolbarGroups.Insert, "cap.toolbar.command", "Toolbar", Text: "T"));
+                r.AddToolbarGroup(new HostToolbarGroupContribution(
+                    "cap.toolbar", "Toolbar",
+                    [new HostToolbarButtonContribution(
+                        "cap.toolbar.button", "cap.toolbar.command", "Toolbar", Text: "T")]));
             }),
             ("panel-capability", [], r => r.AddPanel(
                 new HostPanelContribution(
@@ -201,13 +204,61 @@ public sealed class PluginRegistryLifecycleCoverageTests
                 item.Capabilities, Provider(item.Add)));
             Assert.Empty(registry.Commands);
             Assert.Empty(registry.MenuItems);
-            Assert.Empty(registry.ToolbarItems);
+            Assert.Empty(registry.ToolbarGroups);
             Assert.Empty(registry.Panels);
             Assert.Empty(registry.PanelActions);
             Assert.Empty(registry.Importers);
             Assert.Empty(registry.Exporters);
             Assert.Empty(registry.FileDropHandlers);
             Assert.Equal(PluginState.Failed, registry.Plugins.Single().State);
+        }
+    }
+
+    [Fact]
+    public void ToolbarGroupLimitsAndOwnershipAreAtomic()
+    {
+        AssertToolbarRegistrationFails("test.toolbar.too-many", registry =>
+        {
+            registry.AddCommand(new HostCommandContribution(
+                "test.toolbar.too-many.command", "Command", _ => ValueTask.CompletedTask));
+            registry.AddToolbarGroup(new HostToolbarGroupContribution(
+                "test.toolbar.too-many.group", "Too many",
+                Enumerable.Range(0, 17)
+                    .Select(index => new HostToolbarButtonContribution(
+                        $"test.toolbar.too-many.button-{index}",
+                        "test.toolbar.too-many.command",
+                        "Button",
+                        Text: "B"))
+                    .ToArray()));
+        });
+
+        AssertToolbarRegistrationFails("test.toolbar.multiple", registry =>
+        {
+            registry.AddCommand(new HostCommandContribution(
+                "test.toolbar.multiple.command", "Command", _ => ValueTask.CompletedTask));
+            registry.AddToolbarGroup(Group("test.toolbar.multiple.first", "test.toolbar.multiple.command"));
+            registry.AddToolbarGroup(Group("test.toolbar.multiple.second", "test.toolbar.multiple.command"));
+        });
+
+        AssertToolbarRegistrationFails("test.toolbar.owner", registry =>
+        {
+            registry.AddCommand(new HostCommandContribution(
+                "test.toolbar.owner.command", "Command", _ => ValueTask.CompletedTask));
+            registry.AddToolbarGroup(Group("another.plugin.group", "test.toolbar.owner.command"));
+        });
+
+        static HostToolbarGroupContribution Group(string id, string commandId)
+            => new(id, "Group", [new HostToolbarButtonContribution(id + ".button", commandId, "Button", Text: "B")]);
+
+        static void AssertToolbarRegistrationFails(string pluginId, Action<IPluginRegistry> register)
+        {
+            var registry = new PluginRegistry();
+            Assert.Throws<InvalidOperationException>(() => registry.Register(
+                Metadata(pluginId), PluginOrigin.External, pluginId,
+                ["commands", "toolbar"], Provider(register)));
+            Assert.Empty(registry.Commands);
+            Assert.Empty(registry.ToolbarGroups);
+            Assert.Equal(PluginState.Failed, Assert.Single(registry.Plugins).State);
         }
     }
 

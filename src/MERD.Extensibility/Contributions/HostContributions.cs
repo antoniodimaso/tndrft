@@ -21,11 +21,6 @@ public static class HostMenuSlots
     public static bool IsKnown(string value) => value is File or Edit or Insert or View or Plugins;
 }
 
-public static class HostToolbarGroups
-{
-    public const string Insert = "insert";
-}
-
 public abstract record HostContribution(string Id, int Order = 0)
 {
     public void Validate(string kind)
@@ -54,15 +49,18 @@ public sealed record HostMenuItemContribution(
     string? Shortcut = null,
     bool BeginGroup = false) : HostContribution(Id, Order);
 
-public sealed record HostToolbarItemContribution(
+public sealed record HostToolbarButtonContribution(
     string Id,
-    string GroupId,
     string CommandId,
     string Tooltip,
     int Order = 0,
     string? Icon = null,
-    string? Text = null,
-    bool BeginGroup = false) : HostContribution(Id, Order);
+    string? Text = null) : HostContribution(Id, Order);
+
+public sealed record HostToolbarGroupContribution(
+    string Id,
+    string Title,
+    IReadOnlyList<HostToolbarButtonContribution> Buttons) : HostContribution(Id);
 
 public enum HostPanelPlacement { Left, Top, Right, Bottom, Hidden }
 

@@ -22,9 +22,11 @@ public sealed class DictionaryPlugin :
         registry.AddMenuItem(new PluginMenuItemContribution(
             PluginId + ".menu.insert", PluginMenuSlot.Insert,
             "_Dictionary Entry…", CommandId, 100, "Ctrl+Alt+D"));
-        registry.AddToolbarItem(new PluginToolbarItemContribution(
-            PluginId + ".toolbar.insert", "insert", CommandId,
-            "New dictionary entry", 100, Icon: "Assets/dictionary.png"));
+        registry.AddToolbarGroup(new PluginToolbarGroupContribution(
+            PluginId + ".toolbar", "Dictionary",
+            [new PluginToolbarButtonContribution(
+                PluginId + ".toolbar.insert", CommandId,
+                "New dictionary entry", 100, Icon: "Assets/dictionary.png")]));
         registry.AddPanel(new PluginPanelContribution(
             "dictionary", "Dictionary", PluginPanelPlacement.Right, 320, 200));
         registry.AddAppearance(new PluginAppearanceContribution(

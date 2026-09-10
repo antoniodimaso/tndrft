@@ -47,7 +47,9 @@ public sealed partial class ArchitectureComplianceTests
         Xunit.Assert.Equal(2, state.Migrations![0].Apply(new JsonObject { ["value"] = 1 })["value"]!.GetValue<int>());
         Xunit.Assert.True(state.ValidateState!(PluginDocumentState.Create(
             "test.sdk", "state", 2, PluginPayload.EmptyObject)).IsValid);
-        Xunit.Assert.Single(registry.ToolbarItems);
+        var toolbar = Xunit.Assert.Single(registry.ToolbarGroups).Contribution;
+        Xunit.Assert.Equal("SDK", toolbar.Title);
+        Xunit.Assert.Single(toolbar.Buttons);
         Xunit.Assert.Single(registry.Panels);
         var appearance = Xunit.Assert.Single(registry.Appearances).Contribution;
         Xunit.Assert.Equal(PluginAppearanceSurfaceKind.Panel, appearance.SurfaceKind);
@@ -83,8 +85,10 @@ public sealed partial class ArchitectureComplianceTests
             foreach (var slot in Enum.GetValues<PluginMenuSlot>())
                 registry.AddMenuItem(new PluginMenuItemContribution(
                     $"test.sdk.menu.{slot.ToString().ToLowerInvariant()}", slot, slot.ToString(), "test.sdk.command"));
-            registry.AddToolbarItem(new PluginToolbarItemContribution(
-                "test.sdk.toolbar", "insert", "test.sdk.command", "Toolbar", Text: "SDK"));
+            registry.AddToolbarGroup(new PluginToolbarGroupContribution(
+                "test.sdk.toolbar", "SDK",
+                [new PluginToolbarButtonContribution(
+                    "test.sdk.toolbar.run", "test.sdk.command", "Toolbar", Text: "SDK")]));
             registry.AddPanel(new PluginPanelContribution(
                 "test.sdk.panel", "Panel", PluginPanelPlacement.Right, 300));
             registry.AddAppearance(new PluginAppearanceContribution(

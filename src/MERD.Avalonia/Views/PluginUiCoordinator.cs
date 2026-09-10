@@ -30,7 +30,6 @@ internal sealed record PluginUiHosts(
 internal sealed class PluginUiCoordinator(
     PluginUiHosts hosts,
     IReadOnlyPluginRegistry plugins,
-    IPluginCatalog pluginCatalog,
     PluginUiContributionCatalog uiContributions,
     IErrorHandler errors,
     DesktopExportCoordinator exports,
@@ -267,34 +266,21 @@ internal sealed class PluginUiCoordinator(
     {
         ClearToolbarControls();
         hosts.ToolbarGroups.Children.Clear();
-        var loadOrder = pluginCatalog.Entries.ToDictionary(
-            entry => entry.Metadata.Id,
-            entry => entry.LoadOrder,
-            StringComparer.Ordinal);
-        var orderedItems = plugins.ToolbarItems
-            .OrderBy(item => ToolbarOwnerOrder(item, loadOrder))
-            .ThenBy(item => item.Contribution.Order)
-            .ThenBy(item => item.Contribution.Id, StringComparer.Ordinal);
-        foreach (var group in orderedItems.GroupBy(
-                     item => item.Contribution.GroupId,
-                     StringComparer.Ordinal))
+        foreach (var registered in plugins.ToolbarGroups
+                     .OrderBy(item => item.Owner.Id, StringComparer.Ordinal)
+                     .ThenBy(item => item.Contribution.Id, StringComparer.Ordinal))
         {
             var items = CreateToolbarGroup();
-            foreach (var registered in group)
+            foreach (var contribution in registered.Contribution.Buttons
+                         .OrderBy(button => button.Order)
+                         .ThenBy(button => button.Id, StringComparer.Ordinal))
             {
                 try
                 {
-                    var contribution = registered.Contribution;
-                    if (contribution.BeginGroup && items.Children.Count != 0)
-                    {
-                        AddToolbarGroup(items);
-                        items = CreateToolbarGroup();
-                    }
-
                     var button = new Button { Classes = { "toolbar" } };
                     ToolTip.SetTip(button, contribution.Tooltip);
                     AutomationProperties.SetName(button, contribution.Tooltip);
-                    button.Content = CreateToolbarContent(registered);
+                    button.Content = CreateToolbarContent(registered.Owner, contribution);
                     button.Click += async (_, _) => await ExecuteCommandAsync(contribution.CommandId);
                     items.Children.Add(button);
                     TrackCommandControl(contribution.CommandId, button);
@@ -304,11 +290,11 @@ internal sealed class PluginUiCoordinator(
                 {
                     errors.Report(
                         exception,
-                        $"initialize toolbar contribution '{registered.Contribution.Id}'",
+                        $"initialize toolbar contribution '{contribution.Id}'",
                         notifyUser: false);
                 }
             }
-            AddToolbarGroup(items);
+            AddToolbarGroup(registered.Contribution.Title, items);
         }
     }
 
@@ -361,13 +347,6 @@ internal sealed class PluginUiCoordinator(
         }
     }
 
-    private static int ToolbarOwnerOrder(
-        RegisteredContribution<HostToolbarItemContribution> item,
-        Dictionary<string, int> loadOrder)
-        => item.Owner.IsCore
-            ? 0
-            : loadOrder.TryGetValue(item.Owner.Id, out var order) ? order : int.MaxValue;
-
     private void ClearToolbarControls()
     {
         foreach (var (commandId, control) in _toolbarControls)
@@ -404,7 +383,7 @@ internal sealed class PluginUiCoordinator(
             Spacing = 2
         };
 
-    private void AddToolbarGroup(StackPanel items)
+    private void AddToolbarGroup(string title, StackPanel items)
     {
         if (items.Children.Count == 0) return;
 
@@ -412,18 +391,28 @@ internal sealed class PluginUiCoordinator(
         {
             Classes = { "toolbar-group" },
             BorderThickness = new Thickness(0),
-            Child = items
+            Child = new StackPanel
+            {
+                Orientation = global::Avalonia.Layout.Orientation.Vertical,
+                Spacing = 1,
+                Children =
+                {
+                    items,
+                    new TextBlock { Classes = { "toolbar-group-label" }, Text = title }
+                }
+            }
         });
     }
 
-    private object CreateToolbarContent(RegisteredContribution<HostToolbarItemContribution> registered)
+    private object CreateToolbarContent(
+        ContributionOwner owner,
+        HostToolbarButtonContribution contribution)
     {
-        var contribution = registered.Contribution;
         if (!string.IsNullOrWhiteSpace(contribution.Icon))
         {
             try
             {
-                using var stream = OpenIcon(registered.Owner.Id, contribution.Icon);
+                using var stream = OpenIcon(owner.Id, contribution.Icon);
                 return new Image
                 {
                     Classes = { "toolbar-icon" },
@@ -434,7 +423,7 @@ internal sealed class PluginUiCoordinator(
             {
                 errors.Report(
                     exception,
-                    $"load toolbar icon '{contribution.Icon}' from plug-in '{registered.Owner.Id}'",
+                    $"load toolbar icon '{contribution.Icon}' from plug-in '{owner.Id}'",
                     notifyUser: false);
             }
         }

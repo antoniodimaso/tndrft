@@ -11,23 +11,20 @@ public sealed record PluginCatalogEntry(
     string? Diagnostic = null)
 {
     public bool RestartRequired => EnabledForCurrentRun != ConfiguredEnabled;
-    public int LoadOrder { get; init; }
 }
 
 public interface IPluginCatalog : IDisposable
 {
     IReadOnlyList<PluginCatalogEntry> Entries { get; }
     Task SetEnabledAsync(string pluginId, bool enabled, CancellationToken cancellationToken = default);
-    Task SetLoadOrderAsync(IReadOnlyList<string> orderedPluginIds, CancellationToken cancellationToken = default);
 }
 
 public sealed class PluginSettings
 {
-    public int Version { get; set; } = 2;
+    public int Version { get; set; } = 3;
     public Dictionary<string, bool> Enabled { get; set; } = new(StringComparer.Ordinal);
     public Dictionary<string, string> TrustedPackageHashes { get; set; } = new(StringComparer.Ordinal);
     public Dictionary<string, Dictionary<string, string?>> Values { get; set; } = new(StringComparer.Ordinal);
-    public Dictionary<string, int> LoadOrder { get; set; } = new(StringComparer.Ordinal);
 }
 
 public interface IPluginSettingsStore

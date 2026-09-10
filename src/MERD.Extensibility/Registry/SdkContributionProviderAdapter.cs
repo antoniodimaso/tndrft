@@ -42,11 +42,17 @@ internal sealed class SdkContributionProviderAdapter(
                 contribution.Label, contribution.CommandId, contribution.Order,
                 contribution.Shortcut, contribution.BeginGroup));
 
-        public void AddToolbarItem(PluginToolbarItemContribution contribution)
-            => registry.AddToolbarItem(new HostToolbarItemContribution(
-                contribution.Id, contribution.GroupId, contribution.CommandId,
-                contribution.Tooltip, contribution.Order, contribution.Icon,
-                contribution.Text, contribution.BeginGroup));
+        public void AddToolbarGroup(PluginToolbarGroupContribution contribution)
+            => registry.AddToolbarGroup(new HostToolbarGroupContribution(
+                contribution.Id,
+                contribution.Title,
+                contribution.Buttons.Select(button => new HostToolbarButtonContribution(
+                    button.Id,
+                    button.CommandId,
+                    button.Tooltip,
+                    button.Order,
+                    button.Icon,
+                    button.Text)).ToArray()));
 
         public void AddPanel(PluginPanelContribution contribution)
             => registry.AddPanel(new HostPanelContribution(

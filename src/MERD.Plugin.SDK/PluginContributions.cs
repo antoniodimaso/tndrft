@@ -12,7 +12,7 @@ public interface IPluginContributionRegistry
 {
     void AddCommand(PluginCommandContribution contribution);
     void AddMenuItem(PluginMenuItemContribution contribution);
-    void AddToolbarItem(PluginToolbarItemContribution contribution);
+    void AddToolbarGroup(PluginToolbarGroupContribution contribution);
     void AddPanel(PluginPanelContribution contribution);
     void AddPanelAction(PluginPanelActionContribution contribution);
     void AddImporter(PluginImporterContribution contribution);
@@ -47,15 +47,18 @@ public sealed record PluginMenuItemContribution(
     string? Shortcut = null,
     bool BeginGroup = false) : PluginContribution(Id, Order);
 
-public sealed record PluginToolbarItemContribution(
+public sealed record PluginToolbarButtonContribution(
     string Id,
-    string GroupId,
     string CommandId,
     string Tooltip,
     int Order = 0,
     string? Icon = null,
-    string? Text = null,
-    bool BeginGroup = false) : PluginContribution(Id, Order);
+    string? Text = null) : PluginContribution(Id, Order);
+
+public sealed record PluginToolbarGroupContribution(
+    string Id,
+    string Title,
+    ImmutableArray<PluginToolbarButtonContribution> Buttons) : PluginContribution(Id);
 
 public enum PluginPanelPlacement { Left, Top, Right, Bottom, Hidden }
 public sealed record PluginPanelContribution(

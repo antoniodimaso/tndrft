@@ -13,13 +13,12 @@
                  Foreground="{DynamicResource MutedTextBrush}" />
       <Border Grid.Row="1" BorderBrush="{DynamicResource ControlOutlineBrush}"
               BorderThickness="1" Padding="8,6">
-        <Grid ColumnDefinitions="70,*,100,170,100,140">
+        <Grid ColumnDefinitions="70,*,100,170,100">
           <TextBlock Grid.Column="0" Text="Enabled" FontWeight="SemiBold" />
           <TextBlock Grid.Column="1" Text="Name" FontWeight="SemiBold" />
           <TextBlock Grid.Column="2" Text="Origin" FontWeight="SemiBold" />
           <TextBlock Grid.Column="3" Text="Author" FontWeight="SemiBold" />
           <TextBlock Grid.Column="4" Text="Version" FontWeight="SemiBold" />
-          <TextBlock Grid.Column="5" Text="Load Order" FontWeight="SemiBold" />
         </Grid>
       </Border>
       <Border Grid.Row="2" Margin="0,8,0,0" BorderBrush="{DynamicResource ControlOutlineBrush}"
@@ -32,15 +31,11 @@
     </controls:PluginManagementPanel>
   </controls:FixedPanelHostWindow.PanelContent>
   <controls:FixedPanelHostWindow.FooterContent>
-    <Grid Margin="16,4,16,16" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
-      <StackPanel Grid.Column="0" Spacing="2">
-        <TextBlock x:Name="RestartMessage" Text="Restart MERD to apply changes."
-                   IsVisible="False" FontWeight="SemiBold"
-                   Foreground="{DynamicResource AccentBrush}" />
-        <TextBlock Text="*Load Order only affects the order in which plug-in contributions appear on the toolbar. It does not affect plug-in startup, dependencies, or command execution.*"
-                   TextWrapping="Wrap" FontStyle="Italic"
-                   Foreground="{DynamicResource MutedTextBrush}" />
-      </StackPanel>
+    <Grid Margin="16,4,16,16" ColumnDefinitions="*,Auto">
+      <TextBlock x:Name="RestartMessage" Grid.Column="0"
+                 Text="Restart MERD to apply changes."
+                 IsVisible="False" FontWeight="SemiBold"
+                 Foreground="{DynamicResource AccentBrush}" />
       <Button Grid.Column="1" Content="Close" MinWidth="90" IsDefault="True" Click="OnCloseClick" />
     </Grid>
   </controls:FixedPanelHostWindow.FooterContent>

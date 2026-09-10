@@ -10,7 +10,7 @@ public sealed class PluginRegistry : IReadOnlyPluginRegistry
 {
     private readonly Dictionary<string, RegisteredContribution<HostCommandContribution>> _commands = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RegisteredContribution<HostMenuItemContribution>> _menuItems = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, RegisteredContribution<HostToolbarItemContribution>> _toolbarItems = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RegisteredContribution<HostToolbarGroupContribution>> _toolbarGroups = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RegisteredContribution<HostPanelContribution>> _panels = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RegisteredContribution<HostPanelActionContribution>> _panelActions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RegisteredContribution<HostImporterContribution>> _importers = new(StringComparer.Ordinal);
@@ -28,7 +28,7 @@ public sealed class PluginRegistry : IReadOnlyPluginRegistry
     private readonly HashSet<string> _contributionIds = new(StringComparer.Ordinal);
     private RegisteredContribution<HostCommandContribution>[]? _orderedCommands;
     private RegisteredContribution<HostMenuItemContribution>[]? _orderedMenuItems;
-    private RegisteredContribution<HostToolbarItemContribution>[]? _orderedToolbarItems;
+    private RegisteredContribution<HostToolbarGroupContribution>[]? _orderedToolbarGroups;
     private RegisteredContribution<HostPanelContribution>[]? _orderedPanels;
     private RegisteredContribution<HostPanelActionContribution>[]? _orderedPanelActions;
     private RegisteredContribution<HostImporterContribution>[]? _orderedImporters;
@@ -47,7 +47,7 @@ public sealed class PluginRegistry : IReadOnlyPluginRegistry
 
     public IReadOnlyList<RegisteredContribution<HostCommandContribution>> Commands => Ordered(_commands.Values, ref _orderedCommands);
     public IReadOnlyList<RegisteredContribution<HostMenuItemContribution>> MenuItems => Ordered(_menuItems.Values, ref _orderedMenuItems);
-    public IReadOnlyList<RegisteredContribution<HostToolbarItemContribution>> ToolbarItems => Ordered(_toolbarItems.Values, ref _orderedToolbarItems);
+    public IReadOnlyList<RegisteredContribution<HostToolbarGroupContribution>> ToolbarGroups => Ordered(_toolbarGroups.Values, ref _orderedToolbarGroups);
     public IReadOnlyList<RegisteredContribution<HostPanelContribution>> Panels => Ordered(_panels.Values, ref _orderedPanels);
     public IReadOnlyList<RegisteredContribution<HostPanelActionContribution>> PanelActions => Ordered(_panelActions.Values, ref _orderedPanelActions);
     public IReadOnlyList<RegisteredContribution<HostImporterContribution>> Importers => Ordered(_importers.Values, ref _orderedImporters);
@@ -200,7 +200,7 @@ public sealed class PluginRegistry : IReadOnlyPluginRegistry
 
         AppendContributions(builder, "commands", Commands);
         AppendContributions(builder, "menu", MenuItems);
-        AppendContributions(builder, "toolbar", ToolbarItems);
+        AppendContributions(builder, "toolbar-groups", ToolbarGroups);
         AppendContributions(builder, "panels", Panels);
         AppendContributions(builder, "panel-actions", PanelActions);
         AppendContributions(builder, "importers", Importers);
@@ -248,14 +248,24 @@ public sealed class PluginRegistry : IReadOnlyPluginRegistry
             RequireText(item.Contribution.Label, item.Contribution.Id, "menu label");
             RequireIdentifier(item.Contribution.CommandId, item.Contribution.Id, "command");
         }
-        foreach (var item in _toolbarItems.Values.Where(item => Included(item.Owner.Id)))
+        foreach (var item in _toolbarGroups.Values.Where(item => Included(item.Owner.Id)))
         {
-            RequireIdentifier(item.Contribution.GroupId, item.Contribution.Id, "toolbar group");
-            RequireIdentifier(item.Contribution.CommandId, item.Contribution.Id, "command");
-            RequireText(item.Contribution.Tooltip, item.Contribution.Id, "toolbar tooltip");
-            if (string.IsNullOrWhiteSpace(item.Contribution.Icon) && string.IsNullOrWhiteSpace(item.Contribution.Text))
+            RequireText(item.Contribution.Title, item.Contribution.Id, "toolbar group title");
+            if (item.Contribution.Buttons is null || item.Contribution.Buttons.Count is < 1 or > 16)
             {
-                throw new InvalidDataException($"Toolbar item '{item.Contribution.Id}' has no icon or text.");
+                throw new InvalidDataException(
+                    $"Toolbar group '{item.Contribution.Id}' must contain between 1 and 16 buttons.");
+            }
+            var buttonIds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var button in item.Contribution.Buttons)
+            {
+                button.Validate("toolbar button");
+                if (!buttonIds.Add(button.Id))
+                    throw new InvalidDataException($"Toolbar group '{item.Contribution.Id}' contains duplicate button '{button.Id}'.");
+                RequireIdentifier(button.CommandId, button.Id, "command");
+                RequireText(button.Tooltip, button.Id, "toolbar tooltip");
+                if (string.IsNullOrWhiteSpace(button.Icon) && string.IsNullOrWhiteSpace(button.Text))
+                    throw new InvalidDataException($"Toolbar button '{button.Id}' has no icon or text.");
             }
         }
         foreach (var item in _panels.Values.Where(item => Included(item.Owner.Id)))
@@ -396,7 +406,7 @@ public sealed class PluginRegistry : IReadOnlyPluginRegistry
 
         RequireCapability(_commands.Values, "commands");
         RequireCapability(_menuItems.Values, "menus");
-        RequireCapability(_toolbarItems.Values, "toolbar");
+        RequireCapability(_toolbarGroups.Values, "toolbar");
         RequireCapability(_panels.Values, "panels");
         RequireCapability(_panelActions.Values, "panels");
         RequireCapability(_importers.Values, "importers");
@@ -525,11 +535,22 @@ public sealed class PluginRegistry : IReadOnlyPluginRegistry
             }
         }
 
-        foreach (var item in _toolbarItems.Values.Where(item => Included(item.Owner.Id)))
+        foreach (var item in _toolbarGroups.Values.Where(item => Included(item.Owner.Id)))
         {
-            if (!_commands.ContainsKey(item.Contribution.CommandId))
+            if (!item.Owner.IsCore
+                && !item.Contribution.Id.StartsWith(item.Owner.Id + ".", StringComparison.Ordinal))
             {
-                throw new InvalidOperationException($"Toolbar item '{item.Contribution.Id}' references missing command '{item.Contribution.CommandId}'.");
+                throw new InvalidDataException(
+                    $"Toolbar group '{item.Contribution.Id}' is not owned by plug-in '{item.Owner.Id}'.");
+            }
+            foreach (var button in item.Contribution.Buttons)
+            {
+                if (!item.Owner.IsCore
+                    && !button.Id.StartsWith(item.Owner.Id + ".", StringComparison.Ordinal))
+                    throw new InvalidDataException($"Toolbar button '{button.Id}' is not owned by plug-in '{item.Owner.Id}'.");
+                if (!_commands.ContainsKey(button.CommandId))
+                    throw new InvalidOperationException(
+                        $"Toolbar button '{button.Id}' references missing command '{button.CommandId}'.");
             }
         }
 
@@ -643,7 +664,11 @@ public sealed class PluginRegistry : IReadOnlyPluginRegistry
     {
         RemoveOwned(_commands, pluginId, _contributionIds);
         RemoveOwned(_menuItems, pluginId, _contributionIds);
-        RemoveOwned(_toolbarItems, pluginId, _contributionIds);
+        foreach (var group in _toolbarGroups.Values.Where(item => item.Owner.Id == pluginId).ToArray())
+        {
+            foreach (var button in group.Contribution.Buttons) _contributionIds.Remove(button.Id);
+        }
+        RemoveOwned(_toolbarGroups, pluginId, _contributionIds);
         RemoveOwned(_panels, pluginId, _contributionIds);
         RemoveOwned(_panelActions, pluginId, _contributionIds);
         RemoveOwned(_importers, pluginId, _contributionIds);
@@ -690,6 +715,35 @@ public sealed class PluginRegistry : IReadOnlyPluginRegistry
         }
     }
 
+    private void AddToolbarGroup(ContributionOwner owner, HostToolbarGroupContribution contribution)
+    {
+        EnsureMutable();
+        ArgumentNullException.ThrowIfNull(contribution);
+        contribution.Validate("toolbar group");
+        if (!owner.IsCore && _toolbarGroups.Values.Any(item => item.Owner.Id == owner.Id))
+            throw new InvalidOperationException($"Plug-in '{owner.Id}' may register only one toolbar group.");
+
+        var identifiers = new[] { contribution.Id }
+            .Concat(contribution.Buttons?.Select(button => button.Id) ?? [])
+            .ToArray();
+        if (identifiers.Distinct(StringComparer.Ordinal).Count() != identifiers.Length
+            || identifiers.Any(id => !ExternalIdentifierPolicy.IsValid(id)))
+        {
+            throw new InvalidDataException($"Toolbar group '{contribution.Id}' contains invalid or duplicate identifiers.");
+        }
+        if (identifiers.Any(_contributionIds.Contains))
+            throw new InvalidOperationException($"Toolbar group '{contribution.Id}' contains an identifier already in use.");
+
+        foreach (var identifier in identifiers) _contributionIds.Add(identifier);
+        if (!_toolbarGroups.TryAdd(
+                contribution.Id,
+                new RegisteredContribution<HostToolbarGroupContribution>(owner, contribution)))
+        {
+            foreach (var identifier in identifiers) _contributionIds.Remove(identifier);
+            throw new InvalidOperationException($"Duplicate toolbar group identifier '{contribution.Id}'.");
+        }
+    }
+
     private void EnsureMutable()
     {
         if (_sealed)
@@ -729,7 +783,7 @@ public sealed class PluginRegistry : IReadOnlyPluginRegistry
     {
         _orderedCommands = null;
         _orderedMenuItems = null;
-        _orderedToolbarItems = null;
+        _orderedToolbarGroups = null;
         _orderedPanels = null;
         _orderedPanelActions = null;
         _orderedImporters = null;
@@ -752,7 +806,8 @@ public sealed class PluginRegistry : IReadOnlyPluginRegistry
     {
         public void AddCommand(HostCommandContribution contribution) => owner.Add(owner._commands, metadata, contribution, "command");
         public void AddMenuItem(HostMenuItemContribution contribution) => owner.Add(owner._menuItems, metadata, contribution, "menu item");
-        public void AddToolbarItem(HostToolbarItemContribution contribution) => owner.Add(owner._toolbarItems, metadata, contribution, "toolbar item");
+        public void AddToolbarGroup(HostToolbarGroupContribution contribution)
+            => owner.AddToolbarGroup(metadata, contribution);
         public void AddPanel(HostPanelContribution contribution) => owner.Add(owner._panels, metadata, contribution, "panel");
         public void AddPanelAction(HostPanelActionContribution contribution) => owner.Add(owner._panelActions, metadata, contribution, "panel action");
         public void AddImporter(HostImporterContribution contribution) => owner.Add(owner._importers, metadata, contribution, "importer");

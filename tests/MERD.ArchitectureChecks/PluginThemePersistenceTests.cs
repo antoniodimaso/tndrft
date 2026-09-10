@@ -47,8 +47,7 @@ public sealed class PluginThemePersistenceTests
             registry.Register(metadata, PluginOrigin.Native, directory, ["panels"], new AppearanceProvider());
             registry.Seal();
             using var catalog = new CatalogFake(new PluginCatalogEntry(
-                metadata, PluginOrigin.Native, PluginState.Active, true, true, ["panels"], directory)
-            { LoadOrder = 1 });
+                metadata, PluginOrigin.Native, PluginState.Active, true, true, ["panels"], directory));
             service.ConfigurePluginAppearances(registry, catalog);
 
             var core = service.GetCustomizedColors();
@@ -96,8 +95,6 @@ public sealed class PluginThemePersistenceTests
     {
         public IReadOnlyList<PluginCatalogEntry> Entries { get; } = entries;
         public Task SetEnabledAsync(string pluginId, bool enabled, CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
-        public Task SetLoadOrderAsync(IReadOnlyList<string> orderedPluginIds, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
         public void Dispose() { }
     }

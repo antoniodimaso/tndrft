@@ -51,9 +51,11 @@ public sealed class HyperlinksPlugin :
         registry.AddMenuItem(new PluginMenuItemContribution(
             PluginId + ".menu.create-bookmark", PluginMenuSlot.Insert,
             "New _Bookmark…", CreateBookmarkCommandId, 153));
-        registry.AddToolbarItem(new PluginToolbarItemContribution(
-            PluginId + ".toolbar.open", "insert", OpenPanelCommandId,
-            "Open Hyperlinks", 250, Text: "Link"));
+        registry.AddToolbarGroup(new PluginToolbarGroupContribution(
+            PluginId + ".toolbar", "Hyperlinks",
+            [new PluginToolbarButtonContribution(
+                PluginId + ".toolbar.open", OpenPanelCommandId,
+                "Open Hyperlinks", 250, Text: "Link")]));
         registry.AddPanel(new PluginPanelContribution(
             "hyperlinks", "Hyperlinks", PluginPanelPlacement.Right, 360, 150));
         registry.AddPanelAction(new PluginPanelActionContribution(

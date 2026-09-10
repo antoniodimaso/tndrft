@@ -151,7 +151,7 @@ public sealed class PluginValidationContractTests
             registry.PanelActions
                 .OrderBy(action => action.Order)
                 .Select(action => action.Label));
-        var toolbar = Assert.Single(registry.ToolbarItems);
+        var toolbar = Assert.Single(Assert.Single(registry.ToolbarGroups).Buttons);
         Assert.Equal("Link", toolbar.Text);
         Assert.Equal(
             registry.Commands.Single(command => command.Title == "Hyperlinks").Id,
@@ -282,7 +282,7 @@ public sealed class PluginValidationContractTests
         public List<PluginInlineMarkContribution> InlineMarks { get; } = [];
         public List<PluginCommandContribution> Commands { get; } = [];
         public List<PluginMenuItemContribution> MenuItems { get; } = [];
-        public List<PluginToolbarItemContribution> ToolbarItems { get; } = [];
+        public List<PluginToolbarGroupContribution> ToolbarGroups { get; } = [];
         public List<PluginPanelContribution> Panels { get; } = [];
         public List<PluginPanelActionContribution> PanelActions { get; } = [];
         public List<PluginMarkdownProjectionContribution> Markdown { get; } = [];
@@ -293,7 +293,7 @@ public sealed class PluginValidationContractTests
         public void AddInlineMark(PluginInlineMarkContribution contribution) => InlineMarks.Add(contribution);
         public void AddCommand(PluginCommandContribution contribution) => Commands.Add(contribution);
         public void AddMenuItem(PluginMenuItemContribution contribution) => MenuItems.Add(contribution);
-        public void AddToolbarItem(PluginToolbarItemContribution contribution) => ToolbarItems.Add(contribution);
+        public void AddToolbarGroup(PluginToolbarGroupContribution contribution) => ToolbarGroups.Add(contribution);
         public void AddPanel(PluginPanelContribution contribution) => Panels.Add(contribution);
         public void AddPanelAction(PluginPanelActionContribution contribution) => PanelActions.Add(contribution);
         public void AddImporter(PluginImporterContribution contribution) { }

@@ -23,8 +23,7 @@ internal sealed record PluginThemeSectionDefinition(
 internal sealed record PluginThemeTabDefinition(
     string PluginId,
     string Title,
-    IReadOnlyList<PluginThemeSectionDefinition> Sections,
-    int LoadOrder);
+    IReadOnlyList<PluginThemeSectionDefinition> Sections);
 
 internal sealed class PluginThemeCatalog
 {
@@ -50,10 +49,6 @@ internal sealed class PluginThemeCatalog
         var active = plugins.Plugins
             .Where(plugin => plugin.State == PluginState.Active)
             .ToDictionary(plugin => plugin.Metadata.Id, StringComparer.Ordinal);
-        var loadOrder = catalog.Entries.ToDictionary(
-            entry => entry.Metadata.Id,
-            entry => entry.LoadOrder,
-            StringComparer.Ordinal);
         var sections = new Dictionary<(string PluginId, PluginAppearanceSurfaceKind Kind, string TargetId), PluginThemeSectionDefinition>();
 
         foreach (var panel in plugins.Panels.Where(panel => !panel.Owner.IsCore && active.ContainsKey(panel.Owner.Id)))
@@ -113,10 +108,8 @@ internal sealed class PluginThemeCatalog
                 group.Select(pair => pair.Value)
                     .OrderBy(section => section.Order)
                     .ThenBy(section => section.Title, StringComparer.OrdinalIgnoreCase)
-                    .ToArray(),
-                loadOrder.TryGetValue(group.Key, out var order) ? order : int.MaxValue))
-            .OrderBy(tab => tab.LoadOrder)
-            .ThenBy(tab => tab.Title, StringComparer.OrdinalIgnoreCase)
+                    .ToArray()))
+            .OrderBy(tab => tab.Title, StringComparer.OrdinalIgnoreCase)
             .ThenBy(tab => tab.PluginId, StringComparer.Ordinal)
             .ToArray();
     }

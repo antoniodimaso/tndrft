@@ -22,13 +22,12 @@ public sealed class InfrastructurePlatformTests
 
             await store.SaveAsync(new PluginSettings
             {
-                Version = 2,
+                Version = 3,
                 Enabled = new Dictionary<string, bool> { ["test.plugin"] = true },
                 TrustedPackageHashes = new Dictionary<string, string>
                 {
                     ["test.plugin"] = new string('a', 64)
                 },
-                LoadOrder = new Dictionary<string, int> { ["test.plugin"] = 1 },
                 Values = new Dictionary<string, Dictionary<string, string?>>
                 {
                     ["test.plugin"] = new() { ["persisted"] = "yes" }
@@ -43,8 +42,7 @@ public sealed class InfrastructurePlatformTests
             using var reopened = new JsonPluginSettingsStore(paths);
             var loaded = await reopened.LoadAsync();
             Assert.True(loaded.Enabled["test.plugin"]);
-            Assert.Equal(2, loaded.Version);
-            Assert.Equal(1, loaded.LoadOrder["test.plugin"]);
+            Assert.Equal(3, loaded.Version);
             Assert.Equal("yes", loaded.Values["test.plugin"]["persisted"]);
         }
         finally { Directory.Delete(root, recursive: true); }
@@ -63,8 +61,7 @@ public sealed class InfrastructurePlatformTests
                          "{\"version\":0}",
                          "{\"version\":2,\"enabled\":{\"bad id!\":true}}",
                          "{\"version\":2,\"trustedPackageHashes\":{\"test.plugin\":\"bad\"}}",
-                         "{\"version\":2,\"values\":{\"test.plugin\":{\"bad\\nkey\":\"x\"}}}",
-                         "{\"version\":2,\"loadOrder\":{\"test.plugin\":0}}"
+                         "{\"version\":2,\"values\":{\"test.plugin\":{\"bad\\nkey\":\"x\"}}}"
                      })
             {
                 await File.WriteAllTextAsync(paths.PluginSettingsPath, json);
@@ -81,6 +78,32 @@ public sealed class InfrastructurePlatformTests
             await Assert.ThrowsAsync<ArgumentException>(() => valid.SetValueAsync("test.plugin", "", "value"));
             valid.Dispose();
             await Assert.ThrowsAsync<ObjectDisposedException>(() => valid.LoadAsync());
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public async Task PluginSettingsVersionTwoIsMigratedAtomicallyWithoutLoadOrder()
+    {
+        var root = CreateRoot();
+        try
+        {
+            var paths = new TestPaths(root);
+            Directory.CreateDirectory(root);
+            await File.WriteAllTextAsync(paths.PluginSettingsPath,
+                "{\"version\":2,\"enabled\":{\"test.plugin\":true},\"trustedPackageHashes\":{\"test.plugin\":\""
+                + new string('a', 64)
+                + "\"},\"values\":{\"test.plugin\":{\"key\":\"value\"}},\"loadOrder\":{\"test.plugin\":1}}");
+
+            using var store = new JsonPluginSettingsStore(paths);
+            var migrated = await store.LoadAsync();
+
+            Assert.Equal(3, migrated.Version);
+            Assert.True(migrated.Enabled["test.plugin"]);
+            Assert.Equal("value", migrated.Values["test.plugin"]["key"]);
+            var persisted = await File.ReadAllTextAsync(paths.PluginSettingsPath);
+            Assert.Contains("\"version\": 3", persisted, StringComparison.Ordinal);
+            Assert.DoesNotContain("loadOrder", persisted, StringComparison.OrdinalIgnoreCase);
         }
         finally { Directory.Delete(root, recursive: true); }
     }

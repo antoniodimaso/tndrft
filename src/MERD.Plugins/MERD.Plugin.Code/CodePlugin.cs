@@ -26,9 +26,11 @@ public sealed class CodePlugin : IPluginContributionProvider
         registry.AddMenuItem(new PluginMenuItemContribution(
             "antoniodim.merd.code.menu.insert", PluginMenuSlot.Insert,
             "Code _Block", CommandId, 600, "Ctrl+Alt+C"));
-        registry.AddToolbarItem(new PluginToolbarItemContribution(
-            "antoniodim.merd.code.toolbar.insert", "insert", CommandId,
-            "Insert code block", 600, Text: "</>"));
+        registry.AddToolbarGroup(new PluginToolbarGroupContribution(
+            "antoniodim.merd.code.toolbar", "Code",
+            [new PluginToolbarButtonContribution(
+                "antoniodim.merd.code.toolbar.insert", CommandId,
+                "Insert code block", 600, Text: "</>")]));
         registry.AddBlock(new PluginContentContribution(
             "antoniodim.merd.code.block", "code", 1, "codeBlock",
             CodeContentAdapter.ToEditor, CodeContentAdapter.FromEditor,
