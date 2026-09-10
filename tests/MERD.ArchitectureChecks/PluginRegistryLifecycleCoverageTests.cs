@@ -247,6 +247,33 @@ public sealed class PluginRegistryLifecycleCoverageTests
             registry.AddToolbarGroup(Group("another.plugin.group", "test.toolbar.owner.command"));
         });
 
+        AssertToolbarRegistrationFails("test.toolbar.asset", registry =>
+        {
+            registry.AddCommand(new HostCommandContribution(
+                "test.toolbar.asset.command", "Command", _ => ValueTask.CompletedTask));
+            registry.AddToolbarGroup(new HostToolbarGroupContribution(
+                "test.toolbar.asset.group",
+                "Missing asset",
+                [new HostToolbarButtonContribution(
+                    "test.toolbar.asset.button",
+                    "test.toolbar.asset.command",
+                    "Button",
+                    Icon: "Assets/missing.png")]));
+        });
+
+        var foreignCommand = new PluginRegistry();
+        foreignCommand.RegisterCore(registry => registry.AddCommand(
+            new HostCommandContribution("core.command", "Core", _ => ValueTask.CompletedTask)));
+        Assert.Throws<InvalidOperationException>(() => foreignCommand.Register(
+            Metadata("test.toolbar.foreign"),
+            PluginOrigin.External,
+            "test.toolbar.foreign",
+            ["toolbar"],
+            Provider(registry => registry.AddToolbarGroup(
+                Group("test.toolbar.foreign.group", "core.command")))));
+        Assert.Single(foreignCommand.Commands);
+        Assert.Empty(foreignCommand.ToolbarGroups);
+
         static HostToolbarGroupContribution Group(string id, string commandId)
             => new(id, "Group", [new HostToolbarButtonContribution(id + ".button", commandId, "Button", Text: "B")]);
 

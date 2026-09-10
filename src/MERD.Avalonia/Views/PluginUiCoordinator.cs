@@ -270,12 +270,12 @@ internal sealed class PluginUiCoordinator(
                      .OrderBy(item => item.Owner.Id, StringComparer.Ordinal)
                      .ThenBy(item => item.Contribution.Id, StringComparer.Ordinal))
         {
-            var items = CreateToolbarGroup();
-            foreach (var contribution in registered.Contribution.Buttons
-                         .OrderBy(button => button.Order)
-                         .ThenBy(button => button.Id, StringComparer.Ordinal))
+            try
             {
-                try
+                var items = CreateToolbarGroup();
+                foreach (var contribution in registered.Contribution.Buttons
+                             .OrderBy(button => button.Order)
+                             .ThenBy(button => button.Id, StringComparer.Ordinal))
                 {
                     var button = new Button { Classes = { "toolbar" } };
                     ToolTip.SetTip(button, contribution.Tooltip);
@@ -286,22 +286,19 @@ internal sealed class PluginUiCoordinator(
                     TrackCommandControl(contribution.CommandId, button);
                     _toolbarControls.Add((contribution.CommandId, button));
                 }
-                catch (Exception exception) when (PluginBoundaryExceptionPolicy.IsIsolatedFailure(exception))
-                {
-                    errors.Report(
-                        exception,
-                        $"initialize toolbar contribution '{contribution.Id}'",
-                        notifyUser: false);
-                }
-            }
-            if (items.Children.Count > 0)
-            {
                 renderedGroups.Add(new ToolbarGroupView
                 {
                     GroupId = registered.Contribution.Id,
                     Title = registered.Contribution.Title,
                     Child = items
                 });
+            }
+            catch (Exception exception) when (PluginBoundaryExceptionPolicy.IsIsolatedFailure(exception))
+            {
+                errors.Report(
+                    exception,
+                    $"initialize toolbar group '{registered.Contribution.Id}'",
+                    notifyUser: false);
             }
         }
         hosts.Toolbar.SetPluginGroups(renderedGroups);
@@ -398,22 +395,12 @@ internal sealed class PluginUiCoordinator(
     {
         if (!string.IsNullOrWhiteSpace(contribution.Icon))
         {
-            try
+            using var stream = OpenIcon(owner.Id, contribution.Icon);
+            return new Image
             {
-                using var stream = OpenIcon(owner.Id, contribution.Icon);
-                return new Image
-                {
-                    Classes = { "toolbar-icon" },
-                    Source = new Bitmap(stream)
-                };
-            }
-            catch (Exception exception) when (PluginBoundaryExceptionPolicy.IsIsolatedFailure(exception))
-            {
-                errors.Report(
-                    exception,
-                    $"load toolbar icon '{contribution.Icon}' from plug-in '{owner.Id}'",
-                    notifyUser: false);
-            }
+                Classes = { "toolbar-icon" },
+                Source = new Bitmap(stream)
+            };
         }
 
         return new TextBlock

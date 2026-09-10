@@ -2,12 +2,14 @@ using System.Text;
 using MERD.Extensibility;
 using MERD.Extensibility.Contracts;
 using MERD.Extensibility.Contributions;
+using MERD.Extensibility.Loading;
 using MERD.Plugin.SDK;
 
 namespace MERD.Extensibility.Registry;
 
 public sealed class PluginRegistry : IReadOnlyPluginRegistry
 {
+    private const long MaximumToolbarIconBytes = 1024L * 1024L;
     private readonly Dictionary<string, RegisteredContribution<HostCommandContribution>> _commands = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RegisteredContribution<HostMenuItemContribution>> _menuItems = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RegisteredContribution<HostToolbarGroupContribution>> _toolbarGroups = new(StringComparer.Ordinal);
@@ -266,6 +268,8 @@ public sealed class PluginRegistry : IReadOnlyPluginRegistry
                 RequireText(button.Tooltip, button.Id, "toolbar tooltip");
                 if (string.IsNullOrWhiteSpace(button.Icon) && string.IsNullOrWhiteSpace(button.Text))
                     throw new InvalidDataException($"Toolbar button '{button.Id}' has no icon or text.");
+                if (!item.Owner.IsCore && !string.IsNullOrWhiteSpace(button.Icon))
+                    ValidateToolbarIcon(item.Owner.Id, button.Id, button.Icon);
             }
         }
         foreach (var item in _panels.Values.Where(item => Included(item.Owner.Id)))
@@ -548,9 +552,12 @@ public sealed class PluginRegistry : IReadOnlyPluginRegistry
                 if (!item.Owner.IsCore
                     && !button.Id.StartsWith(item.Owner.Id + ".", StringComparison.Ordinal))
                     throw new InvalidDataException($"Toolbar button '{button.Id}' is not owned by plug-in '{item.Owner.Id}'.");
-                if (!_commands.ContainsKey(button.CommandId))
+                if (!_commands.TryGetValue(button.CommandId, out var command))
                     throw new InvalidOperationException(
                         $"Toolbar button '{button.Id}' references missing command '{button.CommandId}'.");
+                if (!string.Equals(command.Owner.Id, item.Owner.Id, StringComparison.Ordinal))
+                    throw new InvalidOperationException(
+                        $"Toolbar button '{button.Id}' references command '{button.CommandId}' owned by another contributor.");
             }
         }
 
@@ -713,6 +720,21 @@ public sealed class PluginRegistry : IReadOnlyPluginRegistry
             _contributionIds.Remove(contribution.Id);
             throw new InvalidOperationException($"Duplicate {kind} identifier '{resolvedKey}'.");
         }
+    }
+
+    private void ValidateToolbarIcon(string pluginId, string contributionId, string relativePath)
+    {
+        if (!_plugins.TryGetValue(pluginId, out var plugin))
+            throw new InvalidOperationException($"Toolbar contribution '{contributionId}' has no package owner.");
+        var assetPath = PluginManifest.ResolveContainedPath(plugin.PackagePath, relativePath);
+        var info = new FileInfo(assetPath);
+        if (!info.Exists)
+            throw new FileNotFoundException(
+                $"Toolbar icon '{relativePath}' for '{contributionId}' was not found.",
+                assetPath);
+        if (info.Length <= 0 || info.Length > MaximumToolbarIconBytes)
+            throw new InvalidDataException(
+                $"Toolbar icon '{relativePath}' for '{contributionId}' has an invalid size.");
     }
 
     private void AddToolbarGroup(ContributionOwner owner, HostToolbarGroupContribution contribution)
