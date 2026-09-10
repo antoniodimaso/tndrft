@@ -68,6 +68,8 @@ public sealed partial class MainWindow : Window, IDisposable
             () => _viewModel.IsBusy);
         DataContext = _viewModel;
         ToolbarPanel.DataContext = _viewModel;
+        ToolbarPanel.InitializeCoreGroups(
+            InitialToolbarGroups.Children.OfType<ToolbarGroupView>().ToArray());
         EditorSurface.DataContext = _viewModel;
         _pageTabs = new PageTabController(
             dependencies.Session, _navigator, PageTabs, _errors, dependencies.WorkspacePageTabsStore);
@@ -120,7 +122,7 @@ public sealed partial class MainWindow : Window, IDisposable
                 PluginsMenuItem,
                 ExportMenuItem,
                 PanelsMenuItem,
-                PluginToolbarGroups),
+                ToolbarPanel),
             _plugins,
             dependencies.UiContributions,
             _errors,
@@ -236,6 +238,7 @@ public sealed partial class MainWindow : Window, IDisposable
         _pageTabs.Dispose();
         _toolPanels.Dispose();
         _pluginUi.Dispose();
+        ToolbarPanel.Dispose();
         _editorGateway.Dispose();
         if (_stateCoordinator is IDisposable stateCoordinatorDisposable)
         {

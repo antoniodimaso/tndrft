@@ -25,7 +25,7 @@ internal sealed record PluginUiHosts(
     MenuItem PluginsMenu,
     MenuItem ExportMenu,
     MenuItem PanelsMenu,
-    StackPanel ToolbarGroups);
+    WorkspaceToolbarPanel Toolbar);
 
 internal sealed class PluginUiCoordinator(
     PluginUiHosts hosts,
@@ -265,7 +265,7 @@ internal sealed class PluginUiCoordinator(
     private void BuildContributionToolbar()
     {
         ClearToolbarControls();
-        hosts.ToolbarGroups.Children.Clear();
+        var renderedGroups = new List<ToolbarGroupView>();
         foreach (var registered in plugins.ToolbarGroups
                      .OrderBy(item => item.Owner.Id, StringComparer.Ordinal)
                      .ThenBy(item => item.Contribution.Id, StringComparer.Ordinal))
@@ -294,8 +294,17 @@ internal sealed class PluginUiCoordinator(
                         notifyUser: false);
                 }
             }
-            AddToolbarGroup(registered.Contribution.Title, items);
+            if (items.Children.Count > 0)
+            {
+                renderedGroups.Add(new ToolbarGroupView
+                {
+                    GroupId = registered.Contribution.Id,
+                    Title = registered.Contribution.Title,
+                    Child = items
+                });
+            }
         }
+        hosts.Toolbar.SetPluginGroups(renderedGroups);
     }
 
     private void BuildPanelsMenu()
@@ -382,27 +391,6 @@ internal sealed class PluginUiCoordinator(
             Orientation = global::Avalonia.Layout.Orientation.Horizontal,
             Spacing = 2
         };
-
-    private void AddToolbarGroup(string title, StackPanel items)
-    {
-        if (items.Children.Count == 0) return;
-
-        hosts.ToolbarGroups.Children.Add(new Border
-        {
-            Classes = { "toolbar-group" },
-            BorderThickness = new Thickness(0),
-            Child = new StackPanel
-            {
-                Orientation = global::Avalonia.Layout.Orientation.Vertical,
-                Spacing = 1,
-                Children =
-                {
-                    items,
-                    new TextBlock { Classes = { "toolbar-group-label" }, Text = title }
-                }
-            }
-        });
-    }
 
     private object CreateToolbarContent(
         ContributionOwner owner,

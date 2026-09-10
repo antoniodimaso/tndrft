@@ -22,12 +22,6 @@
         KeyDown="OnWorkspaceKeyDown"
         Closing="OnClosing">
 
-  <Window.Styles>
-    <Style Selector="docking|WorkspaceToolbarPanel.vertical StackPanel">
-      <Setter Property="Orientation" Value="Vertical" />
-    </Style>
-  </Window.Styles>
-
   <Grid RowDefinitions="Auto,*,Auto">
     <Menu Grid.Row="0">
       <MenuItem x:Name="FileMenuItem" Classes="top-menu" Header="_File">
@@ -77,15 +71,11 @@
 
     <docking:WorkspaceToolbarPanel x:Name="ToolbarPanel"
                                    Grid.Row="1"
-                                   ScrollViewer="{Binding ElementName=ToolbarScrollViewer}"
                                    Background="{DynamicResource CommandBarBrush}">
-      <ScrollViewer x:Name="ToolbarScrollViewer"
-                    HorizontalScrollBarVisibility="Auto"
-                    VerticalScrollBarVisibility="Disabled">
-        <StackPanel Orientation="Horizontal" Margin="8,4" Spacing="0">
-          <StackPanel Orientation="Horizontal" Spacing="0" IsEnabled="{Binding IsPageSelected}">
-          <Border Classes="toolbar-group">
-            <StackPanel Orientation="Vertical" Spacing="1">
+        <StackPanel x:Name="InitialToolbarGroups" Orientation="Horizontal" Margin="8,4" Spacing="0">
+          <docking:ToolbarGroupView GroupId="merd.core.toolbar.paragraphs"
+                                    Title="Paragraphs"
+                                    IsEnabled="{Binding IsPageSelected}">
               <StackPanel Orientation="Horizontal" Spacing="4">
                 <ComboBox x:Name="ParagraphRoleBox"
                           Classes="toolbar-combo"
@@ -110,12 +100,11 @@
                           LostFocus="OnFontSizeLostFocus"
                           ToolTip.Tip="Size" />
               </StackPanel>
-              <TextBlock Classes="toolbar-group-label" Text="Paragraphs" />
-            </StackPanel>
-          </Border>
+          </docking:ToolbarGroupView>
 
-          <Border Classes="toolbar-group">
-            <StackPanel Orientation="Vertical" Spacing="1">
+          <docking:ToolbarGroupView GroupId="merd.core.toolbar.text"
+                                    Title="Text"
+                                    IsEnabled="{Binding IsPageSelected}">
               <StackPanel Orientation="Horizontal" Spacing="2">
                 <ToggleButton Classes="toolbar"
                               IsThreeState="True"
@@ -154,12 +143,11 @@
                   <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/strike.png" />
                 </ToggleButton>
               </StackPanel>
-              <TextBlock Classes="toolbar-group-label" Text="Text" />
-            </StackPanel>
-          </Border>
+          </docking:ToolbarGroupView>
 
-          <Border Classes="toolbar-group">
-            <StackPanel Orientation="Vertical" Spacing="1">
+          <docking:ToolbarGroupView GroupId="merd.core.toolbar.colors"
+                                    Title="Colors"
+                                    IsEnabled="{Binding IsPageSelected}">
               <StackPanel Orientation="Horizontal" Spacing="2">
                 <Button Classes="toolbar color-command"
                       ToolTip.Tip="Text color"
@@ -241,12 +229,11 @@
                 </Button.Flyout>
                 </Button>
               </StackPanel>
-              <TextBlock Classes="toolbar-group-label" Text="Colors" />
-            </StackPanel>
-          </Border>
+          </docking:ToolbarGroupView>
 
-          <Border Classes="toolbar-group">
-            <StackPanel Orientation="Vertical" Spacing="1">
+          <docking:ToolbarGroupView GroupId="merd.core.toolbar.alignment"
+                                    Title="Alignment"
+                                    IsEnabled="{Binding IsPageSelected}">
             <StackPanel Orientation="Horizontal" Spacing="2">
               <ToggleButton Classes="toolbar"
                       IsThreeState="True"
@@ -276,12 +263,11 @@
                 <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/align-right.png" />
               </ToggleButton>
             </StackPanel>
-            <TextBlock Classes="toolbar-group-label" Text="Alignment" />
-            </StackPanel>
-          </Border>
+          </docking:ToolbarGroupView>
 
-          <Border Classes="toolbar-group" BorderThickness="0">
-            <StackPanel Orientation="Vertical" Spacing="1">
+          <docking:ToolbarGroupView GroupId="merd.core.toolbar.lists"
+                                    Title="Lists"
+                                    IsEnabled="{Binding IsPageSelected}">
             <StackPanel Orientation="Horizontal" Spacing="2">
               <ToggleButton Classes="toolbar"
                       IsThreeState="True"
@@ -302,19 +288,8 @@
                 <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/numbering.png" />
               </ToggleButton>
             </StackPanel>
-            <TextBlock Classes="toolbar-group-label" Text="Lists" />
-            </StackPanel>
-          </Border>
-
-          <Border Classes="toolbar-group" BorderThickness="0">
-            <StackPanel Orientation="Vertical" Spacing="1">
-              <StackPanel x:Name="PluginToolbarGroups" Orientation="Horizontal" Spacing="0" />
-              <TextBlock Classes="toolbar-group-label" Text="Plug-ins" />
-            </StackPanel>
-          </Border>
-          </StackPanel>
+          </docking:ToolbarGroupView>
         </StackPanel>
-      </ScrollViewer>
     </docking:WorkspaceToolbarPanel>
 
     <ContentControl x:Name="WorkspaceHostSlot" Grid.Row="1" />

@@ -1,34 +1,399 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Threading;
 
 namespace MERD.Avalonia.Docking;
 
-public sealed class WorkspaceToolbarPanel : Border
+public sealed class WorkspaceToolbarPanel : Border, IDisposable
 {
-    public static readonly DirectProperty<WorkspaceToolbarPanel, ScrollViewer?> ScrollViewerProperty =
-        AvaloniaProperty.RegisterDirect<WorkspaceToolbarPanel, ScrollViewer?>(
-            nameof(ScrollViewer), panel => panel.ScrollViewer, (panel, value) => panel.ScrollViewer = value);
+    private const int PageHoverDelayMilliseconds = 450;
+    private readonly Grid _layout;
+    private readonly StackPanel _groupSurface;
+    private readonly Border _pager;
+    private readonly Button _previousPage;
+    private readonly Button _nextPage;
+    private readonly TextBlock _pageIndicator;
+    private readonly List<ToolbarGroupView> _coreGroups = [];
+    private readonly List<ToolbarGroupView> _pluginGroups = [];
+    private readonly List<ToolbarGroupView> _orderedGroups = [];
+    private readonly List<IReadOnlyList<ToolbarGroupView>> _pages = [];
+    private readonly DispatcherTimer _pageHoverTimer;
+    private IReadOnlyList<string> _preferredOrder = [];
+    private int _currentPage;
+    private int _pendingPageOffset;
+    private bool _initialized;
+    private bool _disposed;
 
-    private ScrollViewer? _scrollViewer;
-
-    public ScrollViewer? ScrollViewer
+    public WorkspaceToolbarPanel()
     {
-        get => _scrollViewer;
-        set => SetAndRaise(ScrollViewerProperty, ref _scrollViewer, value);
+        _groupSurface = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Classes = { "toolbar-group-surface" }
+        };
+        _previousPage = CreatePageButton("‹", "Previous toolbar page", -1);
+        _nextPage = CreatePageButton("›", "Next toolbar page", 1);
+        _pageIndicator = new TextBlock
+        {
+            Classes = { "toolbar-page-indicator" },
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var pagerContent = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Classes = { "toolbar-pager-content" }
+        };
+        pagerContent.Children.Add(_previousPage);
+        pagerContent.Children.Add(_pageIndicator);
+        pagerContent.Children.Add(_nextPage);
+        _pager = new Border
+        {
+            Classes = { "toolbar-pager" },
+            Child = pagerContent,
+            IsVisible = false
+        };
+        _layout = new Grid { RowDefinitions = RowDefinitions.Parse("*,Auto") };
+        _layout.Children.Add(_groupSurface);
+        Grid.SetRow(_pager, 1);
+        _layout.Children.Add(_pager);
+        _pageHoverTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(PageHoverDelayMilliseconds)
+        };
+        _pageHoverTimer.Tick += OnPageHoverTimerTick;
+        SizeChanged += (_, _) => RebuildPages(preserveAnchor: true);
+    }
+
+    public Orientation Orientation { get; private set; } = Orientation.Horizontal;
+    public IReadOnlyList<string> OrderedGroupIds => _orderedGroups.Select(group => group.GroupId).ToArray();
+    public int CurrentPage => _currentPage;
+    public int PageCount => _pages.Count;
+
+    public event EventHandler<ToolbarOrderChangedEventArgs>? OrderChanged;
+
+    public void InitializeCoreGroups(IEnumerable<ToolbarGroupView> groups)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_initialized) throw new InvalidOperationException("Toolbar groups have already been initialized.");
+        ArgumentNullException.ThrowIfNull(groups);
+        var initialContainer = Child as Panel
+            ?? throw new InvalidOperationException("The toolbar initial group container is unavailable.");
+        var materialized = groups.ToArray();
+        if (materialized.Length == 0 || materialized.Any(group => !initialContainer.Children.Contains(group)))
+            throw new InvalidOperationException("The toolbar core group set is invalid.");
+        foreach (var group in materialized) initialContainer.Children.Remove(group);
+        Child = _layout;
+        _coreGroups.AddRange(materialized);
+        _initialized = true;
+        RecomposeGroups();
+    }
+
+    public void SetPluginGroups(IEnumerable<ToolbarGroupView> groups)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!_initialized) throw new InvalidOperationException("Toolbar core groups are not initialized.");
+        ArgumentNullException.ThrowIfNull(groups);
+        foreach (var group in _pluginGroups) DetachGroup(group);
+        _pluginGroups.Clear();
+        _pluginGroups.AddRange(groups.OrderBy(group => group.GroupId, StringComparer.Ordinal));
+        RecomposeGroups();
+    }
+
+    public void ApplyPreferredOrder(IReadOnlyList<string> groupIds)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(groupIds);
+        if (groupIds.Count != groupIds.Distinct(StringComparer.Ordinal).Count())
+            throw new InvalidDataException("Toolbar order contains duplicate group identifiers.");
+        _preferredOrder = groupIds.ToArray();
+        RecomposeGroups();
     }
 
     public void ApplyPlacement(WorkspaceDockPlacement placement)
     {
-        var scrollViewer = ScrollViewer
-            ?? throw new InvalidOperationException("The workspace toolbar scroll viewer template part is unavailable.");
-        var isVertical = placement is WorkspaceDockPlacement.Left or WorkspaceDockPlacement.Right;
-        Classes.Set("vertical", isVertical);
-        scrollViewer.HorizontalScrollBarVisibility = isVertical
-            ? ScrollBarVisibility.Disabled
-            : ScrollBarVisibility.Auto;
-        scrollViewer.VerticalScrollBarVisibility = isVertical
-            ? ScrollBarVisibility.Auto
-            : ScrollBarVisibility.Disabled;
+        var orientation = placement is WorkspaceDockPlacement.Left or WorkspaceDockPlacement.Right
+            ? Orientation.Vertical
+            : Orientation.Horizontal;
+        if (Orientation == orientation) return;
+        Orientation = orientation;
+        Classes.Set("vertical", orientation == Orientation.Vertical);
+        _groupSurface.Orientation = orientation;
+        _currentPage = 0;
+        RebuildPages(preserveAnchor: false);
     }
+
+    public void ResetOrder()
+    {
+        var previousOrder = OrderedGroupIds;
+        _preferredOrder = [];
+        RecomposeGroups();
+        OrderChanged?.Invoke(this, new ToolbarOrderChangedEventArgs(previousOrder, OrderedGroupIds));
+    }
+
+    private void RecomposeGroups()
+    {
+        var all = _coreGroups.Concat(_pluginGroups).ToDictionary(group => group.GroupId, StringComparer.Ordinal);
+        if (all.Count != _coreGroups.Count + _pluginGroups.Count)
+            throw new InvalidOperationException("Toolbar group identifiers must be unique.");
+        var composed = new List<ToolbarGroupView>(all.Count);
+        foreach (var id in _preferredOrder)
+        {
+            if (all.Remove(id, out var group)) composed.Add(group);
+        }
+        composed.AddRange(_coreGroups.Where(group => all.Remove(group.GroupId)));
+        composed.AddRange(_pluginGroups.Where(group => all.Remove(group.GroupId)));
+
+        foreach (var child in _groupSurface.Children.OfType<ToolbarGroupView>().ToArray())
+            _groupSurface.Children.Remove(child);
+        _orderedGroups.Clear();
+        _orderedGroups.AddRange(composed);
+        foreach (var group in _orderedGroups)
+        {
+            group.InitializeChrome();
+            AttachGroup(group);
+            _groupSurface.Children.Add(group);
+        }
+        UpdateMoveAvailability();
+        RebuildPages(preserveAnchor: true);
+    }
+
+    private void RebuildPages(bool preserveAnchor)
+    {
+        if (!_initialized || Bounds.Width <= 0 || Bounds.Height <= 0) return;
+        var currentPageGroups = preserveAnchor && _currentPage >= 0 && _currentPage < _pages.Count
+            ? _pages[_currentPage]
+            : null;
+        var anchor = currentPageGroups is { Count: > 0 }
+            ? currentPageGroups[0].GroupId
+            : null;
+        var availableMainAxis = Orientation == Orientation.Horizontal ? Bounds.Width : Bounds.Height;
+        var availableCrossAxis = Orientation == Orientation.Horizontal ? Bounds.Height : Bounds.Width;
+        if (availableMainAxis <= 0) return;
+        foreach (var group in _orderedGroups)
+        {
+            group.ApplyOrientation(Orientation, availableCrossAxis);
+            group.Measure(Orientation == Orientation.Horizontal
+                ? new Size(double.PositiveInfinity, Math.Max(availableCrossAxis, 1))
+                : new Size(Math.Max(availableCrossAxis, 1), double.PositiveInfinity));
+        }
+
+        var extents = _orderedGroups
+            .Select(group => Orientation == Orientation.Horizontal
+                ? group.DesiredSize.Width
+                : group.DesiredSize.Height)
+            .ToArray();
+        var ranges = ToolbarPagePartitioner.Partition(extents, availableMainAxis);
+        _pages.Clear();
+        _pages.AddRange(ranges.Select(range => (IReadOnlyList<ToolbarGroupView>)
+            _orderedGroups.GetRange(range.Start, range.Count)));
+
+        if (anchor is not null)
+        {
+            var anchorPage = _pages.FindIndex(items => items.Any(group => group.GroupId == anchor));
+            if (anchorPage >= 0) _currentPage = anchorPage;
+        }
+        _currentPage = Math.Clamp(_currentPage, 0, _pages.Count - 1);
+        ShowCurrentPage();
+    }
+
+    private void ShowCurrentPage()
+    {
+        var visible = _pages[_currentPage].Select(group => group.GroupId).ToHashSet(StringComparer.Ordinal);
+        foreach (var group in _orderedGroups) group.IsVisible = visible.Contains(group.GroupId);
+        _pager.IsVisible = _pages.Count > 1;
+        _pageIndicator.Text = $"{_currentPage + 1} / {_pages.Count}";
+        _previousPage.IsEnabled = _currentPage > 0;
+        _nextPage.IsEnabled = _currentPage + 1 < _pages.Count;
+    }
+
+    private Button CreatePageButton(string content, string accessibleName, int offset)
+    {
+        var button = new Button { Content = content, Classes = { "toolbar-page-button" } };
+        AutomationProperties.SetName(button, accessibleName);
+        ToolTip.SetTip(button, accessibleName);
+        button.Click += (_, _) => ChangePage(offset);
+        DragDrop.SetAllowDrop(button, true);
+        DragDrop.AddDragOverHandler(button, (_, args) => OnPagerDragOver(args, offset));
+        DragDrop.AddDragLeaveHandler(button, (_, _) => StopPageHover());
+        DragDrop.AddDropHandler(button, (_, _) => StopPageHover());
+        return button;
+    }
+
+    private void ChangePage(int offset)
+    {
+        var target = Math.Clamp(_currentPage + offset, 0, _pages.Count - 1);
+        if (target == _currentPage) return;
+        _currentPage = target;
+        ShowCurrentPage();
+    }
+
+    private void AttachGroup(ToolbarGroupView group)
+    {
+        group.DragRequested -= OnGroupDragRequested;
+        group.MoveRequested -= OnGroupMoveRequested;
+        group.DragRequested += OnGroupDragRequested;
+        group.MoveRequested += OnGroupMoveRequested;
+        DragDrop.SetAllowDrop(group, true);
+        DragDrop.RemoveDragOverHandler(group, OnGroupDragOver);
+        DragDrop.RemoveDragLeaveHandler(group, OnGroupDragLeave);
+        DragDrop.RemoveDropHandler(group, OnGroupDrop);
+        DragDrop.AddDragOverHandler(group, OnGroupDragOver);
+        DragDrop.AddDragLeaveHandler(group, OnGroupDragLeave);
+        DragDrop.AddDropHandler(group, OnGroupDrop);
+    }
+
+    private void DetachGroup(ToolbarGroupView group)
+    {
+        group.DragRequested -= OnGroupDragRequested;
+        group.MoveRequested -= OnGroupMoveRequested;
+        DragDrop.RemoveDragOverHandler(group, OnGroupDragOver);
+        DragDrop.RemoveDragLeaveHandler(group, OnGroupDragLeave);
+        DragDrop.RemoveDropHandler(group, OnGroupDrop);
+        _groupSurface.Children.Remove(group);
+    }
+
+    private async void OnGroupDragRequested(object? sender, PointerPressedEventArgs args)
+    {
+        if (sender is not ToolbarGroupView group
+            || !args.GetCurrentPoint(group).Properties.IsLeftButtonPressed)
+            return;
+        var transfer = new DataTransfer();
+        transfer.Add(DataTransferItem.CreateText(group.GroupId));
+        try
+        {
+            await DragDrop.DoDragDropAsync(args, transfer, DragDropEffects.Move);
+        }
+        finally
+        {
+            ClearDropIndicators();
+            StopPageHover();
+        }
+    }
+
+    private static void OnGroupDragLeave(object? sender, RoutedEventArgs args)
+    {
+        if (sender is ToolbarGroupView group) ClearDropIndicator(group);
+    }
+
+    private void OnGroupDragOver(object? sender, DragEventArgs args)
+    {
+        if (sender is not ToolbarGroupView target
+            || args.DataTransfer.TryGetText() is not string sourceId
+            || sourceId == target.GroupId)
+            return;
+        args.DragEffects = DragDropEffects.Move;
+        args.Handled = true;
+        var before = IsBeforeHalf(target, args.GetPosition(target));
+        target.Classes.Set("drop-before", before);
+        target.Classes.Set("drop-after", !before);
+    }
+
+    private void OnGroupDrop(object? sender, DragEventArgs args)
+    {
+        if (sender is not ToolbarGroupView target
+            || args.DataTransfer.TryGetText() is not string sourceId
+            || sourceId == target.GroupId)
+            return;
+        var targetIndex = _orderedGroups.IndexOf(target);
+        if (!IsBeforeHalf(target, args.GetPosition(target))) targetIndex++;
+        ClearDropIndicators();
+        Reorder(sourceId, targetIndex);
+        args.Handled = true;
+    }
+
+    private void OnGroupMoveRequested(object? sender, int offset)
+    {
+        if (sender is not ToolbarGroupView group) return;
+        var current = _orderedGroups.IndexOf(group);
+        Reorder(group.GroupId, current + offset + (offset > 0 ? 1 : 0));
+    }
+
+    private void Reorder(string sourceId, int insertionIndex)
+    {
+        var source = _orderedGroups.FindIndex(group => group.GroupId == sourceId);
+        if (source < 0) return;
+        var previousOrder = OrderedGroupIds;
+        var group = _orderedGroups[source];
+        _orderedGroups.RemoveAt(source);
+        if (source < insertionIndex) insertionIndex--;
+        insertionIndex = Math.Clamp(insertionIndex, 0, _orderedGroups.Count);
+        _orderedGroups.Insert(insertionIndex, group);
+        _preferredOrder = OrderedGroupIds;
+        UpdateMoveAvailability();
+        RebuildPages(preserveAnchor: false);
+        var page = _pages.FindIndex(items => items.Contains(group));
+        if (page >= 0) _currentPage = page;
+        ShowCurrentPage();
+        var newOrder = OrderedGroupIds;
+        if (!previousOrder.SequenceEqual(newOrder, StringComparer.Ordinal))
+            OrderChanged?.Invoke(this, new ToolbarOrderChangedEventArgs(previousOrder, newOrder));
+    }
+
+    private void UpdateMoveAvailability()
+    {
+        for (var index = 0; index < _orderedGroups.Count; index++)
+            _orderedGroups[index].UpdateMoveAvailability(index > 0, index + 1 < _orderedGroups.Count);
+    }
+
+    private static bool IsBeforeHalf(Control target, Point position)
+        => target.Parent is StackPanel { Orientation: Orientation.Vertical }
+            ? position.Y < target.Bounds.Height / 2
+            : position.X < target.Bounds.Width / 2;
+
+    private void OnPagerDragOver(DragEventArgs args, int offset)
+    {
+        if (args.DataTransfer.TryGetText() is null) return;
+        args.DragEffects = DragDropEffects.Move;
+        args.Handled = true;
+        if (_pendingPageOffset == offset && _pageHoverTimer.IsEnabled) return;
+        _pendingPageOffset = offset;
+        _pageHoverTimer.Stop();
+        _pageHoverTimer.Start();
+    }
+
+    private void OnPageHoverTimerTick(object? sender, EventArgs args)
+    {
+        _pageHoverTimer.Stop();
+        ChangePage(_pendingPageOffset);
+    }
+
+    private void StopPageHover()
+    {
+        _pageHoverTimer.Stop();
+        _pendingPageOffset = 0;
+    }
+
+    private void ClearDropIndicators()
+    {
+        foreach (var group in _orderedGroups) ClearDropIndicator(group);
+    }
+
+    private static void ClearDropIndicator(ToolbarGroupView group)
+    {
+        group.Classes.Set("drop-before", false);
+        group.Classes.Set("drop-after", false);
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _pageHoverTimer.Stop();
+        _pageHoverTimer.Tick -= OnPageHoverTimerTick;
+        foreach (var group in _orderedGroups.ToArray()) DetachGroup(group);
+        GC.SuppressFinalize(this);
+    }
+}
+
+public sealed class ToolbarOrderChangedEventArgs(
+    IReadOnlyList<string> previousOrder,
+    IReadOnlyList<string> newOrder) : EventArgs
+{
+    public IReadOnlyList<string> PreviousOrder { get; } = previousOrder;
+    public IReadOnlyList<string> NewOrder { get; } = newOrder;
 }
