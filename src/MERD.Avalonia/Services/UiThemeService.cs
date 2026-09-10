@@ -859,8 +859,8 @@ public sealed class UiThemeService
     [
         new("WindowBackgroundBrush", "Application background", "General"),
         new("MenuBarBrush", "Top menu bar", "Bars"),
-        new("CommandBarBrush", "Ribbon and toolbar", "Bars"),
-        new("CommandControlBrush", "Ribbon and toolbar controls", "Bars"),
+        new("CommandBarBrush", "Toolbar", "Bars"),
+        new("CommandControlBrush", "Toolbar controls", "Bars"),
         new("PageTabBarBrush", "Open page tabs", "Bars"),
         new("StatusBarBrush", "Bottom status bar", "Bars"),
         new("PanelHeaderBrush", "Panel headers", "Bars"),

@@ -268,7 +268,7 @@ public sealed partial class ArchitectureComplianceTests
     }
 
     [Fact]
-    public void PluginSdkIsExactlyMajorFour()
+    public void PluginSdkIsExactlyMajorFive()
     {
         var root = FindRepositoryRoot();
         var project = XDocument.Load(Path.Combine(root, "src", "MERD.Plugin.SDK", "MERD.Plugin.SDK.csproj"));
@@ -278,10 +278,11 @@ public sealed partial class ArchitectureComplianceTests
             .ToArray();
         Xunit.Assert.NotEmpty(properties);
         foreach (var value in properties)
-            Xunit.Assert.StartsWith("4.0", value, StringComparison.Ordinal);
+            Xunit.Assert.StartsWith("5.0", value, StringComparison.Ordinal);
         Xunit.Assert.False(File.Exists(Path.Combine(root, "docs", "PLUGIN_SDK_2_1.md")));
+        Xunit.Assert.False(File.Exists(Path.Combine(root, "docs", "PLUGIN_SDK_4_0_MIGRATION.md")));
         var security = File.ReadAllText(Path.Combine(root, "docs", "PLUGIN_SECURITY.md"));
-        Xunit.Assert.Contains("requires SDK major version 4", security, StringComparison.Ordinal);
-        Xunit.Assert.DoesNotContain("requires SDK major version 3", security, StringComparison.Ordinal);
+        Xunit.Assert.Contains("requires SDK major version 5", security, StringComparison.Ordinal);
+        Xunit.Assert.Contains("SDK 4.x and earlier packages are rejected explicitly", security, StringComparison.Ordinal);
     }
 }

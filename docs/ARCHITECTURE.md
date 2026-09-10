@@ -7,7 +7,7 @@ MERD separates document rules from desktop and web technologies. The compiled pr
 - `MERD.Application` coordinates sessions, document operations, recovery, and conversion contracts.
 - `MERD.Presentation` contains workspace state and commands without Avalonia controls.
 - `MERD.Infrastructure` implements `.merd` storage, recovery files, clocks, paths, and diagnostics.
-- `MERD.Plugin.SDK` defines the host-independent plug-in API (SDK 4.0).
+- `MERD.Plugin.SDK` defines the host-independent plug-in API (SDK 5.0).
 - `MERD.Extensibility.Contracts` exposes stable host contracts (`IPluginCatalog`, `IWorkspaceNavigator`,
   `IEditorHost`, `IEditorPluginChannel`, and `IFileDropRouter`) without depending on the plug-in loader.
 - `MERD.Extensibility` verifies, loads, and projects plug-in content through host-owned capabilities.
@@ -33,6 +33,12 @@ constraints. Persisted DTOs restore state only and cannot override current regis
 Desktop panels follow this model through `PanelDefinition`, `PanelInstance`, `PanelHostingPolicy`, and
 `PanelLayoutState`. `DockWorkspaceHost` is the sole Dock.Avalonia adapter, while fixed-window hosting uses
 the same panel contracts and shared chrome without participating in workspace layout persistence.
+
+The Toolbar is a required workspace edge-band panel, not a Ribbon or a second shell. It can occupy Top,
+Bottom, Left, or Right and cannot join ordinary tab groups. Its immutable group definitions, ownership,
+persisted global order, pagination state, Avalonia rendering, and docking policy remain separate. Pages are
+computed linearly from measured whole-group extents; no scrollbar or control-level reordering is used.
+`toolbar-layout.json` stores only schema version and group IDs, while workspace schema 10 stores edge and size.
 
 ## Persistence
 
@@ -67,10 +73,16 @@ the desktop composition root; domain, application, persistence, and plug-ins con
 never derive behavior from the `MERD` assembly or display name. `MERD.*` assembly and namespace names,
 persisted plug-in IDs, protocol identifiers, and file extensions remain external compatibility boundaries.
 
-Plug-ins register declared capabilities through SDK 4.0. The host validates the manifest and SDK major
-version before loading; SDK 3 and earlier packages are rejected with a typed incompatibility diagnostic and no
+Plug-ins register declared capabilities through SDK 5.0. The host validates the manifest and SDK major
+version before loading; SDK 4 and earlier packages are rejected with a typed incompatibility diagnostic and no
 compatibility shim. Each package owns its implementation, UI, protocol, state, and assets and can be
 packaged independently of the host.
+
+A plug-in with the `toolbar` capability may declare exactly one `PluginToolbarGroupContribution` containing
+one to sixteen command buttons. The host validates the complete contribution atomically and realizes its
+controls; plug-ins cannot inject arbitrary Avalonia controls into the Toolbar. Core and plug-in groups share
+one persisted order. New groups are appended deterministically, disabled plug-in positions remain latent,
+and absent packages are removed during reconciliation.
 
 Appearance is also a declared plug-in capability. Native panels receive a host-provided, panel-local
 semantic palette; editor extensions opt in with `PluginAppearanceContribution`. The host stores colors by
@@ -88,7 +100,7 @@ plug-ins. The loader derives their exact dependency closure and never selects as
 product name or a namespace prefix. Native panel controls can bind host semantic resources before attachment;
 the public UI contract resolves those values from the application resource owner and keeps the binding dynamic.
 
-SDK 4.0 uses the same immutable
+SDK 5.0 uses the same immutable
 `PluginValidationResult` contract for document state, block, inline, and host-adapted content;
 validators receive typed SDK values and must be pure, deterministic, bounded, and UI-independent.
 External packages are disabled until their fingerprint is trusted; packages are copied, verified,
@@ -130,5 +142,4 @@ Repository cleanup is enforced as part of the architecture suite: production bui
 MERD 0.10 accepts canonical v11 ZIP packages for reading and v12 containers
 for reading and writing. v10 packages are rejected explicitly and require the
 external migration tool used by the previous release. The public plugin API
-does not expose either container. SDK 4.0 is the current contract; migration
-from SDK 3 is described in `docs/PLUGIN_SDK_4_0_MIGRATION.md`.
+does not expose either container. SDK 5.0 is the current contract.
