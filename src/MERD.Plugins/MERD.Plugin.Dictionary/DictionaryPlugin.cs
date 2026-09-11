@@ -26,7 +26,12 @@ public sealed class DictionaryPlugin :
             PluginId + ".toolbar", "Dictionary",
             [new PluginToolbarButtonContribution(
                 PluginId + ".toolbar.insert", CommandId,
-                "New dictionary entry", 100, Icon: "Assets/dictionary.png")]));
+                "New dictionary entry", 100,
+                Icon: "Assets/dictionary.png",
+                Text: "Dictionary")
+            {
+                Layout = PluginToolbarButtonLayout.Large
+            }]));
         registry.AddPanel(new PluginPanelContribution(
             "dictionary", "Dictionary", PluginPanelPlacement.Right, 320, 200));
         registry.AddAppearance(new PluginAppearanceContribution(

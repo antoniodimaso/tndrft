@@ -152,7 +152,8 @@ public sealed class PluginValidationContractTests
                 .OrderBy(action => action.Order)
                 .Select(action => action.Label));
         var toolbar = Assert.Single(Assert.Single(registry.ToolbarGroups).Buttons);
-        Assert.Equal("Link", toolbar.Text);
+        Assert.Equal("Hyperlinks", toolbar.Text);
+        Assert.Equal(PluginToolbarButtonLayout.Large, toolbar.Layout);
         Assert.Equal(
             registry.Commands.Single(command => command.Title == "Hyperlinks").Id,
             toolbar.CommandId);
@@ -184,6 +185,29 @@ public sealed class PluginValidationContractTests
         Assert.Equal(
             "https://example.test",
             pdf.RenderMark!(urlMark, "label")!.LinkUri);
+    }
+
+    [Fact]
+    public void IncludedToolbarGroupsDeclareTheirIntendedCommandFootprints()
+    {
+        var registry = new CapturingRegistry();
+        new CodePlugin().RegisterContributions(registry);
+        new DictionaryPlugin().RegisterContributions(registry);
+        new HyperlinksPlugin().RegisterContributions(registry);
+        new MathPlugin().RegisterContributions(registry);
+        new CanvasPlugin().RegisterContributions(registry);
+
+        Assert.Equal(
+            ["Code block", "Dictionary", "Hyperlinks"],
+            registry.ToolbarGroups
+                .SelectMany(group => group.Buttons)
+                .Where(button => button.Layout == PluginToolbarButtonLayout.Large)
+                .Select(button => button.Text));
+        Assert.All(
+            registry.ToolbarGroups
+                .Where(group => group.Title is "Math" or "Media")
+                .SelectMany(group => group.Buttons),
+            button => Assert.Equal(PluginToolbarButtonLayout.Compact, button.Layout));
     }
 
     [Fact]

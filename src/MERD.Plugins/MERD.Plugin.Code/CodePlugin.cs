@@ -30,7 +30,12 @@ public sealed class CodePlugin : IPluginContributionProvider
             "antoniodim.merd.code.toolbar", "Code",
             [new PluginToolbarButtonContribution(
                 "antoniodim.merd.code.toolbar.insert", CommandId,
-                "Insert code block", 600, Text: "</>")]));
+                "Insert code block", 600,
+                Icon: "Assets/code-block.png",
+                Text: "Code block")
+            {
+                Layout = PluginToolbarButtonLayout.Large
+            }]));
         registry.AddBlock(new PluginContentContribution(
             "antoniodim.merd.code.block", "code", 1, "codeBlock",
             CodeContentAdapter.ToEditor, CodeContentAdapter.FromEditor,

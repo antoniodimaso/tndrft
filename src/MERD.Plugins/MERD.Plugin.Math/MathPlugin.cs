@@ -27,10 +27,16 @@ public sealed class MathPlugin : IPluginContributionProvider
             [
                 new PluginToolbarButtonContribution(
                     "antoniodim.merd.math.toolbar.formula", FormulaCommandId,
-                    "Insert math formula", 400, Icon: "Assets/math-formula.png"),
+                    "Insert math formula", 400, Icon: "Assets/math-formula.png")
+                {
+                    Layout = PluginToolbarButtonLayout.Compact
+                },
                 new PluginToolbarButtonContribution(
                     "antoniodim.merd.math.toolbar.inline", InlineCommandId,
                     "Insert inline math", 500, Icon: "Assets/math-function.png")
+                {
+                    Layout = PluginToolbarButtonLayout.Compact
+                }
             ]));
         registry.AddBlock(new PluginContentContribution(
             "antoniodim.merd.math.formula", "formula", 1, "mathBlock",

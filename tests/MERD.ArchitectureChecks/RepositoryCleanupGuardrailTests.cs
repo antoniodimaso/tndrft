@@ -32,7 +32,9 @@ public sealed partial class ArchitectureComplianceTests
     private static readonly string[] PluginIconNames =
     [
         "canvas.png",
+        "code-block.png",
         "dictionary.png",
+        "hyperlinks.png",
         "insert-image.png",
         "math-formula.png",
         "math-function.png"

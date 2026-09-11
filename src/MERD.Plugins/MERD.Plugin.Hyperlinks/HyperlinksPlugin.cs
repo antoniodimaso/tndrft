@@ -55,7 +55,12 @@ public sealed class HyperlinksPlugin :
             PluginId + ".toolbar", "Hyperlinks",
             [new PluginToolbarButtonContribution(
                 PluginId + ".toolbar.open", OpenPanelCommandId,
-                "Open Hyperlinks", 250, Text: "Link")]));
+                "Open Hyperlinks", 250,
+                Icon: "Assets/hyperlinks.png",
+                Text: "Hyperlinks")
+            {
+                Layout = PluginToolbarButtonLayout.Large
+            }]));
         registry.AddPanel(new PluginPanelContribution(
             "hyperlinks", "Hyperlinks", PluginPanelPlacement.Right, 360, 150));
         registry.AddPanelAction(new PluginPanelActionContribution(
