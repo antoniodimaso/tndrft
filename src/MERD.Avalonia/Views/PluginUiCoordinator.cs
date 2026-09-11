@@ -265,7 +265,7 @@ internal sealed class PluginUiCoordinator(
     private void BuildContributionToolbar()
     {
         ClearToolbarControls();
-        var renderedGroups = new List<ToolbarGroupView>();
+        var renderedGroups = new List<ToolbarCommandGroup>();
         foreach (var registered in plugins.ToolbarGroups
                      .OrderBy(item => item.Owner.Id, StringComparer.Ordinal)
                      .ThenBy(item => item.Contribution.Id, StringComparer.Ordinal))
@@ -278,6 +278,15 @@ internal sealed class PluginUiCoordinator(
                              .ThenBy(button => button.Id, StringComparer.Ordinal))
                 {
                     var button = new Button { Classes = { "toolbar" } };
+                    button.Classes.Add(contribution.Layout switch
+                    {
+                        HostToolbarButtonLayout.Compact => "compact-command",
+                        HostToolbarButtonLayout.Large => "large-command",
+                        HostToolbarButtonLayout.Wide => "wide-command",
+                        _ => throw new InvalidDataException(
+                            $"Toolbar button '{contribution.Id}' uses an unknown layout value '{contribution.Layout}'.")
+                    });
+                    ToolbarCommandLayout.SetCommandLayout(button, contribution.Layout);
                     ToolTip.SetTip(button, contribution.Tooltip);
                     AutomationProperties.SetName(button, contribution.Tooltip);
                     button.Content = CreateToolbarContent(registered.Owner, contribution);
@@ -286,7 +295,7 @@ internal sealed class PluginUiCoordinator(
                     TrackCommandControl(contribution.CommandId, button);
                     _toolbarControls.Add((contribution.CommandId, button));
                 }
-                renderedGroups.Add(new ToolbarGroupView
+                renderedGroups.Add(new ToolbarCommandGroup
                 {
                     GroupId = registered.Contribution.Id,
                     Title = registered.Contribution.Title,
@@ -382,32 +391,56 @@ internal sealed class PluginUiCoordinator(
         controls.Add(control);
     }
 
-    private static StackPanel CreateToolbarGroup()
+    private static ToolbarCommandLayout CreateToolbarGroup()
         => new()
-        {
-            Orientation = global::Avalonia.Layout.Orientation.Horizontal,
-            Spacing = 2
-        };
+        { Orientation = global::Avalonia.Layout.Orientation.Horizontal };
 
     private object CreateToolbarContent(
         ContributionOwner owner,
         HostToolbarButtonContribution contribution)
     {
-        if (!string.IsNullOrWhiteSpace(contribution.Icon))
+        var icon = string.IsNullOrWhiteSpace(contribution.Icon)
+            ? null
+            : CreateToolbarIcon(owner.Id, contribution);
+        if (contribution.Layout == HostToolbarButtonLayout.Compact)
         {
-            using var stream = OpenIcon(owner.Id, contribution.Icon);
-            return new Image
+            return icon is not null ? icon : new TextBlock
             {
-                Classes = { "toolbar-icon" },
-                Source = new Bitmap(stream)
+                Text = contribution.Text ?? contribution.Tooltip,
+                FontWeight = global::Avalonia.Media.FontWeight.SemiBold
             };
         }
 
-        return new TextBlock
+        var label = new TextBlock
         {
-            Text = contribution.Text ?? contribution.Tooltip,
-            FontWeight = global::Avalonia.Media.FontWeight.SemiBold
+            Text = contribution.Text,
+            Classes = { "toolbar-command-text" },
+            TextTrimming = global::Avalonia.Media.TextTrimming.CharacterEllipsis
         };
+        var content = new StackPanel
+        {
+            Orientation = contribution.Layout == HostToolbarButtonLayout.Large
+                ? global::Avalonia.Layout.Orientation.Vertical
+                : global::Avalonia.Layout.Orientation.Horizontal,
+            Classes = { contribution.Layout == HostToolbarButtonLayout.Large
+                ? "toolbar-large-content"
+                : "toolbar-wide-content" }
+        };
+        if (icon is not null) content.Children.Add(icon);
+        content.Children.Add(label);
+        return content;
+    }
+
+    private Image CreateToolbarIcon(
+        string pluginId,
+        HostToolbarButtonContribution contribution)
+    {
+        using var stream = OpenIcon(pluginId, contribution.Icon!);
+        var image = new Image { Source = new Bitmap(stream) };
+        image.Classes.Add(contribution.Layout == HostToolbarButtonLayout.Large
+            ? "toolbar-large-icon"
+            : "toolbar-icon");
+        return image;
     }
 
     private Stream OpenIcon(string pluginId, string path)

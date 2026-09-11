@@ -17,10 +17,10 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
     private readonly Button _previousPage;
     private readonly Button _nextPage;
     private readonly TextBlock _pageIndicator;
-    private readonly List<ToolbarGroupView> _coreGroups = [];
-    private readonly List<ToolbarGroupView> _pluginGroups = [];
-    private readonly List<ToolbarGroupView> _orderedGroups = [];
-    private readonly List<IReadOnlyList<ToolbarGroupView>> _pages = [];
+    private readonly List<ToolbarCommandGroup> _coreGroups = [];
+    private readonly List<ToolbarCommandGroup> _pluginGroups = [];
+    private readonly List<ToolbarCommandGroup> _orderedGroups = [];
+    private readonly List<IReadOnlyList<ToolbarCommandGroup>> _pages = [];
     private readonly DispatcherTimer _pageHoverTimer;
     private IReadOnlyList<string> _preferredOrder = [];
     private int _currentPage;
@@ -93,7 +93,7 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
 
     public event EventHandler<ToolbarOrderChangedEventArgs>? OrderChanged;
 
-    public void InitializeCoreGroups(IEnumerable<ToolbarGroupView> groups)
+    public void InitializeCoreGroups(IEnumerable<ToolbarCommandGroup> groups)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_initialized) throw new InvalidOperationException("Toolbar groups have already been initialized.");
@@ -110,7 +110,7 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
         RecomposeGroups();
     }
 
-    public void SetPluginGroups(IEnumerable<ToolbarGroupView> groups)
+    public void SetPluginGroups(IEnumerable<ToolbarCommandGroup> groups)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (!_initialized) throw new InvalidOperationException("Toolbar core groups are not initialized.");
@@ -157,7 +157,7 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
         var all = _coreGroups.Concat(_pluginGroups).ToDictionary(group => group.GroupId, StringComparer.Ordinal);
         if (all.Count != _coreGroups.Count + _pluginGroups.Count)
             throw new InvalidOperationException("Toolbar group identifiers must be unique.");
-        var composed = new List<ToolbarGroupView>(all.Count);
+        var composed = new List<ToolbarCommandGroup>(all.Count);
         foreach (var id in _preferredOrder)
         {
             if (all.Remove(id, out var group)) composed.Add(group);
@@ -165,7 +165,7 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
         composed.AddRange(_coreGroups.Where(group => all.Remove(group.GroupId)));
         composed.AddRange(_pluginGroups.Where(group => all.Remove(group.GroupId)));
 
-        foreach (var child in _groupSurface.Children.OfType<ToolbarGroupView>().ToArray())
+        foreach (var child in _groupSurface.Children.OfType<ToolbarCommandGroup>().ToArray())
             _groupSurface.Children.Remove(child);
         _orderedGroups.Clear();
         _orderedGroups.AddRange(composed);
@@ -206,7 +206,7 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
             .ToArray();
         var ranges = ToolbarPagePartitioner.Partition(extents, availableMainAxis);
         _pages.Clear();
-        _pages.AddRange(ranges.Select(range => (IReadOnlyList<ToolbarGroupView>)
+        _pages.AddRange(ranges.Select(range => (IReadOnlyList<ToolbarCommandGroup>)
             _orderedGroups.GetRange(range.Start, range.Count)));
 
         if (anchor is not null)
@@ -249,7 +249,7 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
         ShowCurrentPage();
     }
 
-    private void AttachGroup(ToolbarGroupView group)
+    private void AttachGroup(ToolbarCommandGroup group)
     {
         group.DragRequested -= OnGroupDragRequested;
         group.MoveRequested -= OnGroupMoveRequested;
@@ -264,7 +264,7 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
         DragDrop.AddDropHandler(group, OnGroupDrop);
     }
 
-    private void DetachGroup(ToolbarGroupView group)
+    private void DetachGroup(ToolbarCommandGroup group)
     {
         group.DragRequested -= OnGroupDragRequested;
         group.MoveRequested -= OnGroupMoveRequested;
@@ -277,7 +277,7 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
     private async void OnGroupDragRequested(object? sender, PointerPressedEventArgs args)
     {
         if (!_isReorderingEnabled
-            || sender is not ToolbarGroupView group
+            || sender is not ToolbarCommandGroup group
             || !args.GetCurrentPoint(group).Properties.IsLeftButtonPressed)
             return;
         var transfer = new DataTransfer();
@@ -288,6 +288,7 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
         }
         finally
         {
+            group.CompleteDrag();
             ClearDropIndicators();
             StopPageHover();
         }
@@ -295,27 +296,26 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
 
     private static void OnGroupDragLeave(object? sender, RoutedEventArgs args)
     {
-        if (sender is ToolbarGroupView group) ClearDropIndicator(group);
+        if (sender is ToolbarCommandGroup group) ClearDropIndicator(group);
     }
 
     private void OnGroupDragOver(object? sender, DragEventArgs args)
     {
         if (!_isReorderingEnabled
-            || sender is not ToolbarGroupView target
+            || sender is not ToolbarCommandGroup target
             || args.DataTransfer.TryGetText() is not string sourceId
             || sourceId == target.GroupId)
             return;
         args.DragEffects = DragDropEffects.Move;
         args.Handled = true;
         var before = IsBeforeHalf(target, args.GetPosition(target));
-        target.Classes.Set("drop-before", before);
-        target.Classes.Set("drop-after", !before);
+        target.SetDropIndicator(before, Orientation);
     }
 
     private void OnGroupDrop(object? sender, DragEventArgs args)
     {
         if (!_isReorderingEnabled
-            || sender is not ToolbarGroupView target
+            || sender is not ToolbarCommandGroup target
             || args.DataTransfer.TryGetText() is not string sourceId
             || sourceId == target.GroupId)
             return;
@@ -328,7 +328,7 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
 
     private void OnGroupMoveRequested(object? sender, int offset)
     {
-        if (!_isReorderingEnabled || sender is not ToolbarGroupView group) return;
+        if (!_isReorderingEnabled || sender is not ToolbarCommandGroup group) return;
         var current = _orderedGroups.IndexOf(group);
         Reorder(group.GroupId, current + offset + (offset > 0 ? 1 : 0));
     }
@@ -424,10 +424,9 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
         foreach (var group in _orderedGroups) ClearDropIndicator(group);
     }
 
-    private static void ClearDropIndicator(ToolbarGroupView group)
+    private static void ClearDropIndicator(ToolbarCommandGroup group)
     {
-        group.Classes.Set("drop-before", false);
-        group.Classes.Set("drop-after", false);
+        group.SetDropIndicator(null, Orientation.Horizontal);
     }
 
     public void Dispose()

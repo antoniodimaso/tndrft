@@ -164,17 +164,17 @@ public sealed class ToolbarLayoutPersistenceTests
 
     private static WorkspaceToolbarPanel CreateToolbar()
     {
-        var first = new ToolbarGroupView
+        var first = new ToolbarCommandGroup
         {
             GroupId = "merd.core.toolbar.first",
             Title = "First",
-            Child = new Border()
+            Child = new ToolbarCommandLayout()
         };
-        var second = new ToolbarGroupView
+        var second = new ToolbarCommandGroup
         {
             GroupId = "merd.core.toolbar.second",
             Title = "Second",
-            Child = new Border()
+            Child = new ToolbarCommandLayout()
         };
         var initial = new StackPanel { Children = { first, second } };
         var toolbar = new WorkspaceToolbarPanel { Child = initial };

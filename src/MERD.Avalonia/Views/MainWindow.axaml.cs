@@ -70,7 +70,7 @@ public sealed partial class MainWindow : Window, IDisposable
         DataContext = _viewModel;
         ToolbarPanel.DataContext = _viewModel;
         ToolbarPanel.InitializeCoreGroups(
-            InitialToolbarGroups.Children.OfType<ToolbarGroupView>().ToArray());
+            InitialToolbarGroups.Children.OfType<ToolbarCommandGroup>().ToArray());
         EditorSurface.DataContext = _viewModel;
         _pageTabs = new PageTabController(
             dependencies.Session, _navigator, PageTabs, _errors, dependencies.WorkspacePageTabsStore);
@@ -84,7 +84,7 @@ public sealed partial class MainWindow : Window, IDisposable
             ToolbarPanel,
             new EmptyPanelLifetime(),
             ToolPanelPlacement.Top,
-            42,
+            82,
             WorkspacePanelCapabilities.IsRequired
                 | WorkspacePanelCapabilities.CanCollapseContent
                 | WorkspacePanelCapabilities.CanMove

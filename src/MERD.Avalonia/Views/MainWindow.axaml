@@ -73,18 +73,20 @@
                                    Grid.Row="1"
                                    Background="{DynamicResource CommandBarBrush}">
         <StackPanel x:Name="InitialToolbarGroups" Orientation="Horizontal" Margin="8,4" Spacing="0">
-          <docking:ToolbarGroupView GroupId="merd.core.toolbar.paragraphs"
+          <docking:ToolbarCommandGroup GroupId="merd.core.toolbar.paragraphs"
                                     Title="Paragraphs"
                                     IsEnabled="{Binding IsPageSelected}">
-              <StackPanel Orientation="Horizontal" Spacing="4">
+              <docking:ToolbarCommandLayout>
                 <ComboBox x:Name="ParagraphRoleBox"
                           Classes="toolbar-combo"
+                          docking:ToolbarCommandLayout.CommandLayout="Wide"
                           Width="118"
                           ItemsSource="{Binding ParagraphRoles}"
                           SelectionChanged="OnParagraphRoleChanged"
                           ToolTip.Tip="Style" />
                 <ComboBox x:Name="FontFamilyBox"
                           Classes="toolbar-combo"
+                          docking:ToolbarCommandLayout.CommandLayout="Wide"
                           Width="154"
                           IsEditable="True"
                           ItemsSource="{Binding FontFamilies}"
@@ -93,19 +95,20 @@
                           ToolTip.Tip="Font" />
                 <ComboBox x:Name="FontSizeBox"
                           Classes="toolbar-combo numeric"
+                          docking:ToolbarCommandLayout.CommandLayout="Wide"
                           Width="70"
                           IsEditable="True"
                           ItemsSource="{Binding FontSizes}"
                           SelectionChanged="OnFontSizeChanged"
                           LostFocus="OnFontSizeLostFocus"
                           ToolTip.Tip="Size" />
-              </StackPanel>
-          </docking:ToolbarGroupView>
+              </docking:ToolbarCommandLayout>
+          </docking:ToolbarCommandGroup>
 
-          <docking:ToolbarGroupView GroupId="merd.core.toolbar.text"
+          <docking:ToolbarCommandGroup GroupId="merd.core.toolbar.text"
                                     Title="Text"
                                     IsEnabled="{Binding IsPageSelected}">
-              <StackPanel Orientation="Horizontal" Spacing="2">
+              <docking:ToolbarCommandLayout>
                 <ToggleButton Classes="toolbar"
                               IsThreeState="True"
                               IsChecked="{Binding IsBold, Mode=OneWay}"
@@ -142,13 +145,13 @@
                               AutomationProperties.Name="Strikethrough">
                   <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/strike.png" />
                 </ToggleButton>
-              </StackPanel>
-          </docking:ToolbarGroupView>
+              </docking:ToolbarCommandLayout>
+          </docking:ToolbarCommandGroup>
 
-          <docking:ToolbarGroupView GroupId="merd.core.toolbar.colors"
+          <docking:ToolbarCommandGroup GroupId="merd.core.toolbar.colors"
                                     Title="Colors"
                                     IsEnabled="{Binding IsPageSelected}">
-              <StackPanel Orientation="Horizontal" Spacing="2">
+              <docking:ToolbarCommandLayout>
                 <Button Classes="toolbar color-command"
                       ToolTip.Tip="Text color"
                       AutomationProperties.Name="Text color">
@@ -228,13 +231,13 @@
                   </Flyout>
                 </Button.Flyout>
                 </Button>
-              </StackPanel>
-          </docking:ToolbarGroupView>
+              </docking:ToolbarCommandLayout>
+          </docking:ToolbarCommandGroup>
 
-          <docking:ToolbarGroupView GroupId="merd.core.toolbar.alignment"
+          <docking:ToolbarCommandGroup GroupId="merd.core.toolbar.alignment"
                                     Title="Alignment"
                                     IsEnabled="{Binding IsPageSelected}">
-            <StackPanel Orientation="Horizontal" Spacing="2">
+            <docking:ToolbarCommandLayout>
               <ToggleButton Classes="toolbar"
                       IsThreeState="True"
                       IsChecked="{Binding IsAlignLeft, Mode=OneWay}"
@@ -262,13 +265,13 @@
                       AutomationProperties.Name="Align right">
                 <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/align-right.png" />
               </ToggleButton>
-            </StackPanel>
-          </docking:ToolbarGroupView>
+            </docking:ToolbarCommandLayout>
+          </docking:ToolbarCommandGroup>
 
-          <docking:ToolbarGroupView GroupId="merd.core.toolbar.lists"
+          <docking:ToolbarCommandGroup GroupId="merd.core.toolbar.lists"
                                     Title="Lists"
                                     IsEnabled="{Binding IsPageSelected}">
-            <StackPanel Orientation="Horizontal" Spacing="2">
+            <docking:ToolbarCommandLayout>
               <ToggleButton Classes="toolbar"
                       IsThreeState="True"
                       IsChecked="{Binding IsBulletList, Mode=OneWay}"
@@ -287,8 +290,8 @@
                       AutomationProperties.Name="Numbered list">
                 <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/numbering.png" />
               </ToggleButton>
-            </StackPanel>
-          </docking:ToolbarGroupView>
+            </docking:ToolbarCommandLayout>
+          </docking:ToolbarCommandGroup>
         </StackPanel>
     </docking:WorkspaceToolbarPanel>
 

@@ -176,7 +176,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         };
         _toolbarContent = new Border { Background = Brushes.LightGray };
         RegisterPanel(
-            "merd.core.toolbar", "Toolbar", WorkspaceDockPlacement.Top, 0.08, 160, 42,
+            "merd.core.toolbar", "Toolbar", WorkspaceDockPlacement.Top, 0.08, 160, 82,
             WorkspacePanelCapabilities.IsRequired
                 | WorkspacePanelCapabilities.CanCollapseContent
                 | WorkspacePanelCapabilities.CanMove

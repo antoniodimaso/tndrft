@@ -29,12 +29,24 @@
     <Thickness x:Key="PluginStatusMargin">10,4,10,8</Thickness>
     <Thickness x:Key="PluginTreeRowMargin">3</Thickness>
     <Thickness x:Key="PluginToolbarButtonPadding">6,2</Thickness>
-    <Thickness x:Key="ToolbarGroupSurfaceMargin">8,4</Thickness>
-    <Thickness x:Key="ToolbarGroupPadding">5,2</Thickness>
+    <Thickness x:Key="ToolbarGroupSurfaceMargin">8,0</Thickness>
+    <Thickness x:Key="ToolbarGroupPadding">0</Thickness>
     <Thickness x:Key="ToolbarGroupHorizontalMargin">0,0,4,0</Thickness>
     <Thickness x:Key="ToolbarGroupVerticalMargin">0,0,0,4</Thickness>
+    <Thickness x:Key="ToolbarGroupOutlineThickness">0.5</Thickness>
     <Thickness x:Key="ToolbarPagerPadding">0,1</Thickness>
+    <CornerRadius x:Key="ToolbarGroupCornerRadius">3</CornerRadius>
+    <x:Double x:Key="ToolbarCommandLaneExtent">30</x:Double>
+    <x:Double x:Key="ToolbarCompactCommandMinWidth">32</x:Double>
+    <x:Double x:Key="ToolbarLargeCommandMinWidth">56</x:Double>
+    <x:Double x:Key="ToolbarLargeCommandMinDepth">60</x:Double>
+    <x:Double x:Key="ToolbarWideCommandMinWidth">96</x:Double>
+    <x:Double x:Key="ToolbarWideCommandMaxWidth">180</x:Double>
+    <x:Double x:Key="ToolbarCommandSpacing">2</x:Double>
+    <x:Double x:Key="ToolbarDropIndicatorThickness">2</x:Double>
+    <x:Double x:Key="ToolbarGroupFooterHeight">20</x:Double>
     <x:Double x:Key="ToolbarCompactActionSize">18</x:Double>
+    <x:Double x:Key="ToolbarLargeIconSize">32</x:Double>
     <x:Double x:Key="ToolbarGroupLabelFontSize">9</x:Double>
     <x:Double x:Key="ToolbarPagerFontSize">10</x:Double>
 
@@ -329,36 +341,64 @@
       <Setter Property="Padding" Value="0" />
     </Style>
 
-    <Style Selector="Border.toolbar-group">
-      <Setter Property="BorderThickness" Value="0" />
+    <Style Selector="docking|ToolbarCommandLayout">
+      <Setter Property="LaneExtent" Value="{DynamicResource ToolbarCommandLaneExtent}" />
+      <Setter Property="CompactMinimumWidth" Value="{DynamicResource ToolbarCompactCommandMinWidth}" />
+      <Setter Property="LargeMinimumWidth" Value="{DynamicResource ToolbarLargeCommandMinWidth}" />
+      <Setter Property="LargeMinimumDepth" Value="{DynamicResource ToolbarLargeCommandMinDepth}" />
+      <Setter Property="WideMinimumWidth" Value="{DynamicResource ToolbarWideCommandMinWidth}" />
+      <Setter Property="WideMaximumWidth" Value="{DynamicResource ToolbarWideCommandMaxWidth}" />
+      <Setter Property="CommandSpacing" Value="{DynamicResource ToolbarCommandSpacing}" />
+    </Style>
+    <Style Selector="Border.toolbar-command-group">
+      <Setter Property="BorderBrush" Value="{DynamicResource PanelBorderBrush}" />
+      <Setter Property="BorderThickness" Value="{DynamicResource ToolbarGroupOutlineThickness}" />
+      <Setter Property="CornerRadius" Value="{DynamicResource ToolbarGroupCornerRadius}" />
       <Setter Property="Padding" Value="{DynamicResource ToolbarGroupPadding}" />
       <Setter Property="Margin" Value="{DynamicResource ToolbarGroupHorizontalMargin}" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
-    <Style Selector="docking|ToolbarGroupView.vertical">
+    <Style Selector="docking|ToolbarDropIndicator">
+      <Setter Property="IndicatorThickness" Value="{DynamicResource ToolbarDropIndicatorThickness}" />
+    </Style>
+    <Style Selector="docking|ToolbarCommandGroup.vertical">
       <Setter Property="Margin" Value="{DynamicResource ToolbarGroupVerticalMargin}" />
       <Setter Property="HorizontalAlignment" Value="Stretch" />
       <Setter Property="VerticalAlignment" Value="Top" />
     </Style>
-    <Style Selector="docking|ToolbarGroupView.drop-before">
+    <Style Selector="docking|ToolbarCommandGroup:focus-within">
       <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-      <Setter Property="BorderThickness" Value="2,0,0,0" />
     </Style>
-    <Style Selector="docking|ToolbarGroupView.drop-after">
+    <Style Selector="docking|ToolbarCommandGroup.dragging">
+      <Setter Property="Opacity" Value="0.72" />
       <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-      <Setter Property="BorderThickness" Value="0,0,2,0" />
     </Style>
-    <Style Selector="TextBlock.toolbar-group-label">
+    <Style Selector="Grid.toolbar-command-group-footer">
+      <Setter Property="Height" Value="{DynamicResource ToolbarGroupFooterHeight}" />
+    </Style>
+    <Style Selector="Border.toolbar-command-group-drag-surface">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Border.toolbar-command-group-drag-surface:pointerover, Border.toolbar-command-group-drag-surface:focus">
+      <Setter Property="Background" Value="{DynamicResource CommandControlBrush}" />
+    </Style>
+    <Style Selector="docking|ToolbarCommandGroup.pressed Border.toolbar-command-group-drag-surface">
+      <Setter Property="Background" Value="{DynamicResource SelectionBrush}" />
+    </Style>
+    <Style Selector="docking|ToolbarCommandGroup.pressed TextBlock.toolbar-command-group-label">
+      <Setter Property="Foreground" Value="{DynamicResource SelectionTextBrush}" />
+    </Style>
+    <Style Selector="TextBlock.toolbar-command-group-label">
       <Setter Property="FontSize" Value="{DynamicResource ToolbarGroupLabelFontSize}" />
       <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
       <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
       <Setter Property="TextAlignment" Value="Center" />
-      <Setter Property="Margin" Value="0,1,0,0" />
     </Style>
     <Style Selector="StackPanel.toolbar-group-surface">
       <Setter Property="Margin" Value="{DynamicResource ToolbarGroupSurfaceMargin}" />
     </Style>
-    <Style Selector="Button.toolbar-group-handle, Button.toolbar-group-move, Button.toolbar-page-button">
+    <Style Selector="Button.toolbar-command-group-options, Button.toolbar-page-button">
       <Setter Property="Width" Value="{DynamicResource ToolbarCompactActionSize}" />
       <Setter Property="Height" Value="{DynamicResource ToolbarCompactActionSize}" />
       <Setter Property="MinWidth" Value="0" />
@@ -370,7 +410,7 @@
       <Setter Property="BorderBrush" Value="Transparent" />
       <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
     </Style>
-    <Style Selector="Button.toolbar-group-handle:pointerover, Button.toolbar-group-move:pointerover, Button.toolbar-page-button:pointerover">
+    <Style Selector="Button.toolbar-command-group-options:pointerover, Button.toolbar-page-button:pointerover">
       <Setter Property="Background" Value="{DynamicResource SelectionBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource SelectionTextBrush}" />
     </Style>
@@ -390,6 +430,37 @@
       <Setter Property="Width" Value="20" />
       <Setter Property="Height" Value="20" />
       <Setter Property="Stretch" Value="Uniform" />
+    </Style>
+    <Style Selector="Image.toolbar-large-icon">
+      <Setter Property="Width" Value="{DynamicResource ToolbarLargeIconSize}" />
+      <Setter Property="Height" Value="{DynamicResource ToolbarLargeIconSize}" />
+      <Setter Property="Stretch" Value="Uniform" />
+    </Style>
+    <Style Selector="Button.toolbar.large-command">
+      <Setter Property="MinWidth" Value="{DynamicResource ToolbarLargeCommandMinWidth}" />
+      <Setter Property="Height" Value="{DynamicResource ToolbarLargeCommandMinDepth}" />
+      <Setter Property="Padding" Value="4,2" />
+    </Style>
+    <Style Selector="Button.toolbar.wide-command">
+      <Setter Property="MinWidth" Value="{DynamicResource ToolbarWideCommandMinWidth}" />
+      <Setter Property="MaxWidth" Value="{DynamicResource ToolbarWideCommandMaxWidth}" />
+      <Setter Property="Height" Value="{DynamicResource ToolbarCommandLaneExtent}" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+    </Style>
+    <Style Selector="StackPanel.toolbar-large-content">
+      <Setter Property="Spacing" Value="2" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="StackPanel.toolbar-wide-content">
+      <Setter Property="Spacing" Value="6" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.toolbar-command-text">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="TextAlignment" Value="Center" />
     </Style>
 
     <Style Selector="Button.color-command">
