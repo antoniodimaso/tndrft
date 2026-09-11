@@ -8,8 +8,8 @@
 - Markdown and PDF cannot represent every MERD or plug-in feature. MERD reports known losses before export.
 - Automated tests exercise the bridge components. Full WebView lifecycle and pointer-gesture testing
   remains platform-dependent and must run in an environment that permits native WebView interaction.
-- SDK 5.0 has no source or binary compatibility shim for SDK 4 and earlier. Plug-ins must be rebuilt against
-  the current contracts; persisted plug-in IDs, payloads, and assets remain unchanged.
+- SDK 5.1 retains the SDK 5.0 assembly contract; 5.0 toolbar buttons load as `Compact`. There is no source or
+  binary compatibility shim for SDK 4 and earlier, which must be rebuilt against the current contracts.
 - Plug-in appearance settings are exposed only for native panels or explicitly declared editor surfaces.
   Plug-ins without visual UI do not receive a customization tab.
 

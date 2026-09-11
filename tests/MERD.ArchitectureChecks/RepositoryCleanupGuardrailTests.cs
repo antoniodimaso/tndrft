@@ -223,6 +223,11 @@ public sealed partial class ArchitectureComplianceTests
         var packaging = File.ReadAllText(Path.Combine(root, "scripts", "package-native-plugins.mjs"));
         Xunit.Assert.Contains("iconDirectory", packaging, StringComparison.Ordinal);
         Xunit.Assert.Contains("join(destination, 'Assets')", packaging, StringComparison.Ordinal);
+
+        var notices = File.ReadAllText(Path.Combine(root, "docs", "THIRD_PARTY_ASSETS.md"));
+        Xunit.Assert.Contains("08de156447cfacf9aabc971cf59a407114b6ae98", notices, StringComparison.Ordinal);
+        Xunit.Assert.Contains("Microsoft Fluent System Icons", notices, StringComparison.Ordinal);
+        Xunit.Assert.Contains("License: MIT", notices, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -7,7 +7,7 @@ MERD separates document rules from desktop and web technologies. The compiled pr
 - `MERD.Application` coordinates sessions, document operations, recovery, and conversion contracts.
 - `MERD.Presentation` contains workspace state and commands without Avalonia controls.
 - `MERD.Infrastructure` implements `.merd` storage, recovery files, clocks, paths, and diagnostics.
-- `MERD.Plugin.SDK` defines the host-independent plug-in API (SDK 5.0).
+- `MERD.Plugin.SDK` defines the host-independent plug-in API (SDK 5.1, assembly contract 5.0).
 - `MERD.Extensibility.Contracts` exposes stable host contracts (`IPluginCatalog`, `IWorkspaceNavigator`,
   `IEditorHost`, `IEditorPluginChannel`, and `IFileDropRouter`) without depending on the plug-in loader.
 - `MERD.Extensibility` verifies, loads, and projects plug-in content through host-owned capabilities.
@@ -39,6 +39,12 @@ Bottom, Left, or Right and cannot join ordinary tab groups. Its immutable group 
 persisted global order, pagination state, Avalonia rendering, and docking policy remain separate. Pages are
 computed linearly from measured whole-group extents; no scrollbar or control-level reordering is used.
 `toolbar-layout.json` stores only schema version and group IDs, while workspace schema 10 stores edge and size.
+Each `ToolbarCommandGroup` is a toolbar-local mini-group rather than a workspace panel: a permanent semantic
+outline contains a host-owned two-lane command layout, an internal `PanelDivider`, and a 20-DIP footer. The
+footer title is the drag surface after a movement threshold; its options menu exposes the same transactional
+previous/next reorder operations. Top and Bottom pack commands into two rows, while Left and Right rotate the
+same stable declaration order into two columns. `Compact`, `Large`, and `Wide` are immutable definition data;
+resize changes pagination, never the selected command footprint.
 
 ## Persistence
 
@@ -73,7 +79,7 @@ the desktop composition root; domain, application, persistence, and plug-ins con
 never derive behavior from the `MERD` assembly or display name. `MERD.*` assembly and namespace names,
 persisted plug-in IDs, protocol identifiers, and file extensions remain external compatibility boundaries.
 
-Plug-ins register declared capabilities through SDK 5.0. The host validates the manifest and SDK major
+Plug-ins register declared capabilities through SDK 5.1. The host validates the manifest and SDK major
 version before loading; SDK 4 and earlier packages are rejected with a typed incompatibility diagnostic and no
 compatibility shim. Each package owns its implementation, UI, protocol, state, and assets and can be
 packaged independently of the host.
@@ -83,6 +89,10 @@ one to sixteen command buttons. The host validates the complete contribution ato
 controls; plug-ins cannot inject arbitrary Avalonia controls into the Toolbar. Core and plug-in groups share
 one persisted order. New groups are appended deterministically, disabled plug-in positions remain latent,
 and absent packages are removed during reconciliation.
+Buttons declare one of three semantic layouts without numeric dimensions: `Compact` occupies one lane,
+`Large` spans the full command depth, and `Wide` occupies one intrinsically sized lane. Large and Wide require
+visible text. A package-owned Large icon must be a transparent PNG of at least 32×32 pixels and at most 1 MiB.
+The layout remains authoritative registration data and is never copied into `toolbar-layout.json`.
 
 Appearance is also a declared plug-in capability. Native panels receive a host-provided, panel-local
 semantic palette; editor extensions opt in with `PluginAppearanceContribution`. The host stores colors by
@@ -100,7 +110,7 @@ plug-ins. The loader derives their exact dependency closure and never selects as
 product name or a namespace prefix. Native panel controls can bind host semantic resources before attachment;
 the public UI contract resolves those values from the application resource owner and keeps the binding dynamic.
 
-SDK 5.0 uses the same immutable
+SDK 5.1 uses the same immutable
 `PluginValidationResult` contract for document state, block, inline, and host-adapted content;
 validators receive typed SDK values and must be pure, deterministic, bounded, and UI-independent.
 External packages are disabled until their fingerprint is trusted; packages are copied, verified,
@@ -142,4 +152,5 @@ Repository cleanup is enforced as part of the architecture suite: production bui
 MERD 0.10 accepts canonical v11 ZIP packages for reading and v12 containers
 for reading and writing. v10 packages are rejected explicitly and require the
 external migration tool used by the previous release. The public plugin API
-does not expose either container. SDK 5.0 is the current contract.
+does not expose either container. SDK 5.1 is the current contract; its unchanged 5.0 assembly identity and
+non-positional layout property preserve binary compatibility with SDK 5.0 plug-ins.
