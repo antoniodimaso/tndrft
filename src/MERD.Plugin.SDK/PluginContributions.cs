@@ -47,13 +47,23 @@ public sealed record PluginMenuItemContribution(
     string? Shortcut = null,
     bool BeginGroup = false) : PluginContribution(Id, Order);
 
+public enum PluginToolbarButtonLayout
+{
+    Compact,
+    Large,
+    Wide
+}
+
 public sealed record PluginToolbarButtonContribution(
     string Id,
     string CommandId,
     string Tooltip,
     int Order = 0,
     string? Icon = null,
-    string? Text = null) : PluginContribution(Id, Order);
+    string? Text = null) : PluginContribution(Id, Order)
+{
+    public PluginToolbarButtonLayout Layout { get; init; } = PluginToolbarButtonLayout.Compact;
+}
 
 public sealed record PluginToolbarGroupContribution(
     string Id,

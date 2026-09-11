@@ -52,7 +52,17 @@ internal sealed class SdkContributionProviderAdapter(
                     button.Tooltip,
                     button.Order,
                     button.Icon,
-                    button.Text)).ToArray()));
+                    button.Text)
+                {
+                    Layout = button.Layout switch
+                    {
+                        PluginToolbarButtonLayout.Compact => HostToolbarButtonLayout.Compact,
+                        PluginToolbarButtonLayout.Large => HostToolbarButtonLayout.Large,
+                        PluginToolbarButtonLayout.Wide => HostToolbarButtonLayout.Wide,
+                        _ => throw new InvalidDataException(
+                            $"Toolbar button '{button.Id}' uses an unknown layout value '{button.Layout}'.")
+                    }
+                }).ToArray()));
 
         public void AddPanel(PluginPanelContribution contribution)
             => registry.AddPanel(new HostPanelContribution(

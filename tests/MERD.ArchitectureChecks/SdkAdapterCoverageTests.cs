@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using MERD.Domain.Blocks;
 using MERD.Domain.Documents;
 using MERD.Extensibility.Contracts;
+using MERD.Extensibility.Contributions;
 using MERD.Extensibility.Registry;
 using MERD.ImportExport.Contracts;
 using MERD.Plugin.SDK;
@@ -49,7 +50,9 @@ public sealed partial class ArchitectureComplianceTests
             "test.sdk", "state", 2, PluginPayload.EmptyObject)).IsValid);
         var toolbar = Xunit.Assert.Single(registry.ToolbarGroups).Contribution;
         Xunit.Assert.Equal("SDK", toolbar.Title);
-        Xunit.Assert.Single(toolbar.Buttons);
+        Xunit.Assert.Equal(
+            HostToolbarButtonLayout.Wide,
+            Xunit.Assert.Single(toolbar.Buttons).Layout);
         Xunit.Assert.Single(registry.Panels);
         var appearance = Xunit.Assert.Single(registry.Appearances).Contribution;
         Xunit.Assert.Equal(PluginAppearanceSurfaceKind.Panel, appearance.SurfaceKind);
@@ -88,7 +91,10 @@ public sealed partial class ArchitectureComplianceTests
             registry.AddToolbarGroup(new PluginToolbarGroupContribution(
                 "test.sdk.toolbar", "SDK",
                 [new PluginToolbarButtonContribution(
-                    "test.sdk.toolbar.run", "test.sdk.command", "Toolbar", Text: "SDK")]));
+                    "test.sdk.toolbar.run", "test.sdk.command", "Toolbar", Text: "SDK")
+                {
+                    Layout = PluginToolbarButtonLayout.Wide
+                }]));
             registry.AddPanel(new PluginPanelContribution(
                 "test.sdk.panel", "Panel", PluginPanelPlacement.Right, 300));
             registry.AddAppearance(new PluginAppearanceContribution(

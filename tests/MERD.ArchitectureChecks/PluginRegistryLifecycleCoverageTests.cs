@@ -91,6 +91,42 @@ public sealed class PluginRegistryLifecycleCoverageTests
                 new HostToolbarGroupContribution("bad.toolbar", "Bad",
                     [new HostToolbarButtonContribution(
                         "bad.toolbar.button", "missing.command", "Bad", Text: "B")]))),
+            ("toolbar-layout", ["commands", "toolbar"], r =>
+            {
+                r.AddCommand(new HostCommandContribution(
+                    "bad.toolbar.layout.command", "Command", _ => ValueTask.CompletedTask));
+                r.AddToolbarGroup(new HostToolbarGroupContribution(
+                    "bad.toolbar.layout", "Bad",
+                    [new HostToolbarButtonContribution(
+                        "bad.toolbar.layout.button", "bad.toolbar.layout.command", "Bad", Text: "B")
+                    {
+                        Layout = (HostToolbarButtonLayout)999
+                    }]));
+            }),
+            ("toolbar-large-text", ["commands", "toolbar"], r =>
+            {
+                r.AddCommand(new HostCommandContribution(
+                    "bad.toolbar.large.command", "Command", _ => ValueTask.CompletedTask));
+                r.AddToolbarGroup(new HostToolbarGroupContribution(
+                    "bad.toolbar.large", "Bad",
+                    [new HostToolbarButtonContribution(
+                        "bad.toolbar.large.button", "bad.toolbar.large.command", "Bad", Icon: "icon.png")
+                    {
+                        Layout = HostToolbarButtonLayout.Large
+                    }]));
+            }),
+            ("toolbar-wide-text", ["commands", "toolbar"], r =>
+            {
+                r.AddCommand(new HostCommandContribution(
+                    "bad.toolbar.wide.command", "Command", _ => ValueTask.CompletedTask));
+                r.AddToolbarGroup(new HostToolbarGroupContribution(
+                    "bad.toolbar.wide", "Bad",
+                    [new HostToolbarButtonContribution(
+                        "bad.toolbar.wide.button", "bad.toolbar.wide.command", "Bad", Icon: "icon.png")
+                    {
+                        Layout = HostToolbarButtonLayout.Wide
+                    }]));
+            }),
             ("panel", ["panels"], r => r.AddPanel(
                 new HostPanelContribution("bad.panel", "Bad", HostPanelPlacement.Left,
                     double.NaN))),
@@ -286,6 +322,63 @@ public sealed class PluginRegistryLifecycleCoverageTests
             Assert.Empty(registry.Commands);
             Assert.Empty(registry.ToolbarGroups);
             Assert.Equal(PluginState.Failed, Assert.Single(registry.Plugins).State);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LargeToolbarIconsRejectInvalidOrInsufficientPngsAtomically(bool validHeader)
+    {
+        var package = Directory.CreateTempSubdirectory("toolbar-icon-");
+        try
+        {
+            var iconPath = Path.Combine(package.FullName, "large.png");
+            File.WriteAllBytes(iconPath, validHeader ? InsufficientPngHeader() : [0x00]);
+            var registry = new PluginRegistry();
+
+            Assert.Throws<InvalidOperationException>(() => registry.Register(
+                Metadata("test.toolbar.large-icon"),
+                PluginOrigin.External,
+                package.FullName,
+                ["commands", "toolbar"],
+                Provider(contributions =>
+                {
+                    contributions.AddCommand(new HostCommandContribution(
+                        "test.toolbar.large-icon.command", "Command", _ => ValueTask.CompletedTask));
+                    contributions.AddToolbarGroup(new HostToolbarGroupContribution(
+                        "test.toolbar.large-icon.group", "Large",
+                        [new HostToolbarButtonContribution(
+                            "test.toolbar.large-icon.button",
+                            "test.toolbar.large-icon.command",
+                            "Large",
+                            Icon: "large.png",
+                            Text: "Large")
+                        {
+                            Layout = HostToolbarButtonLayout.Large
+                        }]));
+                })));
+
+            Assert.Empty(registry.Commands);
+            Assert.Empty(registry.ToolbarGroups);
+            Assert.Equal(PluginState.Failed, Assert.Single(registry.Plugins).State);
+        }
+        finally
+        {
+            Directory.Delete(package.FullName, recursive: true);
+        }
+
+        static byte[] InsufficientPngHeader()
+        {
+            byte[] header =
+            [
+                0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+                0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+                0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x10,
+                0x08, 0x06, 0x00, 0x00, 0x00,
+                0x00, 0x00, 0x00, 0x00
+            ];
+            return header;
         }
     }
 

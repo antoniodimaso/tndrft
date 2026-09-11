@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Text;
 using MERD.Extensibility;
 using MERD.Extensibility.Contracts;
@@ -266,10 +267,18 @@ public sealed class PluginRegistry : IReadOnlyPluginRegistry
                     throw new InvalidDataException($"Toolbar group '{item.Contribution.Id}' contains duplicate button '{button.Id}'.");
                 RequireIdentifier(button.CommandId, button.Id, "command");
                 RequireText(button.Tooltip, button.Id, "toolbar tooltip");
+                if (!Enum.IsDefined(button.Layout))
+                    throw new InvalidDataException($"Toolbar button '{button.Id}' uses an unknown layout value '{button.Layout}'.");
+                if (button.Layout is HostToolbarButtonLayout.Large or HostToolbarButtonLayout.Wide)
+                    RequireText(button.Text ?? string.Empty, button.Id, "visible toolbar text");
                 if (string.IsNullOrWhiteSpace(button.Icon) && string.IsNullOrWhiteSpace(button.Text))
                     throw new InvalidDataException($"Toolbar button '{button.Id}' has no icon or text.");
                 if (!item.Owner.IsCore && !string.IsNullOrWhiteSpace(button.Icon))
-                    ValidateToolbarIcon(item.Owner.Id, button.Id, button.Icon);
+                    ValidateToolbarIcon(
+                        item.Owner.Id,
+                        button.Id,
+                        button.Icon,
+                        requireLargeImage: button.Layout == HostToolbarButtonLayout.Large);
             }
         }
         foreach (var item in _panels.Values.Where(item => Included(item.Owner.Id)))
@@ -722,7 +731,11 @@ public sealed class PluginRegistry : IReadOnlyPluginRegistry
         }
     }
 
-    private void ValidateToolbarIcon(string pluginId, string contributionId, string relativePath)
+    private void ValidateToolbarIcon(
+        string pluginId,
+        string contributionId,
+        string relativePath,
+        bool requireLargeImage)
     {
         if (!_plugins.TryGetValue(pluginId, out var plugin))
             throw new InvalidOperationException($"Toolbar contribution '{contributionId}' has no package owner.");
@@ -735,6 +748,37 @@ public sealed class PluginRegistry : IReadOnlyPluginRegistry
         if (info.Length <= 0 || info.Length > MaximumToolbarIconBytes)
             throw new InvalidDataException(
                 $"Toolbar icon '{relativePath}' for '{contributionId}' has an invalid size.");
+        if (requireLargeImage)
+            ValidateLargeToolbarPng(assetPath, relativePath, contributionId);
+    }
+
+    private static void ValidateLargeToolbarPng(string assetPath, string relativePath, string contributionId)
+    {
+        Span<byte> header = stackalloc byte[33];
+        using var stream = File.OpenRead(assetPath);
+        stream.ReadExactly(header);
+        ReadOnlySpan<byte> signature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+        if (!header[..8].SequenceEqual(signature)
+            || BinaryPrimitives.ReadUInt32BigEndian(header[8..12]) != 13
+            || !header[12..16].SequenceEqual("IHDR"u8))
+        {
+            throw new InvalidDataException(
+                $"Large toolbar icon '{relativePath}' for '{contributionId}' must be a valid PNG image.");
+        }
+
+        var width = BinaryPrimitives.ReadUInt32BigEndian(header[16..20]);
+        var height = BinaryPrimitives.ReadUInt32BigEndian(header[20..24]);
+        var colorType = header[25];
+        if (width < 32 || height < 32)
+        {
+            throw new InvalidDataException(
+                $"Large toolbar icon '{relativePath}' for '{contributionId}' must be at least 32 by 32 pixels.");
+        }
+        if (colorType is not 4 and not 6)
+        {
+            throw new InvalidDataException(
+                $"Large toolbar icon '{relativePath}' for '{contributionId}' must have an alpha channel.");
+        }
     }
 
     private void AddToolbarGroup(ContributionOwner owner, HostToolbarGroupContribution contribution)

@@ -49,13 +49,23 @@ public sealed record HostMenuItemContribution(
     string? Shortcut = null,
     bool BeginGroup = false) : HostContribution(Id, Order);
 
+public enum HostToolbarButtonLayout
+{
+    Compact,
+    Large,
+    Wide
+}
+
 public sealed record HostToolbarButtonContribution(
     string Id,
     string CommandId,
     string Tooltip,
     int Order = 0,
     string? Icon = null,
-    string? Text = null) : HostContribution(Id, Order);
+    string? Text = null) : HostContribution(Id, Order)
+{
+    public HostToolbarButtonLayout Layout { get; init; } = HostToolbarButtonLayout.Compact;
+}
 
 public sealed record HostToolbarGroupContribution(
     string Id,

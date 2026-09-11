@@ -268,21 +268,35 @@ public sealed partial class ArchitectureComplianceTests
     }
 
     [Fact]
-    public void PluginSdkIsExactlyMajorFive()
+    public void PluginSdkPublishesMinorFiveOneWithAStableMajorAssemblyContract()
     {
         var root = FindRepositoryRoot();
         var project = XDocument.Load(Path.Combine(root, "src", "MERD.Plugin.SDK", "MERD.Plugin.SDK.csproj"));
         var properties = project.Descendants("PropertyGroup").SelectMany(group => group.Elements())
             .Where(element => element.Name.LocalName is "Version" or "AssemblyVersion" or "FileVersion" or "InformationalVersion")
-            .Select(element => element.Value.Trim())
-            .ToArray();
-        Xunit.Assert.NotEmpty(properties);
-        foreach (var value in properties)
-            Xunit.Assert.StartsWith("5.0", value, StringComparison.Ordinal);
+            .ToDictionary(element => element.Name.LocalName, element => element.Value.Trim(), StringComparer.Ordinal);
+        Xunit.Assert.Equal("5.1.0", properties["Version"]);
+        Xunit.Assert.Equal("5.0.0.0", properties["AssemblyVersion"]);
+        Xunit.Assert.Equal("5.1.0.0", properties["FileVersion"]);
+        Xunit.Assert.Equal("5.1.0", properties["InformationalVersion"]);
         Xunit.Assert.False(File.Exists(Path.Combine(root, "docs", "PLUGIN_SDK_2_1.md")));
         Xunit.Assert.False(File.Exists(Path.Combine(root, "docs", "PLUGIN_SDK_4_0_MIGRATION.md")));
         var security = File.ReadAllText(Path.Combine(root, "docs", "PLUGIN_SECURITY.md"));
         Xunit.Assert.Contains("requires SDK major version 5", security, StringComparison.Ordinal);
         Xunit.Assert.Contains("SDK 4.x and earlier packages are rejected explicitly", security, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PluginSdkFiveZeroToolbarConstructorRemainsSourceAndBinaryCompatible()
+    {
+        var constructor = typeof(MERD.Plugin.SDK.PluginToolbarButtonContribution).GetConstructor(
+            [typeof(string), typeof(string), typeof(string), typeof(int), typeof(string), typeof(string)]);
+
+        Xunit.Assert.NotNull(constructor);
+        var contribution = new MERD.Plugin.SDK.PluginToolbarButtonContribution(
+            "test.toolbar.button", "test.command", "Test");
+        Xunit.Assert.Equal(
+            MERD.Plugin.SDK.PluginToolbarButtonLayout.Compact,
+            contribution.Layout);
     }
 }
