@@ -45,6 +45,8 @@ colored, spaced box with a permanent semantic border contains a host-owned two-l
 internal `PanelDivider`, and a compact footer with its own color. The group surface, border, and footer are
 separate host theme slots in Customize Colors; toolbar command buttons have no outline at rest, hover, or
 selection, while editable ComboBoxes retain their input outline. The
+core Text group owns font family, font size, emphasis, highlight, and text-color commands in a compact two-row
+arrangement; the separate Colors group is not part of the current core composition.
 footer title starts a toolbar-local drag after a movement threshold: a non-interactive snapshot follows the
 pointer while existing group boxes show a temporary insertion preview. Leaving the Toolbar and releasing, losing
 pointer capture, or pressing Esc restores the original order without persistence; a valid drop uses the same

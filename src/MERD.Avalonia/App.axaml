@@ -30,24 +30,28 @@
     <Thickness x:Key="PluginTreeRowMargin">3</Thickness>
     <Thickness x:Key="PluginToolbarButtonPadding">6,2</Thickness>
     <Thickness x:Key="ToolbarGroupSurfaceMargin">8,4</Thickness>
-    <Thickness x:Key="ToolbarGroupCommandPadding">6,3</Thickness>
+    <Thickness x:Key="ToolbarGroupCommandPadding">4,2</Thickness>
     <Thickness x:Key="ToolbarGroupHorizontalMargin">0,0,8,0</Thickness>
     <Thickness x:Key="ToolbarGroupVerticalMargin">0,0,0,8</Thickness>
     <Thickness x:Key="ToolbarGroupOutlineThickness">1</Thickness>
     <Thickness x:Key="ToolbarPagerPadding">0,1</Thickness>
     <CornerRadius x:Key="ToolbarGroupCornerRadius">3</CornerRadius>
-    <x:Double x:Key="ToolbarCommandLaneExtent">30</x:Double>
-    <x:Double x:Key="ToolbarCompactCommandMinWidth">32</x:Double>
+    <x:Double x:Key="ToolbarCommandLaneExtent">28</x:Double>
+    <x:Double x:Key="ToolbarCompactCommandMinWidth">28</x:Double>
     <x:Double x:Key="ToolbarLargeCommandMinWidth">56</x:Double>
     <x:Double x:Key="ToolbarLargeCommandMinDepth">60</x:Double>
     <x:Double x:Key="ToolbarWideCommandMinWidth">96</x:Double>
     <x:Double x:Key="ToolbarWideCommandMaxWidth">180</x:Double>
     <x:Double x:Key="ToolbarCommandSpacing">2</x:Double>
+    <x:Double x:Key="ToolbarTextFontWidth">124</x:Double>
+    <x:Double x:Key="ToolbarTextSizeWidth">60</x:Double>
+    <x:Double x:Key="ToolbarTextCommandWidth">28</x:Double>
+    <x:Double x:Key="ToolbarCommandFontSize">11</x:Double>
     <x:Double x:Key="ToolbarDragSourceOpacity">0.28</x:Double>
     <x:Double x:Key="ToolbarDragGhostOpacity">0.9</x:Double>
     <x:Double x:Key="ToolbarGroupFooterHeight">16</x:Double>
     <x:Double x:Key="ToolbarGroupOptionsSize">14</x:Double>
-    <x:Double x:Key="ToolbarCompactActionSize">18</x:Double>
+    <x:Double x:Key="ToolbarCompactActionSize">16</x:Double>
     <x:Double x:Key="ToolbarLargeIconSize">32</x:Double>
     <x:Double x:Key="ToolbarGroupLabelFontSize">9</x:Double>
     <x:Double x:Key="ToolbarPagerFontSize">10</x:Double>
@@ -293,9 +297,10 @@
 
     <Style Selector="Button.toolbar">
       <Setter Property="Focusable" Value="False" />
-      <Setter Property="MinWidth" Value="32" />
-      <Setter Property="MinHeight" Value="30" />
-      <Setter Property="Padding" Value="6,3" />
+      <Setter Property="FontSize" Value="{DynamicResource ToolbarCommandFontSize}" />
+      <Setter Property="MinWidth" Value="{DynamicResource ToolbarCompactCommandMinWidth}" />
+      <Setter Property="MinHeight" Value="{DynamicResource ToolbarCommandLaneExtent}" />
+      <Setter Property="Padding" Value="4,2" />
       <Setter Property="Margin" Value="1" />
       <Setter Property="Background" Value="{DynamicResource TransparentBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource ChromeTextBrush}" />
@@ -303,9 +308,10 @@
     </Style>
     <Style Selector="ToggleButton.toolbar">
       <Setter Property="Focusable" Value="False" />
-      <Setter Property="MinWidth" Value="32" />
-      <Setter Property="MinHeight" Value="30" />
-      <Setter Property="Padding" Value="6,3" />
+      <Setter Property="FontSize" Value="{DynamicResource ToolbarCommandFontSize}" />
+      <Setter Property="MinWidth" Value="{DynamicResource ToolbarCompactCommandMinWidth}" />
+      <Setter Property="MinHeight" Value="{DynamicResource ToolbarCommandLaneExtent}" />
+      <Setter Property="Padding" Value="4,2" />
       <Setter Property="Margin" Value="1" />
       <Setter Property="Background" Value="{DynamicResource TransparentBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource ChromeTextBrush}" />
@@ -329,7 +335,8 @@
     </Style>
 
     <Style Selector="ComboBox.toolbar-combo">
-      <Setter Property="MinHeight" Value="30" />
+      <Setter Property="MinHeight" Value="{DynamicResource ToolbarCommandLaneExtent}" />
+      <Setter Property="FontSize" Value="{DynamicResource ToolbarCommandFontSize}" />
       <Setter Property="Margin" Value="1" />
       <Setter Property="Background" Value="{DynamicResource InputBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
@@ -438,8 +445,8 @@
     </Style>
 
     <Style Selector="Image.toolbar-icon">
-      <Setter Property="Width" Value="20" />
-      <Setter Property="Height" Value="20" />
+      <Setter Property="Width" Value="18" />
+      <Setter Property="Height" Value="18" />
       <Setter Property="Stretch" Value="Uniform" />
     </Style>
     <Style Selector="Image.toolbar-large-icon">
@@ -468,15 +475,15 @@
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="TextBlock.toolbar-command-text">
-      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontSize" Value="10" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="VerticalAlignment" Value="Center" />
       <Setter Property="TextAlignment" Value="Center" />
     </Style>
 
     <Style Selector="Button.color-command">
-      <Setter Property="MinWidth" Value="36" />
-      <Setter Property="Padding" Value="6,3" />
+      <Setter Property="MinWidth" Value="{DynamicResource ToolbarTextCommandWidth}" />
+      <Setter Property="Padding" Value="3,2" />
     </Style>
 
     <Style Selector="Border.color-swatch">

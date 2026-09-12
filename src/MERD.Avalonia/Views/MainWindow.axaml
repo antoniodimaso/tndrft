@@ -86,32 +86,44 @@
                           ItemsSource="{Binding ParagraphRoles}"
                           SelectionChanged="OnParagraphRoleChanged"
                           ToolTip.Tip="Style" />
-                <ComboBox x:Name="FontFamilyBox"
-                          Classes="toolbar-combo"
-                          docking:ToolbarCommandLayout.CommandLayout="Wide"
-                          Width="154"
-                          IsEditable="True"
-                          ItemsSource="{Binding FontFamilies}"
-                          SelectionChanged="OnFontFamilyChanged"
-                          LostFocus="OnFontFamilyLostFocus"
-                          ToolTip.Tip="Font" />
-                <ComboBox x:Name="FontSizeBox"
-                          Classes="toolbar-combo numeric"
-                          docking:ToolbarCommandLayout.CommandLayout="Wide"
-                          Width="70"
-                          IsEditable="True"
-                          ItemsSource="{Binding FontSizes}"
-                          SelectionChanged="OnFontSizeChanged"
-                          LostFocus="OnFontSizeLostFocus"
-                          ToolTip.Tip="Size" />
               </docking:ToolbarCommandLayout>
           </docking:ToolbarCommandGroup>
 
-          <docking:ToolbarCommandGroup GroupId="merd.core.toolbar.text"
-                                    Title="Text"
-                                    IsEnabled="{Binding IsPageSelected}">
-              <docking:ToolbarCommandLayout>
-                <ToggleButton Classes="toolbar"
+           <docking:ToolbarCommandGroup GroupId="merd.core.toolbar.text"
+                                     Title="Text"
+                                     IsEnabled="{Binding IsPageSelected}">
+               <docking:ToolbarCommandLayout>
+                 <Grid docking:ToolbarCommandLayout.CommandLayout="Large"
+                       RowDefinitions="Auto,Auto"
+                       ColumnDefinitions="Auto,Auto"
+                       ColumnSpacing="{DynamicResource ToolbarCommandSpacing}"
+                       RowSpacing="{DynamicResource ToolbarCommandSpacing}">
+                   <Grid Grid.ColumnSpan="2"
+                         ColumnDefinitions="Auto,Auto"
+                         ColumnSpacing="{DynamicResource ToolbarCommandSpacing}">
+                     <ComboBox x:Name="FontFamilyBox"
+                               Classes="toolbar-combo"
+                               Width="{DynamicResource ToolbarTextFontWidth}"
+                               IsEditable="True"
+                               ItemsSource="{Binding FontFamilies}"
+                               SelectionChanged="OnFontFamilyChanged"
+                               LostFocus="OnFontFamilyLostFocus"
+                               ToolTip.Tip="Font" />
+                     <ComboBox x:Name="FontSizeBox"
+                               Grid.Column="1"
+                               Classes="toolbar-combo numeric"
+                               Width="{DynamicResource ToolbarTextSizeWidth}"
+                               IsEditable="True"
+                               ItemsSource="{Binding FontSizes}"
+                               SelectionChanged="OnFontSizeChanged"
+                               LostFocus="OnFontSizeLostFocus"
+                               ToolTip.Tip="Size" />
+                   </Grid>
+                   <StackPanel Grid.Row="1"
+                               Grid.ColumnSpan="2"
+                               Orientation="Horizontal"
+                               Spacing="{DynamicResource ToolbarCommandSpacing}">
+                 <ToggleButton Classes="toolbar"
                               IsThreeState="True"
                               IsChecked="{Binding IsBold, Mode=OneWay}"
                               Command="{Binding EditorCommand}"
@@ -147,18 +159,11 @@
                               AutomationProperties.Name="Strikethrough">
                   <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/strike.png" />
                 </ToggleButton>
-              </docking:ToolbarCommandLayout>
-          </docking:ToolbarCommandGroup>
-
-          <docking:ToolbarCommandGroup GroupId="merd.core.toolbar.colors"
-                                    Title="Colors"
-                                    IsEnabled="{Binding IsPageSelected}">
-              <docking:ToolbarCommandLayout>
                 <Button Classes="toolbar color-command"
                       ToolTip.Tip="Text color"
                       AutomationProperties.Name="Text color">
                 <Button.Content>
-                  <Grid RowDefinitions="*,3" Width="20" Height="22">
+                  <Grid RowDefinitions="*,3" Width="18" Height="20">
                     <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/text-color.png" />
                     <Border x:Name="TextColorSwatch"
                             Grid.Row="1"
@@ -193,7 +198,7 @@
                       ToolTip.Tip="Highlight"
                       AutomationProperties.Name="Highlight color">
                 <Button.Content>
-                  <Grid RowDefinitions="*,3" Width="20" Height="22">
+                  <Grid RowDefinitions="*,3" Width="18" Height="20">
                     <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/highlight.png" />
                     <Border x:Name="HighlightColorSwatch"
                             Grid.Row="1"
@@ -233,10 +238,12 @@
                   </Flyout>
                 </Button.Flyout>
                 </Button>
-              </docking:ToolbarCommandLayout>
+                   </StackPanel>
+                 </Grid>
+                </docking:ToolbarCommandLayout>
           </docking:ToolbarCommandGroup>
 
-          <docking:ToolbarCommandGroup GroupId="merd.core.toolbar.alignment"
+           <docking:ToolbarCommandGroup GroupId="merd.core.toolbar.alignment"
                                     Title="Alignment"
                                     IsEnabled="{Binding IsPageSelected}">
             <docking:ToolbarCommandLayout>
