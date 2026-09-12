@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using System.Collections.Specialized;
 using MERD.Application.Abstractions;
 using MERD.Avalonia.Docking;
 using MERD.Extensibility.Contracts;
@@ -8,6 +9,22 @@ namespace MERD.ArchitectureChecks;
 
 public sealed class ToolbarLayoutPersistenceTests
 {
+    [Fact]
+    public void ReorderingExistingGroupsDoesNotDetachTheirControls()
+    {
+        var toolbar = CreateToolbar();
+        var surface = Assert.Single(Assert.IsType<Grid>(toolbar.Child).Children.OfType<StackPanel>());
+        var first = Assert.IsType<ToolbarCommandGroup>(surface.Children[0]);
+        var changes = new List<NotifyCollectionChangedAction>();
+        surface.Children.CollectionChanged += (_, args) => changes.Add(args.Action);
+
+        toolbar.ApplyPreferredOrder(["merd.core.toolbar.second", "merd.core.toolbar.first"]);
+
+        Assert.Same(first, surface.Children[1]);
+        Assert.Contains(NotifyCollectionChangedAction.Move, changes);
+        Assert.DoesNotContain(changes, action => action is NotifyCollectionChangedAction.Remove or NotifyCollectionChangedAction.Reset);
+    }
+
     [Fact]
     public async Task ToolbarLayoutRoundTripsAndRejectsUnknownData()
     {

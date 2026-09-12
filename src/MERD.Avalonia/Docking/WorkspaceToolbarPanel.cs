@@ -165,15 +165,21 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
         composed.AddRange(_coreGroups.Where(group => all.Remove(group.GroupId)));
         composed.AddRange(_pluginGroups.Where(group => all.Remove(group.GroupId)));
 
+        var desired = composed.ToHashSet();
         foreach (var child in _groupSurface.Children.OfType<ToolbarCommandGroup>().ToArray())
-            _groupSurface.Children.Remove(child);
+        {
+            if (!desired.Contains(child)) DetachGroup(child);
+        }
         _orderedGroups.Clear();
         _orderedGroups.AddRange(composed);
-        foreach (var group in _orderedGroups)
+        for (var index = 0; index < _orderedGroups.Count; index++)
         {
+            var group = _orderedGroups[index];
             group.InitializeChrome();
             AttachGroup(group);
-            _groupSurface.Children.Add(group);
+            var currentIndex = _groupSurface.Children.IndexOf(group);
+            if (currentIndex < 0) _groupSurface.Children.Insert(index, group);
+            else if (currentIndex != index) _groupSurface.Children.Move(currentIndex, index);
         }
         UpdateMoveAvailability();
         RebuildPages(preserveAnchor: true);

@@ -154,7 +154,11 @@ public sealed class ToolbarCommandGroup : Border
 
     internal void SetDropIndicator(bool? before, Orientation orientation)
     {
-        _dropIndicator?.SetPosition(before, orientation);
+        if (_dropIndicator is null) return;
+        var brush = before is null
+            ? null
+            : SemanticTheme.Require(this, ToolbarDropIndicator.IndicatorBrushResource);
+        _dropIndicator.SetPosition(before, orientation, brush);
     }
 
     private MenuItem CreateMoveItem(string text, int offset)
@@ -232,11 +236,15 @@ public sealed class ToolbarCommandGroup : Border
 
 public sealed class ToolbarDropIndicator : Control
 {
+    internal static SemanticResourceKey<IBrush> IndicatorBrushResource { get; } = new("DockThemeAccentBrush");
+
     public static readonly StyledProperty<double> IndicatorThicknessProperty =
         AvaloniaProperty.Register<ToolbarDropIndicator, double>(nameof(IndicatorThickness));
 
     private bool? _before;
     private Orientation _orientation;
+
+    internal IBrush? ActiveBrush { get; private set; }
 
     public ToolbarDropIndicator()
     {
@@ -249,10 +257,13 @@ public sealed class ToolbarDropIndicator : Control
         set => SetValue(IndicatorThicknessProperty, value);
     }
 
-    internal void SetPosition(bool? before, Orientation orientation)
+    internal void SetPosition(bool? before, Orientation orientation, IBrush? brush)
     {
+        if (before is not null && brush is null)
+            throw new ArgumentException("An active toolbar drop indicator requires a brush.", nameof(brush));
         _before = before;
         _orientation = orientation;
+        ActiveBrush = brush;
         InvalidateVisual();
     }
 
@@ -262,7 +273,8 @@ public sealed class ToolbarDropIndicator : Control
         if (_before is not { } before) return;
         if (!double.IsFinite(IndicatorThickness) || IndicatorThickness <= 0)
             throw new InvalidOperationException("Toolbar drop indicator thickness resource is invalid.");
-        var pen = new Pen(SemanticTheme.RequireBrush(this, "AccentBrush"), IndicatorThickness);
+        var brush = ActiveBrush ?? throw new InvalidOperationException("The toolbar drop indicator lost its active brush.");
+        var pen = new Pen(brush, IndicatorThickness);
         if (_orientation == Orientation.Horizontal)
         {
             var x = before ? IndicatorThickness / 2 : Math.Max(0, Bounds.Width - IndicatorThickness / 2);

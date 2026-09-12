@@ -375,11 +375,11 @@
       <Setter Property="VerticalAlignment" Value="Top" />
     </Style>
     <Style Selector="docking|ToolbarCommandGroup:focus-within">
-      <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource DockThemeAccentBrush}" />
     </Style>
     <Style Selector="docking|ToolbarCommandGroup.dragging">
       <Setter Property="Opacity" Value="0.72" />
-      <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource DockThemeAccentBrush}" />
     </Style>
     <Style Selector="Grid.toolbar-command-group-footer">
       <Setter Property="Height" Value="{DynamicResource ToolbarGroupFooterHeight}" />

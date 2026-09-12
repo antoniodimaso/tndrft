@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Media;
 using System.Xml.Linq;
 using MERD.Avalonia.Docking;
 using MERD.Extensibility.Contributions;
@@ -95,7 +96,7 @@ public sealed class ToolbarCommandLayoutTests
         group.UpdateMoveAvailability(canMovePrevious: false, canMoveNext: true);
 
         var root = Assert.IsType<Grid>(group.Child);
-        Assert.Contains(root.Children, child => child is ToolbarDropIndicator);
+        var dropIndicator = Assert.Single(root.Children.OfType<ToolbarDropIndicator>());
         var chrome = Assert.Single(root.Children.OfType<Grid>());
         Assert.All(chrome.RowDefinitions, row => Assert.Equal(GridUnitType.Auto, row.Height.GridUnitType));
         Assert.Contains(chrome.Children, child => child is PanelDivider);
@@ -112,6 +113,15 @@ public sealed class ToolbarCommandLayoutTests
         Assert.Equal(2, items.Length);
         Assert.False(items[0].IsEnabled);
         Assert.True(items[1].IsEnabled);
+
+        var brush = new SolidColorBrush(Colors.Blue);
+        group.Resources[ToolbarDropIndicator.IndicatorBrushResource.Name] = brush;
+        group.SetDropIndicator(true, Orientation.Horizontal);
+        Assert.Same(brush, dropIndicator.ActiveBrush);
+        group.Resources.Remove(ToolbarDropIndicator.IndicatorBrushResource.Name);
+        Assert.Same(brush, dropIndicator.ActiveBrush);
+        group.SetDropIndicator(null, Orientation.Horizontal);
+        Assert.Null(dropIndicator.ActiveBrush);
     }
 
     [Fact]

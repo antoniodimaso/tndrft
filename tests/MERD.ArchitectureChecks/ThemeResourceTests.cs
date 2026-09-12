@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using MERD.Avalonia.Services;
+using MERD.Avalonia.Docking;
 using MERD.Plugin.UI.Contracts;
 using Xunit;
 
@@ -190,6 +191,13 @@ public sealed class ThemeResourceTests
             application.Resources["DockThemeAccentBrush"]).Color);
         Assert.Equal(Color.Parse("#202020"), Assert.IsType<SolidColorBrush>(
             application.Resources["DockThemeForegroundBrush"]).Color);
+    }
+
+    [Fact]
+    public void ToolbarDropIndicatorUsesAnExistingDockAccentBrush()
+    {
+        var application = CreateApplication();
+        Assert.IsAssignableFrom<IBrush>(application.Resources[ToolbarDropIndicator.IndicatorBrushResource.Name]);
     }
 
     [Fact]

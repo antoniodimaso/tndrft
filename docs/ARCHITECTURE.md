@@ -38,6 +38,7 @@ The Toolbar is a required workspace edge-band panel, not a Ribbon or a second sh
 Bottom, Left, or Right and cannot join ordinary tab groups. Its immutable group definitions, ownership,
 persisted global order, pagination state, Avalonia rendering, and docking policy remain separate. Pages are
 computed linearly from measured whole-group extents; no scrollbar or control-level reordering is used.
+Reordering moves existing group controls in place, preserving their bindings and current values.
 `toolbar-layout.json` stores only schema version and group IDs, while workspace schema 10 stores edge and size.
 Each `ToolbarCommandGroup` is a toolbar-local mini-group rather than a workspace panel: an independently
 colored, spaced box with a permanent semantic border contains a host-owned two-lane command layout, an
