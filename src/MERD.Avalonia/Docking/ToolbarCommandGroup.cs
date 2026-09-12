@@ -3,7 +3,6 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
-using Avalonia.Media;
 using MERD.Plugin.UI.Contracts;
 
 namespace MERD.Avalonia.Docking;
@@ -21,13 +20,11 @@ public sealed class ToolbarCommandGroup : Border
     public static readonly StyledProperty<string> TitleProperty =
         AvaloniaProperty.Register<ToolbarCommandGroup, string>(nameof(Title), string.Empty);
     private ToolbarCommandLayout? _commandLayout;
-    private ToolbarDropIndicator? _dropIndicator;
     private Border? _dragSurface;
     private MenuItem? _movePrevious;
     private MenuItem? _moveNext;
     private Point? _pressPoint;
     private IPointer? _pressedPointer;
-    private PointerPressedEventArgs? _pressArgs;
     private bool _dragStarted;
     private bool _canMovePrevious;
     private bool _canMoveNext;
@@ -46,8 +43,9 @@ public sealed class ToolbarCommandGroup : Border
         set => SetValue(TitleProperty, value);
     }
 
-    internal event EventHandler<PointerPressedEventArgs>? DragRequested;
+    internal event EventHandler<PointerEventArgs>? DragRequested;
     internal event EventHandler<int>? MoveRequested;
+    internal Point DragGrabOffset { get; private set; }
 
     internal void InitializeChrome()
     {
@@ -113,11 +111,7 @@ public sealed class ToolbarCommandGroup : Border
         layout.Children.Add(divider);
         Grid.SetRow(footer, 2);
         layout.Children.Add(footer);
-        _dropIndicator = new ToolbarDropIndicator();
-        var chrome = new Grid();
-        chrome.Children.Add(layout);
-        chrome.Children.Add(_dropIndicator);
-        Child = chrome;
+        Child = new Grid { Children = { layout } };
         UpdateMoveControls();
     }
 
@@ -146,19 +140,12 @@ public sealed class ToolbarCommandGroup : Border
         if (!enabled) CancelPendingDrag();
     }
 
+    internal void BeginDragPreview() => Classes.Set("dragging", true);
+
     internal void CompleteDrag()
     {
         Classes.Set("dragging", false);
         CancelPendingDrag();
-    }
-
-    internal void SetDropIndicator(bool? before, Orientation orientation)
-    {
-        if (_dropIndicator is null) return;
-        var brush = before is null
-            ? null
-            : SemanticTheme.Require(this, ToolbarDropIndicator.IndicatorBrushResource);
-        _dropIndicator.SetPosition(before, orientation, brush);
     }
 
     private MenuItem CreateMoveItem(string text, int offset)
@@ -182,9 +169,8 @@ public sealed class ToolbarCommandGroup : Border
             || _pressedPointer is not null
             || !args.GetCurrentPoint(_dragSurface).Properties.IsLeftButtonPressed)
             return;
-        _pressPoint = args.GetPosition(_dragSurface);
+        _pressPoint = args.GetPosition(this);
         _pressedPointer = args.Pointer;
-        _pressArgs = args;
         _dragStarted = false;
         args.Pointer.Capture(_dragSurface);
     }
@@ -195,14 +181,14 @@ public sealed class ToolbarCommandGroup : Border
             || _pressPoint is not { } origin
             || !ReferenceEquals(_pressedPointer, args.Pointer))
             return;
-        var current = args.GetPosition(_dragSurface);
+        var current = args.GetPosition(this);
         if (Math.Abs(current.X - origin.X) < DragThreshold
             && Math.Abs(current.Y - origin.Y) < DragThreshold)
             return;
         _dragStarted = true;
-        Classes.Set("dragging", true);
+        DragGrabOffset = origin;
         args.Pointer.Capture(null);
-        DragRequested?.Invoke(this, _pressArgs!);
+        DragRequested?.Invoke(this, args);
     }
 
     private void OnFooterPointerReleased(object? sender, PointerReleasedEventArgs args)
@@ -229,61 +215,6 @@ public sealed class ToolbarCommandGroup : Border
         _pressedPointer?.Capture(null);
         _pressPoint = null;
         _pressedPointer = null;
-        _pressArgs = null;
         _dragStarted = false;
-    }
-}
-
-public sealed class ToolbarDropIndicator : Control
-{
-    internal static SemanticResourceKey<IBrush> IndicatorBrushResource { get; } = new("DockThemeAccentBrush");
-
-    public static readonly StyledProperty<double> IndicatorThicknessProperty =
-        AvaloniaProperty.Register<ToolbarDropIndicator, double>(nameof(IndicatorThickness));
-
-    private bool? _before;
-    private Orientation _orientation;
-
-    internal IBrush? ActiveBrush { get; private set; }
-
-    public ToolbarDropIndicator()
-    {
-        IsHitTestVisible = false;
-    }
-
-    public double IndicatorThickness
-    {
-        get => GetValue(IndicatorThicknessProperty);
-        set => SetValue(IndicatorThicknessProperty, value);
-    }
-
-    internal void SetPosition(bool? before, Orientation orientation, IBrush? brush)
-    {
-        if (before is not null && brush is null)
-            throw new ArgumentException("An active toolbar drop indicator requires a brush.", nameof(brush));
-        _before = before;
-        _orientation = orientation;
-        ActiveBrush = brush;
-        InvalidateVisual();
-    }
-
-    public override void Render(DrawingContext context)
-    {
-        base.Render(context);
-        if (_before is not { } before) return;
-        if (!double.IsFinite(IndicatorThickness) || IndicatorThickness <= 0)
-            throw new InvalidOperationException("Toolbar drop indicator thickness resource is invalid.");
-        var brush = ActiveBrush ?? throw new InvalidOperationException("The toolbar drop indicator lost its active brush.");
-        var pen = new Pen(brush, IndicatorThickness);
-        if (_orientation == Orientation.Horizontal)
-        {
-            var x = before ? IndicatorThickness / 2 : Math.Max(0, Bounds.Width - IndicatorThickness / 2);
-            context.DrawLine(pen, new Point(x, 0), new Point(x, Bounds.Height));
-        }
-        else
-        {
-            var y = before ? IndicatorThickness / 2 : Math.Max(0, Bounds.Height - IndicatorThickness / 2);
-            context.DrawLine(pen, new Point(0, y), new Point(Bounds.Width, y));
-        }
     }
 }

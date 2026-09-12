@@ -1,9 +1,11 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 
 namespace MERD.Avalonia.Docking;
@@ -22,6 +24,14 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
     private readonly List<ToolbarCommandGroup> _orderedGroups = [];
     private readonly List<IReadOnlyList<ToolbarCommandGroup>> _pages = [];
     private readonly DispatcherTimer _pageHoverTimer;
+    private List<ToolbarCommandGroup>? _previewOrder;
+    private ToolbarCommandGroup? _dragSource;
+    private TopLevel? _dragTopLevel;
+    private IPointer? _dragPointer;
+    private ToolbarDragGhost? _dragGhost;
+    private RenderTargetBitmap? _dragBitmap;
+    private int _dragStartPage;
+    private bool _hasValidDrop;
     private IReadOnlyList<string> _preferredOrder = [];
     private int _currentPage;
     private int _pendingPageOffset;
@@ -73,7 +83,11 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
             Interval = TimeSpan.FromMilliseconds(PageHoverDelayMilliseconds)
         };
         _pageHoverTimer.Tick += OnPageHoverTimerTick;
-        SizeChanged += (_, _) => RebuildPages(preserveAnchor: true);
+        SizeChanged += (_, _) =>
+        {
+            CancelDrag();
+            RebuildPages(preserveAnchor: true);
+        };
     }
 
     public Orientation Orientation { get; private set; } = Orientation.Horizontal;
@@ -87,6 +101,7 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
         {
             if (_isReorderingEnabled == value) return;
             _isReorderingEnabled = value;
+            if (!value) CancelDrag();
             UpdateMoveAvailability();
         }
     }
@@ -112,6 +127,7 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
 
     public void SetPluginGroups(IEnumerable<ToolbarCommandGroup> groups)
     {
+        CancelDrag();
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (!_initialized) throw new InvalidOperationException("Toolbar core groups are not initialized.");
         ArgumentNullException.ThrowIfNull(groups);
@@ -123,6 +139,7 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
 
     public void ApplyPreferredOrder(IReadOnlyList<string> groupIds)
     {
+        CancelDrag();
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(groupIds);
         if (groupIds.Count != groupIds.Distinct(StringComparer.Ordinal).Count())
@@ -133,6 +150,7 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
 
     public void ApplyPlacement(WorkspaceDockPlacement placement)
     {
+        CancelDrag();
         var orientation = placement is WorkspaceDockPlacement.Left or WorkspaceDockPlacement.Right
             ? Orientation.Vertical
             : Orientation.Horizontal;
@@ -146,6 +164,7 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
 
     public void ResetOrder()
     {
+        CancelDrag();
         var previousOrder = OrderedGroupIds;
         _preferredOrder = [];
         RecomposeGroups();
@@ -154,6 +173,7 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
 
     private void RecomposeGroups()
     {
+        if (_dragSource is not null) CancelDrag();
         var all = _coreGroups.Concat(_pluginGroups).ToDictionary(group => group.GroupId, StringComparer.Ordinal);
         if (all.Count != _coreGroups.Count + _pluginGroups.Count)
             throw new InvalidOperationException("Toolbar group identifiers must be unique.");
@@ -202,7 +222,8 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
             ? Bounds.Height - surfaceMargin.Top - surfaceMargin.Bottom
             : Bounds.Width - surfaceMargin.Left - surfaceMargin.Right;
         if (availableMainAxis <= 0) return;
-        foreach (var group in _orderedGroups)
+        var displayedOrder = _previewOrder ?? _orderedGroups;
+        foreach (var group in displayedOrder)
         {
             group.ApplyOrientation(Orientation, availableCrossAxis);
             group.Measure(Orientation == Orientation.Horizontal
@@ -210,7 +231,7 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
                 : new Size(Math.Max(availableCrossAxis, 1), double.PositiveInfinity));
         }
 
-        var extents = _orderedGroups
+        var extents = displayedOrder
             .Select(group => Orientation == Orientation.Horizontal
                 ? group.DesiredSize.Width
                 : group.DesiredSize.Height)
@@ -218,7 +239,7 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
         var ranges = ToolbarPagePartitioner.Partition(extents, availableMainAxis);
         _pages.Clear();
         _pages.AddRange(ranges.Select(range => (IReadOnlyList<ToolbarCommandGroup>)
-            _orderedGroups.GetRange(range.Start, range.Count)));
+            displayedOrder.GetRange(range.Start, range.Count)));
 
         if (anchor is not null)
         {
@@ -245,10 +266,6 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
         AutomationProperties.SetName(button, accessibleName);
         ToolTip.SetTip(button, accessibleName);
         button.Click += (_, _) => ChangePage(offset);
-        DragDrop.SetAllowDrop(button, true);
-        DragDrop.AddDragOverHandler(button, (_, args) => OnPagerDragOver(args, offset));
-        DragDrop.AddDragLeaveHandler(button, (_, _) => StopPageHover());
-        DragDrop.AddDropHandler(button, (_, _) => StopPageHover());
         return button;
     }
 
@@ -266,75 +283,63 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
         group.MoveRequested -= OnGroupMoveRequested;
         group.DragRequested += OnGroupDragRequested;
         group.MoveRequested += OnGroupMoveRequested;
-        DragDrop.SetAllowDrop(group, true);
-        DragDrop.RemoveDragOverHandler(group, OnGroupDragOver);
-        DragDrop.RemoveDragLeaveHandler(group, OnGroupDragLeave);
-        DragDrop.RemoveDropHandler(group, OnGroupDrop);
-        DragDrop.AddDragOverHandler(group, OnGroupDragOver);
-        DragDrop.AddDragLeaveHandler(group, OnGroupDragLeave);
-        DragDrop.AddDropHandler(group, OnGroupDrop);
     }
 
     private void DetachGroup(ToolbarCommandGroup group)
     {
         group.DragRequested -= OnGroupDragRequested;
         group.MoveRequested -= OnGroupMoveRequested;
-        DragDrop.RemoveDragOverHandler(group, OnGroupDragOver);
-        DragDrop.RemoveDragLeaveHandler(group, OnGroupDragLeave);
-        DragDrop.RemoveDropHandler(group, OnGroupDrop);
         _groupSurface.Children.Remove(group);
     }
 
-    private async void OnGroupDragRequested(object? sender, PointerPressedEventArgs args)
+    private void OnGroupDragRequested(object? sender, PointerEventArgs args)
     {
         if (!_isReorderingEnabled
             || sender is not ToolbarCommandGroup group
-            || !args.GetCurrentPoint(group).Properties.IsLeftButtonPressed)
+            || !args.GetCurrentPoint(group).Properties.IsLeftButtonPressed
+            || _dragSource is not null)
             return;
-        var transfer = new DataTransfer();
-        transfer.Add(DataTransferItem.CreateText(group.GroupId));
+        var topLevel = TopLevel.GetTopLevel(this)
+            ?? throw new InvalidOperationException("Toolbar drag requires an attached top-level window.");
+        if (AdornerLayer.GetAdornerLayer(this) is null)
+            throw new InvalidOperationException("Toolbar drag requires a window adorner layer.");
+        var scaling = topLevel.RenderScaling;
+        if (!double.IsFinite(scaling) || scaling <= 0
+            || !double.IsFinite(group.Bounds.Width) || group.Bounds.Width <= 0
+            || !double.IsFinite(group.Bounds.Height) || group.Bounds.Height <= 0)
+            throw new InvalidOperationException("Toolbar drag requires a measured group and valid display scaling.");
+        var bitmap = new RenderTargetBitmap(
+            new PixelSize(
+                (int)Math.Ceiling(group.Bounds.Width * scaling),
+                (int)Math.Ceiling(group.Bounds.Height * scaling)),
+            new Vector(96 * scaling, 96 * scaling));
+        ToolbarDragGhost ghost;
         try
         {
-            await DragDrop.DoDragDropAsync(args, transfer, DragDropEffects.Move);
+            bitmap.Render(group);
+            ghost = new ToolbarDragGhost(bitmap, group.Bounds.Size);
+            AdornerLayer.SetIsClipEnabled(ghost, false);
+            AdornerLayer.SetAdorner(this, ghost);
         }
-        finally
+        catch
         {
-            group.CompleteDrag();
-            ClearDropIndicators();
-            StopPageHover();
+            bitmap.Dispose();
+            throw;
         }
-    }
-
-    private static void OnGroupDragLeave(object? sender, RoutedEventArgs args)
-    {
-        if (sender is ToolbarCommandGroup group) ClearDropIndicator(group);
-    }
-
-    private void OnGroupDragOver(object? sender, DragEventArgs args)
-    {
-        if (!_isReorderingEnabled
-            || sender is not ToolbarCommandGroup target
-            || args.DataTransfer.TryGetText() is not string sourceId
-            || sourceId == target.GroupId)
-            return;
-        args.DragEffects = DragDropEffects.Move;
-        args.Handled = true;
-        var before = IsBeforeHalf(target, args.GetPosition(target));
-        target.SetDropIndicator(before, Orientation);
-    }
-
-    private void OnGroupDrop(object? sender, DragEventArgs args)
-    {
-        if (!_isReorderingEnabled
-            || sender is not ToolbarCommandGroup target
-            || args.DataTransfer.TryGetText() is not string sourceId
-            || sourceId == target.GroupId)
-            return;
-        var targetIndex = _orderedGroups.IndexOf(target);
-        if (!IsBeforeHalf(target, args.GetPosition(target))) targetIndex++;
-        ClearDropIndicators();
-        Reorder(sourceId, targetIndex);
-        args.Handled = true;
+        _dragSource = group;
+        _dragTopLevel = topLevel;
+        _dragPointer = args.Pointer;
+        _dragBitmap = bitmap;
+        _dragGhost = ghost;
+        _dragStartPage = _currentPage;
+        _previewOrder = _orderedGroups.ToList();
+        group.BeginDragPreview();
+        topLevel.PointerMoved += OnDragPointerMoved;
+        topLevel.PointerReleased += OnDragPointerReleased;
+        topLevel.PointerCaptureLost += OnDragPointerCaptureLost;
+        topLevel.AddHandler(KeyDownEvent, OnDragKeyDown, RoutingStrategies.Tunnel, handledEventsToo: true);
+        args.Pointer.Capture(topLevel);
+        UpdateDrag(args);
     }
 
     private void OnGroupMoveRequested(object? sender, int offset)
@@ -402,26 +407,171 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
         return result;
     }
 
-    private static bool IsBeforeHalf(Control target, Point position)
-        => target.Parent is StackPanel { Orientation: Orientation.Vertical }
-            ? position.Y < target.Bounds.Height / 2
-            : position.X < target.Bounds.Width / 2;
-
-    private void OnPagerDragOver(DragEventArgs args, int offset)
+    private void OnDragPointerMoved(object? sender, PointerEventArgs args)
     {
-        if (args.DataTransfer.TryGetText() is null) return;
-        args.DragEffects = DragDropEffects.Move;
+        if (ReferenceEquals(args.Pointer, _dragPointer)) UpdateDrag(args);
+    }
+
+    private void OnDragPointerReleased(object? sender, PointerReleasedEventArgs args)
+    {
+        if (!ReferenceEquals(args.Pointer, _dragPointer)) return;
+        UpdateDrag(args);
+        CompleteDrag(_hasValidDrop);
         args.Handled = true;
+    }
+
+    private void OnDragPointerCaptureLost(object? sender, PointerCaptureLostEventArgs args)
+    {
+        if (_dragSource is not null) CancelDrag();
+    }
+
+    private void OnDragKeyDown(object? sender, KeyEventArgs args)
+    {
+        if (args.Key != Key.Escape || _dragSource is null) return;
+        CancelDrag();
+        args.Handled = true;
+    }
+
+    private void UpdateDrag(PointerEventArgs args)
+    {
+        var source = _dragSource ?? throw new InvalidOperationException("Toolbar drag source is unavailable.");
+        var position = args.GetPosition(this);
+        _dragGhost!.SetPosition(new Point(
+            position.X - source.DragGrabOffset.X,
+            position.Y - source.DragGrabOffset.Y));
+
+        if (!new Rect(Bounds.Size).Contains(position))
+        {
+            _hasValidDrop = false;
+            StopPageHover();
+            ApplyPreviewOrder(_orderedGroups.ToList());
+            return;
+        }
+
+        if (_pager.IsVisible && IsInside(_previousPage, args))
+        {
+            HoverPage(-1);
+            _hasValidDrop = false;
+            return;
+        }
+        if (_pager.IsVisible && IsInside(_nextPage, args))
+        {
+            HoverPage(1);
+            _hasValidDrop = false;
+            return;
+        }
+        StopPageHover();
+
+        var onPage = _pages[_currentPage].Where(group => !ReferenceEquals(group, source))
+            .Select(group => (Item: group, Center: Orientation == Orientation.Horizontal
+                ? group.Bounds.Center.X : group.Bounds.Center.Y))
+            .ToArray();
+        var axis = args.GetPosition(_groupSurface);
+        var coordinate = Orientation == Orientation.Horizontal ? axis.X : axis.Y;
+        var previewOrder = _previewOrder ?? throw new InvalidOperationException("Toolbar preview order is unavailable.");
+        ApplyPreviewOrder(ToolbarPreviewPlanner.Place(previewOrder, source, onPage, coordinate));
+        _hasValidDrop = true;
+    }
+
+    private static bool IsInside(Control control, PointerEventArgs args)
+        => new Rect(control.Bounds.Size).Contains(args.GetPosition(control));
+
+    private void HoverPage(int offset)
+    {
         if (_pendingPageOffset == offset && _pageHoverTimer.IsEnabled) return;
         _pendingPageOffset = offset;
         _pageHoverTimer.Stop();
-        _pageHoverTimer.Start();
+        if (_currentPage + offset >= 0 && _currentPage + offset < _pages.Count)
+            _pageHoverTimer.Start();
+    }
+
+    private void ApplyPreviewOrder(List<ToolbarCommandGroup> order)
+    {
+        if (_previewOrder is null || _previewOrder.SequenceEqual(order)) return;
+        _previewOrder = order;
+        for (var index = 0; index < order.Count; index++)
+        {
+            var current = _groupSurface.Children.IndexOf(order[index]);
+            if (current != index) _groupSurface.Children.Move(current, index);
+        }
+        RebuildPages(preserveAnchor: false);
+        var sourcePage = _pages.FindIndex(page => page.Contains(_dragSource));
+        if (sourcePage >= 0 && sourcePage != _currentPage)
+        {
+            _currentPage = sourcePage;
+            ShowCurrentPage();
+        }
+        _groupSurface.UpdateLayout();
+    }
+
+    private void CompleteDrag(bool commit)
+    {
+        var source = _dragSource ?? throw new InvalidOperationException("Toolbar drag source is unavailable.");
+        var desiredIndex = _previewOrder!.IndexOf(source);
+        var originalIndex = _orderedGroups.IndexOf(source);
+        EndDrag();
+        if (commit)
+        {
+            _previewOrder = null;
+            var insertionIndex = desiredIndex + (desiredIndex >= originalIndex ? 1 : 0);
+            Reorder(source.GroupId, insertionIndex);
+        }
+        else
+        {
+            RestoreOriginalOrder();
+        }
+    }
+
+    private void CancelDrag()
+    {
+        if (_dragSource is null) return;
+        EndDrag();
+        RestoreOriginalOrder();
+    }
+
+    private void EndDrag()
+    {
+        var source = _dragSource ?? throw new InvalidOperationException("Toolbar drag source is unavailable.");
+        var topLevel = _dragTopLevel!;
+        var pointer = _dragPointer!;
+        _dragSource = null;
+        _dragTopLevel = null;
+        _dragPointer = null;
+        _hasValidDrop = false;
+        topLevel.PointerMoved -= OnDragPointerMoved;
+        topLevel.PointerReleased -= OnDragPointerReleased;
+        topLevel.PointerCaptureLost -= OnDragPointerCaptureLost;
+        topLevel.RemoveHandler(KeyDownEvent, OnDragKeyDown);
+        pointer.Capture(null);
+        AdornerLayer.SetAdorner(this, null);
+        _dragGhost = null;
+        _dragBitmap?.Dispose();
+        _dragBitmap = null;
+        source.CompleteDrag();
+        StopPageHover();
+    }
+
+    private void RestoreOriginalOrder()
+    {
+        _previewOrder = null;
+        for (var index = 0; index < _orderedGroups.Count; index++)
+        {
+            var current = _groupSurface.Children.IndexOf(_orderedGroups[index]);
+            if (current != index) _groupSurface.Children.Move(current, index);
+        }
+        _currentPage = _dragStartPage;
+        RebuildPages(preserveAnchor: false);
     }
 
     private void OnPageHoverTimerTick(object? sender, EventArgs args)
     {
         _pageHoverTimer.Stop();
         ChangePage(_pendingPageOffset);
+        if (_dragSource is not null
+            && _pendingPageOffset != 0
+            && _currentPage + _pendingPageOffset >= 0
+            && _currentPage + _pendingPageOffset < _pages.Count)
+            _pageHoverTimer.Start();
     }
 
     private void StopPageHover()
@@ -430,19 +580,10 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
         _pendingPageOffset = 0;
     }
 
-    private void ClearDropIndicators()
-    {
-        foreach (var group in _orderedGroups) ClearDropIndicator(group);
-    }
-
-    private static void ClearDropIndicator(ToolbarCommandGroup group)
-    {
-        group.SetDropIndicator(null, Orientation.Horizontal);
-    }
-
     public void Dispose()
     {
         if (_disposed) return;
+        CancelDrag();
         _disposed = true;
         _pageHoverTimer.Stop();
         _pageHoverTimer.Tick -= OnPageHoverTimerTick;

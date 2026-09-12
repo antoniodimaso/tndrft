@@ -901,7 +901,6 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         var options = chrome.Children.OfType<Grid>().Single().Children.OfType<Button>().Single();
         options.Width = 18;
         options.Height = 18;
-        root.Children.OfType<ToolbarDropIndicator>().Single().IndicatorThickness = 2;
         return group;
     }
 

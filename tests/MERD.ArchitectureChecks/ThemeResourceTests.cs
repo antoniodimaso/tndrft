@@ -194,10 +194,13 @@ public sealed class ThemeResourceTests
     }
 
     [Fact]
-    public void ToolbarDropIndicatorUsesAnExistingDockAccentBrush()
+    public void ToolbarDragPreviewHasDistinctSemanticOpacities()
     {
         var application = CreateApplication();
-        Assert.IsAssignableFrom<IBrush>(application.Resources[ToolbarDropIndicator.IndicatorBrushResource.Name]);
+        var sourceOpacity = Assert.IsType<double>(application.Resources["ToolbarDragSourceOpacity"]);
+        var ghostOpacity = Assert.IsType<double>(application.Resources["ToolbarDragGhostOpacity"]);
+        Assert.InRange(sourceOpacity, 0.01, 0.49);
+        Assert.InRange(ghostOpacity, 0.5, 1);
     }
 
     [Fact]
