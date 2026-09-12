@@ -106,6 +106,7 @@ public sealed class ToolbarCommandLayoutTests
         var dragSurface = Assert.Single(footer.Children.OfType<Border>());
         Assert.Equal(2, Grid.GetColumnSpan(dragSurface));
         var options = Assert.Single(footer.Children.OfType<Button>());
+        Assert.Equal("⋯", options.Content);
         var menu = Assert.IsType<MenuFlyout>(options.Flyout);
         var items = menu.Items.OfType<MenuItem>().ToArray();
         Assert.Equal(2, items.Length);
@@ -114,7 +115,7 @@ public sealed class ToolbarCommandLayoutTests
     }
 
     [Fact]
-    public void CompactGroupsHaveInternalSpacingAndTheWorkspaceHasAMenuDivider()
+    public void CompactGroupsHaveStaticFootersAndTheWorkspaceHasAMenuDivider()
     {
         var root = FindRepositoryRoot();
         var styles = XDocument.Load(Path.Combine(root, "src", "MERD.Avalonia", "App.axaml"));
@@ -127,6 +128,12 @@ public sealed class ToolbarCommandLayoutTests
         var optionsSize = double.Parse(resources["ToolbarGroupOptionsSize"].Value, System.Globalization.CultureInfo.InvariantCulture);
         Assert.True(footerHeight < 20);
         Assert.True(optionsSize < footerHeight);
+        var groupStyles = styles.Descendants().Where(element => element.Name.LocalName == "Style").ToArray();
+        Assert.DoesNotContain(groupStyles, element => ((string?)element.Attribute("Selector"))?.Contains("toolbar-command-group-drag-surface:pointerover", StringComparison.Ordinal) == true);
+        Assert.DoesNotContain(groupStyles, element => ((string?)element.Attribute("Selector"))?.Contains("ToolbarCommandGroup.pressed", StringComparison.Ordinal) == true);
+        var optionsStyle = Assert.Single(groupStyles, element => (string?)element.Attribute("Selector") == "Button.toolbar-command-group-options");
+        Assert.Contains(optionsStyle.Elements(), element => (string?)element.Attribute("Property") == "HorizontalContentAlignment" && (string?)element.Attribute("Value") == "Center");
+        Assert.Contains(optionsStyle.Elements(), element => (string?)element.Attribute("Property") == "VerticalContentAlignment" && (string?)element.Attribute("Value") == "Center");
 
         var window = XDocument.Load(Path.Combine(root, "src", "MERD.Avalonia", "Views", "MainWindow.axaml"));
         var shell = Assert.Single(window.Root!.Elements(), element => element.Name.LocalName == "Grid");

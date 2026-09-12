@@ -388,15 +388,6 @@
     <Style Selector="Border.toolbar-command-group-drag-surface">
       <Setter Property="Background" Value="{DynamicResource TransparentBrush}" />
     </Style>
-    <Style Selector="Border.toolbar-command-group-drag-surface:pointerover, Border.toolbar-command-group-drag-surface:focus">
-      <Setter Property="Background" Value="{DynamicResource CommandControlBrush}" />
-    </Style>
-    <Style Selector="docking|ToolbarCommandGroup.pressed Border.toolbar-command-group-drag-surface">
-      <Setter Property="Background" Value="{DynamicResource SelectionBrush}" />
-    </Style>
-    <Style Selector="docking|ToolbarCommandGroup.pressed TextBlock.toolbar-command-group-label">
-      <Setter Property="Foreground" Value="{DynamicResource SelectionTextBrush}" />
-    </Style>
     <Style Selector="TextBlock.toolbar-command-group-label">
       <Setter Property="FontSize" Value="{DynamicResource ToolbarGroupLabelFontSize}" />
       <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
@@ -423,6 +414,8 @@
       <Setter Property="Width" Value="{DynamicResource ToolbarGroupOptionsSize}" />
       <Setter Property="Height" Value="{DynamicResource ToolbarGroupOptionsSize}" />
       <Setter Property="FontSize" Value="{DynamicResource ToolbarGroupLabelFontSize}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
     <Style Selector="Button.toolbar-command-group-options:pointerover, Button.toolbar-page-button:pointerover">
       <Setter Property="Background" Value="{DynamicResource SelectionBrush}" />

@@ -2,7 +2,7 @@ namespace MERD.Avalonia.Docking;
 
 internal static class ToolbarPresentationText
 {
-    public const string OptionsGlyph = "…";
+    public const string OptionsGlyph = "⋯";
     public const string PreviousGlyph = "‹";
     public const string NextGlyph = "›";
     public const string MovePreviousLabel = "Move previous";

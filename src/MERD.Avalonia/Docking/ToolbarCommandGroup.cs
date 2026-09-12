@@ -183,7 +183,6 @@ public sealed class ToolbarCommandGroup : Border
         _pressArgs = args;
         _dragStarted = false;
         args.Pointer.Capture(_dragSurface);
-        Classes.Set("pressed", true);
     }
 
     private void OnFooterPointerMoved(object? sender, PointerEventArgs args)
@@ -197,7 +196,6 @@ public sealed class ToolbarCommandGroup : Border
             && Math.Abs(current.Y - origin.Y) < DragThreshold)
             return;
         _dragStarted = true;
-        Classes.Set("pressed", false);
         Classes.Set("dragging", true);
         args.Pointer.Capture(null);
         DragRequested?.Invoke(this, _pressArgs!);
@@ -229,7 +227,6 @@ public sealed class ToolbarCommandGroup : Border
         _pressedPointer = null;
         _pressArgs = null;
         _dragStarted = false;
-        Classes.Set("pressed", false);
     }
 }
 
