@@ -59,6 +59,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
     private EditorWebViewLifecycle? _editorLifecycle;
     private DockWorkspaceHost? _workspace;
     private Control? _toolbarContent;
+    private WorkspaceToolbarPanel? _toolbarPanel;
     private Control? _toolContent;
     private Control? _rightContent;
     private Control? _tabbedContent;
@@ -88,6 +89,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         Resources["DockSeparatorBrush"] = Brushes.LightGray;
         Resources["PanelBorderBrush"] = Brushes.LightGray;
         Resources["PanelDividerBrush"] = Brushes.LightGray;
+        Resources["AccentBrush"] = Brushes.DodgerBlue;
         Resources["DockTabForegroundBrush"] = Brushes.Gray;
         Resources["DockTabActiveForegroundBrush"] = Brushes.Black;
         Resources["DockChromeButtonForegroundBrush"] = Brushes.Gray;
@@ -174,9 +176,21 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         {
             Children = { _webView }
         };
-        _toolbarContent = new Border { Background = Brushes.LightGray };
+        var toolbarGroups = new[]
+        {
+            CreateToolbarGroup("smoke.toolbar.first", "First"),
+            CreateToolbarGroup("smoke.toolbar.second", "Second"),
+            CreateToolbarGroup("smoke.toolbar.third", "Third")
+        };
+        _toolbarPanel = new WorkspaceToolbarPanel
+        {
+            Background = Brushes.LightGray,
+            Child = new StackPanel { Children = { toolbarGroups[0], toolbarGroups[1], toolbarGroups[2] } }
+        };
+        _toolbarPanel.InitializeCoreGroups(toolbarGroups);
+        _toolbarContent = _toolbarPanel;
         RegisterPanel(
-            "merd.core.toolbar", "Toolbar", WorkspaceDockPlacement.Top, 0.08, 160, 82,
+            "merd.core.toolbar", "Toolbar", WorkspaceDockPlacement.Top, 0.08, 160, 110,
             WorkspacePanelCapabilities.IsRequired
                 | WorkspacePanelCapabilities.CanCollapseContent
                 | WorkspacePanelCapabilities.CanMove
@@ -274,7 +288,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
             {
                 await Task.Delay(100).ConfigureAwait(true);
             }
-            if (toolbar.Bounds.Height is < 36 or > 100
+            if (toolbar.Bounds.Height is < 80 or > 130
                 || webView.Bounds.Width < 500
                 || webView.Bounds.Height < 300)
             {
@@ -301,6 +315,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
             }
             if (!await VerifyPanelActionsAsync()) return;
             if (!VerifyCompactPanelChrome()) return;
+            if (!VerifyToolbarGroupMenuReorder()) return;
             if (!await VerifyToolbarDragGestureAsync()) return;
             if (!await VerifyInsetSplitterResizeAsync()) return;
             if (!VerifyDockInteractionSurface()) return;
@@ -855,6 +870,71 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         return true;
     }
 
+    private static ToolbarCommandGroup CreateToolbarGroup(string id, string title)
+    {
+        var commands = new ToolbarCommandLayout
+        {
+            LaneExtent = 30,
+            CompactMinimumWidth = 32,
+            LargeMinimumWidth = 56,
+            LargeMinimumDepth = 60,
+            WideMinimumWidth = 96,
+            WideMaximumWidth = 180,
+            CommandSpacing = 2
+        };
+        commands.Children.Add(new Button { Content = title, Width = 72, Height = 30 });
+        var group = new ToolbarCommandGroup
+        {
+            GroupId = id,
+            Title = title,
+            Child = commands,
+            Background = Brushes.White,
+            BorderBrush = Brushes.Gray,
+            BorderThickness = new Thickness(1),
+            Margin = new Thickness(0, 0, 8, 0),
+            VerticalAlignment = global::Avalonia.Layout.VerticalAlignment.Center
+        };
+        group.InitializeChrome();
+        var root = (Grid)group.Child!;
+        var chrome = root.Children.OfType<Grid>().Single();
+        chrome.Children.OfType<Grid>().Single().Height = 20;
+        var options = chrome.Children.OfType<Grid>().Single().Children.OfType<Button>().Single();
+        options.Width = 18;
+        options.Height = 18;
+        root.Children.OfType<ToolbarDropIndicator>().Single().IndicatorThickness = 2;
+        return group;
+    }
+
+    private bool VerifyToolbarGroupMenuReorder()
+    {
+        var toolbar = _toolbarPanel!;
+        var groups = toolbar.GetVisualDescendants().OfType<ToolbarCommandGroup>().ToArray();
+        if (groups.Length != 3 || toolbar.OrderedGroupIds.Count != 3)
+        {
+            Finish("The real Toolbar did not attach three independent command-group boxes.");
+            return false;
+        }
+        var footer = groups[0].GetVisualDescendants().OfType<Grid>()
+            .SingleOrDefault(control => control.Classes.Contains("toolbar-command-group-footer"));
+        var options = footer?.Children.OfType<Button>().SingleOrDefault();
+        var menu = options?.Flyout as MenuFlyout;
+        var moveNext = menu?.Items.OfType<MenuItem>().LastOrDefault();
+        if (footer is null || footer.Bounds.Width < 20 || options is null || moveNext?.IsEnabled != true)
+        {
+            Finish("The first Toolbar group did not expose its move menu in the footer.");
+            return false;
+        }
+        moveNext.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        if (!toolbar.OrderedGroupIds.SequenceEqual(
+                ["smoke.toolbar.second", "smoke.toolbar.first", "smoke.toolbar.third"],
+                StringComparer.Ordinal))
+        {
+            Finish("The Toolbar group menu did not reorder whole groups.");
+            return false;
+        }
+        return true;
+    }
+
     private async Task<bool> VerifyToolbarDragGestureAsync()
     {
         var placements = new[]
@@ -1160,6 +1240,8 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
 
     public void Dispose()
     {
+        _toolbarPanel?.Dispose();
+        _toolbarPanel = null;
         _workspace?.Dispose();
         _workspace = null;
         GC.SuppressFinalize(this);

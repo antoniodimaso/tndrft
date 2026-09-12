@@ -83,6 +83,9 @@ public sealed class ThemeResourceTests
             || definition.Group.Contains("Navigator", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(definitions, definition => definition.Key == "MenuBarBrush");
         Assert.Contains(definitions, definition => definition.Key == "CommandBarBrush");
+        Assert.Contains(definitions, definition => definition.Key == "ToolbarGroupSurfaceBrush");
+        Assert.Contains(definitions, definition => definition.Key == "ToolbarGroupBorderBrush");
+        Assert.Contains(definitions, definition => definition.Key == "ToolbarGroupFooterBrush");
         Assert.Contains(definitions, definition => definition.Key == "PageTabBarBrush");
         Assert.Contains(definitions, definition => definition.Key == "ControlOutlineBrush");
         Assert.Contains(definitions, definition => definition.Key == "MenuSeparatorBrush");
@@ -90,6 +93,60 @@ public sealed class ThemeResourceTests
         Assert.Contains(definitions, definition => definition.Key == "PanelDividerBrush");
         Assert.DoesNotContain(definitions, definition => definition.Key is
             "ControlBorderBrush" or "ContentSeparatorBrush" or "WorkspaceDividerBrush");
+    }
+
+    [Fact]
+    public void ToolbarGroupColorsCanBeCustomizedIndependently()
+    {
+        var application = CreateApplication();
+        var service = new UiThemeService(application.Resources, CreateThemePath());
+        var colors = UiThemeService.GetModernColors().ToDictionary(
+            pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        colors["ToolbarGroupSurfaceBrush"] = "#123456";
+        colors["ToolbarGroupBorderBrush"] = "#234567";
+        colors["ToolbarGroupFooterBrush"] = "#345678";
+
+        service.PreviewCustomized(colors);
+
+        Assert.Equal(Color.Parse("#123456"), Assert.IsType<SolidColorBrush>(
+            application.Resources["ToolbarGroupSurfaceBrush"]).Color);
+        Assert.Equal(Color.Parse("#234567"), Assert.IsType<SolidColorBrush>(
+            application.Resources["ToolbarGroupBorderBrush"]).Color);
+        Assert.Equal(Color.Parse("#345678"), Assert.IsType<SolidColorBrush>(
+            application.Resources["ToolbarGroupFooterBrush"]).Color);
+        Assert.NotEqual(Color.Parse("#123456"), Assert.IsType<SolidColorBrush>(
+            application.Resources["CommandBarBrush"]).Color);
+    }
+
+    [Fact]
+    public async Task SavedCustomizedPaletteWithoutToolbarGroupColorsUsesNewDefaults()
+    {
+        var directory = Directory.CreateTempSubdirectory("merd-toolbar-colors-");
+        try
+        {
+            var settings = Path.Combine(directory.FullName, "ui-settings.json");
+            await File.WriteAllTextAsync(settings, """
+                {"SchemaVersion":3,"Theme":"Customized","CustomizedColors":{"CommandBarBrush":"#123456"}}
+                """);
+            var application = CreateApplication();
+            var service = new UiThemeService(application.Resources, settings);
+
+            await service.ApplyStoredThemeAsync();
+
+            var customized = service.GetCustomizedColors();
+            Assert.Equal("#123456", customized["CommandBarBrush"]);
+            foreach (var key in new[]
+                     {
+                         "ToolbarGroupSurfaceBrush",
+                         "ToolbarGroupBorderBrush",
+                         "ToolbarGroupFooterBrush"
+                     })
+                Assert.Equal(UiThemeService.GetModernColors()[key], customized[key]);
+        }
+        finally
+        {
+            Directory.Delete(directory.FullName, recursive: true);
+        }
     }
 
     [Fact]

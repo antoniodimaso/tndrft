@@ -84,7 +84,7 @@ public sealed partial class MainWindow : Window, IDisposable
             ToolbarPanel,
             new EmptyPanelLifetime(),
             ToolPanelPlacement.Top,
-            82,
+            110,
             WorkspacePanelCapabilities.IsRequired
                 | WorkspacePanelCapabilities.CanCollapseContent
                 | WorkspacePanelCapabilities.CanMove

@@ -103,7 +103,11 @@ public sealed class ToolbarCommandGroup : Border
         footer.Children.Add(options);
 
         var layout = new Grid { RowDefinitions = RowDefinitions.Parse("*,Auto,Auto") };
-        layout.Children.Add(_commandLayout);
+        layout.Children.Add(new Border
+        {
+            Classes = { "toolbar-command-group-body" },
+            Child = _commandLayout
+        });
         var divider = new PanelDivider { Orientation = Orientation.Horizontal };
         Grid.SetRow(divider, 1);
         layout.Children.Add(divider);
