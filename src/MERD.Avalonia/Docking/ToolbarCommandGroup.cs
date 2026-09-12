@@ -102,7 +102,7 @@ public sealed class ToolbarCommandGroup : Border
         Grid.SetColumn(options, 1);
         footer.Children.Add(options);
 
-        var layout = new Grid { RowDefinitions = RowDefinitions.Parse("*,Auto,Auto") };
+        var layout = new Grid { RowDefinitions = RowDefinitions.Parse("Auto,Auto,Auto") };
         layout.Children.Add(new Border
         {
             Classes = { "toolbar-command-group-body" },

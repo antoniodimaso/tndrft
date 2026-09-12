@@ -188,8 +188,13 @@ public sealed class WorkspaceToolbarPanel : Border, IDisposable
         var anchor = currentPageGroups is { Count: > 0 }
             ? currentPageGroups[0].GroupId
             : null;
-        var availableMainAxis = Orientation == Orientation.Horizontal ? Bounds.Width : Bounds.Height;
-        var availableCrossAxis = Orientation == Orientation.Horizontal ? Bounds.Height : Bounds.Width;
+        var surfaceMargin = _groupSurface.Margin;
+        var availableMainAxis = Orientation == Orientation.Horizontal
+            ? Bounds.Width - surfaceMargin.Left - surfaceMargin.Right
+            : Bounds.Height - surfaceMargin.Top - surfaceMargin.Bottom;
+        var availableCrossAxis = Orientation == Orientation.Horizontal
+            ? Bounds.Height - surfaceMargin.Top - surfaceMargin.Bottom
+            : Bounds.Width - surfaceMargin.Left - surfaceMargin.Right;
         if (availableMainAxis <= 0) return;
         foreach (var group in _orderedGroups)
         {

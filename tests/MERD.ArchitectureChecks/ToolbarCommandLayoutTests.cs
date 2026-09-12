@@ -96,6 +96,7 @@ public sealed class ToolbarCommandLayoutTests
         var root = Assert.IsType<Grid>(group.Child);
         Assert.Contains(root.Children, child => child is ToolbarDropIndicator);
         var chrome = Assert.Single(root.Children.OfType<Grid>());
+        Assert.All(chrome.RowDefinitions, row => Assert.Equal(GridUnitType.Auto, row.Height.GridUnitType));
         Assert.Contains(chrome.Children, child => child is PanelDivider);
         var body = Assert.Single(chrome.Children.OfType<Border>());
         Assert.IsType<ToolbarCommandLayout>(body.Child);
