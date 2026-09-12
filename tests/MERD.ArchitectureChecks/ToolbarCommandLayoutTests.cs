@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using System.Xml.Linq;
 using MERD.Avalonia.Docking;
 using MERD.Extensibility.Contributions;
 using MERD.Plugin.UI.Contracts;
@@ -110,5 +111,38 @@ public sealed class ToolbarCommandLayoutTests
         Assert.Equal(2, items.Length);
         Assert.False(items[0].IsEnabled);
         Assert.True(items[1].IsEnabled);
+    }
+
+    [Fact]
+    public void CompactGroupsHaveInternalSpacingAndTheWorkspaceHasAMenuDivider()
+    {
+        var root = FindRepositoryRoot();
+        var styles = XDocument.Load(Path.Combine(root, "src", "MERD.Avalonia", "App.axaml"));
+        var resources = styles.Descendants()
+            .Where(element => element.Attribute(XName.Get("Key", "http://schemas.microsoft.com/winfx/2006/xaml")) is not null)
+            .ToDictionary(element => (string)element.Attribute(XName.Get("Key", "http://schemas.microsoft.com/winfx/2006/xaml"))!);
+        var padding = Thickness.Parse(resources["ToolbarGroupCommandPadding"].Value);
+        Assert.True(padding.Left > 0 && padding.Top > 0 && padding.Right > 0 && padding.Bottom > 0);
+        var footerHeight = double.Parse(resources["ToolbarGroupFooterHeight"].Value, System.Globalization.CultureInfo.InvariantCulture);
+        var optionsSize = double.Parse(resources["ToolbarGroupOptionsSize"].Value, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.True(footerHeight < 20);
+        Assert.True(optionsSize < footerHeight);
+
+        var window = XDocument.Load(Path.Combine(root, "src", "MERD.Avalonia", "Views", "MainWindow.axaml"));
+        var shell = Assert.Single(window.Root!.Elements(), element => element.Name.LocalName == "Grid");
+        Assert.Equal("Auto,Auto,*,Auto", (string?)shell.Attribute("RowDefinitions"));
+        Assert.Contains(shell.Elements(), element => element.Name.LocalName == "PanelDivider"
+            && (string?)element.Attribute("Grid.Row") == "1");
+        Assert.Contains(shell.Elements(), element => element.Name.LocalName == "ContentControl"
+            && (string?)element.Attribute(XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml")) == "WorkspaceHostSlot"
+            && (string?)element.Attribute("Grid.Row") == "2");
+    }
+
+    private static string FindRepositoryRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "MERD.sln")))
+            directory = directory.Parent;
+        return directory?.FullName ?? throw new DirectoryNotFoundException("The repository root is unavailable.");
     }
 }

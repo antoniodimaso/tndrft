@@ -41,7 +41,7 @@ computed linearly from measured whole-group extents; no scrollbar or control-lev
 `toolbar-layout.json` stores only schema version and group IDs, while workspace schema 10 stores edge and size.
 Each `ToolbarCommandGroup` is a toolbar-local mini-group rather than a workspace panel: an independently
 colored, spaced box with a permanent semantic border contains a host-owned two-lane command layout, an
-internal `PanelDivider`, and a 20-DIP footer with its own color. The group surface, border, and footer are
+internal `PanelDivider`, and a compact footer with its own color. The group surface, border, and footer are
 separate host theme slots in Customize Colors; toolbar command buttons have no outline at rest, hover, or
 selection, while editable ComboBoxes retain their input outline. The
 footer title is the drag surface after a movement threshold; its options menu exposes the same transactional

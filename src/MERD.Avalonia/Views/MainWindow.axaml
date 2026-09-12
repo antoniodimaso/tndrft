@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:MERD.Presentation.ViewModels"
         xmlns:docking="using:MERD.Avalonia.Docking"
+        xmlns:pluginUi="using:MERD.Plugin.UI.Contracts"
         x:Class="MERD.Avalonia.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         x:Name="RootWindow"
@@ -22,7 +23,7 @@
         KeyDown="OnWorkspaceKeyDown"
         Closing="OnClosing">
 
-  <Grid RowDefinitions="Auto,*,Auto">
+  <Grid RowDefinitions="Auto,Auto,*,Auto">
     <Menu Grid.Row="0">
       <MenuItem x:Name="FileMenuItem" Classes="top-menu" Header="_File">
         <MenuItem Header="_New" Command="{Binding NewCommand}" HotKey="Ctrl+N" />
@@ -68,9 +69,10 @@
 
     </Menu>
 
+    <pluginUi:PanelDivider Grid.Row="1" />
 
     <docking:WorkspaceToolbarPanel x:Name="ToolbarPanel"
-                                   Grid.Row="1"
+                                   Grid.Row="2"
                                    Background="{DynamicResource CommandBarBrush}">
         <StackPanel x:Name="InitialToolbarGroups" Orientation="Horizontal" Margin="8,4" Spacing="0">
           <docking:ToolbarCommandGroup GroupId="merd.core.toolbar.paragraphs"
@@ -295,10 +297,10 @@
         </StackPanel>
     </docking:WorkspaceToolbarPanel>
 
-    <ContentControl x:Name="WorkspaceHostSlot" Grid.Row="1" />
+    <ContentControl x:Name="WorkspaceHostSlot" Grid.Row="2" />
 
     <Grid x:Name="EditorSurface"
-          Grid.Row="1"
+          Grid.Row="2"
           RowDefinitions="Auto,*"
           Background="{DynamicResource WorkspaceBrush}">
       <docking:PageTabWorkspace x:Name="PageTabs" Grid.Row="0" />
@@ -337,7 +339,7 @@
       </Border>
     </Grid>
 
-    <Border Grid.Row="2"
+    <Border Grid.Row="3"
             Background="{DynamicResource StatusBarBrush}"
             Padding="6,2">
       <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto">
