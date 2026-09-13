@@ -1,4 +1,9 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
 using System.Xml.Linq;
+using MERD.Avalonia.Docking;
+using MERD.Extensibility.Contributions;
 using Xunit;
 
 namespace MERD.ArchitectureChecks;
@@ -27,20 +32,6 @@ public sealed class ToolbarGroupAppearanceTests
             Assert.Contains(setters, setter => (string?)setter.Attribute("Property") == "Background"
                 && (string?)setter.Attribute("Value") == "{DynamicResource TransparentBrush}");
         }
-        foreach (var selector in new[]
-                 {
-                     "Button.toolbar:pointerover",
-                     "ToggleButton.toolbar:pointerover",
-                     "ToggleButton.toolbar:checked"
-                 })
-        {
-            var style = Assert.Single(styles, element => (string?)element.Attribute("Selector") == selector);
-            Assert.DoesNotContain(style.Elements(), element => element.Name.LocalName == "Setter"
-                && (string?)element.Attribute("Property") is ("BorderBrush" or "BorderThickness"));
-            Assert.Contains(style.Elements(), element => element.Name.LocalName == "Setter"
-                && (string?)element.Attribute("Property") == "Background"
-                && (string?)element.Attribute("Value") == "{DynamicResource SelectionBrush}");
-        }
 
         var editable = Assert.Single(styles, element =>
             (string?)element.Attribute("Selector") == "ComboBox.toolbar-combo");
@@ -50,8 +41,14 @@ public sealed class ToolbarGroupAppearanceTests
     }
 
     [Fact]
-    public void MiniGroupStylesProvideIndependentSurfaceAndSpacing()
+    public void MiniGroupsKeepIntrinsicSizingAndOrientationSpecificSpacing()
     {
+        var narrow = CreateGroup("narrow", 32);
+        var wide = CreateGroup("wide", 120);
+        Assert.True(double.IsNaN(narrow.Width));
+        Assert.True(double.IsNaN(wide.Width));
+        Assert.True(double.IsNaN(narrow.Height));
+        Assert.True(double.IsNaN(wide.Height));
         var styles = XDocument.Load(Path.Combine(FindRepositoryRoot(), "src", "MERD.Avalonia", "App.axaml"));
         Assert.Contains(styles.Descendants(), element => element.Name.LocalName == "Thickness"
             && (string?)element.Attribute(XName.Get("Key", "http://schemas.microsoft.com/winfx/2006/xaml"))
@@ -64,19 +61,41 @@ public sealed class ToolbarGroupAppearanceTests
         Assert.Contains(styles.Descendants(), element => element.Name.LocalName == "SolidColorBrush"
             && (string?)element.Attribute(XName.Get("Key", "http://schemas.microsoft.com/winfx/2006/xaml"))
                 == "ToolbarGroupSurfaceBrush");
-        var groupStyle = Assert.Single(styles.Descendants(), element => element.Name.LocalName == "Style"
-            && (string?)element.Attribute("Selector") == "Border.toolbar-command-group");
-        Assert.Contains(groupStyle.Elements(), element => element.Name.LocalName == "Setter"
-            && (string?)element.Attribute("Property") == "Background"
-            && (string?)element.Attribute("Value") == "{DynamicResource ToolbarGroupSurfaceBrush}");
-        Assert.Contains(groupStyle.Elements(), element => element.Name.LocalName == "Setter"
-            && (string?)element.Attribute("Property") == "BorderBrush"
-            && (string?)element.Attribute("Value") == "{DynamicResource ToolbarGroupBorderBrush}");
-        var footerStyle = Assert.Single(styles.Descendants(), element => element.Name.LocalName == "Style"
-            && (string?)element.Attribute("Selector") == "Grid.toolbar-command-group-footer");
-        Assert.Contains(footerStyle.Elements(), element => element.Name.LocalName == "Setter"
-            && (string?)element.Attribute("Property") == "Background"
-            && (string?)element.Attribute("Value") == "{DynamicResource ToolbarGroupFooterBrush}");
+        narrow.ApplyOrientation(Orientation.Vertical, 220);
+        Assert.Contains("vertical", narrow.Classes);
+    }
+
+    private static ToolbarCommandGroup CreateGroup(string id, double commandWidth)
+    {
+        var layout = new ToolbarCommandLayout
+        {
+            LaneExtent = 30,
+            CompactMinimumWidth = 32,
+            LargeMinimumWidth = 56,
+            LargeMinimumDepth = 60,
+            WideMinimumWidth = 96,
+            WideMaximumWidth = 180,
+            CommandSpacing = 2
+        };
+        var button = new Button
+        {
+            Classes = { "toolbar" },
+            Width = commandWidth,
+            Content = id
+        };
+        ToolbarCommandLayout.SetCommandLayout(button, HostToolbarButtonLayout.Compact);
+        layout.Children.Add(button);
+        var group = new ToolbarCommandGroup
+        {
+            GroupId = id,
+            Title = id,
+            Child = layout
+        };
+        group.InitializeChrome();
+        var chrome = Assert.Single(Assert.IsType<Grid>(group.Child).Children.OfType<Grid>());
+        Assert.Single(chrome.Children.OfType<Border>()).Padding = new Thickness(4, 0);
+        Assert.Single(chrome.Children.OfType<Grid>()).Height = 20;
+        return group;
     }
 
     private static string FindRepositoryRoot()

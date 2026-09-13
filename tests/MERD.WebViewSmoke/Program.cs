@@ -988,6 +988,8 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         var buttonDown = false;
         try
         {
+            if (TopLevel.GetTopLevel(toolbarTab)?.TryGetPlatformHandle() is { } platformHandle)
+                NativeMouse.SetForegroundWindow(platformHandle.Handle);
             NativeMouse.SetCursorPos(start.X, start.Y);
             await Task.Delay(80).ConfigureAwait(true);
             NativeMouse.mouse_event(NativeMouse.LeftDown, 0, 0, 0, UIntPtr.Zero);
