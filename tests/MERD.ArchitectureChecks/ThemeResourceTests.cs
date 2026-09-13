@@ -2,6 +2,7 @@ using Avalonia.Media;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Themes.Fluent;
 using MERD.Avalonia.Services;
 using MERD.Avalonia.Docking;
 using MERD.Plugin.UI.Contracts;
@@ -18,6 +19,21 @@ public sealed class ThemeResourceTests : IDisposable
     {
         foreach (var directory in _temporaryDirectories)
             directory.Delete(recursive: true);
+    }
+
+    [Fact]
+    public void DesktopThemeUsesCompactDensityAndSharedControlMetrics()
+    {
+        var application = CreateApplication();
+        var fluent = Assert.Single(application.Styles.OfType<FluentTheme>());
+
+        Assert.Equal(DensityStyle.Compact, fluent.DensityStyle);
+        Assert.Equal(12d, application.Resources["UiBodyFontSize"]);
+        Assert.Equal(23d, application.Resources["UiListRowHeight"]);
+        Assert.Equal(23d, application.Resources["UiMenuItemHeight"]);
+        Assert.Equal(25d, application.Resources["UiDialogButtonHeight"]);
+        Assert.Equal(12d, application.Resources[PluginSemanticResources.BodyFontSize.Name]);
+        Assert.Contains("Segoe UI", Assert.IsType<FontFamily>(application.Resources["UiFontFamily"]).ToString());
     }
 
     [Fact]

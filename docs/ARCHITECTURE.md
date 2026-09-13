@@ -144,6 +144,9 @@ Desktop color settings use schema version 4. `ui-settings.json` stores the activ
 appearance settings; each personal color theme is a separate, bounded JSON file in `Themes` with a complete
 Core palette, optional plug-in colors, and an ID naming the reset base. Classic and Blue use the same schema
 as read-only embedded assets. Blue maps Windows XP Luna-inspired colors to the same semantic roles.
+The desktop uses Avalonia Compact density and shared semantic sizing tokens across host and public plug-in UI;
+fixed-window panel shells retain the common panel chrome inside an outlined frame with a separated action footer.
+The default UI font is Segoe UI, while saved user font choices and document typography remain independent.
 The explicit one-time upgrade maps the old Modern selection to Classic and moves the old Customized palette,
 including colors for unavailable plug-ins, into a personal `Custom` profile. Missing or damaged active themes
 require an explicit recovery choice; their files are not overwritten. Color editing stays local to its modal

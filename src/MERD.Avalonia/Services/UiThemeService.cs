@@ -38,7 +38,7 @@ public sealed class UiThemeService
     private readonly IResourceDictionary _resources;
     private readonly ThemeProfileStore _profiles;
     private string _activeThemeId = ThemeProfileStore.ClassicId;
-    private string _fontFamily = "Inter, Segoe UI, Arial";
+    private string _fontFamily = "Segoe UI, Arial";
     private double _cornerRadius = 4;
 
     private PluginThemeCatalog? _pluginThemes;
@@ -890,7 +890,7 @@ public sealed class UiThemeService
     ["DockToolChromeIconBrush", "DockTabForegroundBrush", "DockChromeButtonForegroundBrush"];
 
     private static readonly ThemePalette ClassicPalette = new(
-        "Inter, Segoe UI, Arial", 4,
+        "Segoe UI, Arial", 2,
         ThemeProfileStore.ReadBuiltIn("classic.json", ThemeProfileStore.ClassicId).CoreColors);
 
 }

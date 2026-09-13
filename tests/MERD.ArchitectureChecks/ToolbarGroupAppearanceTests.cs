@@ -53,11 +53,11 @@ public sealed class ToolbarGroupAppearanceTests
         Assert.Contains(styles.Descendants(), element => element.Name.LocalName == "Thickness"
             && (string?)element.Attribute(XName.Get("Key", "http://schemas.microsoft.com/winfx/2006/xaml"))
                 == "ToolbarGroupHorizontalMargin"
-            && element.Value == "0,0,8,0");
+            && element.Value == "0,0,6,0");
         Assert.Contains(styles.Descendants(), element => element.Name.LocalName == "Thickness"
             && (string?)element.Attribute(XName.Get("Key", "http://schemas.microsoft.com/winfx/2006/xaml"))
                 == "ToolbarGroupVerticalMargin"
-            && element.Value == "0,0,0,8");
+            && element.Value == "0,0,0,6");
         Assert.Contains(styles.Descendants(), element => element.Name.LocalName == "SolidColorBrush"
             && (string?)element.Attribute(XName.Get("Key", "http://schemas.microsoft.com/winfx/2006/xaml"))
                 == "ToolbarGroupSurfaceBrush");

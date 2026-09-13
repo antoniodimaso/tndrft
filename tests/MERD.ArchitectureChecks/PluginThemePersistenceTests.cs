@@ -34,7 +34,7 @@ public sealed class PluginThemePersistenceTests
             var colors = service.GetResolvedPluginColors()[metadata.Id]["navigator"];
             Assert.Equal("#000000", colors[PluginThemeSlots.Text]);
             Assert.Equal("#316AC5", colors[PluginThemeSlots.Accent]);
-            Assert.Equal("#C7C5B2", colors[PluginThemeSlots.Divider]);
+            Assert.Equal("#B8B7A8", colors[PluginThemeSlots.Divider]);
         }
         finally
         {

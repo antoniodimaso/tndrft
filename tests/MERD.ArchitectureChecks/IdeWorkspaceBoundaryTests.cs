@@ -129,6 +129,37 @@ public sealed class IdeWorkspaceBoundaryTests
     }
 
     [Fact]
+    public void PluginDetailsHeaderAndRowsShareCompactColumnsAndCellDividers()
+    {
+        var root = FindRepositoryRoot();
+        var view = File.ReadAllText(Path.Combine(
+            root, "src", "MERD.Avalonia", "Views", "PluginsWindow.axaml"));
+        var rows = File.ReadAllText(Path.Combine(
+            root, "src", "MERD.Avalonia", "Views", "PluginsWindow.axaml.cs"));
+
+        Assert.Contains("ColumnDefinitions=\"60,*,90,125,70\"", view, StringComparison.Ordinal);
+        Assert.Contains("ColumnDefinitions.Parse(\"60,*,90,125,70\")", rows, StringComparison.Ordinal);
+        Assert.Equal(5, Count(view, "Classes=\"plugin-details-cell"));
+        Assert.Contains("row.Classes.Add(\"plugin-details-row\")", rows, StringComparison.Ordinal);
+        Assert.Contains("cell.Classes.Add(\"plugin-details-cell\")", rows, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FixedDialogShellOutlinesThePanelAndSeparatesItsActionFooter()
+    {
+        var root = FindRepositoryRoot();
+        var shell = LoadProject(root, "src/MERD.Avalonia/Controls/FixedPanelWindowShell.axaml");
+        var layout = Assert.Single(shell.Descendants(), element => element.Name.LocalName == "Grid");
+        var panelBorder = Assert.Single(layout.Elements(), element => element.Name.LocalName == "Border");
+
+        Assert.Equal("{DynamicResource PanelBorderBrush}", panelBorder.Attribute("BorderBrush")?.Value);
+        Assert.Equal("{DynamicResource UiDialogPanelBorderThickness}", panelBorder.Attribute("BorderThickness")?.Value);
+        Assert.Contains(panelBorder.Elements(), element => element.Name.LocalName == "FixedPanelTabHost");
+        Assert.Contains(layout.Elements(), element => element.Name.LocalName == "PanelDivider");
+        Assert.Contains(layout.Elements(), element => element.Name.LocalName == "ContentPresenter");
+    }
+
+    [Fact]
     public void WorkspaceTopologyOwnsExactlyOneBorderPerAdjacency()
     {
         var root = FindRepositoryRoot();

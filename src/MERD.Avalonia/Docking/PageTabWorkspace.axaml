@@ -2,12 +2,12 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:pluginUi="using:MERD.Plugin.UI.Contracts"
              x:Class="MERD.Avalonia.Docking.PageTabWorkspace">
-  <Grid RowDefinitions="*,Auto" MinHeight="32" Background="{DynamicResource PageTabBarBrush}">
+  <Grid RowDefinitions="*,Auto" MinHeight="{DynamicResource UiPageTabMinHeight}" Background="{DynamicResource PageTabBarBrush}">
     <ScrollViewer HorizontalScrollBarVisibility="Auto"
                   VerticalScrollBarVisibility="Disabled">
       <StackPanel x:Name="TabStrip"
                   Orientation="Horizontal"
-                  Margin="4,3"
+                  Margin="{DynamicResource UiPageTabStripMargin}"
                   Spacing="2" />
     </ScrollViewer>
     <pluginUi:PanelDivider Grid.Row="1" />

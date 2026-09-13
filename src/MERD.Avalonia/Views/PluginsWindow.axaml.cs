@@ -62,16 +62,17 @@ public sealed partial class PluginsWindow : FixedPanelHostWindow
 
                 var row = new Grid
                 {
-                    ColumnDefinitions = ColumnDefinitions.Parse("62,*,90,130,75"),
-                    Margin = new Thickness(4, 2),
-                    MinHeight = 24
+                    ColumnDefinitions = ColumnDefinitions.Parse("60,*,90,125,70")
                 };
+                row.Classes.Add("plugin-details-row");
                 row.Tag = entry.Metadata.Id;
-                row.Children.Add(enabled);
+                var enabledCell = new Border { Child = enabled };
+                enabledCell.Classes.Add("plugin-details-cell");
+                row.Children.Add(enabledCell);
                 row.Children.Add(Cell(entry.Metadata.Name, 1));
                 row.Children.Add(Cell(entry.Origin.ToString(), 2));
                 row.Children.Add(Cell(entry.Metadata.Author, 3));
-                row.Children.Add(Cell(entry.Metadata.Version.ToString(), 4));
+                row.Children.Add(Cell(entry.Metadata.Version.ToString(), 4, isLast: true));
                 PluginRows.Items.Add(row);
                 if (entry.Metadata.Id == _selectedPluginId) PluginRows.SelectedItem = row;
             }
@@ -130,9 +131,19 @@ public sealed partial class PluginsWindow : FixedPanelHostWindow
             $"{entry.Metadata.Author} · version {entry.Metadata.Version}");
     }
 
-    private static TextBlock Cell(string text, int column)
+    private static Border Cell(string text, int column, bool isLast = false)
     {
-        var cell = new TextBlock { Text = text, TextTrimming = global::Avalonia.Media.TextTrimming.CharacterEllipsis };
+        var cell = new Border
+        {
+            Child = new TextBlock
+            {
+                Text = text,
+                VerticalAlignment = global::Avalonia.Layout.VerticalAlignment.Center,
+                TextTrimming = global::Avalonia.Media.TextTrimming.CharacterEllipsis
+            }
+        };
+        cell.Classes.Add("plugin-details-cell");
+        if (isLast) cell.Classes.Add("last");
         Grid.SetColumn(cell, column);
         return cell;
     }

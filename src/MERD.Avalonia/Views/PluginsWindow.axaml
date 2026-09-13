@@ -2,30 +2,29 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="using:MERD.Avalonia.Controls"
         x:Class="MERD.Avalonia.Views.PluginsWindow"
-        Title="Plug-ins" Width="720" Height="430" MinWidth="580" MinHeight="330"
-        PanelHostMargin="12,10,12,0"
+        Title="Plug-ins" Width="690" Height="390" MinWidth="570" MinHeight="310"
+        PanelHostMargin="{DynamicResource UiDialogPanelMargin}"
         Background="{DynamicResource WindowBackgroundBrush}" Foreground="{DynamicResource TextBrush}">
   <controls:FixedPanelHostWindow.PanelContent>
     <controls:PluginManagementPanel>
-    <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="0,6,0,6">
+    <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="6">
       <TextBox x:Name="SearchBox" PlaceholderText="Search plug-ins" MaxLength="100"
-               TextChanged="OnSearchChanged" Margin="0,0,0,7" />
+               TextChanged="OnSearchChanged" Margin="0,0,0,5" />
       <Border Grid.Row="1" BorderBrush="{DynamicResource ControlOutlineBrush}"
-              BorderThickness="0,0,0,1" Padding="6,4">
-        <Grid ColumnDefinitions="62,*,90,130,75">
-          <TextBlock Grid.Column="0" Text="Enabled" FontWeight="SemiBold" />
-          <TextBlock Grid.Column="1" Text="Name" FontWeight="SemiBold" />
-          <TextBlock Grid.Column="2" Text="Origin" FontWeight="SemiBold" />
-          <TextBlock Grid.Column="3" Text="Author" FontWeight="SemiBold" />
-          <TextBlock Grid.Column="4" Text="Version" FontWeight="SemiBold" />
+              BorderThickness="1,1,1,0" Background="{DynamicResource CommandBarBrush}">
+        <Grid ColumnDefinitions="60,*,90,125,70" MinHeight="{DynamicResource UiListRowHeight}">
+          <Border Classes="plugin-details-cell"><TextBlock Text="Enabled" FontWeight="SemiBold" VerticalAlignment="Center" /></Border>
+          <Border Grid.Column="1" Classes="plugin-details-cell"><TextBlock Text="Name" FontWeight="SemiBold" VerticalAlignment="Center" /></Border>
+          <Border Grid.Column="2" Classes="plugin-details-cell"><TextBlock Text="Origin" FontWeight="SemiBold" VerticalAlignment="Center" /></Border>
+          <Border Grid.Column="3" Classes="plugin-details-cell"><TextBlock Text="Author" FontWeight="SemiBold" VerticalAlignment="Center" /></Border>
+          <Border Grid.Column="4" Classes="plugin-details-cell last"><TextBlock Text="Version" FontWeight="SemiBold" VerticalAlignment="Center" /></Border>
         </Grid>
       </Border>
-      <Border Grid.Row="2" BorderBrush="{DynamicResource ControlOutlineBrush}"
-              BorderThickness="1">
-        <ListBox x:Name="PluginRows" SelectionChanged="OnSelectionChanged" />
-      </Border>
-      <Border Grid.Row="3" Margin="0,6,0,0" Padding="7,5"
-              BorderBrush="{DynamicResource ControlOutlineBrush}" BorderThickness="1">
+      <ListBox x:Name="PluginRows" Grid.Row="2" Classes="compact-details"
+               BorderBrush="{DynamicResource ControlOutlineBrush}" BorderThickness="1"
+               SelectionChanged="OnSelectionChanged" />
+      <Border Grid.Row="3" Margin="0,5,0,0" Padding="4,4"
+              BorderBrush="{DynamicResource PanelDividerBrush}" BorderThickness="0,1,0,0">
         <StackPanel Spacing="2">
           <TextBlock x:Name="SelectedPluginState" Text="Select a plug-in" />
           <TextBlock x:Name="SelectedPluginSource" TextTrimming="CharacterEllipsis"
@@ -38,12 +37,12 @@
     </controls:PluginManagementPanel>
   </controls:FixedPanelHostWindow.PanelContent>
   <controls:FixedPanelHostWindow.FooterContent>
-    <Grid Margin="12,4,12,10" ColumnDefinitions="*,Auto">
+    <Grid Margin="{DynamicResource UiDialogFooterMargin}" ColumnDefinitions="*,Auto">
       <TextBlock x:Name="RestartMessage" Grid.Column="0"
                  Text="Restart MERD to apply changes."
                  IsVisible="False" FontWeight="SemiBold"
                  Foreground="{DynamicResource AccentBrush}" />
-      <Button Grid.Column="1" Content="Close" MinWidth="90" IsDefault="True" Click="OnCloseClick" />
+      <Button Grid.Column="1" Classes="dialog-action" Content="Close" MinWidth="74" IsDefault="True" Click="OnCloseClick" />
     </Grid>
   </controls:FixedPanelHostWindow.FooterContent>
 </controls:FixedPanelHostWindow>

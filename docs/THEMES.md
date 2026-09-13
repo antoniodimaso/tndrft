@@ -11,10 +11,15 @@ setting is stored in a theme file. Classic and Blue are embedded assets using pr
 files live in the profile's `Themes` directory under `<id>.json`; the active ID and non-color settings live in
 `ui-settings.json` schema 4.
 
+The desktop chrome uses Avalonia's Compact density with shared semantic metrics for menus, dialog controls,
+lists, panel chrome, and plug-in UI. Segoe UI is the default interface font; an explicitly saved font setting
+remains in effect. Theme files still change colors only. Classic uses neutral desktop surfaces and subtle
+outlines; Blue retains its Windows XP-inspired palette.
+
 The Core color editor groups roles under Toolbar, Editor, General UI, Panels, and Interactions. Plug-in
 sections are generated from their public appearance declarations. The picker, HEX field, and preview edit an
 in-memory draft; Cancel makes no file or application change. Reset this color affects only the selected role,
-while Reset all colors of the selected owner affects that owner's roles. Save validates and writes the theme,
+while Reset [owner] colors affects all roles of the selected Core or plug-in owner. Save validates and writes the theme,
 then activates it. A reset base may be any existing theme other than the theme being edited. Changing it before
 color edits loads its colors; changing it afterward retains the draft and changes only future Reset results.
 

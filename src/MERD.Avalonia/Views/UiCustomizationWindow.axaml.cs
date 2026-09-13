@@ -86,7 +86,9 @@ public sealed partial class UiCustomizationWindow : FixedPanelHostWindow
         if (owner is null) return;
         SectionList.ItemsSource = owner.Colors.Select(color => color.Section).Distinct(StringComparer.Ordinal).ToArray();
         SectionList.SelectedIndex = 0;
-        ResetOwnerButton.Content = $"Reset all colors of {owner.Title}";
+        var resetLabel = $"Reset {owner.Title} colors";
+        ResetOwnerButton.Content = resetLabel;
+        ToolTip.SetTip(ResetOwnerButton, $"Reset all colors of {owner.Title} to the base theme");
     }
 
     private void OnSectionChanged(object? sender, SelectionChangedEventArgs e)
