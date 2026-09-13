@@ -129,14 +129,14 @@ public sealed class ToolbarCommandLayout : Panel
                 ? layout switch
                 {
                     HostToolbarButtonLayout.Compact => new Size(double.PositiveInfinity, metrics.LaneExtent),
-                    HostToolbarButtonLayout.Large => new Size(metrics.WideMaximumWidth, metrics.LargeMinimumDepth),
+                    HostToolbarButtonLayout.Large => new Size(double.PositiveInfinity, double.PositiveInfinity),
                     HostToolbarButtonLayout.Wide => new Size(metrics.WideMaximumWidth, metrics.LaneExtent),
                     _ => throw new InvalidOperationException($"Unknown toolbar command layout '{layout}'.")
                 }
                 : layout switch
                 {
                     HostToolbarButtonLayout.Compact => new Size(compactVerticalWidth, metrics.LaneExtent),
-                    HostToolbarButtonLayout.Large => new Size(verticalWidth, metrics.LargeMinimumDepth),
+                    HostToolbarButtonLayout.Large => new Size(verticalWidth, double.PositiveInfinity),
                     HostToolbarButtonLayout.Wide => new Size(verticalWidth, metrics.LaneExtent),
                     _ => throw new InvalidOperationException($"Unknown toolbar command layout '{layout}'.")
                 };
@@ -233,6 +233,7 @@ internal static class ToolbarCommandLayoutPlanner
         var x = 0d;
         var occupiedRows = 0;
         var columnWidth = 0d;
+        var depth = Math.Max(metrics.LaneExtent * 2, metrics.LargeMinimumDepth);
         var columnItems = new List<(int Index, int Row)>();
 
         void CompleteColumn()
@@ -253,7 +254,9 @@ internal static class ToolbarCommandLayoutPlanner
             {
                 CompleteColumn();
                 var largeWidth = Math.Max(metrics.LargeMinimumWidth, input.DesiredSize.Width);
-                rectangles[index] = new Rect(x, 0, largeWidth, metrics.LargeMinimumDepth);
+                var largeDepth = Math.Max(metrics.LargeMinimumDepth, input.DesiredSize.Height);
+                rectangles[index] = new Rect(x, 0, largeWidth, largeDepth);
+                depth = Math.Max(depth, largeDepth);
                 x += largeWidth + metrics.CommandSpacing;
                 continue;
             }
@@ -270,7 +273,7 @@ internal static class ToolbarCommandLayoutPlanner
 
         var desiredWidth = inputs.Count == 0 ? 0 : Math.Max(0, x - metrics.CommandSpacing);
         return new ToolbarCommandLayoutPlan(
-            new Size(desiredWidth, Math.Max(metrics.LaneExtent * 2, metrics.LargeMinimumDepth)),
+            new Size(desiredWidth, depth),
             rectangles);
     }
 

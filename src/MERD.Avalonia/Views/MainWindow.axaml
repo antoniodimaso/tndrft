@@ -163,7 +163,7 @@
                       ToolTip.Tip="Text color"
                       AutomationProperties.Name="Text color">
                 <Button.Content>
-                  <Grid RowDefinitions="*,3" Width="18" Height="20">
+                  <Grid RowDefinitions="*,3" Width="20" Height="22">
                     <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/text-color.png" />
                     <Border x:Name="TextColorSwatch"
                             Grid.Row="1"
@@ -198,7 +198,7 @@
                       ToolTip.Tip="Highlight"
                       AutomationProperties.Name="Highlight color">
                 <Button.Content>
-                  <Grid RowDefinitions="*,3" Width="18" Height="20">
+                  <Grid RowDefinitions="*,3" Width="20" Height="22">
                     <Image Classes="toolbar-icon" Source="avares://MERD/Assets/Icons/highlight.png" />
                     <Border x:Name="HighlightColorSwatch"
                             Grid.Row="1"

@@ -60,6 +60,31 @@ public sealed class ToolbarCommandLayoutTests
     }
 
     [Fact]
+    public void LargeCommandGrowsWithItsMeasuredContent()
+    {
+        var layout = new ToolbarCommandLayout
+        {
+            Orientation = Orientation.Horizontal,
+            LaneExtent = Metrics.LaneExtent,
+            CompactMinimumWidth = Metrics.CompactMinimumWidth,
+            LargeMinimumWidth = Metrics.LargeMinimumWidth,
+            LargeMinimumDepth = Metrics.LargeMinimumDepth,
+            WideMinimumWidth = Metrics.WideMinimumWidth,
+            WideMaximumWidth = Metrics.WideMaximumWidth,
+            CommandSpacing = Metrics.CommandSpacing
+        };
+        var content = new Border { Width = 230, Height = 66 };
+        ToolbarCommandLayout.SetCommandLayout(content, HostToolbarButtonLayout.Large);
+        layout.Children.Add(content);
+
+        layout.Measure(new Size(double.PositiveInfinity, 82));
+
+        Assert.Equal(new Size(230, 66), layout.DesiredSize);
+        layout.Arrange(new Rect(0, 0, 230, 66));
+        Assert.Equal(new Rect(0, 0, 230, 66), content.Bounds);
+    }
+
+    [Fact]
     public void VerticalPackingRotatesToTwoColumnsAndSpansLargeAndWideCommands()
     {
         ToolbarCommandLayoutInput[] commands =
