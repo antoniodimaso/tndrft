@@ -649,7 +649,7 @@ public sealed class UiThemeService
 
     private static string ResolvePluginDefault(
         PluginThemeColorDefinition definition,
-        IReadOnlyDictionary<string, string>? presetColors = null)
+        Dictionary<string, string> presetColors)
     {
         if (definition.DefaultColor is { } explicitColor)
         {
@@ -672,7 +672,7 @@ public sealed class UiThemeService
             PluginThemeRole.Error => "ErrorBrush",
             _ => throw new ThemeContractException($"Plug-in theme role '{definition.DefaultRole}' is unsupported.")
         };
-        return (presetColors ?? ClassicPalette.Brushes)[key];
+        return presetColors[key];
     }
 
     private string? TryGetPluginOverride(string pluginId, string surfaceId, string slotId)
