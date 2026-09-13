@@ -14,6 +14,7 @@ namespace MERD.Avalonia.Services;
 public enum UiTheme
 {
     Modern,
+    Blue,
     Customized
 }
 
@@ -127,6 +128,7 @@ public sealed class UiThemeService
         var palette = requestedTheme switch
         {
             UiTheme.Modern => ModernPalette,
+            UiTheme.Blue => BluePalette,
             UiTheme.Customized when customizedPalette is not null => customizedPalette,
             UiTheme.Customized => throw new ThemeValidationException(
                 "The stored Customized theme does not contain a customized palette."),
@@ -150,6 +152,7 @@ public sealed class UiThemeService
         var palette = theme switch
         {
             UiTheme.Modern => ModernPalette,
+            UiTheme.Blue => BluePalette,
             UiTheme.Customized when _customizedPalette is not null => _customizedPalette!,
             UiTheme.Customized => throw new InvalidOperationException(
                 "No Customized palette has been saved yet."),
@@ -258,6 +261,7 @@ public sealed class UiThemeService
         bool includeOverrides)
     {
         if (_pluginThemes is null) return SnapshotPluginColors(_pluginOverrides);
+        var presetColors = CurrentTheme == UiTheme.Blue ? BluePalette.Brushes : ModernPalette.Brushes;
         var result = new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>>(StringComparer.Ordinal);
         foreach (var tab in _pluginThemes.Tabs)
         {
@@ -269,7 +273,7 @@ public sealed class UiThemeService
                 {
                     colors[definition.Id] = includeOverrides
                         ? TryGetPluginOverride(tab.PluginId, section.SurfaceId, definition.Id) ?? ResolvePluginDefault(definition)
-                        : ResolvePluginDefault(definition);
+                        : ResolvePluginDefault(definition, presetColors);
                 }
                 surfaces[section.SurfaceId] = colors;
             }
@@ -287,7 +291,7 @@ public sealed class UiThemeService
             section => section.SurfaceId,
             section => (IReadOnlyDictionary<string, string>)section.Colors.ToDictionary(
                 color => color.Id,
-                ResolvePluginDefault,
+                color => ResolvePluginDefault(color),
                 StringComparer.Ordinal),
             StringComparer.Ordinal);
     }
@@ -321,6 +325,9 @@ public sealed class UiThemeService
 
     public static IReadOnlyDictionary<string, string> GetModernColors()
         => ModernPalette.Brushes.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+
+    public static IReadOnlyDictionary<string, string> GetBlueColors()
+        => BluePalette.Brushes.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
 
     public IReadOnlyDictionary<string, string> GetCustomizedColors()
         => (_customizedPalette?.Brushes ?? ModernPalette.Brushes)
@@ -565,6 +572,10 @@ public sealed class UiThemeService
         {
             return UiTheme.Modern;
         }
+        if (string.Equals(value, nameof(UiTheme.Blue), StringComparison.OrdinalIgnoreCase))
+        {
+            return UiTheme.Blue;
+        }
         if (string.Equals(value, "Customized", StringComparison.OrdinalIgnoreCase))
         {
             return UiTheme.Customized;
@@ -703,7 +714,9 @@ public sealed class UiThemeService
                 color => color.Id,
                 color => CurrentTheme == UiTheme.Customized
                     ? TryGetPluginOverride(pluginId, surfaceId, color.Id) ?? ResolvePluginDefault(color)
-                    : ResolvePluginDefault(color),
+                    : ResolvePluginDefault(color, CurrentTheme == UiTheme.Blue
+                        ? BluePalette.Brushes
+                        : ModernPalette.Brushes),
                 StringComparer.Ordinal));
     }
 
@@ -711,7 +724,9 @@ public sealed class UiThemeService
         => _pluginThemes?.RequireColor(pluginId, surfaceId, slotId)
            ?? throw new ThemeValidationException("Plug-in themes have not been configured.");
 
-    private static string ResolvePluginDefault(PluginThemeColorDefinition definition)
+    private static string ResolvePluginDefault(
+        PluginThemeColorDefinition definition,
+        IReadOnlyDictionary<string, string>? presetColors = null)
     {
         if (definition.DefaultColor is { } explicitColor)
         {
@@ -734,7 +749,7 @@ public sealed class UiThemeService
             PluginThemeRole.Error => "ErrorBrush",
             _ => throw new ThemeContractException($"Plug-in theme role '{definition.DefaultRole}' is unsupported.")
         };
-        return ModernPalette.Brushes[key];
+        return (presetColors ?? ModernPalette.Brushes)[key];
     }
 
     private string? TryGetPluginOverride(string pluginId, string surfaceId, string slotId)
@@ -995,6 +1010,41 @@ public sealed class UiThemeService
             ["ChromeTextBrush"] = "#202020",
             ["SelectionBrush"] = "#315F8F",
             ["PanelTabAccentBrush"] = "#316AC5",
+            ["SelectionTextBrush"] = "#FFFFFF",
+            ["ErrorBrush"] = "#A4262C",
+            ["BusyOverlayBrush"] = "#000000",
+            ["ShadowBrush"] = "#000000",
+            ["DefaultHighlightBrush"] = "#FFF59D"
+        });
+
+    private static readonly ThemePalette BluePalette = new(
+        "Inter, Segoe UI, Arial",
+        4,
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["WindowBackgroundBrush"] = "#ECE9D8",
+            ["MenuBarBrush"] = "#ECE9D8",
+            ["CommandBarBrush"] = "#ECE9D8",
+            ["CommandControlBrush"] = "#F5F3E9",
+            ["ToolbarGroupSurfaceBrush"] = "#F8F7F1",
+            ["ToolbarGroupBorderBrush"] = "#7F9DB9",
+            ["ToolbarGroupFooterBrush"] = "#D6E6FB",
+            ["PageTabBarBrush"] = "#D6E6FB",
+            ["StatusBarBrush"] = "#ECE9D8",
+            ["PanelHeaderBrush"] = "#D6E6FB",
+            ["SurfaceBrush"] = "#FFFFFF",
+            ["InputBrush"] = "#FFFFFF",
+            ["WorkspaceBrush"] = "#D8E3F2",
+            ["PageBrush"] = "#FFFFFF",
+            ["ControlOutlineBrush"] = "#7F9DB9",
+            ["MenuSeparatorBrush"] = "#808080",
+            ["PanelBorderBrush"] = "#7F9DB9",
+            ["PanelDividerBrush"] = "#C7C5B2",
+            ["TextBrush"] = "#000000",
+            ["MutedTextBrush"] = "#5F675E",
+            ["ChromeTextBrush"] = "#1B365E",
+            ["SelectionBrush"] = "#316AC5",
+            ["PanelTabAccentBrush"] = "#0046D5",
             ["SelectionTextBrush"] = "#FFFFFF",
             ["ErrorBrush"] = "#A4262C",
             ["BusyOverlayBrush"] = "#000000",

@@ -16,6 +16,7 @@ internal sealed class MainWindowThemeCoordinator : IDisposable
     private readonly PluginUiCoordinator _pluginUi;
     private readonly IErrorHandler _errors;
     private readonly MenuItem _modernThemeMenuItem;
+    private readonly MenuItem _blueThemeMenuItem;
     private readonly MenuItem _customizedThemeMenuItem;
     private readonly ProductIdentity _identity;
     private readonly DispatcherTimer _editorThemeTimer;
@@ -29,6 +30,7 @@ internal sealed class MainWindowThemeCoordinator : IDisposable
         IErrorHandler errors,
         ProductIdentity identity,
         MenuItem modernThemeMenuItem,
+        MenuItem blueThemeMenuItem,
         MenuItem customizedThemeMenuItem)
     {
         _owner = owner;
@@ -38,6 +40,7 @@ internal sealed class MainWindowThemeCoordinator : IDisposable
         _errors = errors;
         _identity = identity ?? throw new ArgumentNullException(nameof(identity));
         _modernThemeMenuItem = modernThemeMenuItem;
+        _blueThemeMenuItem = blueThemeMenuItem;
         _customizedThemeMenuItem = customizedThemeMenuItem;
         _editorThemeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
         _editorThemeTimer.Tick += OnEditorThemeTimerTick;
@@ -59,6 +62,15 @@ internal sealed class MainWindowThemeCoordinator : IDisposable
         return _errors.RunAsync("apply the Modern theme", async () =>
         {
             await _themeService.ApplyAsync(UiTheme.Modern).ConfigureAwait(true);
+            UpdateThemeMenuHeaders();
+        });
+    }
+
+    public Task HandleBlueThemeClickAsync(object? sender, RoutedEventArgs e)
+    {
+        return _errors.RunAsync("apply the Blue theme", async () =>
+        {
+            await _themeService.ApplyAsync(UiTheme.Blue).ConfigureAwait(true);
             UpdateThemeMenuHeaders();
         });
     }
@@ -86,6 +98,9 @@ internal sealed class MainWindowThemeCoordinator : IDisposable
         _modernThemeMenuItem.Header = _themeService.CurrentTheme == UiTheme.Modern
             ? "✓ Modern"
             : "Modern";
+        _blueThemeMenuItem.Header = _themeService.CurrentTheme == UiTheme.Blue
+            ? "✓ Blue"
+            : "Blue";
         _customizedThemeMenuItem.Header = _themeService.CurrentTheme == UiTheme.Customized
             ? "✓ Customized"
             : "Customized";

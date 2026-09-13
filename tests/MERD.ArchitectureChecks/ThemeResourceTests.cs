@@ -97,6 +97,50 @@ public sealed class ThemeResourceTests
     }
 
     [Fact]
+    public async Task BlueThemeAppliesXpColorRolesAndRestoresAfterRestart()
+    {
+        var directory = Directory.CreateTempSubdirectory("merd-blue-theme-");
+        try
+        {
+            var settings = Path.Combine(directory.FullName, "ui-settings.json");
+            var application = CreateApplication();
+            var service = new UiThemeService(application.Resources, settings);
+            var blue = UiThemeService.GetBlueColors();
+
+            Assert.Equal(UiThemeService.ColorDefinitions.Select(definition => definition.Key).Order(), blue.Keys.Order());
+            Assert.Equal("#ECE9D8", blue["CommandBarBrush"]);
+            Assert.Equal("#7F9DB9", blue["ControlOutlineBrush"]);
+            Assert.Equal("#316AC5", blue["SelectionBrush"]);
+            Assert.Equal("#FFFFFF", blue["PageBrush"]);
+
+            await service.ApplyAsync(UiTheme.Blue, persist: false);
+
+            Assert.Equal(UiTheme.Blue, service.CurrentTheme);
+            Assert.Equal(Color.Parse("#316AC5"), Assert.IsType<SolidColorBrush>(
+                application.Resources["SelectionBrush"]).Color);
+
+            await service.ApplyAsync(UiTheme.Modern, persist: false);
+            Assert.Equal(UiTheme.Modern, service.CurrentTheme);
+            await service.ApplyAsync(UiTheme.Blue, persist: false);
+
+            var savedApplication = CreateApplication();
+            var saved = new UiThemeService(savedApplication.Resources, settings);
+            await saved.ApplyAsync(UiTheme.Blue);
+            using (var json = System.Text.Json.JsonDocument.Parse(await File.ReadAllTextAsync(settings)))
+                Assert.Equal("Blue", json.RootElement.GetProperty("Theme").GetString());
+
+            var restoredApplication = CreateApplication();
+            var restored = new UiThemeService(restoredApplication.Resources, settings);
+            await restored.ApplyStoredThemeAsync();
+            Assert.Equal(UiTheme.Blue, restored.CurrentTheme);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void ToolbarGroupColorsCanBeCustomizedIndependently()
     {
         var application = CreateApplication();

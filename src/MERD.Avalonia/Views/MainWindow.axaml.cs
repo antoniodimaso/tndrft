@@ -158,6 +158,7 @@ public sealed partial class MainWindow : Window, IDisposable
             _errors,
             dependencies.ProductIdentity,
             ModernThemeMenuItem,
+            BlueThemeMenuItem,
             CustomizedThemeMenuItem);
         _themeCoordinator.Initialize();
         _commandCoordinator = new MainWindowCommandCoordinator(
@@ -338,6 +339,9 @@ public sealed partial class MainWindow : Window, IDisposable
 
     private async void OnModernThemeClick(object? sender, RoutedEventArgs e)
         => await _themeCoordinator.HandleModernThemeClickAsync(sender, e);
+
+    private async void OnBlueThemeClick(object? sender, RoutedEventArgs e)
+        => await _themeCoordinator.HandleBlueThemeClickAsync(sender, e);
 
     private async void OnCustomizedThemeClick(object? sender, RoutedEventArgs e)
         => await _themeCoordinator.HandleCustomizedThemeClickAsync(sender, e);

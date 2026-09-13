@@ -143,6 +143,8 @@ is the sole source of settings, workspace, diagnostics, cache, plug-in, and reco
 Desktop color settings use schema version 3. Upgrading schema 1 or 2 resets the complete appearance to
 Modern and removes host and plug-in color overrides atomically. Panel borders, panel dividers, control
 outlines, and menu separators are independent semantic roles; non-appearance state is unaffected.
+Modern and Blue are built-in color presets; Blue maps Windows XP Luna-inspired colors to the same semantic
+roles and persists only its preset name. Customized remains a separate editable palette.
 
 Document change sets expose dependency helpers for host components and plug-ins.
 Workspace commits use a page-only SQLite update when the change set proves that

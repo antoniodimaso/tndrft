@@ -13,6 +13,36 @@ namespace MERD.ArchitectureChecks;
 public sealed class PluginThemePersistenceTests
 {
     [Fact]
+    public async Task BluePresetPropagatesSemanticColorsToPluginPanels()
+    {
+        var directory = Directory.CreateTempSubdirectory("merd-blue-plugin-theme-");
+        try
+        {
+            var application = new MERD.Avalonia.App();
+            application.Initialize();
+            var service = new UiThemeService(application.Resources, Path.Combine(directory.FullName, "ui-settings.json"));
+            var registry = new PluginRegistry();
+            var metadata = new PluginMetadata("fixture.navigation", "Navigation fixture", "tests", new Version(1, 0));
+            registry.Register(metadata, PluginOrigin.Native, directory.FullName, ["panels"], new AppearanceProvider());
+            registry.Seal();
+            using var catalog = new CatalogFake(new PluginCatalogEntry(
+                metadata, PluginOrigin.Native, PluginState.Active, true, true, ["panels"], directory.FullName));
+            service.ConfigurePluginAppearances(registry, catalog);
+
+            await service.ApplyAsync(UiTheme.Blue, persist: false);
+
+            var colors = service.GetResolvedPluginColors()[metadata.Id]["navigator"];
+            Assert.Equal("#000000", colors[PluginThemeSlots.Text]);
+            Assert.Equal("#316AC5", colors[PluginThemeSlots.Accent]);
+            Assert.Equal("#C7C5B2", colors[PluginThemeSlots.Divider]);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task PreviousAppearanceSchemaResetsAtomicallyToModern()
     {
         var directory = Path.Combine(Path.GetTempPath(), $"theme-{Guid.NewGuid():N}");
