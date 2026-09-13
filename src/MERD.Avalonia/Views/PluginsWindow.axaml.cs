@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using MERD.Application.Abstractions;
 using MERD.Avalonia.Controls;
 using MERD.Avalonia.Docking;
@@ -16,6 +17,8 @@ public sealed partial class PluginsWindow : FixedPanelHostWindow
     private readonly IErrorHandler _errors;
     private readonly IMessageService _messages;
     private bool _rebuilding;
+    private string? _selectedPluginId;
+    private readonly DispatcherTimer _searchTimer = new() { Interval = TimeSpan.FromMilliseconds(120) };
 
     public PluginsWindow(
         IPluginCatalog catalog,
@@ -25,6 +28,8 @@ public sealed partial class PluginsWindow : FixedPanelHostWindow
         _catalog = catalog;
         _errors = errors;
         _messages = messages;
+        _searchTimer.Tick += OnSearchTimerTick;
+        Closed += (_, _) => _searchTimer.Stop();
         InitializeComponent();
         var content = PanelContent
             ?? throw new PanelHostingContractException("Plug-in management panel content is not configured.");
@@ -43,8 +48,8 @@ public sealed partial class PluginsWindow : FixedPanelHostWindow
         _rebuilding = true;
         try
         {
-            PluginRows.Children.Clear();
-            foreach (var entry in _catalog.Entries)
+            PluginRows.Items.Clear();
+            foreach (var entry in FilterEntries(_catalog.Entries, SearchBox.Text))
             {
                 var enabled = new CheckBox
                 {
@@ -57,8 +62,9 @@ public sealed partial class PluginsWindow : FixedPanelHostWindow
 
                 var row = new Grid
                 {
-                    ColumnDefinitions = ColumnDefinitions.Parse("70,*,100,170,100"),
-                    Margin = new Thickness(8, 7)
+                    ColumnDefinitions = ColumnDefinitions.Parse("62,*,90,130,75"),
+                    Margin = new Thickness(4, 2),
+                    MinHeight = 24
                 };
                 row.Tag = entry.Metadata.Id;
                 row.Children.Add(enabled);
@@ -66,26 +72,62 @@ public sealed partial class PluginsWindow : FixedPanelHostWindow
                 row.Children.Add(Cell(entry.Origin.ToString(), 2));
                 row.Children.Add(Cell(entry.Metadata.Author, 3));
                 row.Children.Add(Cell(entry.Metadata.Version.ToString(), 4));
-                ToolTip.SetTip(row, entry.Diagnostic ?? $"State: {entry.State}");
-                PluginRows.Children.Add(row);
-                PluginRows.Children.Add(new Separator());
+                PluginRows.Items.Add(row);
+                if (entry.Metadata.Id == _selectedPluginId) PluginRows.SelectedItem = row;
             }
 
-            if (_catalog.Entries.Count == 0)
-            {
-                PluginRows.Children.Add(new TextBlock
-                {
-                    Text = "No plug-ins found.",
-                    Margin = new Thickness(12),
-                    Foreground = UiThemeService.GetBrush("MutedTextBrush")
-                });
-            }
+            if (PluginRows.SelectedItem is null && PluginRows.ItemCount > 0)
+                PluginRows.SelectedIndex = 0;
+            UpdateSelectedDetails();
             RestartMessage.IsVisible = _catalog.Entries.Any(entry => entry.RestartRequired);
         }
         finally
         {
             _rebuilding = false;
         }
+    }
+
+    internal static IEnumerable<PluginCatalogEntry> FilterEntries(
+        IReadOnlyList<PluginCatalogEntry> entries, string? query)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        if (string.IsNullOrWhiteSpace(query)) return entries;
+        var term = query.Trim();
+        return entries.Where(entry =>
+            entry.Metadata.Name.Contains(term, StringComparison.CurrentCultureIgnoreCase) ||
+            entry.Metadata.Id.Contains(term, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private void OnSearchChanged(object? sender, TextChangedEventArgs e)
+    {
+        _searchTimer.Stop();
+        _searchTimer.Start();
+    }
+
+    private void OnSearchTimerTick(object? sender, EventArgs e)
+    {
+        _searchTimer.Stop();
+        RebuildRows();
+    }
+
+    private void OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_rebuilding) return;
+        _selectedPluginId = (PluginRows.SelectedItem as Grid)?.Tag as string;
+        UpdateSelectedDetails();
+    }
+
+    private void UpdateSelectedDetails()
+    {
+        var entry = _catalog.Entries.FirstOrDefault(item => item.Metadata.Id ==
+            ((PluginRows.SelectedItem as Grid)?.Tag as string));
+        _selectedPluginId = entry?.Metadata.Id;
+        SelectedPluginState.Text = entry is null
+            ? "No plug-in selected"
+            : $"{entry.Metadata.Name} · {entry.State} · {entry.Origin}";
+        SelectedPluginSource.Text = entry?.PackagePath ?? string.Empty;
+        SelectedPluginDiagnostic.Text = entry?.Diagnostic ?? (entry is null ? string.Empty :
+            $"{entry.Metadata.Author} · version {entry.Metadata.Version}");
     }
 
     private static TextBlock Cell(string text, int column)
