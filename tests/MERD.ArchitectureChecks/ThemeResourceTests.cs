@@ -10,8 +10,16 @@ using Xunit;
 namespace MERD.ArchitectureChecks;
 
 [Collection("Avalonia application")]
-public sealed class ThemeResourceTests
+public sealed class ThemeResourceTests : IDisposable
 {
+    private readonly List<DirectoryInfo> _temporaryDirectories = [];
+
+    public void Dispose()
+    {
+        foreach (var directory in _temporaryDirectories)
+            directory.Delete(recursive: true);
+    }
+
     [Fact]
     public void PluginSemanticResourcesAreCompleteTypedAndDynamic()
     {
@@ -105,7 +113,7 @@ public sealed class ThemeResourceTests
             var settings = Path.Combine(directory.FullName, "ui-settings.json");
             var application = CreateApplication();
             var service = new UiThemeService(application.Resources, settings);
-            var blue = UiThemeService.GetBlueColors();
+            var blue = service.RequireProfile(ThemeProfileStore.BlueId).Profile.CoreColors;
 
             Assert.Equal(UiThemeService.ColorDefinitions.Select(definition => definition.Key).Order(), blue.Keys.Order());
             Assert.Equal("#ECE9D8", blue["CommandBarBrush"]);
@@ -113,26 +121,26 @@ public sealed class ThemeResourceTests
             Assert.Equal("#316AC5", blue["SelectionBrush"]);
             Assert.Equal("#FFFFFF", blue["PageBrush"]);
 
-            await service.ApplyAsync(UiTheme.Blue, persist: false);
+            service.ApplyProfileInMemory(service.RequireProfile(ThemeProfileStore.BlueId).Profile);
 
-            Assert.Equal(UiTheme.Blue, service.CurrentTheme);
+            Assert.Equal(ThemeProfileStore.BlueId, service.CurrentThemeId);
             Assert.Equal(Color.Parse("#316AC5"), Assert.IsType<SolidColorBrush>(
                 application.Resources["SelectionBrush"]).Color);
 
-            await service.ApplyAsync(UiTheme.Modern, persist: false);
-            Assert.Equal(UiTheme.Modern, service.CurrentTheme);
-            await service.ApplyAsync(UiTheme.Blue, persist: false);
+            service.ApplyProfileInMemory(service.RequireProfile(ThemeProfileStore.ClassicId).Profile);
+            Assert.Equal(ThemeProfileStore.ClassicId, service.CurrentThemeId);
+            service.ApplyProfileInMemory(service.RequireProfile(ThemeProfileStore.BlueId).Profile);
 
             var savedApplication = CreateApplication();
             var saved = new UiThemeService(savedApplication.Resources, settings);
-            await saved.ApplyAsync(UiTheme.Blue);
+            await saved.ApplyProfileAsync(ThemeProfileStore.BlueId);
             using (var json = System.Text.Json.JsonDocument.Parse(await File.ReadAllTextAsync(settings)))
-                Assert.Equal("Blue", json.RootElement.GetProperty("Theme").GetString());
+                Assert.Equal(ThemeProfileStore.BlueId, json.RootElement.GetProperty("ActiveThemeId").GetString());
 
             var restoredApplication = CreateApplication();
             var restored = new UiThemeService(restoredApplication.Resources, settings);
             await restored.ApplyStoredThemeAsync();
-            Assert.Equal(UiTheme.Blue, restored.CurrentTheme);
+            Assert.Equal(ThemeProfileStore.BlueId, restored.CurrentThemeId);
         }
         finally
         {
@@ -145,13 +153,13 @@ public sealed class ThemeResourceTests
     {
         var application = CreateApplication();
         var service = new UiThemeService(application.Resources, CreateThemePath());
-        var colors = UiThemeService.GetModernColors().ToDictionary(
-            pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        var profile = service.CreateProfile(ThemeProfileStore.ClassicId, "Toolbar colors");
+        var colors = profile.CoreColors;
         colors["ToolbarGroupSurfaceBrush"] = "#123456";
         colors["ToolbarGroupBorderBrush"] = "#234567";
         colors["ToolbarGroupFooterBrush"] = "#345678";
 
-        service.PreviewCustomized(colors);
+        service.ApplyProfileInMemory(profile);
 
         Assert.Equal(Color.Parse("#123456"), Assert.IsType<SolidColorBrush>(
             application.Resources["ToolbarGroupSurfaceBrush"]).Color);
@@ -178,7 +186,7 @@ public sealed class ThemeResourceTests
 
             await service.ApplyStoredThemeAsync();
 
-            var customized = service.GetCustomizedColors();
+            var customized = service.RequireProfile("custom").Profile.CoreColors;
             Assert.Equal("#123456", customized["CommandBarBrush"]);
             foreach (var key in new[]
                      {
@@ -186,7 +194,7 @@ public sealed class ThemeResourceTests
                          "ToolbarGroupBorderBrush",
                          "ToolbarGroupFooterBrush"
                      })
-                Assert.Equal(UiThemeService.GetModernColors()[key], customized[key]);
+                Assert.Equal(service.RequireProfile(ThemeProfileStore.ClassicId).Profile.CoreColors[key], customized[key]);
         }
         finally
         {
@@ -204,13 +212,18 @@ public sealed class ThemeResourceTests
         Assert.IsNotType<SolidColorBrush>(initial);
 
         var service = new UiThemeService(application.Resources, CreateThemePath());
-        service.PreviewCustomized(CreatePalette("#123456"));
+        var profile = service.CreateProfile(ThemeProfileStore.ClassicId, "Mutable colors") with
+        {
+            CoreColors = CreatePalette("#123456")
+        };
+        service.ApplyProfileInMemory(profile);
 
         var updated = application.Resources["WindowBackgroundBrush"];
         var mutable = Assert.IsType<SolidColorBrush>(updated);
         Assert.Equal(Color.Parse("#123456"), mutable.Color);
 
-        service.PreviewCustomizedColor("WindowBackgroundBrush", "#654321");
+        profile.CoreColors["WindowBackgroundBrush"] = "#654321";
+        service.ApplyProfileInMemory(profile);
         Assert.Equal(Color.Parse("#654321"), Assert.IsType<SolidColorBrush>(
             application.Resources["WindowBackgroundBrush"]).Color);
     }
@@ -225,7 +238,8 @@ public sealed class ThemeResourceTests
         palette["PanelTabAccentBrush"] = "#316AC5";
         palette["TextBrush"] = "#202020";
 
-        service.PreviewCustomized(palette);
+        var profile = service.CreateProfile(ThemeProfileStore.ClassicId, "Panel tabs") with { CoreColors = palette };
+        service.ApplyProfileInMemory(profile);
 
         Assert.Equal(Color.Parse("#316AC5"), Assert.IsType<SolidColorBrush>(
             application.Resources["DockTabActiveForegroundBrush"]).Color);
@@ -287,7 +301,7 @@ public sealed class ThemeResourceTests
             }
 
             Assert.Throws<ThemeContractException>(() =>
-                service.PreviewCustomized(CreatePalette("#123456")));
+                service.ApplyProfileInMemory(service.RequireProfile(ThemeProfileStore.BlueId).Profile));
             Assert.Same(firstBrush, application.Resources["WindowBackgroundBrush"]);
             Assert.Equal("ImmutableSolidColorBrush", firstBrush!.GetType().Name);
         }
@@ -310,8 +324,12 @@ public sealed class ThemeResourceTests
         return application;
     }
 
-    private static string CreateThemePath()
-        => Path.Combine(Path.GetTempPath(), $"merd-theme-{Guid.NewGuid():N}.json");
+    private string CreateThemePath()
+    {
+        var directory = Directory.CreateTempSubdirectory("merd-theme-");
+        _temporaryDirectories.Add(directory);
+        return Path.Combine(directory.FullName, "ui-settings.json");
+    }
 
     private sealed class SemanticResourceProbe : Control
     {

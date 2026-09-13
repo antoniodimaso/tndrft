@@ -29,7 +29,7 @@ public sealed class PluginThemePersistenceTests
                 metadata, PluginOrigin.Native, PluginState.Active, true, true, ["panels"], directory.FullName));
             service.ConfigurePluginAppearances(registry, catalog);
 
-            await service.ApplyAsync(UiTheme.Blue, persist: false);
+            await service.ApplyProfileAsync(ThemeProfileStore.BlueId);
 
             var colors = service.GetResolvedPluginColors()[metadata.Id]["navigator"];
             Assert.Equal("#000000", colors[PluginThemeSlots.Text]);
@@ -80,21 +80,20 @@ public sealed class PluginThemePersistenceTests
                 metadata, PluginOrigin.Native, PluginState.Active, true, true, ["panels"], directory));
             service.ConfigurePluginAppearances(registry, catalog);
 
-            var core = service.GetCustomizedColors();
-            Assert.Equal(UiTheme.Modern, service.CurrentTheme);
-            Assert.False(service.HasCustomizedPalette);
-            Assert.Equal(UiThemeService.GetModernColors(), core);
+            var core = service.RequireProfile(ThemeProfileStore.ClassicId).Profile.CoreColors;
+            Assert.Equal(ThemeProfileStore.ClassicId, service.CurrentThemeId);
+            Assert.DoesNotContain(service.ThemeProfiles, entry => !entry.IsBuiltIn);
 
-            var plugin = service.GetCustomizedPluginColors();
-            Assert.Equal(UiThemeService.GetModernColors()["SurfaceBrush"],
+            var plugin = service.GetResolvedPluginColors();
+            Assert.Equal(core["SurfaceBrush"],
                 plugin[metadata.Id]["navigator"][PluginThemeSlots.Background]);
-            Assert.Equal(UiThemeService.GetModernColors()["PanelDividerBrush"],
+            Assert.Equal(core["PanelDividerBrush"],
                 plugin[metadata.Id]["navigator"][PluginThemeSlots.Divider]);
 
             using var persisted = JsonDocument.Parse(await File.ReadAllTextAsync(path));
-            Assert.Equal(3, persisted.RootElement.GetProperty("SchemaVersion").GetInt32());
-            Assert.Equal("Modern", persisted.RootElement.GetProperty("Theme").GetString());
-            Assert.Empty(persisted.RootElement.GetProperty("PluginColors").EnumerateObject());
+            Assert.Equal(4, persisted.RootElement.GetProperty("SchemaVersion").GetInt32());
+            Assert.Equal(ThemeProfileStore.ClassicId, persisted.RootElement.GetProperty("ActiveThemeId").GetString());
+            Assert.False(persisted.RootElement.TryGetProperty("PluginColors", out _));
         }
         finally
         {

@@ -56,10 +56,11 @@ public sealed partial class App : global::Avalonia.Application
         try
         {
             var mainWindow = await DesktopComposition.CreateMainWindowAsync(Identity);
-            desktop.MainWindow = mainWindow;
-            mainWindow.Show();
-            bootstrap.Close();
-            desktop.ShutdownMode = ShutdownMode.OnLastWindowClose;
+            ShowMainWindow(desktop, bootstrap, mainWindow);
+        }
+        catch (ThemeRecoveryRequiredException exception)
+        {
+            ShowThemeRecovery(desktop, bootstrap, exception);
         }
         catch (Exception exception) when (CanShowStartupFailure(exception))
         {
@@ -79,6 +80,71 @@ public sealed partial class App : global::Avalonia.Application
             };
             desktop.ShutdownMode = ShutdownMode.OnLastWindowClose;
         }
+    }
+
+    private static void ShowMainWindow(
+        IClassicDesktopStyleApplicationLifetime desktop, Window bootstrap, Window mainWindow)
+    {
+        desktop.MainWindow = mainWindow;
+        mainWindow.Show();
+        bootstrap.Close();
+        desktop.ShutdownMode = ShutdownMode.OnLastWindowClose;
+    }
+
+    private static void ShowThemeRecovery(
+        IClassicDesktopStyleApplicationLifetime desktop,
+        Window bootstrap,
+        ThemeRecoveryRequiredException failure)
+    {
+        desktop.ShutdownMode = ShutdownMode.OnLastWindowClose;
+        bootstrap.Width = 450;
+        bootstrap.Height = 175;
+        var useClassic = new Button { Content = "Use Classic", MinWidth = 100 };
+        var cancel = new Button { Content = "Cancel", MinWidth = 80 };
+        bootstrap.Content = new StackPanel
+        {
+            Margin = new Thickness(18), Spacing = 12,
+            Children =
+            {
+                new TextBlock
+                {
+                    Text = $"The active color theme '{failure.ThemeId}' is unavailable or damaged. Its file will be preserved. Choose Classic to continue, or cancel startup.",
+                    TextWrapping = global::Avalonia.Media.TextWrapping.Wrap
+                },
+                new StackPanel
+                {
+                    Orientation = global::Avalonia.Layout.Orientation.Horizontal,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    Spacing = 7,
+                    Children = { useClassic, cancel }
+                }
+            }
+        };
+        cancel.Click += (_, _) => bootstrap.Close();
+        useClassic.Click += async (_, _) =>
+        {
+            useClassic.IsEnabled = false;
+            try
+            {
+                var paths = new AppPaths(Identity.StorageNamespace);
+                var theme = new UiThemeService(paths);
+                await theme.RecoverToClassicAsync();
+                var mainWindow = await DesktopComposition.CreateMainWindowAsync(Identity);
+                ShowMainWindow(desktop, bootstrap, mainWindow);
+            }
+            catch (Exception exception) when (CanShowStartupFailure(exception))
+            {
+                bootstrap.Content = new TextBlock
+                {
+                    Margin = new Thickness(24),
+                    Text = ReportStartupFailure(exception,
+                        new FileDiagnosticLog(new AppPaths(Identity.StorageNamespace), DiagnosticLogPaths.ApplicationVersion),
+                        Identity),
+                    TextWrapping = global::Avalonia.Media.TextWrapping.Wrap
+                };
+                desktop.ShutdownMode = ShutdownMode.OnLastWindowClose;
+            }
+        };
     }
 
     internal static bool CanShowStartupFailure(Exception exception)

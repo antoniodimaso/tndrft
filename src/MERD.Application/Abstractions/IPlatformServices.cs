@@ -91,6 +91,7 @@ public interface IAppPaths
     string PluginsDirectory => Path.Combine(ApplicationDataDirectory, "Plugins");
     string PluginSettingsPath => Path.Combine(ApplicationDataDirectory, "plugin-settings.json");
     string UiSettingsPath => Path.Combine(ApplicationDataDirectory, "ui-settings.json");
+    string ThemesDirectory => Path.Combine(ApplicationDataDirectory, "Themes");
     string WorkspaceLayoutPath => Path.Combine(ApplicationDataDirectory, "workspace-layout.json");
     string ToolbarLayoutPath => Path.Combine(ApplicationDataDirectory, "toolbar-layout.json");
     string WorkspacePageTabsPath => Path.Combine(ApplicationDataDirectory, "workspace-page-tabs.json");

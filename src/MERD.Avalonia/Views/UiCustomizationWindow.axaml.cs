@@ -1,10 +1,8 @@
-using System.Collections.ObjectModel;
 using System.ComponentModel;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
-using Avalonia.Threading;
 using MERD.Application.Abstractions;
 using MERD.Avalonia.Controls;
 using MERD.Avalonia.Docking;
@@ -14,316 +12,290 @@ namespace MERD.Avalonia.Views;
 
 public sealed partial class UiCustomizationWindow : FixedPanelHostWindow
 {
-    private const string HostTabId = "host";
-    private readonly UiThemeService _themeService;
-    private readonly UiThemeSnapshot _snapshot;
-    private readonly Dictionary<string, ThemeTabState> _tabs = new(StringComparer.Ordinal);
-    private readonly ObservableCollection<UiColorEntry> _visibleEntries = [];
-    private readonly DispatcherTimer _previewTimer;
+    private const string ColorsPanelId = "colors";
+    private readonly UiThemeService _themes;
+    private readonly IErrorHandler _errors;
+    private readonly ThemeProfile _draft;
+    private readonly List<OwnerEntry> _owners = [];
     private bool _syncing;
-    private bool _committed;
-    private bool _restored;
-    private UiColorEntry? _pendingPreview;
+    private bool _modified;
 
-    public UiCustomizationWindow(UiThemeService themeService, ProductIdentity identity)
+    public UiCustomizationWindow(
+        UiThemeService themes, ProductIdentity identity, IErrorHandler errors, ThemeProfile draft)
     {
-        _themeService = themeService ?? throw new ArgumentNullException(nameof(themeService));
-        ArgumentNullException.ThrowIfNull(identity);
-        _snapshot = themeService.CaptureSnapshot();
-        _previewTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(220) };
-        _previewTimer.Tick += OnPreviewTimerTick;
+        _themes = themes;
+        _errors = errors;
+        _draft = ThemeProfileStore.Copy(draft, draft.Id, draft.Name);
         InitializeComponent();
-        PanelHost.PanelSelectionChanged += OnPanelSelectionChanged;
-        BuildTabs(identity.DisplayName);
-        ColorList.ItemsSource = _visibleEntries;
-        PanelHost.SelectPanel(HostTabId);
-        _themeService.PreviewCustomized(ToCoreDictionary());
-    }
-
-    private UiColorEntry? SelectedEntry => ColorList.SelectedItem as UiColorEntry;
-
-    private void BuildTabs(string productName)
-    {
-        var coreColors = _themeService.GetCustomizedColors();
-        var core = new ThemeTabState(HostTabId, productName, null);
-        foreach (var definition in UiThemeService.ColorDefinitions)
-        {
-            if (!coreColors.TryGetValue(definition.Key, out var value))
-                throw new ThemeContractException($"The theme palette is missing required color '{definition.Key}'.");
-            core.Entries.Add(new UiColorEntry(definition.Key, definition.Label, definition.Group, Color.Parse(value), null, null));
-        }
-        AddTab(core);
-
-        var resolved = _themeService.GetCustomizedPluginColors();
-        foreach (var definition in _themeService.PluginThemeTabs)
-        {
-            var tab = new ThemeTabState(definition.PluginId, definition.Title, definition.PluginId);
-            foreach (var section in definition.Sections)
-            foreach (var color in section.Colors)
-            {
-                var value = resolved[definition.PluginId][section.SurfaceId][color.Id];
-                tab.Entries.Add(new UiColorEntry(
-                    color.Id,
-                    color.Label,
-                    $"{section.Title} · {color.Group}",
-                    Color.Parse(value),
-                    definition.PluginId,
-                    section.SurfaceId));
-            }
-            AddTab(tab);
-        }
-    }
-
-    private void AddTab(ThemeTabState state)
-    {
-        _tabs.Add(state.Id, state);
-        var content = PanelContent
-            ?? throw new PanelHostingContractException("Customize Colors panel content is not configured.");
+        var content = PanelContent ?? throw new PanelHostingContractException("Color editor panel is not configured.");
         PanelHost.AddPanel(new PanelRegistration(
-            new PanelInstance(
-                new PanelDefinition(state.Id, state.Title),
-                content,
-                PanelLifetime.External),
+            new PanelInstance(new PanelDefinition(ColorsPanelId, "Color settings"), content, PanelLifetime.External),
             PanelHostingPolicy.Fixed()));
+        PanelHost.SelectPanel(ColorsPanelId);
+        NameBox.Text = draft.Name;
+        BaseBox.ItemsSource = themes.ThemeProfiles.Where(entry => entry.Profile.Id != draft.Id).ToArray();
+        BaseBox.SelectedItem = themes.ThemeProfiles.First(entry => entry.Profile.Id == draft.BaseThemeId);
+        BuildOwners(identity.DisplayName);
+        OwnerList.ItemsSource = _owners;
+        OwnerList.SelectedIndex = 0;
     }
 
-    private void OnResetToDefaultClick(object? sender, RoutedEventArgs e)
-    {
-        var tabId = PanelHost.SelectedPanelId
-            ?? throw new PanelHostingContractException("Customize Colors has no selected panel to reset.");
-        if (!_tabs.TryGetValue(tabId, out var tab))
-            throw new ThemeContractException($"Customize Colors panel '{tabId}' is not registered.");
-        ResetTab(tab);
-    }
+    private OwnerEntry? SelectedOwner => OwnerList.SelectedItem as OwnerEntry;
+    private ColorEntry? SelectedColor => ColorList.SelectedItem as ColorEntry;
+    private string BaseId => (BaseBox.SelectedItem as ThemeProfileEntry)?.Profile.Id
+        ?? throw new ThemeContractException("A reset base must be selected.");
 
-    private void ResetTab(ThemeTabState tab)
+    private void BuildOwners(string productName)
     {
-        CancelPendingPreview();
-        if (tab.PluginId is null)
+        var core = new OwnerEntry(null, productName);
+        foreach (var definition in UiThemeService.ColorDefinitions)
+            core.Colors.Add(new ColorEntry(definition.Key, definition.Label, CoreSection(definition.Key),
+                Color.Parse(_draft.CoreColors[definition.Key]), null));
+        _owners.Add(core);
+        foreach (var plugin in _themes.PluginThemeTabs)
         {
-            ReplaceColors(tab, UiThemeService.GetModernColors(), null);
-            _themeService.PreviewCustomized(ToCoreDictionary());
+            var owner = new OwnerEntry(plugin.PluginId, plugin.Title);
+            var defaults = _themes.GetPluginBaseColors(BaseId, plugin.PluginId);
+            foreach (var section in plugin.Sections)
+            foreach (var definition in section.Colors)
+            {
+                var color = _draft.PluginColors.TryGetValue(plugin.PluginId, out var surfaces)
+                    && surfaces.TryGetValue(section.SurfaceId, out var slots)
+                    && slots.TryGetValue(definition.Id, out var saved)
+                        ? saved : defaults[section.SurfaceId][definition.Id];
+                owner.Colors.Add(new ColorEntry(definition.Id, definition.Label, section.Title,
+                    Color.Parse(color), section.SurfaceId));
+            }
+            _owners.Add(owner);
         }
-        else
-        {
-            _themeService.ResetPluginPreview(tab.PluginId);
-            var defaults = _themeService.GetPluginDefaultColors(tab.PluginId);
-            foreach (var entry in tab.Entries)
-                entry.Color = Color.Parse(defaults[entry.SurfaceId!][entry.Key]);
-        }
-        RefreshVisibleTab(tab);
     }
 
-    private static void ReplaceColors(
-        ThemeTabState tab,
-        IReadOnlyDictionary<string, string> colors,
-        string? surfaceId)
+    private static string CoreSection(string key) => key switch
     {
-        foreach (var entry in tab.Entries.Where(entry => surfaceId is null || entry.SurfaceId == surfaceId))
-            entry.Color = Color.Parse(colors[entry.Key]);
+        "CommandBarBrush" or "CommandControlBrush" or "ToolbarGroupSurfaceBrush" or
+            "ToolbarGroupBorderBrush" or "ToolbarGroupFooterBrush" or "ChromeTextBrush" => "Toolbar",
+        "WorkspaceBrush" or "PageBrush" or "ShadowBrush" or "DefaultHighlightBrush" => "Editor",
+        "PanelHeaderBrush" or "PanelBorderBrush" or "PanelDividerBrush" or "PanelTabAccentBrush" => "Panels",
+        "SelectionBrush" or "SelectionTextBrush" or "ErrorBrush" or "BusyOverlayBrush" => "Interactions",
+        _ => "General UI"
+    };
+
+    private void OnOwnerChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        var owner = SelectedOwner;
+        if (owner is null) return;
+        SectionList.ItemsSource = owner.Colors.Select(color => color.Section).Distinct(StringComparer.Ordinal).ToArray();
+        SectionList.SelectedIndex = 0;
+        ResetOwnerButton.Content = $"Reset all colors of {owner.Title}";
     }
 
-    private void OnPanelSelectionChanged(object? sender, FixedPanelSelectionChangedEventArgs e)
+    private void OnSectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        FlushPendingPreview();
-        SelectTab(e.PanelId);
-    }
-
-    private void SelectTab(string tabId)
-    {
-        if (!_tabs.TryGetValue(tabId, out var tab)) return;
-        RefreshVisibleTab(tab);
-    }
-
-    private void RefreshVisibleTab(ThemeTabState tab)
-    {
-        var selectedKey = SelectedEntry?.Key;
-        _visibleEntries.Clear();
-        foreach (var entry in tab.Entries) _visibleEntries.Add(entry);
-        ColorList.SelectedItem = _visibleEntries.FirstOrDefault(entry => entry.Key == selectedKey)
-                                 ?? _visibleEntries.FirstOrDefault();
+        if (SelectedOwner is not { } owner || SectionList.SelectedItem is not string section) return;
+        ColorList.ItemsSource = owner.Colors.Where(color => color.Section == section).ToArray();
+        ColorList.SelectedIndex = 0;
+        PreviewTitle.Text = $"Preview · {section}";
+        UpdatePreview();
     }
 
     private void OnColorSelectionChanged(object? sender, SelectionChangedEventArgs e)
+        => RefreshSelectedColor();
+
+    private void RefreshSelectedColor()
     {
-        FlushPendingPreview();
-        if (SelectedEntry is not { } entry) return;
+        if (SelectedColor is not { } color) return;
         _syncing = true;
-        try
-        {
-            SelectedColorLabel.Text = entry.Label;
-            SelectedColorGroup.Text = entry.Group;
-            ThemeColorPicker.Color = entry.Color;
-            HexColorBox.Text = UiThemeService.ToHex(entry.Color);
-            InvalidColorText.IsVisible = false;
-        }
-        finally
-        {
-            _syncing = false;
-        }
+        SelectedColorLabel.Text = color.Label;
+        HexColorBox.Text = UiThemeService.ToHex(color.Color);
+        ThemeColorPicker.Color = color.Color;
+        InvalidColorText.IsVisible = false;
+        _syncing = false;
+        UpdatePreview();
     }
 
     private void OnThemeColorChanged(object? sender, ColorChangedEventArgs e)
     {
-        if (_syncing || SelectedEntry is not { } entry || entry.Color == e.NewColor) return;
-        entry.Color = e.NewColor;
+        if (_syncing || SelectedColor is not { } color) return;
+        color.Color = e.NewColor;
+        _modified = true;
         _syncing = true;
-        try
-        {
-            HexColorBox.Text = UiThemeService.ToHex(e.NewColor);
-            InvalidColorText.IsVisible = false;
-        }
-        finally
-        {
-            _syncing = false;
-        }
-        SchedulePreview(entry);
+        HexColorBox.Text = UiThemeService.ToHex(e.NewColor);
+        InvalidColorText.IsVisible = false;
+        _syncing = false;
+        UpdatePreview();
     }
 
-    private void OnHexColorLostFocus(object? sender, RoutedEventArgs e) => ApplyHexColor();
+    private void OnHexColorLostFocus(object? sender, RoutedEventArgs e) => ApplyHex();
 
     private void OnHexColorKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Key != Key.Enter) return;
-        ApplyHexColor();
+        ApplyHex();
         e.Handled = true;
     }
 
-    private void ApplyHexColor()
+    private void ApplyHex()
     {
-        if (_syncing || SelectedEntry is not { } entry) return;
+        if (_syncing || SelectedColor is not { } color) return;
         if (!UiThemeService.TryNormalizeColor(HexColorBox.Text, out var normalized))
         {
             InvalidColorText.IsVisible = true;
             return;
         }
-        entry.Color = Color.Parse(normalized);
+        color.Color = Color.Parse(normalized);
+        _modified = true;
         _syncing = true;
-        try
+        ThemeColorPicker.Color = color.Color;
+        HexColorBox.Text = normalized;
+        InvalidColorText.IsVisible = false;
+        _syncing = false;
+        UpdatePreview();
+    }
+
+    private void OnBaseChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_owners.Count == 0 || _modified) return;
+        var baseline = _themes.RequireProfile(BaseId).Profile;
+        _draft.PluginColors.Clear();
+        foreach (var (pluginId, surfaces) in baseline.PluginColors)
+            _draft.PluginColors[pluginId] = surfaces.ToDictionary(
+                surface => surface.Key,
+                surface => new Dictionary<string, string>(surface.Value, StringComparer.Ordinal),
+                StringComparer.Ordinal);
+        foreach (var owner in _owners)
         {
-            ThemeColorPicker.Color = entry.Color;
-            HexColorBox.Text = normalized;
-            InvalidColorText.IsVisible = false;
+            var defaults = owner.PluginId is null ? null : _themes.GetPluginBaseColors(BaseId, owner.PluginId);
+            foreach (var color in owner.Colors)
+                color.Color = Color.Parse(owner.PluginId is null
+                    ? baseline.CoreColors[color.Key]
+                    : defaults![color.SurfaceId!][color.Key]);
         }
-        finally
+        UpdatePreview();
+    }
+
+    private void OnResetColorClick(object? sender, RoutedEventArgs e)
+    {
+        if (SelectedOwner is not { } owner || SelectedColor is not { } color) return;
+        color.Color = Color.Parse(ResetColor(owner, color));
+        _modified = true;
+        RefreshSelectedColor();
+    }
+
+    private void OnResetOwnerClick(object? sender, RoutedEventArgs e)
+    {
+        if (SelectedOwner is not { } owner) return;
+        foreach (var color in owner.Colors) color.Color = Color.Parse(ResetColor(owner, color));
+        _modified = true;
+        RefreshSelectedColor();
+    }
+
+    private string ResetColor(OwnerEntry owner, ColorEntry color)
+        => owner.PluginId is null
+            ? _themes.RequireProfile(BaseId).Profile.CoreColors[color.Key]
+            : _themes.GetPluginBaseColors(BaseId, owner.PluginId)[color.SurfaceId!][color.Key];
+
+    private void UpdatePreview()
+    {
+        if (SelectedOwner is not { } owner || SectionList.SelectedItem is not string section) return;
+        string? Find(string key) => owner.PluginId is null
+            ? owner.Colors.FirstOrDefault(color => color.Key == key)?.Hex
+            : null;
+        var focus = SelectedColor?.Hex ?? "#FFFFFF";
+        var background = section switch
         {
-            _syncing = false;
-        }
-        SchedulePreview(entry);
+            "Toolbar" => Find("ToolbarGroupSurfaceBrush"),
+            "Editor" => Find("PageBrush"),
+            "Panels" => Find("PanelHeaderBrush"),
+            "General UI" => Find("SurfaceBrush"),
+            _ => null
+        } ?? focus;
+        PreviewSurface.Background = new SolidColorBrush(Color.Parse(background));
+        PreviewRoleSwatch.Background = new SolidColorBrush(Color.Parse(focus));
+        PreviewRoleText.Text = SelectedColor?.Label ?? string.Empty;
+        PreviewSurface.BorderBrush = new SolidColorBrush(Color.Parse(
+            SelectedColor?.Key is "PanelBorderBrush" or "ControlOutlineBrush" or "ToolbarGroupBorderBrush"
+                ? focus
+                : _owners[0].Colors.First(color => color.Key == "PanelBorderBrush").Hex));
+        PreviewText.Foreground = new SolidColorBrush(Color.Parse(
+            SelectedColor?.Key is "TextBrush" or "MutedTextBrush" or "ChromeTextBrush" or "SelectionTextBrush"
+                ? focus
+                : _owners[0].Colors.First(color => color.Key == "TextBrush").Hex));
+        PreviewText.Text = owner.PluginId is null ? $"{section}: example content" : $"{owner.Title}: example content";
+        PreviewInput.IsVisible = section is "Editor" or "General UI" || owner.PluginId is not null;
     }
-
-    private void SchedulePreview(UiColorEntry entry)
-    {
-        _pendingPreview = entry;
-        _previewTimer.Stop();
-        _previewTimer.Start();
-    }
-
-    private void OnPreviewTimerTick(object? sender, EventArgs e) => FlushPendingPreview();
-
-    private void FlushPendingPreview()
-    {
-        _previewTimer.Stop();
-        var entry = _pendingPreview;
-        _pendingPreview = null;
-        if (entry is null) return;
-        var color = UiThemeService.ToHex(entry.Color);
-        if (entry.PluginId is null) _themeService.PreviewCustomizedColor(entry.Key, color);
-        else _themeService.PreviewPluginColor(entry.PluginId, entry.SurfaceId!, entry.Key, color);
-    }
-
-    private void CancelPendingPreview()
-    {
-        _previewTimer.Stop();
-        _pendingPreview = null;
-    }
-
-    private Dictionary<string, string> ToCoreDictionary()
-        => _tabs[HostTabId].Entries.ToDictionary(
-            entry => entry.Key,
-            entry => UiThemeService.ToHex(entry.Color),
-            StringComparer.Ordinal);
-
-    private Dictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>> ToPluginDictionary()
-        => _tabs.Values.Where(tab => tab.PluginId is not null).ToDictionary(
-            tab => tab.PluginId!,
-            tab => (IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>)tab.Entries
-                .GroupBy(entry => entry.SurfaceId!, StringComparer.Ordinal)
-                .ToDictionary(
-                    group => group.Key,
-                    group => (IReadOnlyDictionary<string, string>)group.ToDictionary(
-                        entry => entry.Key,
-                        entry => UiThemeService.ToHex(entry.Color),
-                        StringComparer.Ordinal),
-                    StringComparer.Ordinal),
-            StringComparer.Ordinal);
 
     private async void OnSaveClick(object? sender, RoutedEventArgs e)
     {
-        ApplyHexColor();
+        ApplyHex();
         if (InvalidColorText.IsVisible) return;
-        FlushPendingPreview();
-        await _themeService.SaveCustomizedAsync(ToCoreDictionary(), ToPluginDictionary(), persist: true);
-        _committed = true;
-        Close(true);
+        var core = _owners[0].Colors.ToDictionary(color => color.Key, color => color.Hex, StringComparer.Ordinal);
+        var pluginColors = _draft.PluginColors.ToDictionary(
+            plugin => plugin.Key,
+            plugin => plugin.Value.ToDictionary(
+                surface => surface.Key,
+                surface => new Dictionary<string, string>(surface.Value, StringComparer.Ordinal),
+                StringComparer.Ordinal),
+            StringComparer.Ordinal);
+        foreach (var owner in _owners.Where(item => item.PluginId is not null))
+        {
+            if (!pluginColors.TryGetValue(owner.PluginId!, out var surfaces))
+                pluginColors[owner.PluginId!] = surfaces = new(StringComparer.Ordinal);
+            foreach (var color in owner.Colors)
+            {
+                if (!surfaces.TryGetValue(color.SurfaceId!, out var slots))
+                    surfaces[color.SurfaceId!] = slots = new(StringComparer.Ordinal);
+                slots[color.Key] = color.Hex;
+            }
+        }
+        var saved = _draft with
+        {
+            Name = NameBox.Text?.Trim() ?? string.Empty,
+            BaseThemeId = BaseId,
+            CoreColors = core,
+            PluginColors = pluginColors
+        };
+        try
+        {
+            ThemeProfileStore.Validate(saved);
+            await _errors.RunAsync("save color theme", async () =>
+            {
+                await _themes.SaveProfileAndApplyAsync(saved);
+                Close(true);
+            });
+        }
+        catch (ThemeValidationException exception)
+        {
+            ValidationText.Text = exception.Message;
+        }
     }
 
-    private void OnCancelClick(object? sender, RoutedEventArgs e)
+    private void OnCancelClick(object? sender, RoutedEventArgs e) => Close(false);
+
+    private sealed record OwnerEntry(string? PluginId, string Title)
     {
-        CancelPendingPreview();
-        RestoreSnapshot();
-        Close(false);
+        public List<ColorEntry> Colors { get; } = [];
     }
 
-    private void OnClosing(object? sender, WindowClosingEventArgs e)
-    {
-        CancelPendingPreview();
-        _previewTimer.Tick -= OnPreviewTimerTick;
-        if (!_committed) RestoreSnapshot();
-    }
-
-    private void RestoreSnapshot()
-    {
-        if (_restored) return;
-        _restored = true;
-        _themeService.Restore(_snapshot);
-    }
-
-    private sealed record ThemeTabState(string Id, string Title, string? PluginId)
-    {
-        public List<UiColorEntry> Entries { get; } = [];
-    }
-
-    private sealed class UiColorEntry : INotifyPropertyChanged
+    private sealed class ColorEntry : INotifyPropertyChanged
     {
         private Color _color;
         private readonly SolidColorBrush _brush;
-
-        public UiColorEntry(
-            string key,
-            string label,
-            string group,
-            Color color,
-            string? pluginId,
-            string? surfaceId)
+        public ColorEntry(string key, string label, string section, Color color, string? surfaceId)
         {
             Key = key;
             Label = label;
-            Group = group;
-            PluginId = pluginId;
+            Section = section;
             SurfaceId = surfaceId;
             _color = color;
             _brush = new SolidColorBrush(color);
         }
-
         public event PropertyChangedEventHandler? PropertyChanged;
         public string Key { get; }
         public string Label { get; }
-        public string Group { get; }
-        public string? PluginId { get; }
+        public string Section { get; }
         public string? SurfaceId { get; }
         public IBrush Brush => _brush;
-
+        public string Hex => UiThemeService.ToHex(_color);
         public Color Color
         {
             get => _color;

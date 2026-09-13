@@ -25,6 +25,7 @@ public sealed class AppPaths : IAppPaths
     public string PluginsDirectory => Path.Combine(ApplicationDataDirectory, "Plugins");
     public string PluginSettingsPath => Path.Combine(ApplicationDataDirectory, "plugin-settings.json");
     public string UiSettingsPath => Path.Combine(ApplicationDataDirectory, "ui-settings.json");
+    public string ThemesDirectory => Path.Combine(ApplicationDataDirectory, "Themes");
     public string WorkspaceLayoutPath => Path.Combine(ApplicationDataDirectory, "workspace-layout.json");
     public string ToolbarLayoutPath => Path.Combine(ApplicationDataDirectory, "toolbar-layout.json");
     public string WorkspacePageTabsPath => Path.Combine(ApplicationDataDirectory, "workspace-page-tabs.json");

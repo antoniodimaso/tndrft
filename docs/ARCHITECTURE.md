@@ -140,11 +140,14 @@ Infrastructure owns the atomic export transaction, including staging, validation
 The desktop composition supplies a stable storage namespace independently from the display name; `AppPaths`
 is the sole source of settings, workspace, diagnostics, cache, plug-in, and recovery locations.
 
-Desktop color settings use schema version 3. Upgrading schema 1 or 2 resets the complete appearance to
-Modern and removes host and plug-in color overrides atomically. Panel borders, panel dividers, control
-outlines, and menu separators are independent semantic roles; non-appearance state is unaffected.
-Modern and Blue are built-in color presets; Blue maps Windows XP Luna-inspired colors to the same semantic
-roles and persists only its preset name. Customized remains a separate editable palette.
+Desktop color settings use schema version 4. `ui-settings.json` stores the active theme ID and non-color
+appearance settings; each personal color theme is a separate, bounded JSON file in `Themes` with a complete
+Core palette, optional plug-in colors, and an ID naming the reset base. Classic and Blue use the same schema
+as read-only embedded assets. Blue maps Windows XP Luna-inspired colors to the same semantic roles.
+The explicit one-time upgrade maps the old Modern selection to Classic and moves the old Customized palette,
+including colors for unavailable plug-ins, into a personal `Custom` profile. Missing or damaged active themes
+require an explicit recovery choice; their files are not overwritten. Color editing stays local to its modal
+panel until Save. See [color themes](THEMES.md) for the file contract and operations.
 
 Document change sets expose dependency helpers for host components and plug-ins.
 Workspace commits use a page-only SQLite update when the change set proves that

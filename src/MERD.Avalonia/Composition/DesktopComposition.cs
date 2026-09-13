@@ -33,7 +33,7 @@ public static class DesktopComposition
         var clock = new SystemClock();
         var diagnosticLog = new FileDiagnosticLog(paths, DiagnosticLogPaths.ApplicationVersion, clock);
         var errors = new ApplicationErrorHandler(dialogs, diagnosticLog);
-        var theme = new UiThemeService(paths.UiSettingsPath);
+        var theme = new UiThemeService(paths);
         await theme.ApplyStoredThemeAsync().ConfigureAwait(true);
 
         var plugins = new PluginRegistry();

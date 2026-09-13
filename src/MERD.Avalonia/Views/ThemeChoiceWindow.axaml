@@ -1,0 +1,43 @@
+<controls:FixedPanelHostWindow xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:MERD.Avalonia.Controls"
+        x:Class="MERD.Avalonia.Views.ThemeChoiceWindow"
+        Title="Choose theme" Width="590" Height="410" MinWidth="500" MinHeight="330"
+        PanelHostMargin="12,10,12,0"
+        Background="{DynamicResource WindowBackgroundBrush}" Foreground="{DynamicResource TextBrush}">
+  <controls:FixedPanelHostWindow.PanelContent>
+    <controls:ColorCustomizationPanel>
+      <Grid Margin="0,6" ColumnDefinitions="*,Auto" RowDefinitions="*,Auto">
+        <ListBox x:Name="ThemeList" SelectionChanged="OnThemeSelectionChanged">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:CompileBindings="False">
+              <Grid ColumnDefinitions="*,Auto" MinHeight="28" Margin="4,1">
+                <TextBlock Text="{Binding Profile.Name}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="Built in" IsVisible="{Binding IsBuiltIn}"
+                           VerticalAlignment="Center" FontSize="11"
+                           Foreground="{DynamicResource MutedTextBrush}" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <StackPanel Grid.Column="1" Margin="10,0,0,0" Spacing="5" Width="120">
+          <Button Content="New Custom…" Click="OnNewClick" />
+          <Button x:Name="EditButton" Content="Edit…" Click="OnEditClick" />
+          <Button x:Name="DuplicateButton" Content="Duplicate" Click="OnDuplicateClick" />
+          <Button x:Name="DeleteButton" Content="Delete" Click="OnDeleteClick" />
+          <Button Content="Import…" Click="OnImportClick" />
+          <Button x:Name="ExportButton" Content="Export…" Click="OnExportClick" />
+        </StackPanel>
+        <TextBlock x:Name="SelectionText" Grid.Row="1" Grid.ColumnSpan="2" Margin="3,8,0,0"
+                   Foreground="{DynamicResource MutedTextBrush}" />
+      </Grid>
+    </controls:ColorCustomizationPanel>
+  </controls:FixedPanelHostWindow.PanelContent>
+  <controls:FixedPanelHostWindow.FooterContent>
+    <Grid Margin="12,4,12,10" ColumnDefinitions="*,Auto,Auto">
+      <Button Grid.Column="1" Content="Cancel" MinWidth="80" Margin="0,0,7,0"
+              IsCancel="True" Click="OnCancelClick" />
+      <Button Grid.Column="2" Content="Apply" MinWidth="80" IsDefault="True" Click="OnApplyClick" />
+    </Grid>
+  </controls:FixedPanelHostWindow.FooterContent>
+</controls:FixedPanelHostWindow>

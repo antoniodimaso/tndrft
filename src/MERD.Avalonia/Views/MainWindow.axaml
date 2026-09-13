@@ -57,9 +57,7 @@
         <MenuItem Header="Zoom _100%" Click="OnZoom100Click" HotKey="Ctrl+0" />
         <Separator />
         <MenuItem Header="_Interface">
-          <MenuItem x:Name="ModernThemeMenuItem" Header="Modern" Click="OnModernThemeClick" />
-          <MenuItem x:Name="BlueThemeMenuItem" Header="Blue" Click="OnBlueThemeClick" />
-          <MenuItem x:Name="CustomizedThemeMenuItem" Header="Customized" Click="OnCustomizedThemeClick" />
+          <MenuItem Header="Choose theme…" Click="OnChooseThemeClick" />
           <MenuItem Header="Edit colors…" Click="OnCustomizeColorsClick" />
         </MenuItem>
       </MenuItem>

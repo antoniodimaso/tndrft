@@ -2,62 +2,92 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="using:MERD.Avalonia.Controls"
         x:Class="MERD.Avalonia.Views.UiCustomizationWindow"
-        Title="Customize colors" Width="820" Height="650" MinWidth="700" MinHeight="540"
-        CanResize="True" PanelHostMargin="16,14,16,4" Closing="OnClosing"
+        Title="Customize colors" Width="780" Height="500" MinWidth="660" MinHeight="410"
+        CanResize="True" PanelHostMargin="12,10,12,0"
         Background="{DynamicResource WindowBackgroundBrush}" Foreground="{DynamicResource TextBrush}">
   <controls:FixedPanelHostWindow.PanelContent>
     <controls:ColorCustomizationPanel>
-    <Grid Margin="0,10" RowDefinitions="*,Auto" ColumnDefinitions="300,14,*">
-      <ListBox x:Name="ColorList" Grid.Column="0" SelectionChanged="OnColorSelectionChanged">
-        <ListBox.ItemTemplate>
-          <DataTemplate x:CompileBindings="False">
-            <Grid ColumnDefinitions="32,*" MinHeight="42" Margin="3,1">
-              <Border Width="22" Height="22" VerticalAlignment="Center" Background="{Binding Brush}"
-                      BorderBrush="{DynamicResource ControlOutlineBrush}" BorderThickness="1" CornerRadius="2" />
-              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
-                <TextBlock Text="{Binding Group}" FontSize="11" Opacity="0.72" />
-              </StackPanel>
-            </Grid>
-          </DataTemplate>
-        </ListBox.ItemTemplate>
-      </ListBox>
-      <Border Grid.Column="2" Padding="16" Background="{DynamicResource SurfaceBrush}"
-              BorderBrush="{DynamicResource ControlOutlineBrush}" BorderThickness="1"
-              CornerRadius="{DynamicResource ControlCornerRadius}">
-        <Grid RowDefinitions="Auto,Auto,*,Auto">
-          <StackPanel Spacing="3">
-            <TextBlock x:Name="SelectedColorLabel" FontSize="16" FontWeight="SemiBold" />
-            <TextBlock x:Name="SelectedColorGroup" Foreground="{DynamicResource MutedTextBrush}" />
-          </StackPanel>
-          <Grid Grid.Row="1" Margin="0,14,0,12" ColumnDefinitions="Auto,130,*">
-            <TextBlock Margin="0,0,10,0" VerticalAlignment="Center" Text="Hex" />
-            <TextBox x:Name="HexColorBox" Grid.Column="1" MaxLength="9"
-                     LostFocus="OnHexColorLostFocus" KeyDown="OnHexColorKeyDown" />
-            <TextBlock x:Name="InvalidColorText" Grid.Column="2" Margin="10,0,0,0"
-                       VerticalAlignment="Center" Foreground="{DynamicResource ErrorBrush}"
-                       Text="Enter a valid hex color." IsVisible="False" />
-          </Grid>
-          <ColorView x:Name="ThemeColorPicker" Grid.Row="2" HorizontalAlignment="Stretch"
-                     VerticalAlignment="Stretch" MinHeight="310" IsAlphaEnabled="False"
-                     IsAlphaVisible="False" IsHexInputVisible="False" IsColorComponentsVisible="True"
-                     IsColorPaletteVisible="True" IsColorSpectrumVisible="True"
-                     ColorChanged="OnThemeColorChanged" />
-          <TextBlock Grid.Row="3" Margin="0,10,0,0" Text="Saving updates the Customized theme."
-                     TextWrapping="Wrap" Foreground="{DynamicResource MutedTextBrush}" />
+      <Grid Margin="0,6" ColumnDefinitions="145,190,*" RowDefinitions="Auto,*,Auto">
+        <Grid Grid.ColumnSpan="3" ColumnDefinitions="Auto,170,Auto,*" Margin="2,0,2,7">
+          <TextBlock Text="Name" VerticalAlignment="Center" Margin="0,0,7,0" />
+          <TextBox x:Name="NameBox" Grid.Column="1" MaxLength="80" />
+          <TextBlock Grid.Column="2" Text="Reset base" VerticalAlignment="Center" Margin="12,0,7,0" />
+          <ComboBox x:Name="BaseBox" Grid.Column="3" SelectionChanged="OnBaseChanged"
+                    DisplayMemberBinding="{Binding Profile.Name}" />
         </Grid>
-      </Border>
-      <Button Grid.Row="1" Grid.ColumnSpan="3" Margin="0,10,0,0"
-              HorizontalAlignment="Center" Content="Reset to default"
-              Click="OnResetToDefaultClick" />
-    </Grid>
+        <ListBox x:Name="OwnerList" Grid.Row="1" SelectionChanged="OnOwnerChanged" Margin="0,0,6,0">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:CompileBindings="False">
+              <TextBlock Text="{Binding Title}" Margin="3,2" />
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <Grid Grid.Row="1" Grid.Column="1" RowDefinitions="Auto,140,Auto,*" Margin="0,0,6,0">
+          <TextBlock Text="Section" Margin="3,0,0,3" FontWeight="SemiBold" />
+          <ListBox x:Name="SectionList" Grid.Row="1" SelectionChanged="OnSectionChanged" />
+          <TextBlock Grid.Row="2" Text="Colors" Margin="3,7,0,3" FontWeight="SemiBold" />
+          <ListBox x:Name="ColorList" Grid.Row="3" SelectionChanged="OnColorSelectionChanged">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:CompileBindings="False">
+                <Grid ColumnDefinitions="23,*" MinHeight="25" Margin="2,1">
+                  <Border Width="16" Height="16" VerticalAlignment="Center" Background="{Binding Brush}"
+                          BorderBrush="{DynamicResource ControlOutlineBrush}" BorderThickness="1" />
+                  <TextBlock Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center"
+                             TextTrimming="CharacterEllipsis" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Grid>
+        <Border Grid.Row="1" Grid.Column="2" Padding="10" Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource ControlOutlineBrush}" BorderThickness="1">
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
+            <TextBlock x:Name="SelectedColorLabel" FontWeight="SemiBold" />
+            <Grid Grid.Row="1" ColumnDefinitions="Auto,120,*" Margin="0,7,0,5">
+              <TextBlock Text="HEX" VerticalAlignment="Center" Margin="0,0,7,0" />
+              <TextBox x:Name="HexColorBox" Grid.Column="1" MaxLength="7"
+                       LostFocus="OnHexColorLostFocus" KeyDown="OnHexColorKeyDown" />
+              <TextBlock x:Name="InvalidColorText" Grid.Column="2" Text="Invalid color"
+                         Margin="7,0,0,0" VerticalAlignment="Center" IsVisible="False"
+                         Foreground="{DynamicResource ErrorBrush}" />
+            </Grid>
+            <ColorView x:Name="ThemeColorPicker" Grid.Row="2" Height="135" IsAlphaEnabled="False"
+                       IsAlphaVisible="False" IsHexInputVisible="False" IsColorComponentsVisible="False"
+                       IsColorPaletteVisible="True" IsColorSpectrumVisible="True"
+                       ColorChanged="OnThemeColorChanged" />
+            <TextBlock x:Name="PreviewTitle" Grid.Row="3" Margin="0,8,0,4"
+                       Text="Preview" FontWeight="SemiBold" />
+            <Border x:Name="PreviewSurface" Grid.Row="4" Padding="7" MinHeight="48"
+                    BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1">
+              <StackPanel Spacing="5">
+                <TextBlock x:Name="PreviewText" Text="Sample text in this section" />
+                <Grid ColumnDefinitions="18,*" ColumnSpacing="6">
+                  <Border x:Name="PreviewRoleSwatch" Width="16" Height="16" BorderThickness="1"
+                          BorderBrush="{DynamicResource ControlOutlineBrush}" />
+                  <TextBlock x:Name="PreviewRoleText" Grid.Column="1" VerticalAlignment="Center"
+                             TextTrimming="CharacterEllipsis" />
+                </Grid>
+                <TextBox x:Name="PreviewInput" Text="Example field" IsReadOnly="True" Height="24" />
+              </StackPanel>
+            </Border>
+            <Button Grid.Row="5" Content="Reset this color" Margin="0,8,0,0"
+                    HorizontalAlignment="Left" Click="OnResetColorClick" />
+          </Grid>
+          </ScrollViewer>
+        </Border>
+        <Button x:Name="ResetOwnerButton" Grid.Row="2" Grid.ColumnSpan="3" Margin="0,7,0,0"
+                HorizontalAlignment="Left" Click="OnResetOwnerClick" />
+      </Grid>
     </controls:ColorCustomizationPanel>
   </controls:FixedPanelHostWindow.PanelContent>
   <controls:FixedPanelHostWindow.FooterContent>
-    <Grid Margin="16,4,16,14" ColumnDefinitions="*,Auto,Auto">
-      <Button Grid.Column="1" MinWidth="86" Margin="0,0,8,0" Content="Cancel"
+    <Grid Margin="12,4,12,10" ColumnDefinitions="*,Auto,Auto">
+      <TextBlock x:Name="ValidationText" Grid.Column="0" VerticalAlignment="Center"
+                 Foreground="{DynamicResource ErrorBrush}" TextTrimming="CharacterEllipsis" />
+      <Button Grid.Column="1" MinWidth="80" Margin="0,0,7,0" Content="Cancel"
               IsCancel="True" Click="OnCancelClick" />
-      <Button Grid.Column="2" MinWidth="86" Content="Save" IsDefault="True" Click="OnSaveClick" />
+      <Button Grid.Column="2" MinWidth="80" Content="Save" IsDefault="True" Click="OnSaveClick" />
     </Grid>
   </controls:FixedPanelHostWindow.FooterContent>
 </controls:FixedPanelHostWindow>

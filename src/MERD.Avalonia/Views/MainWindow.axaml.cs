@@ -156,11 +156,7 @@ public sealed partial class MainWindow : Window, IDisposable
             _editorGateway,
             _pluginUi,
             _errors,
-            dependencies.ProductIdentity,
-            ModernThemeMenuItem,
-            BlueThemeMenuItem,
-            CustomizedThemeMenuItem);
-        _themeCoordinator.Initialize();
+            dependencies.ProductIdentity);
         _commandCoordinator = new MainWindowCommandCoordinator(
             this,
             _toolPanels,
@@ -337,20 +333,12 @@ public sealed partial class MainWindow : Window, IDisposable
     private void OnResetPanelLayoutClick(object? sender, RoutedEventArgs e)
         => _commandCoordinator.ResetPanelLayout();
 
-    private async void OnModernThemeClick(object? sender, RoutedEventArgs e)
-        => await _themeCoordinator.HandleModernThemeClickAsync(sender, e);
-
-    private async void OnBlueThemeClick(object? sender, RoutedEventArgs e)
-        => await _themeCoordinator.HandleBlueThemeClickAsync(sender, e);
-
-    private async void OnCustomizedThemeClick(object? sender, RoutedEventArgs e)
-        => await _themeCoordinator.HandleCustomizedThemeClickAsync(sender, e);
+    private async void OnChooseThemeClick(object? sender, RoutedEventArgs e)
+        => await _themeCoordinator.HandleChooseThemeClickAsync(sender, e);
 
     private async void OnCustomizeColorsClick(object? sender, RoutedEventArgs e)
         => await _themeCoordinator.HandleCustomizeColorsClickAsync(sender, e);
 
-    private void UpdateThemeMenuHeaders()
-        => _themeCoordinator.UpdateThemeMenuHeaders();
 
     private void OnExitClick(object? sender, RoutedEventArgs e) => _commandCoordinator.Exit();
 

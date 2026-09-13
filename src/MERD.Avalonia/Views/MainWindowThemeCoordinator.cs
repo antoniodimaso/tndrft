@@ -15,9 +15,6 @@ internal sealed class MainWindowThemeCoordinator : IDisposable
     private readonly NativeWebEditorGateway _editorGateway;
     private readonly PluginUiCoordinator _pluginUi;
     private readonly IErrorHandler _errors;
-    private readonly MenuItem _modernThemeMenuItem;
-    private readonly MenuItem _blueThemeMenuItem;
-    private readonly MenuItem _customizedThemeMenuItem;
     private readonly ProductIdentity _identity;
     private readonly DispatcherTimer _editorThemeTimer;
     private bool _disposed;
@@ -28,10 +25,7 @@ internal sealed class MainWindowThemeCoordinator : IDisposable
         NativeWebEditorGateway editorGateway,
         PluginUiCoordinator pluginUi,
         IErrorHandler errors,
-        ProductIdentity identity,
-        MenuItem modernThemeMenuItem,
-        MenuItem blueThemeMenuItem,
-        MenuItem customizedThemeMenuItem)
+        ProductIdentity identity)
     {
         _owner = owner;
         _themeService = themeService;
@@ -39,16 +33,10 @@ internal sealed class MainWindowThemeCoordinator : IDisposable
         _pluginUi = pluginUi;
         _errors = errors;
         _identity = identity ?? throw new ArgumentNullException(nameof(identity));
-        _modernThemeMenuItem = modernThemeMenuItem;
-        _blueThemeMenuItem = blueThemeMenuItem;
-        _customizedThemeMenuItem = customizedThemeMenuItem;
         _editorThemeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
         _editorThemeTimer.Tick += OnEditorThemeTimerTick;
         _themeService.ThemeChanged += OnThemeChanged;
     }
-
-    public void Initialize()
-        => UpdateThemeMenuHeaders();
 
     public void ApplyEditorTheme()
     {
@@ -57,54 +45,14 @@ internal sealed class MainWindowThemeCoordinator : IDisposable
         _pluginUi.ApplyTheme();
     }
 
-    public Task HandleModernThemeClickAsync(object? sender, RoutedEventArgs e)
+    public async Task HandleChooseThemeClickAsync(object? sender, RoutedEventArgs e)
     {
-        return _errors.RunAsync("apply the Modern theme", async () =>
-        {
-            await _themeService.ApplyAsync(UiTheme.Modern).ConfigureAwait(true);
-            UpdateThemeMenuHeaders();
-        });
-    }
-
-    public Task HandleBlueThemeClickAsync(object? sender, RoutedEventArgs e)
-    {
-        return _errors.RunAsync("apply the Blue theme", async () =>
-        {
-            await _themeService.ApplyAsync(UiTheme.Blue).ConfigureAwait(true);
-            UpdateThemeMenuHeaders();
-        });
-    }
-
-    public async Task HandleCustomizedThemeClickAsync(object? sender, RoutedEventArgs e)
-    {
-        if (_themeService.HasCustomizedPalette)
-        {
-            await _errors.RunAsync("apply the Customized theme", async () =>
-            {
-                await _themeService.ApplyAsync(UiTheme.Customized).ConfigureAwait(true);
-                UpdateThemeMenuHeaders();
-            }).ConfigureAwait(true);
-            return;
-        }
-
-        await ShowCustomizationDialogAsync();
+        var dialog = new ThemeChoiceWindow(_themeService, _identity, _errors);
+        await dialog.ShowDialog<bool>(_owner);
     }
 
     public async Task HandleCustomizeColorsClickAsync(object? sender, RoutedEventArgs e)
         => await ShowCustomizationDialogAsync();
-
-    public void UpdateThemeMenuHeaders()
-    {
-        _modernThemeMenuItem.Header = _themeService.CurrentTheme == UiTheme.Modern
-            ? "✓ Modern"
-            : "Modern";
-        _blueThemeMenuItem.Header = _themeService.CurrentTheme == UiTheme.Blue
-            ? "✓ Blue"
-            : "Blue";
-        _customizedThemeMenuItem.Header = _themeService.CurrentTheme == UiTheme.Customized
-            ? "✓ Customized"
-            : "Customized";
-    }
 
     public void Dispose()
     {
@@ -117,7 +65,11 @@ internal sealed class MainWindowThemeCoordinator : IDisposable
 
     private async Task ShowCustomizationDialogAsync()
     {
-        var dialog = new UiCustomizationWindow(_themeService, _identity);
+        var entry = _themeService.RequireProfile(_themeService.CurrentThemeId);
+        var draft = entry.IsBuiltIn
+            ? _themeService.CreateProfile(entry.Profile.Id, "Custom theme")
+            : entry.Profile;
+        var dialog = new UiCustomizationWindow(_themeService, _identity, _errors, draft);
         await dialog.ShowDialog<bool>(_owner);
     }
 
@@ -125,7 +77,6 @@ internal sealed class MainWindowThemeCoordinator : IDisposable
     {
         void Apply()
         {
-            UpdateThemeMenuHeaders();
             _editorThemeTimer.Stop();
             _editorThemeTimer.Start();
         }
