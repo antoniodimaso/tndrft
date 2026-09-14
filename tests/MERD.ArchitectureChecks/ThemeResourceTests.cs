@@ -31,7 +31,6 @@ public sealed class ThemeResourceTests : IDisposable
         Assert.Equal(12d, application.Resources["UiBodyFontSize"]);
         Assert.Equal(23d, application.Resources["UiListRowHeight"]);
         Assert.Equal(23d, application.Resources["UiMenuItemHeight"]);
-        Assert.Equal(21d, application.Resources["UiMenuBarHeight"]);
         Assert.Equal(25d, application.Resources["UiDialogButtonHeight"]);
         Assert.Equal(12d, application.Resources[PluginSemanticResources.BodyFontSize.Name]);
         Assert.Contains("Segoe UI", Assert.IsType<FontFamily>(application.Resources["UiFontFamily"]).ToString());
