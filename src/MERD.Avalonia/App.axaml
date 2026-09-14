@@ -201,7 +201,6 @@
       <Setter Property="Height" Value="{DynamicResource UiMenuBarHeight}" />
       <Setter Property="MinHeight" Value="{DynamicResource UiMenuBarHeight}" />
       <Setter Property="Padding" Value="{DynamicResource UiMenuBarPadding}" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
     <Style Selector="MenuItem:pointerover">
       <Setter Property="Background" Value="{DynamicResource SelectionBrush}" />
