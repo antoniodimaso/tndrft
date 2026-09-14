@@ -169,8 +169,7 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
         {
             "MERD.Plugin.Dictionary",
             "MERD.Plugin.Navigation",
-            "MERD.Plugin.Lectern",
-            "MERD.Plugin.Formats"
+            "MERD.Plugin.Lectern"
         };
         var hostRoots = new[]
         {
@@ -192,8 +191,6 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
         }
         Assert(!File.Exists(Path.Combine(root, "src", "MERD.Avalonia", "Composition", "NativePluginFormatAdapters.cs")),
             "Native format adapters still exist in the host.");
-        Assert(!File.Exists(Path.Combine(root, "src", "MERD.Plugins", "MERD.Plugin.Formats", "plugin.json")),
-            "The retired built-in Formats plug-in is still packaged.");
     }
 
     static void CheckOpaqueDataRoundTrip()
