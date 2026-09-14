@@ -201,18 +201,6 @@
       <Setter Property="MinHeight" Value="{DynamicResource DockHeaderHeight}" />
       <Setter Property="Padding" Value="{DynamicResource UiMenuBarPadding}" />
     </Style>
-    <Style Selector="MenuItem:pointerover">
-      <Setter Property="Background" Value="{DynamicResource SelectionBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource SelectionTextBrush}" />
-    </Style>
-    <Style Selector="MenuItem:selected">
-      <Setter Property="Background" Value="{DynamicResource SelectionBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource SelectionTextBrush}" />
-    </Style>
-    <Style Selector="MenuItem:pressed">
-      <Setter Property="Background" Value="{DynamicResource SelectionBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource SelectionTextBrush}" />
-    </Style>
     <Style Selector="MenuItem:disabled">
       <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
     </Style>
