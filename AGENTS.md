@@ -5,6 +5,7 @@ These rules apply to the entire repository. Treat them as acceptance criteria, n
 ## Instruction authority
 
 - This root file is the repository-wide source of truth. Current checked-in instructions and architecture take precedence over chat history, historical plans, comments, and superseded implementation choices.
+- An applicable `AGENTS.md` takes precedence over every other repository file, including source, tests, documentation, configuration, generated artifacts, and task history. If another file contradicts it, that file is wrong and must be updated or removed; never weaken or override the `AGENTS.md` to accommodate the contradiction.
 - Nested `AGENTS.md` files may add stricter subsystem-specific constraints, commands, and verification requirements. They must not relax, redefine, or contradict this file.
 - If a subsystem appears to require an exception to a root directive, update the root policy explicitly or reject the exception. Do not create a local contradiction.
 - Do not use `AGENTS.override.md` for permanent repository guidance.
@@ -42,6 +43,7 @@ These rules apply to the entire repository. Treat them as acceptance criteria, n
 - Keep persisted compatibility DTOs at serialization boundaries. Runtime code must rebuild current definitions and policies from authoritative registrations, then merge only persisted state; stale serialized metadata must never override current policy.
 - Keep third-party frameworks behind adapters owned by the layer that selected them. Shared definitions, policies, state, content, and presentation primitives must remain framework-neutral unless their explicitly documented boundary is framework-specific.
 - Separate domain policy, orchestration, presentation state, rendering, persistence, platform I/O, and third-party adapters. Cross a boundary through a small explicit contract owned by the more stable side.
+- Conversion and export boundaries must detect and report known representation loss before producing output; never silently discard document or plug-in data.
 - Design for high cohesion and low coupling. Each component must have one clear reason to change, own its mutable state, and expose the smallest useful API.
 - Make invariants explicit and validate input once at the owning boundary. Prefer immutable value objects and complete valid construction over partially initialized mutable objects.
 - Depend on abstractions only at genuine variability or architectural boundaries. Do not add speculative interfaces, pass-through layers, service locators, hidden globals, or indirection without a concrete responsibility.
