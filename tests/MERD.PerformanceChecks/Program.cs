@@ -16,7 +16,6 @@ using MERD.ImportExport.Markdown;
 using MERD.Infrastructure.Storage;
 using MERD.Kernel;
 using MERD.Extensibility.Services;
-using MERD.Plugin.Hyperlinks;
 using MERD.Plugin.SDK;
 
 const double allowedTimeRegression = 1.15;
@@ -66,7 +65,6 @@ try
     var quarantineEntries = Enumerable.Range(0, 10_000)
         .Select(index => CreateQuarantineEntry(quarantineContentIds[index % quarantineContentIds.Length]))
         .ToImmutableArray();
-    var deepHyperlinkSnapshot = CreateDeepHyperlinkSnapshot(depth: 256);
     var maximumToolbarGroupExtents = Enumerable.Repeat(48d, 1_024).ToArray();
 
     _ = DocumentSnapshot.Create(project);
@@ -98,8 +96,6 @@ try
         Measure("markdown-export-plugin-blocks", 3, () =>
             markdownExporter.ExportAsync(pluginProject, Path.Combine(root, "plugin-export.md"))
                 .GetAwaiter().GetResult()),
-        Measure("hyperlinks-deep-pages", 10, () =>
-            _ = HyperlinkWorkflow.Pages(deepHyperlinkSnapshot)),
         Measure("toolbar-pagination-1024", 1_000, () =>
             _ = ToolbarPagePartitioner.Partition(maximumToolbarGroupExtents, 960)),
         Measure("editor-envelope", 10_000, () =>
@@ -210,19 +206,6 @@ static PluginQuarantineEntry CreateQuarantineEntry(Guid contentId)
         Data = PluginPayload.EmptyObject,
         AssetIds = []
     };
-
-static PluginDocumentSnapshot CreateDeepHyperlinkSnapshot(int depth)
-{
-    var page = new PluginDocumentNodeSnapshot(
-        Guid.NewGuid(), "Deep page", PluginDocumentNodeKind.Page, Guid.NewGuid(), [], []);
-    for (var index = depth; index >= 1; index--)
-    {
-        page = new PluginDocumentNodeSnapshot(
-            Guid.NewGuid(), $"Section {index}", PluginDocumentNodeKind.Section, null, [], [page]);
-    }
-    return new PluginDocumentSnapshot(
-        Guid.NewGuid(), "Deep benchmark", 1, null, [page], []);
-}
 
 static async Task<ContentHash> CreateZeroFileAsync(string path, long length)
 {

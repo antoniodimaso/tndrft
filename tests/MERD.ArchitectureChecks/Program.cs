@@ -170,9 +170,7 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
             "MERD.Plugin.Dictionary",
             "MERD.Plugin.Navigation",
             "MERD.Plugin.Lectern",
-            "MERD.Plugin.Formats",
-            "MERD.Plugin.Hyperlinks",
-            "antoniodim.merd.hyperlinks"
+            "MERD.Plugin.Formats"
         };
         var hostRoots = new[]
         {

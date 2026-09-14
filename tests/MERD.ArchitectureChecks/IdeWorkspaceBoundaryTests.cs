@@ -89,7 +89,6 @@ public sealed class IdeWorkspaceBoundaryTests
         Assert.DoesNotContain("WorkspaceFloatingWindowState", host, StringComparison.Ordinal);
         Assert.DoesNotContain("WorkspaceDockPlacement.Floating", host, StringComparison.Ordinal);
         Assert.DoesNotContain("MERD.Plugin.Dictionary", host, StringComparison.Ordinal);
-        Assert.DoesNotContain("MERD.Plugin.Hyperlinks", host, StringComparison.Ordinal);
         Assert.DoesNotContain("MERD.Plugin.Navigation", host, StringComparison.Ordinal);
         Assert.DoesNotContain("MERD.Plugin.Lectern", host, StringComparison.Ordinal);
     }

@@ -3,7 +3,6 @@ using MERD.Plugin.Code;
 using MERD.Plugin.Dictionary;
 using MERD.Plugin.Math;
 using MERD.Plugin.Media;
-using MERD.Plugin.Hyperlinks;
 using MERD.Plugin.Navigation;
 using MERD.Plugin.Lectern;
 using System.Collections.Immutable;
@@ -126,79 +125,16 @@ public sealed class PluginValidationContractTests
     }
 
     [Fact]
-    public void HyperlinkPayloadsAreTypedAndRegisteredAsInlineMarks()
-    {
-        var registry = new CapturingRegistry();
-        new HyperlinksPlugin().RegisterContributions(registry);
-
-        var pageId = Guid.NewGuid();
-        var anchorId = Guid.NewGuid();
-        Assert.True(HyperlinkPayload.Validate(Value(HyperlinkPayload.LinkToPage(pageId).ToJsonObject())).IsValid);
-        Assert.True(HyperlinkPayload.Validate(Value(HyperlinkPayload.LinkToUrl("not-blocked://example" ).ToJsonObject())).IsValid);
-        Assert.True(HyperlinkPayload.Validate(Value(HyperlinkPayload.Anchor(anchorId, "  theorem   one ").ToJsonObject())).IsValid);
-        Assert.False(HyperlinkPayload.Validate(Value(new JsonObject
-        {
-            ["kind"] = "link", ["target"] = "page", ["pageNodeId"] = Guid.Empty.ToString("D")
-        })).IsValid);
-
-        var contribution = Assert.Single(registry.InlineMarks);
-        Assert.Equal(HyperlinkPayload.TypeId, contribution.TypeId);
-        Assert.Equal(HyperlinkPayload.CurrentSchemaVersion, contribution.CurrentSchemaVersion);
-        Assert.NotNull(contribution.Validate);
-        Assert.Contains(registry.Panels, panel => panel.Id == "hyperlinks");
-        Assert.Equal(
-            ["New external link", "New page link", "New bookmark link", "New bookmark"],
-            registry.PanelActions
-                .OrderBy(action => action.Order)
-                .Select(action => action.Label));
-        var toolbar = Assert.Single(Assert.Single(registry.ToolbarGroups).Buttons);
-        Assert.Equal("Hyperlinks", toolbar.Text);
-        Assert.Equal(PluginToolbarButtonLayout.Large, toolbar.Layout);
-        Assert.Equal(
-            registry.Commands.Single(command => command.Title == "Hyperlinks").Id,
-            toolbar.CommandId);
-        Assert.Equal(
-            ["New External Link", "New Page Link", "New Bookmark Link", "New Bookmark"],
-            registry.Commands.Where(command => command.Title.StartsWith("New ", StringComparison.Ordinal))
-                .OrderBy(command => command.Order)
-                .Select(command => command.Title));
-        Assert.Equal(4, registry.MenuItems.Count);
-        Assert.All(registry.MenuItems, item => Assert.Contains(
-            registry.Commands, command => command.Id == item.CommandId));
-        var markdown = Assert.Single(registry.Markdown);
-        var pdf = Assert.Single(registry.Pdf);
-        var urlMark = new PluginInlineMarkValue(
-            Guid.NewGuid(),
-            HyperlinksPlugin.PluginId,
-            HyperlinkPayload.TypeId,
-            HyperlinkPayload.CurrentSchemaVersion,
-            HyperlinkPayload.LinkToUrl("https://example.test"));
-        Assert.Equal(
-            "[label](<https://example.test>)",
-            markdown.RenderMark!(urlMark, "label"));
-        Assert.Equal(
-            "label",
-            markdown.RenderMark!(urlMark with
-            {
-                Payload = HyperlinkPayload.LinkToPage(Guid.NewGuid())
-            }, "label"));
-        Assert.Equal(
-            "https://example.test",
-            pdf.RenderMark!(urlMark, "label")!.LinkUri);
-    }
-
-    [Fact]
     public void IncludedToolbarGroupsDeclareTheirIntendedCommandFootprints()
     {
         var registry = new CapturingRegistry();
         new CodePlugin().RegisterContributions(registry);
         new DictionaryPlugin().RegisterContributions(registry);
-        new HyperlinksPlugin().RegisterContributions(registry);
         new MathPlugin().RegisterContributions(registry);
         new CanvasPlugin().RegisterContributions(registry);
 
         Assert.Equal(
-            ["Code block", "Dictionary", "Hyperlinks"],
+            ["Code block", "Dictionary"],
             registry.ToolbarGroups
                 .SelectMany(group => group.Buttons)
                 .Where(button => button.Layout == PluginToolbarButtonLayout.Large)

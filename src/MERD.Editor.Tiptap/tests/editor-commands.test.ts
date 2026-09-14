@@ -108,13 +108,13 @@ test('generic inline mark apply command preserves the selected text', () => {
   } as any
 
   executeEditorCommand(editor, 'applyPluginInlineMark', {
-    annotationId: 'anchor-1', pluginId: 'test.hyperlinks', typeId: 'hyperlink',
+    annotationId: 'anchor-1', pluginId: 'test.annotations', typeId: 'annotation',
     schemaVersion: 1, data: { target: 'url' },
   }, () => {}, () => ({}), () => {})
   assert.deepEqual(calls.slice(0, 3), [
     ['focus'],
     ['setMark', 'pluginMark', {
-      annotationId: 'anchor-1', pluginId: 'test.hyperlinks', typeId: 'hyperlink',
+      annotationId: 'anchor-1', pluginId: 'test.annotations', typeId: 'annotation',
       schemaVersion: 1, data: { target: 'url' },
     }],
     ['run'],
@@ -144,7 +144,7 @@ test('generic inline mark update and remove commands affect every matching occur
   } as any
 
   executeEditorCommand(editor, 'updatePluginInlineMark', {
-    annotationId: 'anchor-1', pluginId: 'test.hyperlinks', typeId: 'hyperlink',
+    annotationId: 'anchor-1', pluginId: 'test.annotations', typeId: 'annotation',
     schemaVersion: 1, data: { target: 'page' },
   }, () => {}, () => ({}), () => {})
   assert.deepEqual(operations, ['remove', 'add', 'dispatch'])
@@ -167,12 +167,12 @@ test('selection command replies through the generic plug-in message envelope', (
   } as any
 
   executeEditorCommand(editor, 'getSelection', {
-    pluginId: 'test.hyperlinks', requestId: 'request-1',
+    pluginId: 'test.annotations', requestId: 'request-1',
   }, () => {}, () => ({}), () => {},
   (pluginId, messageType, data) => messages.push([pluginId, messageType, data]))
 
   assert.deepEqual(messages, [[
-    'test.hyperlinks',
+    'test.annotations',
     'selection',
     { requestId: 'request-1', text: 'selected text', isCollapsed: false },
   ]])

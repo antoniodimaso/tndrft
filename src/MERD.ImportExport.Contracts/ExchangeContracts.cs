@@ -190,8 +190,7 @@ public sealed record PdfRenderFragment(
     Guid? AssetId = null,
     bool Emphasized = false,
     string? Foreground = null,
-    bool Underlined = false,
-    string? LinkUri = null);
+    bool Underlined = false);
 
 public sealed record PdfProjection(
     string PluginId,

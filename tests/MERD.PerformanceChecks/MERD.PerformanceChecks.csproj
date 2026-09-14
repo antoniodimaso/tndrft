@@ -14,7 +14,6 @@
     <ProjectReference Include="..\..\src\MERD.Editor.Contracts\MERD.Editor.Contracts.csproj" />
     <ProjectReference Include="..\..\src\MERD.Avalonia\MERD.Avalonia.csproj" />
     <ProjectReference Include="..\..\src\MERD.Extensibility\MERD.Extensibility.csproj" />
-    <ProjectReference Include="..\..\src\MERD.Plugins\MERD.Plugin.Hyperlinks\MERD.Plugin.Hyperlinks.csproj" />
     <ProjectReference Include="..\..\src\MERD.Plugin.SDK\MERD.Plugin.SDK.csproj" />
   </ItemGroup>
   <ItemGroup>

@@ -222,9 +222,7 @@ public sealed class PdfExporter : IDocumentExporter, IDocumentExportAnalyzer, IB
 
             var markFragment = RenderMark(run, projections);
             var renderedText = markFragment?.Text ?? run.Text;
-            var span = (markFragment?.LinkUri is { Length: > 0 } linkUri
-                    ? text.Hyperlink(linkUri, renderedText)
-                    : text.Span(renderedText))
+            var span = text.Span(renderedText)
                 .FontFamily(PortableFontFamily)
                 .FontSize((float)run.Style.FontSizePt)
                 .FontColor(ToQuestColor(markFragment?.Foreground ?? run.Style.ForegroundHex));
