@@ -42,10 +42,9 @@ Output is written to `artifacts/publish/<runtime>`.
 
 ## Security
 
-External plug-ins run with the current user's permissions and are disabled until trusted. See [SECURITY.md](SECURITY.md) and [plug-in security](docs/PLUGIN_SECURITY.md).
+External plug-ins run with the current user's permissions and are disabled until trusted. Plug-in security details are maintained in [docs/PLUGIN_SECURITY.md](docs/PLUGIN_SECURITY.md).
 
-Architecture and contribution guidance are available in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
-Current constraints are documented in [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
+Architecture guidance is available in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## License
 

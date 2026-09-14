@@ -150,8 +150,7 @@ The default UI font is Segoe UI, while saved user font choices and document typo
 The explicit one-time upgrade maps the old Modern selection to Classic and moves the old Customized palette,
 including colors for unavailable plug-ins, into a personal `Custom` profile. Missing or damaged active themes
 require an explicit recovery choice; their files are not overwritten. The modal color editor previews completed
-edits in memory and restores the active theme on Close; Apply persists the profile. See [color themes](THEMES.md)
-for the file contract and operations.
+edits in memory and restores the active theme on Close; Apply persists the profile.
 
 Document change sets expose dependency helpers for host components and plug-ins.
 Workspace commits use a page-only SQLite update when the change set proves that
