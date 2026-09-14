@@ -17,10 +17,11 @@ remains in effect. Theme files still change colors only. Classic uses neutral de
 outlines; Blue retains its Windows XP-inspired palette.
 
 The Core color editor groups roles under Toolbar, Editor, General UI, Panels, and Interactions. Plug-in
-sections are generated from their public appearance declarations. The picker, HEX field, and preview edit an
-in-memory draft; Cancel makes no file or application change. Reset this color affects only the selected role,
-while Reset [owner] colors affects all roles of the selected Core or plug-in owner. Save validates and writes the theme,
-then activates it. A reset base may be any existing theme other than the theme being edited. Changing it before
+sections are generated from their public appearance declarations. The picker and HEX field edit an in-memory
+draft. Completed picker interactions and valid HEX edits preview colors in the application without writing files;
+Close, including the window close button, restores the active theme. Reset this color affects only the selected
+role, while Reset [owner] colors affects all roles of the selected Core or plug-in owner. Apply validates and
+writes the theme, then activates it. A reset base may be any existing theme other than the theme being edited. Changing it before
 color edits loads its colors; changing it afterward retains the draft and changes only future Reset results.
 
 Import validates the entire file before publication. A colliding ID is replaced with a new ID in the imported

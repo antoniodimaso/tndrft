@@ -188,6 +188,36 @@ public sealed class ThemeResourceTests : IDisposable
     }
 
     [Fact]
+    public void ColorPreviewChangesResourcesWithoutSavingAndRestoresTheActiveTheme()
+    {
+        var application = CreateApplication();
+        var settingsPath = CreateThemePath();
+        var service = new UiThemeService(application.Resources, settingsPath);
+        service.ApplyProfileInMemory(service.RequireProfile(ThemeProfileStore.ClassicId).Profile);
+        var original = Assert.IsType<SolidColorBrush>(application.Resources["MenuBarBrush"]).Color;
+        var draft = service.CreateProfile(ThemeProfileStore.ClassicId, "Preview");
+        draft.CoreColors["MenuBarBrush"] = "#123456";
+        draft.PluginColors["absent.plugin"] = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal)
+        {
+            ["surface"] = new(StringComparer.Ordinal) { ["color"] = "#654321" }
+        };
+
+        service.PreviewProfileInMemory(draft);
+
+        Assert.Equal(ThemeProfileStore.ClassicId, service.CurrentThemeId);
+        Assert.Equal(Color.Parse("#123456"), Assert.IsType<SolidColorBrush>(
+            application.Resources["MenuBarBrush"]).Color);
+        Assert.Equal("#654321", service.GetResolvedPluginColors()["absent.plugin"]["surface"]["color"]);
+        Assert.False(File.Exists(settingsPath));
+
+        service.RestoreActiveProfileInMemory();
+
+        Assert.Equal(original, Assert.IsType<SolidColorBrush>(application.Resources["MenuBarBrush"]).Color);
+        Assert.Empty(service.GetResolvedPluginColors());
+        Assert.False(File.Exists(settingsPath));
+    }
+
+    [Fact]
     public async Task SavedCustomizedPaletteWithoutToolbarGroupColorsUsesNewDefaults()
     {
         var directory = Directory.CreateTempSubdirectory("merd-toolbar-colors-");

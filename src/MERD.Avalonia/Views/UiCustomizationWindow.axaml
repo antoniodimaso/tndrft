@@ -58,7 +58,7 @@
         <Border Grid.Row="2" Grid.Column="4" Padding="7" Background="{DynamicResource SurfaceBrush}"
                 BorderBrush="{DynamicResource ControlOutlineBrush}" BorderThickness="1">
           <ScrollViewer VerticalScrollBarVisibility="Auto">
-          <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
+          <Grid RowDefinitions="Auto,Auto,Auto,Auto">
             <TextBlock x:Name="SelectedColorLabel" FontWeight="SemiBold" />
             <Grid Grid.Row="1" ColumnDefinitions="Auto,100,*" Margin="0,5,0,4">
               <TextBlock Text="HEX" VerticalAlignment="Center" Margin="0,0,6,0" />
@@ -68,26 +68,11 @@
                          Margin="6,0,0,0" VerticalAlignment="Center" IsVisible="False"
                          Foreground="{DynamicResource ErrorBrush}" />
             </Grid>
-            <ColorView x:Name="ThemeColorPicker" Grid.Row="2" Height="125" IsAlphaEnabled="False"
+            <ColorView x:Name="ThemeColorPicker" Grid.Row="2" IsAlphaEnabled="False"
                        IsAlphaVisible="False" IsHexInputVisible="False" IsColorComponentsVisible="False"
                        IsColorPaletteVisible="True" IsColorSpectrumVisible="True"
                        ColorChanged="OnThemeColorChanged" />
-            <TextBlock x:Name="PreviewTitle" Grid.Row="3" Margin="0,6,0,4"
-                       Text="Preview" FontWeight="SemiBold" />
-            <Border x:Name="PreviewSurface" Grid.Row="4" Padding="6" MinHeight="46"
-                    BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1">
-              <StackPanel Spacing="4">
-                <TextBlock x:Name="PreviewText" Text="Sample text in this section" />
-                <Grid ColumnDefinitions="18,*" ColumnSpacing="6">
-                  <Border x:Name="PreviewRoleSwatch" Width="16" Height="16" BorderThickness="1"
-                          BorderBrush="{DynamicResource ControlOutlineBrush}" />
-                  <TextBlock x:Name="PreviewRoleText" Grid.Column="1" VerticalAlignment="Center"
-                             TextTrimming="CharacterEllipsis" />
-                </Grid>
-                <TextBox x:Name="PreviewInput" Text="Example field" IsReadOnly="True" Height="23" />
-              </StackPanel>
-            </Border>
-            <Button Grid.Row="5" Classes="dialog-action" Content="Reset this color" Margin="0,6,0,0"
+            <Button Grid.Row="3" Classes="dialog-action" Content="Reset this color" Margin="0,6,0,0"
                     HorizontalAlignment="Left" Click="OnResetColorClick" />
           </Grid>
           </ScrollViewer>
@@ -99,9 +84,9 @@
     <Grid Margin="{DynamicResource UiDialogFooterMargin}" ColumnDefinitions="*,Auto,Auto">
       <TextBlock x:Name="ValidationText" Grid.Column="0" VerticalAlignment="Center"
                  Foreground="{DynamicResource ErrorBrush}" TextTrimming="CharacterEllipsis" />
-      <Button Grid.Column="1" Classes="dialog-action" MinWidth="74" Margin="0,0,6,0" Content="Cancel"
-              IsCancel="True" Click="OnCancelClick" />
-      <Button Grid.Column="2" Classes="dialog-action" MinWidth="74" Content="Save" IsDefault="True" Click="OnSaveClick" />
+      <Button Grid.Column="1" Classes="dialog-action" MinWidth="74" Margin="0,0,6,0" Content="Close"
+              IsCancel="True" Click="OnCloseClick" />
+      <Button Grid.Column="2" Classes="dialog-action" MinWidth="74" Content="Apply" IsDefault="True" Click="OnApplyClick" />
     </Grid>
   </controls:FixedPanelHostWindow.FooterContent>
 </controls:FixedPanelHostWindow>

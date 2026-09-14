@@ -19,6 +19,10 @@ public sealed partial class UiCustomizationWindow : FixedPanelHostWindow
     private readonly List<OwnerEntry> _owners = [];
     private bool _syncing;
     private bool _modified;
+    private bool _pickerPreviewPending;
+    private bool _previewApplied;
+    private bool _applied;
+    private bool _applying;
 
     public UiCustomizationWindow(
         UiThemeService themes, ProductIdentity identity, IErrorHandler errors, ThemeProfile draft)
@@ -27,6 +31,12 @@ public sealed partial class UiCustomizationWindow : FixedPanelHostWindow
         _errors = errors;
         _draft = ThemeProfileStore.Copy(draft, draft.Id, draft.Name);
         InitializeComponent();
+        ThemeColorPicker.AddHandler(PointerReleasedEvent, OnPickerPointerReleased,
+            RoutingStrategies.Bubble, handledEventsToo: true);
+        ThemeColorPicker.AddHandler(KeyUpEvent, OnPickerKeyUp,
+            RoutingStrategies.Bubble, handledEventsToo: true);
+        Closing += OnClosing;
+        Closed += OnClosed;
         var content = PanelContent ?? throw new PanelHostingContractException("Color editor panel is not configured.");
         PanelHost.AddPanel(new PanelRegistration(
             new PanelInstance(new PanelDefinition(ColorsPanelId, "Color settings"), content, PanelLifetime.External),
@@ -96,8 +106,6 @@ public sealed partial class UiCustomizationWindow : FixedPanelHostWindow
         if (SelectedOwner is not { } owner || SectionList.SelectedItem is not string section) return;
         ColorList.ItemsSource = owner.Colors.Where(color => color.Section == section).ToArray();
         ColorList.SelectedIndex = 0;
-        PreviewTitle.Text = $"Preview · {section}";
-        UpdatePreview();
     }
 
     private void OnColorSelectionChanged(object? sender, SelectionChangedEventArgs e)
@@ -112,7 +120,6 @@ public sealed partial class UiCustomizationWindow : FixedPanelHostWindow
         ThemeColorPicker.Color = color.Color;
         InvalidColorText.IsVisible = false;
         _syncing = false;
-        UpdatePreview();
     }
 
     private void OnThemeColorChanged(object? sender, ColorChangedEventArgs e)
@@ -124,7 +131,18 @@ public sealed partial class UiCustomizationWindow : FixedPanelHostWindow
         HexColorBox.Text = UiThemeService.ToHex(e.NewColor);
         InvalidColorText.IsVisible = false;
         _syncing = false;
-        UpdatePreview();
+        _pickerPreviewPending = true;
+    }
+
+    private void OnPickerPointerReleased(object? sender, PointerReleasedEventArgs e) => PreviewPickerColor();
+
+    private void OnPickerKeyUp(object? sender, KeyEventArgs e) => PreviewPickerColor();
+
+    private void PreviewPickerColor()
+    {
+        if (!_pickerPreviewPending) return;
+        _pickerPreviewPending = false;
+        PreviewCurrentColors();
     }
 
     private void OnHexColorLostFocus(object? sender, RoutedEventArgs e) => ApplyHex();
@@ -151,7 +169,8 @@ public sealed partial class UiCustomizationWindow : FixedPanelHostWindow
         HexColorBox.Text = normalized;
         InvalidColorText.IsVisible = false;
         _syncing = false;
-        UpdatePreview();
+        _pickerPreviewPending = false;
+        PreviewCurrentColors();
     }
 
     private void OnBaseChanged(object? sender, SelectionChangedEventArgs e)
@@ -172,7 +191,7 @@ public sealed partial class UiCustomizationWindow : FixedPanelHostWindow
                     ? baseline.CoreColors[color.Key]
                     : defaults![color.SurfaceId!][color.Key]);
         }
-        UpdatePreview();
+        PreviewCurrentColors();
     }
 
     private void OnResetColorClick(object? sender, RoutedEventArgs e)
@@ -181,6 +200,7 @@ public sealed partial class UiCustomizationWindow : FixedPanelHostWindow
         color.Color = Color.Parse(ResetColor(owner, color));
         _modified = true;
         RefreshSelectedColor();
+        PreviewCurrentColors();
     }
 
     private void OnResetOwnerClick(object? sender, RoutedEventArgs e)
@@ -189,6 +209,7 @@ public sealed partial class UiCustomizationWindow : FixedPanelHostWindow
         foreach (var color in owner.Colors) color.Color = Color.Parse(ResetColor(owner, color));
         _modified = true;
         RefreshSelectedColor();
+        PreviewCurrentColors();
     }
 
     private string ResetColor(OwnerEntry owner, ColorEntry color)
@@ -196,40 +217,44 @@ public sealed partial class UiCustomizationWindow : FixedPanelHostWindow
             ? _themes.RequireProfile(BaseId).Profile.CoreColors[color.Key]
             : _themes.GetPluginBaseColors(BaseId, owner.PluginId)[color.SurfaceId!][color.Key];
 
-    private void UpdatePreview()
+    private void PreviewCurrentColors()
     {
-        if (SelectedOwner is not { } owner || SectionList.SelectedItem is not string section) return;
-        string? Find(string key) => owner.PluginId is null
-            ? owner.Colors.FirstOrDefault(color => color.Key == key)?.Hex
-            : null;
-        var focus = SelectedColor?.Hex ?? "#FFFFFF";
-        var background = section switch
-        {
-            "Toolbar" => Find("ToolbarGroupSurfaceBrush"),
-            "Editor" => Find("PageBrush"),
-            "Panels" => Find("PanelHeaderBrush"),
-            "General UI" => Find("SurfaceBrush"),
-            _ => null
-        } ?? focus;
-        PreviewSurface.Background = new SolidColorBrush(Color.Parse(background));
-        PreviewRoleSwatch.Background = new SolidColorBrush(Color.Parse(focus));
-        PreviewRoleText.Text = SelectedColor?.Label ?? string.Empty;
-        PreviewSurface.BorderBrush = new SolidColorBrush(Color.Parse(
-            SelectedColor?.Key is "PanelBorderBrush" or "ControlOutlineBrush" or "ToolbarGroupBorderBrush"
-                ? focus
-                : _owners[0].Colors.First(color => color.Key == "PanelBorderBrush").Hex));
-        PreviewText.Foreground = new SolidColorBrush(Color.Parse(
-            SelectedColor?.Key is "TextBrush" or "MutedTextBrush" or "ChromeTextBrush" or "SelectionTextBrush"
-                ? focus
-                : _owners[0].Colors.First(color => color.Key == "TextBrush").Hex));
-        PreviewText.Text = owner.PluginId is null ? $"{section}: example content" : $"{owner.Title}: example content";
-        PreviewInput.IsVisible = section is "Editor" or "General UI" || owner.PluginId is not null;
+        _themes.PreviewProfileInMemory(CreateDraftProfile());
+        _previewApplied = true;
     }
 
-    private async void OnSaveClick(object? sender, RoutedEventArgs e)
+    private async void OnApplyClick(object? sender, RoutedEventArgs e)
     {
+        if (_applying) return;
         ApplyHex();
         if (InvalidColorText.IsVisible) return;
+        var saved = CreateDraftProfile() with { Name = NameBox.Text?.Trim() ?? string.Empty };
+        try
+        {
+            ThemeProfileStore.Validate(saved);
+            _applying = true;
+            try
+            {
+                await _errors.RunAsync("save color theme", async () =>
+                {
+                    await _themes.SaveProfileAndApplyAsync(saved);
+                    _applied = true;
+                });
+            }
+            finally
+            {
+                _applying = false;
+            }
+            if (_applied) Close(true);
+        }
+        catch (ThemeValidationException exception)
+        {
+            ValidationText.Text = exception.Message;
+        }
+    }
+
+    private ThemeProfile CreateDraftProfile()
+    {
         var core = _owners[0].Colors.ToDictionary(color => color.Key, color => color.Hex, StringComparer.Ordinal);
         var pluginColors = _draft.PluginColors.ToDictionary(
             plugin => plugin.Key,
@@ -249,29 +274,25 @@ public sealed partial class UiCustomizationWindow : FixedPanelHostWindow
                 slots[color.Key] = color.Hex;
             }
         }
-        var saved = _draft with
+        return _draft with
         {
-            Name = NameBox.Text?.Trim() ?? string.Empty,
             BaseThemeId = BaseId,
             CoreColors = core,
             PluginColors = pluginColors
         };
-        try
-        {
-            ThemeProfileStore.Validate(saved);
-            await _errors.RunAsync("save color theme", async () =>
-            {
-                await _themes.SaveProfileAndApplyAsync(saved);
-                Close(true);
-            });
-        }
-        catch (ThemeValidationException exception)
-        {
-            ValidationText.Text = exception.Message;
-        }
     }
 
-    private void OnCancelClick(object? sender, RoutedEventArgs e) => Close(false);
+    private void OnCloseClick(object? sender, RoutedEventArgs e) => Close(false);
+
+    private void OnClosing(object? sender, WindowClosingEventArgs e)
+    {
+        if (_applying) e.Cancel = true;
+    }
+
+    private void OnClosed(object? sender, EventArgs e)
+    {
+        if (!_applied && _previewApplied) _themes.RestoreActiveProfileInMemory();
+    }
 
     private sealed record OwnerEntry(string? PluginId, string Title)
     {

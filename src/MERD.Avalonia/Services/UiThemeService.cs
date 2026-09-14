@@ -43,6 +43,7 @@ public sealed class UiThemeService
 
     private PluginThemeCatalog? _pluginThemes;
     private Dictionary<string, Dictionary<string, Dictionary<string, string>>> _pluginOverrides = new(StringComparer.Ordinal);
+    private Dictionary<string, string>? _previewCoreColors;
 
     public UiThemeService(IAppPaths paths)
         : this(GetApplicationResources(), paths.UiSettingsPath, paths.ThemesDirectory)
@@ -259,9 +260,22 @@ public sealed class UiThemeService
         ThemeProfileStore.Validate(profile);
         ApplyPalette(profile.CoreColors, _fontFamily, _cornerRadius);
         _pluginOverrides = CloneMutablePluginColors(profile.PluginColors);
+        _previewCoreColors = null;
         _activeThemeId = profile.Id;
         ThemeChanged?.Invoke(this, EventArgs.Empty);
     }
+
+    internal void PreviewProfileInMemory(ThemeProfile profile)
+    {
+        ThemeProfileStore.Validate(profile);
+        ApplyPalette(profile.CoreColors, _fontFamily, _cornerRadius);
+        _pluginOverrides = CloneMutablePluginColors(profile.PluginColors);
+        _previewCoreColors = new Dictionary<string, string>(profile.CoreColors, StringComparer.Ordinal);
+        ThemeChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    internal void RestoreActiveProfileInMemory()
+        => ApplyProfileInMemory(_profiles.Require(_activeThemeId).Profile);
 
     internal IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>> GetResolvedPluginColors()
         => BuildResolvedPluginColors();
@@ -269,7 +283,7 @@ public sealed class UiThemeService
     private Dictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>> BuildResolvedPluginColors()
     {
         if (_pluginThemes is null) return SnapshotPluginColors(_pluginOverrides);
-        var presetColors = _profiles.Require(_activeThemeId).Profile.CoreColors;
+        var presetColors = _previewCoreColors ?? _profiles.Require(_activeThemeId).Profile.CoreColors;
         var result = new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>>(StringComparer.Ordinal);
         foreach (var tab in _pluginThemes.Tabs)
         {
