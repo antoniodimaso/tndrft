@@ -31,7 +31,6 @@
 !src/**/*.css
 !src/**/*.html
 !src/**/*.mjs
-!src/MERD.Editor.Tiptap/src/lectern-bootstrap.js
 !src/MERD.Plugins/**/web/src/*.js
 !src/MERD.Plugins/**/bundle/**/*.js
 !src/**/*.xml
@@ -44,7 +43,6 @@
 !tests/**/*.csproj
 !tests/*.runsettings
 !tests/*.ps1
-!tests/MERD.ArchitectureChecks/repository-cleanup-baseline.json
 !docs/
 !docs/**/
 !docs/**/*.md
