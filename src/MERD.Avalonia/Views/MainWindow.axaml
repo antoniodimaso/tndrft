@@ -24,7 +24,7 @@
         Closing="OnClosing">
 
   <Grid RowDefinitions="Auto,Auto,*,Auto">
-    <Menu Grid.Row="0">
+    <Menu Grid.Row="0" Classes="top-menu-bar">
       <MenuItem x:Name="FileMenuItem" Classes="top-menu" Header="_File">
         <MenuItem Header="_New" Command="{Binding NewCommand}" HotKey="Ctrl+N" />
         <MenuItem Header="_Open…" Command="{Binding OpenCommand}" HotKey="Ctrl+O" />
