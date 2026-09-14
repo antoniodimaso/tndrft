@@ -15,8 +15,6 @@
   ],
   "activeScripts": [
     "scripts/package-native-plugins.mjs",
-    "run.cmd",
-    "run.sh",
     "publish.cmd",
     "publish.sh"
   ]

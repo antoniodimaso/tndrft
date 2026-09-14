@@ -261,7 +261,7 @@ public sealed partial class ArchitectureComplianceTests
         var buildProps = File.ReadAllText(Path.Combine(root, "Directory.Build.props"));
         Xunit.Assert.Contains("<TreatWarningsAsErrors>true</TreatWarningsAsErrors>", buildProps, StringComparison.Ordinal);
 
-        var activeScripts = new[] { "run.cmd", "run.sh", "publish.cmd", "publish.sh" };
+        var activeScripts = new[] { "publish.cmd", "publish.sh" };
         foreach (var script in activeScripts)
         {
             var path = Path.Combine(root, script);

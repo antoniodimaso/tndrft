@@ -20,18 +20,6 @@ Native plug-ins provide navigation, a document dictionary, math, drawing and med
 - .NET 10 SDK.
 - Node.js 22 or newer.
 
-## Build and run
-
-Windows:
-```bat
-run.cmd
-```
-
-Linux or macOS:
-```bash
-./run.sh
-```
-
 ## Publish
 
 ```bat

@@ -10,9 +10,7 @@
 !Directory.Packages.props
 !MERD.sln
 !AGENTS.md
-!run.cmd
 !publish.cmd
-!run.sh
 !publish.sh
 !scripts/
 !scripts/package-native-plugins.mjs
