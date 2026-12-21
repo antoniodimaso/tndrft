@@ -1,15 +1,15 @@
-# MERD
+# Typendraft
 
-MERD is a local document and note editor built with Avalonia and Tiptap. It is intended for structured notes organized into chapters and pages, with optional tools supplied as plug-ins. Documents are stored locally as `.merd` packages.
+Typendraft is a local document and note editor built with Avalonia and Tiptap. It is intended for structured notes organized into chapters and pages, with optional tools supplied as plug-ins. Documents are stored locally as `.tndrft` packages. Older documents and local profiles remain accessible through their original app version. External plug-ins must be rebuilt against the current SDK.
 
-MERD is tested on Windows. Avalonia supports macOS and Linux, but MERD has not been validated on those platforms.
+Typendraft is tested on Windows. Avalonia supports macOS and Linux, but Typendraft has not been validated on those platforms.
 
 ## Features
 
 Core functionality:
 
 - Text formatting and page layout.
-- Local package persistence, autosave, recovery, and backups.
+- Local package persistence, autosave, and recovery.
 - Import and export with explicit warnings for lossy conversions.
 - Optional native and external plug-ins.
 

@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path'
 import { spawn } from 'node:child_process'
 
 const repositoryRoot = resolve(import.meta.dirname, '..')
-const pluginsRoot = join(repositoryRoot, 'src', 'MERD.Plugins')
+const pluginsRoot = join(repositoryRoot, 'src', 'tndrft.Plugins')
 const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm'
 
 async function exists(path) {

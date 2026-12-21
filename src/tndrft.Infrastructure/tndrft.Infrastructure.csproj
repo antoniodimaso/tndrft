@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>tndrft.Infrastructure</RootNamespace>
+    <AssemblyName>tndrft.Infrastructure</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <ProjectReference Include="..\tndrft.Domain\tndrft.Domain.csproj" />
+    <ProjectReference Include="..\tndrft.Application\tndrft.Application.csproj" />
+    <ProjectReference Include="..\tndrft.Extensibility.Contracts\tndrft.Extensibility.Contracts.csproj" />
+    <ProjectReference Include="..\tndrft.Kernel\tndrft.Kernel.csproj" />
+  </ItemGroup>
+</Project>

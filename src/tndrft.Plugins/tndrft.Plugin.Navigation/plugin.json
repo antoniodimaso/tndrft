@@ -1,0 +1,13 @@
+{
+  "manifestVersion": 2,
+  "sdkMajorVersion": 6,
+  "id": "antoniodim.tndrft.navigation",
+  "name": "Navigation",
+  "author": "antoniodim",
+  "version": "0.3.0",
+  "minimumHostVersion": "0.10.0",
+  "origin": "native",
+  "description": "Document structure navigation.",
+  "entryPoint": { "assembly": "tndrft.Plugin.Navigation.dll", "type": "tndrft.Plugin.Navigation.NavigationPlugin" },
+  "capabilities": ["commands", "panels"]
+}

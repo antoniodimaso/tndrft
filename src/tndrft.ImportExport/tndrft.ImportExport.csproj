@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>tndrft.ImportExport</RootNamespace>
+    <AssemblyName>tndrft.ImportExport</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\tndrft.Domain\tndrft.Domain.csproj" />
+    <ProjectReference Include="..\tndrft.Application\tndrft.Application.csproj" />
+    <ProjectReference Include="..\tndrft.ImportExport.Contracts\tndrft.ImportExport.Contracts.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="QuestPDF" GeneratePathProperty="true" />
+    <PackageReference Include="Markdig" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="$(PkgQuestPDF)\LatoFont\Lato-Regular.ttf" LogicalName="tndrft.Fonts.Lato.Regular" />
+    <EmbeddedResource Include="$(PkgQuestPDF)\LatoFont\Lato-Bold.ttf" LogicalName="tndrft.Fonts.Lato.Bold" />
+    <EmbeddedResource Include="$(PkgQuestPDF)\LatoFont\Lato-Italic.ttf" LogicalName="tndrft.Fonts.Lato.Italic" />
+    <EmbeddedResource Include="$(PkgQuestPDF)\LatoFont\Lato-BoldItalic.ttf" LogicalName="tndrft.Fonts.Lato.BoldItalic" />
+  </ItemGroup>
+</Project>

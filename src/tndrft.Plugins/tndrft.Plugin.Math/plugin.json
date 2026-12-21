@@ -1,0 +1,16 @@
+{
+  "manifestVersion": 2,
+  "sdkMajorVersion": 6,
+  "id": "antoniodim.tndrft.math",
+  "name": "Math",
+  "author": "antoniodim",
+  "version": "0.3.0",
+  "minimumHostVersion": "0.10.0",
+  "origin": "native",
+  "description": "Block and inline mathematical notation.",
+  "entryPoint": { "assembly": "tndrft.Plugin.Math.dll", "type": "tndrft.Plugin.Math.MathPlugin" },
+  "editorExtensions": [
+    { "id": "math", "script": "editor/math.js", "style": "editor/math.css" }
+  ],
+  "capabilities": ["commands", "menus", "toolbar", "document-content", "editor"]
+}

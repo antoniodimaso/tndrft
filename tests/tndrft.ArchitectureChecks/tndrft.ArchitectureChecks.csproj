@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>tndrft.ArchitectureChecks</RootNamespace>
+    <IsTestProject>true</IsTestProject>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\tndrft.Domain\tndrft.Domain.csproj" />
+    <ProjectReference Include="..\..\src\tndrft.Application\tndrft.Application.csproj" />
+    <ProjectReference Include="..\..\src\tndrft.Extensibility\tndrft.Extensibility.csproj" />
+    <ProjectReference Include="..\..\src\tndrft.Extensibility.Contracts\tndrft.Extensibility.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\tndrft.Infrastructure\tndrft.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\tndrft.ImportExport\tndrft.ImportExport.csproj" />
+    <ProjectReference Include="..\..\src\tndrft.Avalonia\tndrft.Avalonia.csproj" />
+    <ProjectReference Include="..\..\src\tndrft.Avalonia.PluginAdapters\tndrft.Avalonia.PluginAdapters.csproj" />
+    <ProjectReference Include="..\tndrft.TestPlugin\tndrft.TestPlugin.csproj" />
+    <ProjectReference Include="..\..\src\tndrft.Plugin.SDK\tndrft.Plugin.SDK.csproj" />
+    <ProjectReference Include="..\..\src\tndrft.Plugin.UI.Contracts\tndrft.Plugin.UI.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\tndrft.Plugins\tndrft.Plugin.Dictionary\tndrft.Plugin.Dictionary.csproj" />
+    <ProjectReference Include="..\..\src\tndrft.Plugins\tndrft.Plugin.Lectern\tndrft.Plugin.Lectern.csproj" />
+    <ProjectReference Include="..\..\src\tndrft.Plugins\tndrft.Plugin.Math\tndrft.Plugin.Math.csproj" />
+    <ProjectReference Include="..\..\src\tndrft.Plugins\tndrft.Plugin.Media\tndrft.Plugin.Media.csproj" />
+    <ProjectReference Include="..\..\src\tndrft.Plugins\tndrft.Plugin.Code\tndrft.Plugin.Code.csproj" />
+    <ProjectReference Include="..\..\src\tndrft.Plugins\tndrft.Plugin.Docx\tndrft.Plugin.Docx.csproj" />
+    <ProjectReference Include="..\..\src\tndrft.Plugins\tndrft.Plugin.Navigation\tndrft.Plugin.Navigation.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+    <PackageReference Include="coverlet.collector" PrivateAssets="all" />
+    <PackageReference Include="DocumentFormat.OpenXml" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+  </ItemGroup>
+</Project>

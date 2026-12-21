@@ -8,23 +8,23 @@ if (!configuration || !outputRoot) {
 }
 
 const repositoryRoot = resolve(import.meta.dirname, '..')
-const sourceRoot = join(repositoryRoot, 'src', 'MERD.Plugins')
+const sourceRoot = join(repositoryRoot, 'src', 'tndrft.Plugins')
 const resolvedOutput = resolve(repositoryRoot, outputRoot)
 const pluginsOutput = resolve(resolvedOutput, 'plugins')
 const sharedAssemblies = new Set([
-  'MERD.dll',
-  'MERD.Application.dll',
-  'MERD.Domain.dll',
-  'MERD.Editor.Contracts.dll',
-  'MERD.Extensibility.dll',
-  'MERD.Infrastructure.dll',
-  'MERD.Presentation.dll',
-  'MERD.UI.Contracts.dll',
-  'MERD.Kernel.dll',
-  'MERD.Plugin.SDK.dll',
-  'MERD.Plugin.UI.Contracts.dll',
-  'MERD.ImportExport.Contracts.dll',
-  'MERD.Extensibility.Contracts.dll'
+  'tndrft.dll',
+  'tndrft.Application.dll',
+  'tndrft.Domain.dll',
+  'tndrft.Editor.Contracts.dll',
+  'tndrft.Extensibility.dll',
+  'tndrft.Infrastructure.dll',
+  'tndrft.Presentation.dll',
+  'tndrft.UI.Contracts.dll',
+  'tndrft.Kernel.dll',
+  'tndrft.Plugin.SDK.dll',
+  'tndrft.Plugin.UI.Contracts.dll',
+  'tndrft.ImportExport.Contracts.dll',
+  'tndrft.Extensibility.Contracts.dll'
 ])
 
 function isSharedAssembly(name) {

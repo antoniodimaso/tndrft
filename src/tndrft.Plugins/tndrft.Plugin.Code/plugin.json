@@ -1,0 +1,16 @@
+{
+  "manifestVersion": 2,
+  "sdkMajorVersion": 6,
+  "id": "antoniodim.tndrft.code",
+  "name": "Code Block",
+  "author": "antoniodim",
+  "version": "0.2.0",
+  "minimumHostVersion": "0.10.0",
+  "origin": "native",
+  "description": "Formatted source code blocks.",
+  "entryPoint": { "assembly": "tndrft.Plugin.Code.dll", "type": "tndrft.Plugin.Code.CodePlugin" },
+  "editorExtensions": [
+    { "id": "code", "script": "editor/code.js", "style": "editor/code.css" }
+  ],
+  "capabilities": ["commands", "menus", "toolbar", "document-content", "editor"]
+}

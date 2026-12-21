@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:;" />
+  <title>Typendraft Editor</title>
+  <link rel="stylesheet" href="editor.css" />
+</head>
+<body>
+  <main id="workspace" aria-label="Typendraft document editor">
+    <section id="paper" class="paper">
+      <div id="editor"></div>
+    </section>
+  </main>
+  <div id="fatal-error" role="alert" hidden></div>
+  <script src="editor.js"></script>
+</body>
+</html>

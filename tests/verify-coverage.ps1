@@ -14,13 +14,13 @@ if ($null -eq $coverageFile) {
 
 [xml] $coverage = Get-Content -LiteralPath $coverageFile.FullName
 $thresholds = [ordered]@{
-    "MERD.Domain" = @(0.85, 0.75)
-    "MERD.Application" = @(0.85, 0.75)
-    "MERD.Infrastructure" = @(0.85, 0.75)
-    "MERD.Extensibility" = @(0.85, 0.75)
-    "MERD.ImportExport" = @(0.70, 0.60)
-    "MERD.Presentation" = @(0.70, 0.60)
-    "MERD" = @(0.70, 0.60)
+    "tndrft.Domain" = @(0.85, 0.75)
+    "tndrft.Application" = @(0.85, 0.75)
+    "tndrft.Infrastructure" = @(0.85, 0.75)
+    "tndrft.Extensibility" = @(0.85, 0.75)
+    "tndrft.ImportExport" = @(0.70, 0.60)
+    "tndrft.Presentation" = @(0.70, 0.60)
+    "tndrft" = @(0.70, 0.60)
 }
 
 $failures = [System.Collections.Generic.List[string]]::new()

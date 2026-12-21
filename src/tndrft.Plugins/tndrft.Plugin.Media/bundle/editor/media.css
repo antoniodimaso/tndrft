@@ -1,0 +1,33 @@
+.tndrft-image { display: flex; flex-direction: column; }
+.tndrft-image[data-align="left"] { align-items: flex-start; }
+.tndrft-image[data-align="center"] { align-items: center; }
+.tndrft-image[data-align="right"] { align-items: flex-end; }
+.tndrft-image img {
+  display: block;
+  max-width: 100%;
+  object-fit: contain;
+  border: 1px solid color-mix(in srgb, var(--shadow) 8%, transparent);
+  border-radius: 3px;
+}
+.tndrft-image figcaption { color: var(--muted); font-size: 9pt; margin-top: 5pt; text-align: center; }
+.tndrft-image .missing[hidden] { display: none; }
+.tndrft-image .missing {
+  width: 120mm;
+  min-height: 28mm;
+  border: 1px dashed var(--danger);
+  border-radius: 4px;
+  color: var(--danger);
+  display: grid;
+  place-items: center;
+  background: var(--danger-subtle);
+}
+.tndrft-drawing { display: flex; flex-direction: column; align-items: center; }
+.tndrft-drawing canvas {
+  border: 1px solid var(--strong-border);
+  border-radius: 3px;
+  background: var(--page-background);
+  touch-action: none;
+  cursor: crosshair;
+  max-width: 100%;
+}
+.tndrft-drawing figcaption { color: var(--muted); font-size: 9pt; margin-top: 5pt; text-align: center; }

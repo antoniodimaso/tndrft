@@ -1,0 +1,13 @@
+{
+  "manifestVersion": 2,
+  "sdkMajorVersion": 6,
+  "id": "antoniodim.tndrft.lectern",
+  "name": "Lectern",
+  "author": "antoniodim",
+  "version": "0.2.0",
+  "minimumHostVersion": "0.10.0",
+  "origin": "native",
+  "description": "Integrated PDF reading panel.",
+  "entryPoint": { "assembly": "tndrft.Plugin.Lectern.dll", "type": "tndrft.Plugin.Lectern.LecternPlugin" },
+  "capabilities": ["commands", "panels", "state", "theme"]
+}

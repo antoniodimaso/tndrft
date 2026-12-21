@@ -1,0 +1,64 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>tndrft.Avalonia</RootNamespace>
+    <AssemblyName>tndrft</AssemblyName>
+    <ApplicationTitle>Typendraft</ApplicationTitle>
+    <AssemblyTitle>$(ApplicationTitle)</AssemblyTitle>
+    <Product>$(ApplicationTitle)</Product>
+    <ApplicationManifest Condition="$([MSBuild]::IsOSPlatform('Windows'))">app.manifest</ApplicationManifest>
+    <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
+
+    <NoWarn>$(NoWarn);AVLN3001</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <ProjectReference Include="..\tndrft.Domain\tndrft.Domain.csproj" />
+    <ProjectReference Include="..\tndrft.Application\tndrft.Application.csproj" />
+    <ProjectReference Include="..\tndrft.Infrastructure\tndrft.Infrastructure.csproj" />
+    <ProjectReference Include="..\tndrft.ImportExport\tndrft.ImportExport.csproj" />
+    <ProjectReference Include="..\tndrft.Presentation\tndrft.Presentation.csproj" />
+    <ProjectReference Include="..\tndrft.Editor.Contracts\tndrft.Editor.Contracts.csproj" />
+    <ProjectReference Include="..\tndrft.UI.Contracts\tndrft.UI.Contracts.csproj" />
+    <ProjectReference Include="..\tndrft.Extensibility\tndrft.Extensibility.csproj" />
+    <ProjectReference Include="..\tndrft.Extensibility.Contracts\tndrft.Extensibility.Contracts.csproj" />
+    <ProjectReference Include="..\tndrft.Plugin.SDK\tndrft.Plugin.SDK.csproj" />
+    <ProjectReference Include="..\tndrft.Plugin.UI.Contracts\tndrft.Plugin.UI.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+    <PackageReference Include="Avalonia.Controls.WebView" />
+    <PackageReference Include="Avalonia.Controls.ColorPicker" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Dock.Avalonia" />
+    <PackageReference Include="Dock.Avalonia.Themes.Fluent" />
+    <PackageReference Include="Dock.Model.Mvvm" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\**" />
+    <EmbeddedResource Include="Assets\Themes\*.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="..\tndrft.Editor.Tiptap\dist\**\*"
+             Link="editor\%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <Target Name="EnsureWebBundles" BeforeTargets="PrepareForBuild"
+          Condition="!Exists('$(MSBuildProjectDirectory)/../tndrft.Editor.Tiptap/dist/index.html')">
+    <Error Text="The Tiptap editor web bundle is missing. Run npm install and npm run build in src/tndrft.Editor.Tiptap before building tndrft.Avalonia." />
+  </Target>
+
+  <Target Name="CreatePluginDirectory" AfterTargets="Publish">
+    <MakeDir Directories="$(PublishDir)plugins" />
+  </Target>
+
+</Project>

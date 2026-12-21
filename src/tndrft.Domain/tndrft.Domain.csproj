@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>tndrft.Domain</RootNamespace>
+    <AssemblyName>tndrft.Domain</AssemblyName>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\tndrft.Kernel\tndrft.Kernel.csproj" />
+  </ItemGroup>
+</Project>

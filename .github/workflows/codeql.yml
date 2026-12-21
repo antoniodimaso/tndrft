@@ -37,7 +37,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: src/MERD.Editor.Tiptap/package-lock.json
+          cache-dependency-path: src/tndrft.Editor.Tiptap/package-lock.json
 
       - uses: actions/setup-dotnet@v6
         if: matrix.language == 'csharp'
@@ -46,7 +46,7 @@ jobs:
 
       - name: Build frontend
         if: matrix.language == 'csharp'
-        working-directory: src/MERD.Editor.Tiptap
+        working-directory: src/tndrft.Editor.Tiptap
         run: |
           npm ci --no-audit --no-fund
           npm run build
@@ -54,7 +54,7 @@ jobs:
       - name: Build .NET
         if: matrix.language == 'csharp'
         run: |
-          dotnet restore MERD.sln
-          dotnet build MERD.sln -c Release --no-restore
+          dotnet restore tndrft.sln
+          dotnet build tndrft.sln -c Release --no-restore
 
       - uses: github/codeql-action/analyze@v4

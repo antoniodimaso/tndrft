@@ -20,7 +20,7 @@ where npm >nul 2>nul || (
 )
 
 dotnet --list-sdks | findstr /b "10." >nul || (
-  echo ERROR: MERD requires a .NET 10 SDK.
+  echo ERROR: Typendraft requires a .NET 10 SDK.
   exit /b 1
 )
 for /f %%V in ('node -p "parseInt(process.versions.node.split('.')[0], 10)"') do set "NODE_MAJOR=%%V"
@@ -29,12 +29,12 @@ if not defined NODE_MAJOR (
   exit /b 1
 )
 if %NODE_MAJOR% LSS 22 (
-  echo ERROR: MERD requires Node.js 22 or newer.
+  echo ERROR: Typendraft requires Node.js 22 or newer.
   exit /b 1
 )
 
 echo Building the local editor...
-pushd "src\MERD.Editor.Tiptap"
+pushd "src\tndrft.Editor.Tiptap"
 if exist package-lock.json (
   call npm ci --no-audit --no-fund
 ) else (
@@ -81,38 +81,38 @@ for %%R in (src tests) do (
 )
 if exist "%OUTPUT%" rmdir /s /q "%OUTPUT%"
 
-echo Restoring MERD...
-dotnet restore "MERD.sln"
+echo Restoring tndrft...
+dotnet restore "tndrft.sln"
 if errorlevel 1 (
-  echo ERROR: MERD could not be restored.
+  echo ERROR: Typendraft could not be restored.
   exit /b 1
 )
 
-echo Building MERD...
-dotnet build "MERD.sln" -c Release --no-restore
+echo Building tndrft...
+dotnet build "tndrft.sln" -c Release --no-restore
 if errorlevel 1 (
-  echo ERROR: MERD could not be built.
+  echo ERROR: Typendraft could not be built.
   exit /b 1
 )
 
 echo Running architecture checks...
-dotnet test "tests\MERD.ArchitectureChecks\MERD.ArchitectureChecks.csproj" -c Release --no-build
+dotnet test "tests\tndrft.ArchitectureChecks\tndrft.ArchitectureChecks.csproj" -c Release --no-build
 if errorlevel 1 (
-  echo ERROR: MERD architecture checks failed.
+  echo ERROR: Typendraft architecture checks failed.
   exit /b 1
 )
 
 echo Restoring runtime assets for %RUNTIME%...
-dotnet restore "src\MERD.Avalonia\MERD.Avalonia.csproj" -r "%RUNTIME%"
+dotnet restore "src\tndrft.Avalonia\tndrft.Avalonia.csproj" -r "%RUNTIME%"
 if errorlevel 1 (
   echo ERROR: Runtime assets for %RUNTIME% could not be restored.
   exit /b 1
 )
 
-echo Publishing MERD for %RUNTIME%...
-dotnet publish "src\MERD.Avalonia\MERD.Avalonia.csproj" -c Release -r "%RUNTIME%" --self-contained true --no-restore -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -o "%OUTPUT%"
+echo Publishing Typendraft for %RUNTIME%...
+dotnet publish "src\tndrft.Avalonia\tndrft.Avalonia.csproj" -c Release -r "%RUNTIME%" --self-contained true --no-restore -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -o "%OUTPUT%"
 if errorlevel 1 (
-  echo ERROR: MERD could not be published for %RUNTIME%.
+  echo ERROR: Typendraft could not be published for %RUNTIME%.
   exit /b 1
 )
 
@@ -125,13 +125,13 @@ if errorlevel 1 (
   exit /b 1
 )
 
-if /i "%RUNTIME:~0,3%"=="win" if not exist "%OUTPUT%\MERD.exe" (
-  echo ERROR: Publish completed without producing MERD.exe.
+if /i "%RUNTIME:~0,3%"=="win" if not exist "%OUTPUT%\tndrft.exe" (
+  echo ERROR: Publish completed without producing tndrft.exe.
   exit /b 1
 )
 
 echo.
-echo MERD published successfully to:
+echo Typendraft published successfully to:
 echo %CD%\%OUTPUT%
 exit /b 0
 

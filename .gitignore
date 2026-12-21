@@ -1,4 +1,4 @@
-# MERD uses an allowlist: files are ignored unless explicitly kept below.
+# tndrft uses an allowlist: files are ignored unless explicitly kept below.
 *
 
 # Repository metadata and build instructions.
@@ -8,7 +8,7 @@
 !LICENSE
 !Directory.Build.props
 !Directory.Packages.props
-!MERD.sln
+!tndrft.sln
 !AGENTS.md
 !publish.cmd
 !publish.sh
@@ -31,8 +31,8 @@
 !src/**/*.css
 !src/**/*.html
 !src/**/*.mjs
-!src/MERD.Plugins/**/web/src/*.js
-!src/MERD.Plugins/**/bundle/**/*.js
+!src/tndrft.Plugins/**/web/src/*.js
+!src/tndrft.Plugins/**/bundle/**/*.js
 !src/**/*.xml
 !src/**/*.manifest
 !src/**/*.png
@@ -92,11 +92,11 @@ project.nuget.cache
 # -----------------------------------------------------------------------------
 # Generated Node.js / npm / TypeScript / bundler artifacts
 # -----------------------------------------------------------------------------
-src/MERD.Editor.Tiptap/node_modules/
-src/MERD.Plugins/**/web/node_modules/
-src/MERD.Editor.Tiptap/dist/
-src/MERD.Editor.Tiptap/.test-dist/
-src/MERD.Editor.Tiptap/npm-shrinkwrap.json
+src/tndrft.Editor.Tiptap/node_modules/
+src/tndrft.Plugins/**/web/node_modules/
+src/tndrft.Editor.Tiptap/dist/
+src/tndrft.Editor.Tiptap/.test-dist/
+src/tndrft.Editor.Tiptap/npm-shrinkwrap.json
 **/.npm/
 **/.cache/
 **/.parcel-cache/
@@ -130,10 +130,10 @@ Desktop.ini
 $RECYCLE.BIN/
 
 # -----------------------------------------------------------------------------
-# Local MERD documents, diagnostics and temporary files
+# Local tndrft documents, diagnostics and temporary files
 # -----------------------------------------------------------------------------
-*.merd
-*.merd.autosave
+*.tndrft
+*.tndrft.autosave
 *.autosave
 *.log
 *.tmp

@@ -1,0 +1,42 @@
+.tiptap pre[data-tndrft-code-block] { margin: 0 0 7pt; }
+.tndrft-code-block {
+  margin: 0 0 7pt;
+  border: 1px solid var(--plugin-control-outline);
+  border-left: 2px solid var(--plugin-accent);
+  border-radius: 3px;
+  background: var(--plugin-background);
+  overflow: hidden;
+}
+.tndrft-code-block.is-selected {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.tndrft-code-block-body {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: stretch;
+}
+.tndrft-code-block-gutter {
+  min-width: 40px;
+  padding: 7pt 8pt 7pt 10pt;
+  background: var(--plugin-surface);
+  border-right: 1px solid var(--plugin-divider);
+  color: var(--plugin-muted-text);
+  font: 400 10pt/1.4 "Cascadia Mono", Consolas, monospace;
+  text-align: right;
+  user-select: none;
+}
+.tndrft-code-block-line-number { height: 1.4em; }
+.tndrft-code-block-editor {
+  margin: 0;
+  padding: 7pt 12pt;
+  overflow: auto hidden;
+  background: transparent;
+}
+.tndrft-code-block-content {
+  display: block;
+  min-height: 1.4em;
+  color: var(--plugin-text);
+  font: 400 10.5pt/1.4 "Cascadia Mono", Consolas, monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

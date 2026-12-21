@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>tndrft.Editor.Contracts</RootNamespace>
+  </PropertyGroup>
+</Project>

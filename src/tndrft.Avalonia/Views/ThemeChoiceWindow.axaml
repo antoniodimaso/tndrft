@@ -1,0 +1,46 @@
+<controls:FixedPanelHostWindow xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:tndrft.Avalonia.Controls"
+        xmlns:pluginUi="using:tndrft.Plugin.UI.Contracts"
+        x:Class="tndrft.Avalonia.Views.ThemeChoiceWindow"
+        Title="Choose theme" Width="540" Height="350" MinWidth="480" MinHeight="300"
+        PanelHostMargin="{DynamicResource UiDialogPanelMargin}"
+        Background="{DynamicResource WindowBackgroundBrush}" Foreground="{DynamicResource TextBrush}">
+  <controls:FixedPanelHostWindow.PanelContent>
+    <controls:ColorCustomizationPanel>
+      <Grid Margin="6" ColumnDefinitions="*,Auto" RowDefinitions="*,Auto,Auto">
+        <ListBox x:Name="ThemeList" SelectionChanged="OnThemeSelectionChanged">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:CompileBindings="False">
+              <Grid ColumnDefinitions="*,Auto" MinHeight="{DynamicResource UiListRowHeight}" Margin="3,0">
+                <TextBlock Text="{Binding Profile.Name}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="Built in" IsVisible="{Binding IsBuiltIn}"
+                           VerticalAlignment="Center" FontSize="11"
+                           Foreground="{DynamicResource MutedTextBrush}" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <StackPanel Grid.Column="1" Margin="7,0,0,0" Spacing="3" Width="104">
+          <Button Classes="dialog-action" Content="New Custom…" Click="OnNewClick" />
+          <Button x:Name="EditButton" Classes="dialog-action" Content="Edit…" Click="OnEditClick" />
+          <Button x:Name="DuplicateButton" Classes="dialog-action" Content="Duplicate" Click="OnDuplicateClick" />
+          <Button x:Name="DeleteButton" Classes="dialog-action" Content="Delete" Click="OnDeleteClick" />
+          <pluginUi:PanelDivider Margin="0,3" />
+          <Button Classes="dialog-action" Content="Import…" Click="OnImportClick" />
+          <Button x:Name="ExportButton" Classes="dialog-action" Content="Export…" Click="OnExportClick" />
+        </StackPanel>
+        <pluginUi:PanelDivider Grid.Row="1" Grid.ColumnSpan="2" Margin="0,6,0,0" />
+        <TextBlock x:Name="SelectionText" Grid.Row="2" Grid.ColumnSpan="2" Margin="3,4,0,0"
+                   Foreground="{DynamicResource MutedTextBrush}" />
+      </Grid>
+    </controls:ColorCustomizationPanel>
+  </controls:FixedPanelHostWindow.PanelContent>
+  <controls:FixedPanelHostWindow.FooterContent>
+    <Grid Margin="{DynamicResource UiDialogFooterMargin}" ColumnDefinitions="*,Auto,Auto">
+      <Button Grid.Column="1" Classes="dialog-action" Content="Cancel" MinWidth="74" Margin="0,0,6,0"
+              IsCancel="True" Click="OnCancelClick" />
+      <Button Grid.Column="2" Classes="dialog-action" Content="Apply" MinWidth="74" IsDefault="True" Click="OnApplyClick" />
+    </Grid>
+  </controls:FixedPanelHostWindow.FooterContent>
+</controls:FixedPanelHostWindow>

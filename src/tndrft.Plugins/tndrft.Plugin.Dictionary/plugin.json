@@ -1,0 +1,16 @@
+{
+  "manifestVersion": 2,
+  "sdkMajorVersion": 6,
+  "id": "antoniodim.tndrft.dictionary",
+  "name": "Dictionary",
+  "author": "antoniodim",
+  "version": "0.4.0",
+  "minimumHostVersion": "0.10.0",
+  "origin": "native",
+  "description": "Document dictionary and definition references.",
+  "entryPoint": { "assembly": "tndrft.Plugin.Dictionary.dll", "type": "tndrft.Plugin.Dictionary.DictionaryPlugin" },
+  "editorExtensions": [
+    { "id": "dictionary", "script": "editor/dictionary.js", "style": "editor/dictionary.css" }
+  ],
+  "capabilities": ["commands", "menus", "toolbar", "panels", "document-content", "editor", "lifecycle"]
+}

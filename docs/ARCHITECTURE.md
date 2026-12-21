@@ -1,20 +1,20 @@
 # Architecture
 
-MERD separates document rules from desktop and web technologies. The compiled project graph is acyclic and verified against an explicit allowlist.
+Typendraft separates document rules from desktop and web technologies. The compiled project graph is acyclic and verified against an explicit allowlist.
 
-- `MERD.Kernel` contains dependency-free shared value types.
-- `MERD.Domain` defines the document model, content types, assets, and validation rules.
-- `MERD.Application` coordinates sessions, document operations, recovery, and conversion contracts.
-- `MERD.Presentation` contains workspace state and commands without Avalonia controls.
-- `MERD.Infrastructure` implements `.merd` storage, recovery files, clocks, paths, and diagnostics.
-- `MERD.Plugin.SDK` defines the host-independent plug-in API (SDK 5.1, assembly contract 5.0).
-- `MERD.Extensibility.Contracts` exposes stable host contracts (`IPluginCatalog`, `IWorkspaceNavigator`,
+- `tndrft.Kernel` contains dependency-free shared value types.
+- `tndrft.Domain` defines the document model, content types, assets, and validation rules.
+- `tndrft.Application` coordinates sessions, document operations, recovery, and conversion contracts.
+- `tndrft.Presentation` contains workspace state and commands without Avalonia controls.
+- `tndrft.Infrastructure` implements `.tndrft` storage, recovery files, clocks, paths, and diagnostics.
+- `tndrft.Plugin.SDK` defines the host-independent plug-in API (SDK 6.0, assembly contract 6.0).
+- `tndrft.Extensibility.Contracts` exposes stable host contracts (`IPluginCatalog`, `IWorkspaceNavigator`,
   `IEditorHost`, `IEditorPluginChannel`, and `IFileDropRouter`) without depending on the plug-in loader.
-- `MERD.Extensibility` verifies, loads, and projects plug-in content through host-owned capabilities.
-- `MERD.Avalonia` composes the desktop host and owns platform interaction.
-- `MERD.Editor.Contracts` defines the versioned editor protocol.
-- `MERD.Editor.Tiptap` implements page editing and the packaged Lectern viewer.
-- `MERD.Plugins` contains the native plug-ins.
+- `tndrft.Extensibility` verifies, loads, and projects plug-in content through host-owned capabilities.
+- `tndrft.Avalonia` composes the desktop host and owns platform interaction.
+- `tndrft.Editor.Contracts` defines the versioned editor protocol.
+- `tndrft.Editor.Tiptap` implements page editing and the packaged Lectern viewer.
+- `tndrft.Plugins` contains the native plug-ins.
 
 Application and Import/Export do not depend on the plug-in SDK. Infrastructure and Presentation
 depend only on the host-contract assembly, never on the Extensibility implementation. Collection
@@ -57,7 +57,7 @@ resize changes pagination, never the selected command footprint.
 
 ## Persistence
 
-Format v11 stores persistence DTOs, a hash-and-length manifest, and content-addressed immutable assets in a self-contained ZIP package. MERD 0.10 reads that format and upgrades it automatically on the first save. Format v12 is a single-file append-only container: metadata, one compressed chunk per page, and content-addressed asset records are referenced by a checksummed commit footer. Unchanged page and asset hashes are reused, so a normal edit does not rewrite the whole live document.
+The Typendraft document format (version 13) is a single-file append-only container. Metadata, one compressed chunk per page, and content-addressed asset records are referenced by a checksummed commit footer. Unchanged page and asset hashes are reused, so a normal edit does not rewrite the whole live document.
 
 SQLite remains the authoritative durable working copy. Package publication is
 background work over an immutable revision; a complete working-copy commit is
@@ -83,13 +83,12 @@ change or the WebView is recreated.
 
 ## Product identity and plug-ins
 
-`ProductIdentity` is the immutable product-name, URL, icon, and asset contract. It is configured once at
-the desktop composition root; domain, application, persistence, and plug-ins consume semantic values and
-never derive behavior from the `MERD` assembly or display name. `MERD.*` assembly and namespace names,
-persisted plug-in IDs, protocol identifiers, and file extensions remain external compatibility boundaries.
+`ProductIdentity` supplies the Typendraft display labels and the `tndrft` storage namespace from the desktop
+composition root. `tndrft` and `tndrft.*` are the technical assembly and namespace identities. Assembly
+identities, persisted plug-in IDs, protocol identifiers, and file extensions are compatibility boundaries.
 
-Plug-ins register declared capabilities through SDK 5.1. The host validates the manifest and SDK major
-version before loading; SDK 4 and earlier packages are rejected with a typed incompatibility diagnostic and no
+Plug-ins register declared capabilities through SDK 6.0. The host validates the manifest and SDK major
+version before loading; SDK 5 and earlier packages are rejected with a typed incompatibility diagnostic and no
 compatibility shim. Each package owns its implementation, UI, protocol, state, and assets and can be
 packaged independently of the host.
 
@@ -119,7 +118,7 @@ plug-ins. The loader derives their exact dependency closure and never selects as
 product name or a namespace prefix. Native panel controls can bind host semantic resources before attachment;
 the public UI contract resolves those values from the application resource owner and keeps the binding dynamic.
 
-SDK 5.1 uses the same immutable
+SDK 6.0 uses the same immutable
 `PluginValidationResult` contract for document state, block, inline, and host-adapted content;
 validators receive typed SDK values and must be pure, deterministic, bounded, and UI-independent.
 External packages are disabled until their fingerprint is trusted; packages are copied, verified,
@@ -166,8 +165,8 @@ xUnit tests cover dependency boundaries, persistence, recovery, malformed and fu
 
 Repository cleanup is enforced as part of the architecture suite: production builds treat warnings as errors, project references must resolve, removed compatibility infrastructure must stay absent, and plug-in-owned icons must remain inside their plug-in packages. Native plug-in packaging is verified from the same scripts used by local development and CI.
 
-MERD 0.10 accepts canonical v11 ZIP packages for reading and v12 containers
-for reading and writing. v10 packages are rejected explicitly and require the
-external migration tool used by the previous release. The public plugin API
-does not expose either container. SDK 5.1 is the current contract; its unchanged 5.0 assembly identity and
-non-positional layout property preserve binary compatibility with SDK 5.0 plug-ins.
+Typendraft reads and writes version 13 documents with the `.tndrft` extension. Older packages require
+the release that created them. The public plug-in API keeps the container format private. Plug-in
+manifest version 2 uses `minimumHostVersion` and requires SDK major 6. Plug-ins built for earlier
+assembly identities must be rebuilt against the current SDK. The desktop and its bundled editor use
+protocol version 7 with the current bridge globals and plug-in registration contract.

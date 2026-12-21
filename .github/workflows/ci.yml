@@ -23,31 +23,31 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: src/MERD.Editor.Tiptap/package-lock.json
+          cache-dependency-path: src/tndrft.Editor.Tiptap/package-lock.json
 
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
 
       - name: Install frontend dependencies
-        working-directory: src/MERD.Editor.Tiptap
+        working-directory: src/tndrft.Editor.Tiptap
         run: npm ci --no-audit --no-fund
 
       - name: Verify frontend
-        working-directory: src/MERD.Editor.Tiptap
+        working-directory: src/tndrft.Editor.Tiptap
         run: |
           npm run typecheck
           npm run test:coverage
           npm run build
 
       - name: Restore .NET dependencies
-        run: dotnet restore MERD.sln
+        run: dotnet restore tndrft.sln
 
       - name: Build
-        run: dotnet build MERD.sln -c Release --no-restore
+        run: dotnet build tndrft.sln -c Release --no-restore
 
       - name: Run tests and collect coverage
-        run: dotnet test tests/MERD.ArchitectureChecks/MERD.ArchitectureChecks.csproj -c Release --no-build --settings tests/coverage.runsettings --collect:"XPlat Code Coverage" --logger "trx;LogFileName=architecture.trx" --results-directory TestResults
+        run: dotnet test tests/tndrft.ArchitectureChecks/tndrft.ArchitectureChecks.csproj -c Release --no-build --settings tests/coverage.runsettings --collect:"XPlat Code Coverage" --logger "trx;LogFileName=architecture.trx" --results-directory TestResults
 
       - name: Enforce coverage thresholds
         shell: pwsh
@@ -55,15 +55,15 @@ jobs:
 
       - name: Build Windows WebView smoke test
         if: runner.os == 'Windows'
-        run: dotnet build tests/MERD.WebViewSmoke/MERD.WebViewSmoke.csproj -c Release
+        run: dotnet build tests/tndrft.WebViewSmoke/tndrft.WebViewSmoke.csproj -c Release
 
       - name: Run Windows WebView smoke test
         if: runner.os == 'Windows'
-        run: dotnet run --project tests/MERD.WebViewSmoke/MERD.WebViewSmoke.csproj -c Release --no-build
+        run: dotnet run --project tests/tndrft.WebViewSmoke/tndrft.WebViewSmoke.csproj -c Release --no-build
 
       - name: Verify performance baseline
         if: runner.os == 'Linux'
-        run: dotnet run --project tests/MERD.PerformanceChecks/MERD.PerformanceChecks.csproj -c Release --no-build -- --verify tests/MERD.PerformanceChecks/baseline.json
+        run: dotnet run --project tests/tndrft.PerformanceChecks/tndrft.PerformanceChecks.csproj -c Release --no-build -- --verify tests/tndrft.PerformanceChecks/baseline.json
 
       - name: Upload test results
         if: always()
@@ -75,4 +75,4 @@ jobs:
           retention-days: 7
 
       - name: Verify plug-in packaging
-        run: node scripts/package-native-plugins.mjs Release src/MERD.Avalonia/bin/Release/net10.0
+        run: node scripts/package-native-plugins.mjs Release src/tndrft.Avalonia/bin/Release/net10.0

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>tndrft.PerformanceChecks</RootNamespace>
+    <AssemblyName>tndrft.PerformanceChecks</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <ProjectReference Include="..\..\src\tndrft.Application\tndrft.Application.csproj" />
+    <ProjectReference Include="..\..\src\tndrft.Infrastructure\tndrft.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\tndrft.ImportExport\tndrft.ImportExport.csproj" />
+    <ProjectReference Include="..\..\src\tndrft.ImportExport.Contracts\tndrft.ImportExport.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\tndrft.Editor.Contracts\tndrft.Editor.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\tndrft.Avalonia\tndrft.Avalonia.csproj" />
+    <ProjectReference Include="..\..\src\tndrft.Extensibility\tndrft.Extensibility.csproj" />
+    <ProjectReference Include="..\..\src\tndrft.Plugin.SDK\tndrft.Plugin.SDK.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="baseline.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

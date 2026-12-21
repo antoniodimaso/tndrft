@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>tndrft.Extensibility</RootNamespace>
+    <AssemblyName>tndrft.Extensibility</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\tndrft.Domain\tndrft.Domain.csproj" />
+    <ProjectReference Include="..\tndrft.Application\tndrft.Application.csproj" />
+    <ProjectReference Include="..\tndrft.Extensibility.Contracts\tndrft.Extensibility.Contracts.csproj" />
+    <ProjectReference Include="..\tndrft.Plugin.SDK\tndrft.Plugin.SDK.csproj" />
+    <ProjectReference Include="..\tndrft.Plugin.UI.Contracts\tndrft.Plugin.UI.Contracts.csproj" />
+  </ItemGroup>
+</Project>

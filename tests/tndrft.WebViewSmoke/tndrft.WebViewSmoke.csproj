@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>tndrft.WebViewSmoke</RootNamespace>
+    <ApplicationManifest Condition="$([MSBuild]::IsOSPlatform('Windows'))">..\..\src\tndrft.Avalonia\app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="Avalonia.Controls.WebView" />
+    <PackageReference Include="Dock.Avalonia.Themes.Fluent" />
+    <ProjectReference Include="..\..\src\tndrft.Avalonia\tndrft.Avalonia.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="..\..\src\tndrft.Editor.Tiptap\dist\**\*"
+             Link="editor\%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="EnsureEditorBundle" BeforeTargets="PrepareForBuild"
+          Condition="!Exists('$(MSBuildProjectDirectory)/../../src/tndrft.Editor.Tiptap/dist/index.html')">
+    <Error Text="The editor web bundle is missing. Run npm run build in src/tndrft.Editor.Tiptap first." />
+  </Target>
+</Project>

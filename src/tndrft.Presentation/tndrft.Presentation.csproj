@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>tndrft.Presentation</RootNamespace>
+    <AssemblyName>tndrft.Presentation</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\tndrft.Domain\tndrft.Domain.csproj" />
+    <ProjectReference Include="..\tndrft.Application\tndrft.Application.csproj" />
+    <ProjectReference Include="..\tndrft.Editor.Contracts\tndrft.Editor.Contracts.csproj" />
+    <ProjectReference Include="..\tndrft.Extensibility.Contracts\tndrft.Extensibility.Contracts.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+  </ItemGroup>
+</Project>

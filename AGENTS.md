@@ -13,10 +13,10 @@ These rules apply to the entire repository. Treat them as acceptance criteria, n
 ## Subsystem instructions
 
 - Before modifying a specialized subsystem, read its nearest nested `AGENTS.md` completely even when the task starts from the repository root.
-- Desktop host and workspace work is governed additionally by `src/MERD.Avalonia/AGENTS.md`.
-- Native plug-in work is governed additionally by `src/MERD.Plugins/AGENTS.md`.
-- Tiptap editor work is governed additionally by `src/MERD.Editor.Tiptap/AGENTS.md`.
-- Persistence and recovery work is governed additionally by `src/MERD.Infrastructure/AGENTS.md`.
+- Desktop host and workspace work is governed additionally by `src/tndrft.Avalonia/AGENTS.md`.
+- Native plug-in work is governed additionally by `src/tndrft.Plugins/AGENTS.md`.
+- Tiptap editor work is governed additionally by `src/tndrft.Editor.Tiptap/AGENTS.md`.
+- Persistence and recovery work is governed additionally by `src/tndrft.Infrastructure/AGENTS.md`.
 
 ## Task continuity and scope
 
@@ -28,8 +28,8 @@ These rules apply to the entire repository. Treat them as acceptance criteria, n
 
 ## Product identity must be replaceable
 
-- Treat `MERD` as a replaceable product identity, never as a domain concept or an implementation dependency.
-- Give new internal types, members, services, view models, controls, events, and identifiers names that describe their domain role. Prefer names such as `PanelRegistry` or `WorkspaceNavigator`; do not add names such as `MerdPanelRegistry`.
+- Treat `tndrft` as a replaceable product identity, never as a domain concept or an implementation dependency.
+- Give new internal types, members, services, view models, controls, events, and identifiers names that describe their domain role. Prefer names such as `PanelRegistry` or `WorkspaceNavigator`; do not add names such as `tndrftPanelRegistry`.
 - Never derive behavior from the product name, executable name, assembly name, display title, or branded path. A display-name change must not alter the internal object graph or application logic.
 - Centralize user-facing names, icons, URLs, file labels, and other brand assets behind one identity/resource boundary configured at the composition root. Consume semantic resources or an injected immutable identity contract instead of scattering literals.
 - Keep unavoidable branded assembly/package names and stable persisted, protocol, or plug-in identifiers at their external compatibility boundary. Internal code must access them through semantic constants or value objects, not repeated string literals.
@@ -110,9 +110,9 @@ These rules apply to the entire repository. Treat them as acceptance criteria, n
 ## Verification and handoff
 
 - During iteration, run the narrowest relevant checks. Before handoff, run the broader checks required by the affected boundaries and inspect the final diff for accidental changes, dead code, incomplete renames, and missing tests.
-- For .NET changes, build `MERD.sln` in `Release` and run the relevant tests in `tests/MERD.ArchitectureChecks` without warnings or failures.
-- For `src/MERD.Editor.Tiptap` changes, run type-checking, frontend tests, and the production bundle build. Use the coverage command when test coverage is affected.
-- For desktop layout, docking, WebView, or end-to-end interaction changes, also run `MERD.WebViewSmoke` in an environment that permits real UI interaction. A skipped or environment-blocked gesture is not a passing verification.
+- For .NET changes, build `tndrft.sln` in `Release` and run the relevant tests in `tests/tndrft.ArchitectureChecks` without warnings or failures.
+- For `src/tndrft.Editor.Tiptap` changes, run type-checking, frontend tests, and the production bundle build. Use the coverage command when test coverage is affected.
+- For desktop layout, docking, WebView, or end-to-end interaction changes, also run `tndrft.WebViewSmoke` in an environment that permits real UI interaction. A skipped or environment-blocked gesture is not a passing verification.
 - Update architecture or contract documentation whenever behavior, boundaries, formats, public APIs, or operational requirements change.
 - In the final handoff, lead with the outcome and list material files changed, checks run, and any genuine unresolved risk. Never conceal a skipped check or describe it as passing.
 

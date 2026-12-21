@@ -1,1 +1,0 @@
-global using MERD.Kernel;

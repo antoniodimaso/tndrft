@@ -1,0 +1,13 @@
+{
+  "manifestVersion": 2,
+  "sdkMajorVersion": 6,
+  "id": "antoniodim.tndrft.docx",
+  "name": "DOCX Importer",
+  "author": "antoniodim",
+  "version": "1.0.0",
+  "minimumHostVersion": "0.10.0",
+  "origin": "native",
+  "description": "Imports Word OpenXML documents through the public tndrft exchange contract.",
+  "entryPoint": { "assembly": "tndrft.Plugin.Docx.dll", "type": "tndrft.Plugin.Docx.DocxPlugin" },
+  "capabilities": ["importers"]
+}

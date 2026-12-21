@@ -1,0 +1,16 @@
+{
+  "manifestVersion": 2,
+  "sdkMajorVersion": 6,
+  "id": "antoniodim.tndrft.media",
+  "name": "Canvas",
+  "author": "antoniodim",
+  "version": "0.3.0",
+  "minimumHostVersion": "0.10.0",
+  "origin": "native",
+  "description": "Canvas drawing and image insertion tools.",
+  "entryPoint": { "assembly": "tndrft.Plugin.Media.dll", "type": "tndrft.Plugin.Media.CanvasPlugin" },
+  "editorExtensions": [
+    { "id": "media", "script": "editor/media.js", "style": "editor/media.css" }
+  ],
+  "capabilities": ["commands", "menus", "toolbar", "document-content", "editor", "file-drop"]
+}

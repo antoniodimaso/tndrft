@@ -5,8 +5,11 @@
       <DataCollector friendlyName="XPlat Code Coverage">
         <Configuration>
           <Format>cobertura</Format>
+          <Include>[tndrft*]*</Include>
+          <!-- Release binaries use virtual source paths through PathMap. -->
+          <ExcludeAssembliesWithoutSources>None</ExcludeAssembliesWithoutSources>
           <ExcludeByAttribute>GeneratedCodeAttribute</ExcludeByAttribute>
-          <ExcludeByFile>**/obj/**,**/*.axaml,**/*.axaml.cs,**/MERD.Avalonia/Program.cs,**/MERD.Avalonia/Views/**,**/MERD.Avalonia/Docking/**,**/MERD.Avalonia/Composition/**,**/MERD.Avalonia/Services/AvaloniaApplicationDispatcher.cs,**/MERD.Avalonia/Services/AvaloniaDialogService.cs,**/MERD.Avalonia/Services/DesktopDocumentRecoveryCoordinator.cs,**/MERD.Avalonia/Services/DesktopExportCoordinator.cs,**/MERD.Avalonia/Services/DesktopWindowContext.cs,**/MERD.Avalonia/Services/UiThemeService.cs,**/MERD.Avalonia/Editor/NativeWebEditorGateway.cs,**/MERD.Avalonia/Editor/EditorWebViewLifecycle.cs,**/MERD.Avalonia/Editor/EditorCommandCoordinator.cs,**/MERD.Avalonia/Editor/EditorMessageTransport.cs,**/MERD.Avalonia/Editor/EditorRecoveryCoordinator.cs,**/MERD.Avalonia/Editor/EditorTransferCoordinator.cs</ExcludeByFile>
+          <ExcludeByFile>**/obj/**,**/*.axaml,**/*.axaml.cs,**/tndrft.Avalonia/Program.cs,**/tndrft.Avalonia/Views/**,**/tndrft.Avalonia/Docking/**,**/tndrft.Avalonia/Composition/**,**/tndrft.Avalonia/Services/AvaloniaApplicationDispatcher.cs,**/tndrft.Avalonia/Services/AvaloniaDialogService.cs,**/tndrft.Avalonia/Services/DesktopDocumentRecoveryCoordinator.cs,**/tndrft.Avalonia/Services/DesktopExportCoordinator.cs,**/tndrft.Avalonia/Services/DesktopWindowContext.cs,**/tndrft.Avalonia/Services/UiThemeService.cs,**/tndrft.Avalonia/Editor/NativeWebEditorGateway.cs,**/tndrft.Avalonia/Editor/EditorWebViewLifecycle.cs,**/tndrft.Avalonia/Editor/EditorCommandCoordinator.cs,**/tndrft.Avalonia/Editor/EditorMessageTransport.cs,**/tndrft.Avalonia/Editor/EditorRecoveryCoordinator.cs,**/tndrft.Avalonia/Editor/EditorTransferCoordinator.cs</ExcludeByFile>
         </Configuration>
       </DataCollector>
     </DataCollectors>
