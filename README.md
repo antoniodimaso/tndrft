@@ -18,7 +18,7 @@ Native plug-ins provide navigation, a document dictionary, math, drawing and med
 ## Requirements
 
 - .NET 10 SDK.
-- Node.js 22 or newer.
+- Node.js 22 or newer with npm on PATH.
 
 ## Publish
 
@@ -27,6 +27,8 @@ publish.cmd win-x64
 ```
 
 Output is written to `artifacts/publish/<runtime>`.
+On Windows, double-clicking `publish.cmd` uses `win-x64` and keeps the window open so you can read the result.
+Pass the runtime explicitly when running from a terminal or automation to return immediately with the publish exit code.
 
 ## Security
 
