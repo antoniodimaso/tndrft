@@ -336,6 +336,77 @@ public sealed class WorkspaceLayoutTests
     }
 
     [Fact]
+    public void PanelMoveRecordsOnlyAnAllowedDestination()
+    {
+        var manager = new WorkspaceDockManager();
+        manager.RegisterPanel(Registration("moving", "Moving", WorkspaceDockPlacement.Left,
+            WorkspacePanelCapabilities.IsRequired | WorkspacePanelCapabilities.CanMove,
+            [WorkspaceDockPlacement.Left, WorkspaceDockPlacement.Right, WorkspaceDockPlacement.Center]));
+        manager.RegisterPanel(Registration("fixed", "Fixed", WorkspaceDockPlacement.Center,
+            WorkspacePanelCapabilities.IsRequired | WorkspacePanelCapabilities.CanJoinTabGroup));
+        var original = manager.Initialize();
+
+        Assert.False(manager.TryRecordPanelMove("moving", WorkspaceDockPlacement.Top));
+        Assert.False(manager.TryRecordPanelMove("moving", WorkspaceDockPlacement.Center));
+        Assert.False(manager.TryRecordPanelMove("fixed", WorkspaceDockPlacement.Left));
+        Assert.Same(original, manager.Layout);
+
+        Assert.True(manager.TryRecordPanelMove("moving", WorkspaceDockPlacement.Right));
+        var current = Assert.IsType<WorkspaceLayoutState>(manager.Layout);
+        Assert.Equal(WorkspaceDockPlacement.Right,
+            current.Panels.Single(panel => panel.PanelId == "moving").LastDockedPlacement);
+        Assert.Equal(WorkspaceDockPlacement.Left,
+            original.Panels.Single(panel => panel.PanelId == "moving").LastDockedPlacement);
+        Assert.Equal(original.Panels.Single(panel => panel.PanelId == "fixed"),
+            current.Panels.Single(panel => panel.PanelId == "fixed"));
+    }
+
+    [Theory]
+    [InlineData(WorkspaceDockPlacement.Left, WorkspaceDockOrientation.Horizontal, 0, 0.22)]
+    [InlineData(WorkspaceDockPlacement.Right, WorkspaceDockOrientation.Horizontal, 1, 0.22)]
+    [InlineData(WorkspaceDockPlacement.Top, WorkspaceDockOrientation.Vertical, 0, 0.3)]
+    [InlineData(WorkspaceDockPlacement.Bottom, WorkspaceDockOrientation.Vertical, 1, 0.3)]
+    public void EdgeBandMovePlansTheWholeEdgeWithoutCommittingTheLayout(
+        WorkspaceDockPlacement destination, WorkspaceDockOrientation orientation, int bandIndex, double proportion)
+    {
+        var manager = new WorkspaceDockManager();
+        manager.RegisterPanel(Registration("band", "Band", WorkspaceDockPlacement.Top,
+            WorkspacePanelCapabilities.IsRequired | WorkspacePanelCapabilities.CanMove
+                | WorkspacePanelCapabilities.IsWorkspaceEdgeBand, defaultProportion: 0.3));
+        manager.RegisterPanel(Registration("content", "Content", WorkspaceDockPlacement.Center,
+            WorkspacePanelCapabilities.IsRequired));
+        var original = manager.Initialize();
+
+        var plan = Assert.IsType<WorkspaceLayoutState>(manager.PlanEdgeBandMove(original, "band", destination, 1000));
+
+        Assert.Same(original, manager.Layout);
+        Assert.Equal(original.ActivePanelId, plan.ActivePanelId);
+        var moved = plan.Panels.Single(panel => panel.PanelId == "band");
+        Assert.Equal(destination, moved.LastDockedPlacement);
+        Assert.Equal(proportion, moved.Proportion);
+        Assert.Equal(proportion, moved.ExpandedProportion);
+        var split = Assert.IsType<WorkspaceSplitNode>(plan.Root);
+        Assert.Equal(orientation, split.Orientation);
+        Assert.Equal("band", Assert.Single(Assert.IsType<WorkspacePanelGroupNode>(split.Children[bandIndex]).PanelIds));
+        Assert.Equal("content", Assert.Single(Assert.IsType<WorkspacePanelGroupNode>(split.Children[1 - bandIndex]).PanelIds));
+    }
+
+    [Fact]
+    public void EdgeBandMoveRejectsDestinationsOutsideTheCurrentHostingPolicy()
+    {
+        var manager = new WorkspaceDockManager();
+        manager.RegisterPanel(Registration("band", "Band", WorkspaceDockPlacement.Top,
+            WorkspacePanelCapabilities.IsRequired | WorkspacePanelCapabilities.CanMove
+                | WorkspacePanelCapabilities.IsWorkspaceEdgeBand,
+            [WorkspaceDockPlacement.Top, WorkspaceDockPlacement.Bottom]));
+        var original = manager.Initialize();
+
+        Assert.Null(manager.PlanEdgeBandMove(original, "band", WorkspaceDockPlacement.Right, 1000));
+        Assert.Null(manager.PlanEdgeBandMove(original, "band", WorkspaceDockPlacement.Center, 1000));
+        Assert.Same(original, manager.Layout);
+    }
+
+    [Fact]
     public void ManagerRestoresSideEdgeBandPlacementAndSize()
     {
         var manager = new WorkspaceDockManager();
@@ -378,7 +449,9 @@ public sealed class WorkspaceLayoutTests
         string id,
         string title,
         WorkspaceDockPlacement placement,
-        WorkspacePanelCapabilities capabilities = WorkspacePanelCapabilities.None)
+        WorkspacePanelCapabilities capabilities = WorkspacePanelCapabilities.None,
+        IEnumerable<WorkspaceDockPlacement>? allowedPlacements = null,
+        double defaultProportion = 1)
         => new(
             new PanelInstance(
                 new PanelDefinition(id, title),
@@ -387,7 +460,7 @@ public sealed class WorkspaceLayoutTests
             new PanelHostingPolicy(
                 PanelHostingMode.Workspace,
                 placement,
-                capabilities.HasFlag(WorkspacePanelCapabilities.IsWorkspaceEdgeBand)
+                allowedPlacements ?? (capabilities.HasFlag(WorkspacePanelCapabilities.IsWorkspaceEdgeBand)
                     ? [
                         WorkspaceDockPlacement.Left,
                         WorkspaceDockPlacement.Right,
@@ -400,6 +473,7 @@ public sealed class WorkspaceLayoutTests
                         WorkspaceDockPlacement.Top,
                         WorkspaceDockPlacement.Bottom,
                         WorkspaceDockPlacement.Center
-                    ],
-                capabilities));
+                    ]),
+                capabilities,
+                defaultProportion));
 }

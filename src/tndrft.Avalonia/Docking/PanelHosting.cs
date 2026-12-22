@@ -92,6 +92,15 @@ public sealed record PanelHostingPolicy
     public WorkspacePanelCapabilities EffectiveCapabilities(WorkspacePanelCapabilities hostCapabilities)
         => Capabilities & hostCapabilities;
 
+    internal bool AllowsMoveTo(WorkspaceDockPlacement placement)
+        => Mode == PanelHostingMode.Workspace
+            && Capabilities.HasFlag(WorkspacePanelCapabilities.CanMove)
+            && AllowedPlacements.Contains(placement)
+            && (placement is WorkspaceDockPlacement.Left or WorkspaceDockPlacement.Right
+                    or WorkspaceDockPlacement.Top or WorkspaceDockPlacement.Bottom
+                || placement == WorkspaceDockPlacement.Center
+                    && Capabilities.HasFlag(WorkspacePanelCapabilities.CanJoinTabGroup));
+
     public static PanelHostingPolicy Fixed()
         => new(
             PanelHostingMode.FixedTabSlot,

@@ -42,7 +42,6 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
     private const double PanelDividerThickness = 1;
     private const double HorizontalCollapsedPanelHeight = PanelHeaderHeight + PanelDividerThickness;
     private const double CollapsedPanelProportion = 0.01;
-    private const double SideEdgeBandInitialWidth = 220;
     private static readonly TimeSpan DockPointerTrackingInterval = TimeSpan.FromMilliseconds(16);
     private readonly Dictionary<string, WorkspacePanelRegistration> _panels = new(StringComparer.Ordinal);
     private readonly WorkspaceDockFactory _factory = new();
@@ -64,6 +63,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
     private WorkspaceDockPlacement? _pendingEdgeBandPlacement;
     private bool _dockNormalizationScheduled;
     private WorkspaceLayoutState? _dragSnapshot;
+    private bool _panelDropRejected;
     private string? _dragPanelId;
     private bool _disposed;
     private CancellationTokenSource? _layoutSaveDebounce;
@@ -853,8 +853,6 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         if (e.Dockable is { Id: { } panelId }
             && _panels.TryGetValue(panelId, out var panel))
         {
-            EndReparenting(panel);
-            NotifyPanelShown(panel);
             var placement = e.Operation switch
             {
                 DockOperation.Left => WorkspaceDockPlacement.Left,
@@ -866,9 +864,24 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
             };
             if (placement is { } dockedPlacement)
             {
-                _layoutManager.SetPanelDockedPlacement(panelId, dockedPlacement);
-                ApplyPanelPlacement(panel, dockedPlacement);
+                if (!_restoring && string.Equals(panelId, _dragPanelId, StringComparison.Ordinal))
+                {
+                    // Dock's native result for an edge band is provisional until the workspace edge is resolved.
+                    if (panel.Policy.Capabilities.HasFlag(WorkspacePanelCapabilities.IsWorkspaceEdgeBand)
+                        || !_layoutManager.TryRecordPanelMove(panelId, dockedPlacement))
+                    {
+                        _panelDropRejected = true;
+                        return;
+                    }
+                }
+                else
+                {
+                    _layoutManager.SetPanelDockedPlacement(panelId, dockedPlacement);
+                }
             }
+            EndReparenting(panel);
+            NotifyPanelShown(panel);
+            if (placement is { } acceptedPlacement) ApplyPanelPlacement(panel, acceptedPlacement);
             CaptureRestoreSlot(panel);
         }
         ScheduleDockModelNormalization();
@@ -1086,8 +1099,8 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
             ApplyPanelPlacement(panel, placement);
             EndReparenting(panel);
             NotifyPanelShown(panel);
+            if (snapshot is not null) ClearDragSnapshot();
             NotifyLayoutChanged();
-            ClearDragSnapshot();
         }
         catch (Exception exception) when (PluginBoundaryExceptionPolicy.IsIsolatedFailure(exception))
         {
@@ -1226,7 +1239,8 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
             return;
         }
 
-        _dragSnapshot = CaptureLayout();
+        _layoutManager.SetLayout(CaptureLayout());
+        _dragSnapshot = _layoutManager.Layout;
         _dragPanelId = panelId;
         BeginReparenting(panel);
         SetEdgeBandSource(panel.Descriptor.Capabilities.HasFlag(
@@ -1255,14 +1269,18 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
                 SetEdgeBandSource(false);
                 return;
             }
-            if (panel.Descriptor.Capabilities.HasFlag(
-                    WorkspacePanelCapabilities.IsWorkspaceEdgeBand)
-                && _pendingEdgeBandPlacement is { } edgePlacement)
+            if (panel.Policy.Capabilities.HasFlag(WorkspacePanelCapabilities.IsWorkspaceEdgeBand)
+                && _pendingEdgeBandPlacement is { } edgePlacement
+                && _dragSnapshot is { } beforeMove)
             {
-                MoveWorkspaceEdgeBand(panel, edgePlacement);
+                var plan = _layoutManager.PlanEdgeBandMove(beforeMove, panelId, edgePlacement, DockSurface.Bounds.Width);
+                ApplyPanelMoveLayout(plan ?? beforeMove, beforeMove);
             }
-            if (!IsPanelVisible(panelId)
-                && _root?.HiddenDockables?.Contains(panel.Dockable) != true)
+            else if (_panelDropRejected && _dragSnapshot is { } rejectedMove)
+            {
+                ApplyPanelMoveLayout(rejectedMove, rejectedMove);
+            }
+            if (!IsPanelVisible(panelId) && _root?.HiddenDockables?.Contains(panel.Dockable) != true)
             {
                 RollbackActiveDrag();
                 return;
@@ -1328,41 +1346,11 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         _dragSnapshot = null;
         _dragPanelId = null;
         _pendingEdgeBandPlacement = null;
+        _panelDropRejected = false;
     }
 
-    private void MoveWorkspaceEdgeBand(
-        WorkspacePanelRegistration panel,
-        WorkspaceDockPlacement placement)
+    private void ApplyPanelMoveLayout(WorkspaceLayoutState desired, WorkspaceLayoutState previousLayout)
     {
-        if (placement is not (WorkspaceDockPlacement.Left
-            or WorkspaceDockPlacement.Right
-            or WorkspaceDockPlacement.Top
-            or WorkspaceDockPlacement.Bottom)) return;
-
-        var previousLayout = _dragSnapshot ?? CaptureLayout();
-        var sideProportion = Math.Clamp(
-            SideEdgeBandInitialWidth / Math.Max(DockSurface.Bounds.Width, SideEdgeBandInitialWidth),
-            0.1,
-            0.5);
-        var desired = previousLayout with
-        {
-            Panels = previousLayout.Panels
-                .Select(candidate => candidate.PanelId == panel.Descriptor.PanelId
-                    ? candidate with
-                    {
-                        LastDockedPlacement = placement,
-                        Proportion = placement is WorkspaceDockPlacement.Left or WorkspaceDockPlacement.Right
-                            ? sideProportion
-                            : candidate.Proportion,
-                        ExpandedProportion = placement is WorkspaceDockPlacement.Left or WorkspaceDockPlacement.Right
-                            ? sideProportion
-                            : candidate.ExpandedProportion
-                    }
-                    : candidate)
-                .ToImmutableArray()
-        };
-        desired = desired.Normalize(_panels.Keys.ToHashSet(StringComparer.Ordinal));
-
         _dockMutationInProgress = true;
         _restoring = true;
         try
@@ -1374,15 +1362,18 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
         }
         catch (Exception exception) when (PluginBoundaryExceptionPolicy.IsIsolatedFailure(exception))
         {
-            try
+            if (!ReferenceEquals(desired, previousLayout))
             {
-                ReplaceWorkspaceGraph(previousLayout);
+                try
+                {
+                    ReplaceWorkspaceGraph(previousLayout);
+                }
+                catch (Exception rollbackException) when (PluginBoundaryExceptionPolicy.IsIsolatedFailure(rollbackException))
+                {
+                    exception = new AggregateException(exception, rollbackException);
+                }
             }
-            catch (Exception rollbackException) when (PluginBoundaryExceptionPolicy.IsIsolatedFailure(rollbackException))
-            {
-                exception = new AggregateException(exception, rollbackException);
-            }
-            _errors?.Report(exception, "move workspace edge band");
+            _errors?.Report(exception, "apply workspace panel move");
         }
         finally
         {
@@ -1403,7 +1394,7 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
 
     private void NotifyLayoutChanged()
     {
-        if (_restoring) return;
+        if (_restoring || _dragSnapshot is not null) return;
         PersistLayout();
         Dispatcher.UIThread.Post(RefreshPanelActionFlyouts, DispatcherPriority.Loaded);
         LayoutChanged?.Invoke(this, EventArgs.Empty);
@@ -1773,6 +1764,11 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
     {
         if (!_initialized || _root is null || _layoutManager.Layout is null) return;
         _layoutSaveDebounce?.Cancel();
+        if (_dragSnapshot is { } beforeMove)
+        {
+            await _layoutStore.SaveAsync(beforeMove, cancellationToken).ConfigureAwait(false);
+            return;
+        }
         _layoutManager.SetLayout(CaptureLayout());
         await _layoutStore.SaveAsync(_layoutManager.Layout, cancellationToken).ConfigureAwait(false);
     }
@@ -2168,23 +2164,24 @@ public sealed partial class DockWorkspaceHost : UserControl, IDisposable
     private static DockOperationMask GetAllowedDockOperations(
         IReadOnlyCollection<WorkspacePanelRegistration> panels)
     {
-        if (panels.Any(panel => panel.Descriptor.Capabilities.HasFlag(
-                WorkspacePanelCapabilities.IsWorkspaceEdgeBand)))
+        var operations = DockOperationMask.None;
+        foreach (var panel in panels)
         {
-            return DockOperationMask.Top
-                | DockOperationMask.Bottom
-                | DockOperationMask.Left
-                | DockOperationMask.Right;
+            foreach (var placement in panel.Policy.AllowedPlacements)
+            {
+                if (!panel.Policy.AllowsMoveTo(placement)) continue;
+                operations |= placement switch
+                {
+                    WorkspaceDockPlacement.Left => DockOperationMask.Left,
+                    WorkspaceDockPlacement.Right => DockOperationMask.Right,
+                    WorkspaceDockPlacement.Top => DockOperationMask.Top,
+                    WorkspaceDockPlacement.Bottom => DockOperationMask.Bottom,
+                    WorkspaceDockPlacement.Center => DockOperationMask.Fill,
+                    _ => throw new ArgumentOutOfRangeException(nameof(panels), placement, "Invalid move placement.")
+                };
+            }
         }
-
-        // Native windows are disabled independently through CanFloat. Keeping
-        // the operation mask explicit also prevents Dock from interpreting an
-        // unrestricted tool as a document/floating source during a drag.
-        return DockOperationMask.Fill
-            | DockOperationMask.Left
-            | DockOperationMask.Right
-            | DockOperationMask.Top
-            | DockOperationMask.Bottom;
+        return operations;
     }
 
     private void EnsureInitialized()

@@ -33,6 +33,9 @@ constraints. Persisted DTOs restore state only and cannot override current regis
 Desktop panels follow this model through `PanelDefinition`, `PanelInstance`, `PanelHostingPolicy`, and
 `PanelLayoutState`. `DockWorkspaceHost` is the sole Dock.Avalonia adapter, while fixed-window hosting uses
 the same panel contracts and shared chrome without participating in workspace layout persistence.
+Panel moves use the current hosting policy to authorize destinations. The layout manager records accepted
+placements and plans edge-band moves from the original workspace snapshot. The Dock.Avalonia adapter handles
+pointer targets, previews, the visual tree, and reparenting. Layout persistence waits for the gesture to resolve.
 
 The Toolbar is a required workspace edge-band panel, not a Ribbon or a second shell. It can occupy Top,
 Bottom, Left, or Right and cannot join ordinary tab groups. Its immutable group definitions, ownership,

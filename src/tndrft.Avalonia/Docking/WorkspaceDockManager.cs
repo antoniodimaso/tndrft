@@ -9,6 +9,8 @@ namespace tndrft.Avalonia.Docking;
 /// </summary>
 public sealed class WorkspaceDockManager
 {
+    // The initial width for a vertical edge band before the user resizes it.
+    private const double SideEdgeBandInitialWidth = 220;
     private readonly Dictionary<string, PanelRegistration> _registeredPanels = new(StringComparer.Ordinal);
     private WorkspaceLayoutState? _layout;
 
@@ -145,6 +147,39 @@ public sealed class WorkspaceDockManager
                 ? candidate.ActivePanelId
                 : defaults.ActivePanelId
         };
+    }
+
+    internal bool TryRecordPanelMove(string panelId, WorkspaceDockPlacement placement)
+    {
+        EnsureKnownPanel(panelId);
+        if (!_registeredPanels[panelId].Policy.AllowsMoveTo(placement)) return false;
+        SetPanelDockedPlacement(panelId, placement);
+        return true;
+    }
+
+    internal WorkspaceLayoutState? PlanEdgeBandMove(
+        WorkspaceLayoutState beforeMove,
+        string panelId,
+        WorkspaceDockPlacement placement,
+        double workspaceWidth)
+    {
+        ArgumentNullException.ThrowIfNull(beforeMove);
+        EnsureKnownPanel(panelId);
+        var policy = _registeredPanels[panelId].Policy;
+        if (!policy.Capabilities.HasFlag(WorkspacePanelCapabilities.IsWorkspaceEdgeBand)
+            || !policy.AllowsMoveTo(placement)) return null;
+
+        var current = beforeMove.Panels.Single(panel => panel.PanelId == panelId);
+        var moved = current with { LastDockedPlacement = placement };
+        if (placement is WorkspaceDockPlacement.Left or WorkspaceDockPlacement.Right)
+        {
+            var proportion = Math.Clamp(
+                SideEdgeBandInitialWidth / Math.Max(workspaceWidth, SideEdgeBandInitialWidth), 0.1, 0.5);
+            moved = moved with { Proportion = proportion, ExpandedProportion = proportion };
+        }
+
+        var plan = beforeMove with { Panels = beforeMove.Panels.Replace(current, moved) };
+        return plan.Normalize(_registeredPanels.Keys.ToHashSet(StringComparer.Ordinal));
     }
 
     public void SetPanelDockedPlacement(
