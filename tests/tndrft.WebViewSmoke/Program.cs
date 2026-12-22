@@ -12,6 +12,7 @@ using System.Text.Json;
 using Dock.Avalonia.Controls;
 using Dock.Avalonia.Themes.Fluent;
 using Dock.Controls.ProportionalStackPanel;
+using Dock.Model.Core;
 using Dock.Settings;
 using tndrft.Application.Abstractions;
 using tndrft.Avalonia.Docking;
@@ -306,6 +307,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
             }
             if (!VerifyInsetWorkspaceSplitters()) return;
             if (!await VerifyEditorGenerationReplacementAndRecoveryAsync()) return;
+            if (!await VerifyTabRestoreAsync()) return;
 
             _workspace!.Show("test.tool");
             if (!_workspace.IsPanelVisible("test.tool"))
@@ -330,20 +332,53 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
             await Task.Delay(50).ConfigureAwait(true);
             if (!VerifySlotLocalPanelSelection()) return;
 
-            _workspace.Show("test.tabbed");
-            if (!_workspace.IsPanelVisible("test.tabbed"))
-            {
-                Finish("The workspace did not add a panel to the Editor tab group.");
-                return;
-            }
-            _workspace.Hide("test.tabbed");
-
             Dispatcher.UIThread.Post(CheckWorkspaceContent, DispatcherPriority.Loaded);
         }
         catch (Exception exception)
         {
             Finish($"The workspace could not show, hide and reopen a tool panel: {exception.Message}");
         }
+    }
+
+    private async Task<bool> VerifyTabRestoreAsync()
+    {
+        const string panelId = "test.tabbed";
+        var workspace = _workspace!;
+        workspace.Show(panelId);
+        await Dispatcher.UIThread.InvokeAsync(workspace.UpdateLayout, DispatcherPriority.Loaded);
+
+        IDockable? FindTab() => workspace.GetVisualDescendants().OfType<ToolTabStripItem>()
+            .Select(item => item.DataContext as IDockable).FirstOrDefault(item => item?.Id == panelId);
+
+        var tab = FindTab();
+        if (tab?.Owner is not IDock group || group.VisibleDockables is not { } items
+            || TopLevel.GetTopLevel(_tabbedContent!) is null)
+        {
+            Finish("The workspace did not attach the test tab to the Editor group.");
+            return false;
+        }
+
+        int tabIndex = items.IndexOf(tab);
+        double proportion = group.Proportion;
+        workspace.Hide(panelId);
+        workspace.Show(panelId);
+        await Dispatcher.UIThread.InvokeAsync(workspace.UpdateLayout, DispatcherPriority.Loaded);
+
+        var reopened = FindTab();
+        int viewCount = workspace.GetVisualDescendants().Count(visual => ReferenceEquals(visual, _tabbedContent));
+        if (!ReferenceEquals(tab, reopened) || !ReferenceEquals(tab.Owner, group)
+            || group.VisibleDockables?.IndexOf(tab) != tabIndex || Math.Abs(group.Proportion - proportion) > 0.000001
+            || viewCount != 1)
+        {
+            Finish($"The reopened tab lost its group, order, proportion, or original view. "
+                + $"Dockable reused={ReferenceEquals(tab, reopened)}, group reused={ReferenceEquals(tab.Owner, group)}, "
+                + $"index={group.VisibleDockables?.IndexOf(tab)}/{tabIndex}, "
+                + $"proportion={group.Proportion}/{proportion}, views={viewCount}.");
+            return false;
+        }
+
+        workspace.Hide(panelId);
+        return true;
     }
 
     private bool VerifyInsetWorkspaceSplitters()

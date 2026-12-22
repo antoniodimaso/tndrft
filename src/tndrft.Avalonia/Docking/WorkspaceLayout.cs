@@ -86,7 +86,8 @@ public sealed record WorkspacePanelRestoreSlot(
     double Width,
     double Height,
     string? SiblingPanelId = null,
-    bool InsertAfterSibling = true);
+    bool InsertAfterSibling = true,
+    string? AdjacentNodeId = null);
 
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "$type")]
 [JsonDerivedType(typeof(WorkspaceSplitNode), "split")]

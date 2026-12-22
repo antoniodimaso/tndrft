@@ -336,6 +336,65 @@ public sealed class WorkspaceLayoutTests
     }
 
     [Fact]
+    public void ReopeningTabsUsesTheOriginalGroupAndAccountsForOtherHiddenTabs()
+    {
+        var manager = new WorkspaceDockManager();
+        const WorkspacePanelCapabilities tabs = WorkspacePanelCapabilities.CanJoinTabGroup;
+        manager.RegisterPanel(Registration("one", "One", WorkspaceDockPlacement.Center, tabs | WorkspacePanelCapabilities.CanHide));
+        manager.RegisterPanel(Registration("two", "Two", WorkspaceDockPlacement.Center, tabs | WorkspacePanelCapabilities.CanHide));
+        manager.RegisterPanel(Registration("three", "Three", WorkspaceDockPlacement.Center, tabs | WorkspacePanelCapabilities.IsRequired));
+        var initial = manager.Initialize();
+        var group = new WorkspacePanelGroupNode("shared", ["one", "two", "three"], "three", 0.6);
+        manager.SetLayout(initial with { Root = group });
+        Assert.True(manager.CanTogglePanel("two"));
+        Assert.False(manager.CanTogglePanel("three"));
+
+        manager.RecordPanelRestoreSlot(group, "one", WorkspaceDockPlacement.Center, 240, 300);
+        group = group with { PanelIds = ["two", "three"] };
+        manager.SetLayout(manager.Layout! with { Root = group });
+        manager.RecordPanelRestoreSlot(group, "two", WorkspaceDockPlacement.Center, 240, 300);
+        group = group with { PanelIds = ["three"] };
+        manager.SetLayout(manager.Layout! with { Root = group });
+        var beforeReopen = manager.Layout;
+
+        var two = Assert.IsType<PanelRestorePlan.Join>(manager.PlanPanelRestore(group, "two"));
+        Assert.Equal("shared", two.GroupId);
+        Assert.Equal(0, two.TabIndex);
+        Assert.Same(beforeReopen, manager.Layout);
+        Assert.Equal(1, manager.Layout!.Panels.Single(panel => panel.PanelId == "two").RestoreSlot!.TabIndex);
+        group = group with { PanelIds = group.PanelIds.Insert(two.TabIndex, "two") };
+        var one = Assert.IsType<PanelRestorePlan.Join>(manager.PlanPanelRestore(group, "one"));
+        Assert.Equal("shared", one.GroupId);
+        Assert.Equal<string>(["one", "two", "three"], group.PanelIds.Insert(one.TabIndex, "one"));
+    }
+
+    [Fact]
+    public void ReopeningAnEmptyGroupUsesTheRecordedSplitAndProportion()
+    {
+        var manager = new WorkspaceDockManager();
+        manager.RegisterPanel(Registration("tool", "Tool", WorkspaceDockPlacement.Center, WorkspacePanelCapabilities.CanHide));
+        manager.RegisterPanel(Registration("editor", "Editor", WorkspaceDockPlacement.Center, WorkspacePanelCapabilities.IsRequired));
+        manager.RegisterPanel(Registration("side", "Side", WorkspaceDockPlacement.Left));
+        var initial = manager.Initialize();
+        var editor = new WorkspacePanelGroupNode("editor-group", ["editor"], "editor", 0.6);
+        var side = new WorkspacePanelGroupNode("side-group", ["side"], "side", 0.4);
+        var anchor = new WorkspaceSplitNode("adjacent-split", WorkspaceDockOrientation.Horizontal, [editor, side], 0.75);
+        var group = new WorkspacePanelGroupNode("tool-group", ["tool"], "tool", 0.25);
+        var split = new WorkspaceSplitNode("split", WorkspaceDockOrientation.Vertical, [anchor, group]);
+        manager.SetLayout(initial with { Root = split });
+        manager.RecordPanelRestoreSlot(split, "tool", WorkspaceDockPlacement.Center, 300, 180);
+        manager.SetLayout(manager.Layout! with { Root = anchor });
+        manager.Initialize(manager.Serialize());
+
+        var plan = Assert.IsType<PanelRestorePlan.Split>(manager.PlanPanelRestore(anchor, "tool"));
+        Assert.Equal("tool-group", plan.GroupId);
+        Assert.Equal("adjacent-split", plan.TargetNodeId);
+        Assert.Equal(WorkspaceDockPlacement.Bottom, plan.Edge);
+        Assert.Equal(WorkspaceDockPlacement.Center, plan.Placement);
+        Assert.Equal(0.25, plan.Proportion);
+    }
+
+    [Fact]
     public void PanelMoveRecordsOnlyAnAllowedDestination()
     {
         var manager = new WorkspaceDockManager();

@@ -239,6 +239,68 @@ public sealed class WorkspaceDockManager
         };
     }
 
+    internal bool CanTogglePanel(string panelId)
+        => _registeredPanels.TryGetValue(panelId, out var panel)
+            && panel.Policy.Capabilities.HasFlag(WorkspacePanelCapabilities.CanHide)
+            && !panel.Policy.Capabilities.HasFlag(WorkspacePanelCapabilities.IsRequired);
+
+    internal void RecordPanelRestoreSlot(WorkspaceLayoutNode root, string panelId,
+        WorkspaceDockPlacement placement, double width, double height)
+    {
+        EnsureKnownPanel(panelId);
+        var layout = _layout ?? throw new InvalidOperationException("Workspace has not been initialized.");
+        var slot = WorkspacePanelRestorePlanner.Capture(root, layout, panelId, placement, width, height);
+        if (slot is not null) SetPanelRestoreSlot(panelId, NormalizeRestoreSlot(panelId, slot));
+    }
+
+    internal PanelRestorePlan PlanPanelRestore(WorkspaceLayoutNode root, string panelId)
+    {
+        EnsureKnownPanel(panelId);
+        var layout = _layout ?? throw new InvalidOperationException("Workspace has not been initialized.");
+        var policy = _registeredPanels[panelId].Policy;
+        var saved = layout.Panels.Single(panel => panel.PanelId == panelId);
+        var panel = saved with
+        {
+            LastDockedPlacement = IsDockedPlacement(saved.LastDockedPlacement)
+                && policy.AllowedPlacements.Contains(saved.LastDockedPlacement)
+                ? saved.LastDockedPlacement : policy.DefaultPlacement,
+            RestoreSlot = saved.RestoreSlot is { } slot ? NormalizeRestoreSlot(panelId, slot) : null
+        };
+
+        bool CanJoin(WorkspacePanelGroupNode group) => group.PanelIds.Any(id =>
+        {
+            var capabilities = _registeredPanels[id].Policy.Capabilities;
+            return capabilities.HasFlag(WorkspacePanelCapabilities.CanJoinTabGroup)
+                && !capabilities.HasFlag(WorkspacePanelCapabilities.IsWorkspaceEdgeBand);
+        });
+
+        return WorkspacePanelRestorePlanner.Plan(root, layout, panel, CanJoin);
+    }
+
+    internal WorkspacePanelRestoreSlot NormalizeRestoreSlot(string panelId, WorkspacePanelRestoreSlot slot)
+    {
+        var registration = _registeredPanels[panelId];
+        return slot with
+        {
+            GroupId = string.IsNullOrWhiteSpace(slot.GroupId) ? $"tndrft.workspace.group.{panelId}" : slot.GroupId,
+            TabIndex = Math.Max(slot.TabIndex, 0),
+            Placement = IsDockedPlacement(slot.Placement) ? slot.Placement : registration.Policy.DefaultPlacement,
+            Proportion = PositiveMeasurement(slot.Proportion, registration.Policy.DefaultProportion),
+            Width = PositiveMeasurement(slot.Width, registration.MinWidth),
+            Height = PositiveMeasurement(slot.Height, registration.MinHeight),
+            AdjacentNodeId = string.IsNullOrWhiteSpace(slot.AdjacentNodeId) ? null : slot.AdjacentNodeId,
+            SiblingPanelId = slot.SiblingPanelId is { } sibling && sibling != panelId && _registeredPanels.ContainsKey(sibling)
+                ? sibling : null
+        };
+    }
+
+    private static double PositiveMeasurement(double value, double defaultValue)
+        => double.IsFinite(value) && value > 0 ? value : defaultValue;
+
+    private static bool IsDockedPlacement(WorkspaceDockPlacement placement)
+        => placement is WorkspaceDockPlacement.Left or WorkspaceDockPlacement.Right
+            or WorkspaceDockPlacement.Top or WorkspaceDockPlacement.Bottom or WorkspaceDockPlacement.Center;
+
     private static bool ContainsPanel(WorkspaceLayoutNode node, string panelId)
         => node switch
         {

@@ -36,6 +36,11 @@ the same panel contracts and shared chrome without participating in workspace la
 Panel moves use the current hosting policy to authorize destinations. The layout manager records accepted
 placements and plans edge-band moves from the original workspace snapshot. The Dock.Avalonia adapter handles
 pointer targets, previews, the visual tree, and reparenting. Layout persistence waits for the gesture to resolve.
+Hiding a panel records its stable group, tab position and split dimensions in the workspace layout. The
+restore planner reserves positions for hidden tabs and chooses either the surviving group or a split with
+the saved proportion. The Dock adapter executes that plan with the registered panel's existing view and
+leaves the live proportion of an existing group intact. Restore slots in schema 10 can identify the adjacent
+split node. Existing slots continue to resolve their saved neighboring panel.
 
 The Toolbar is a required workspace edge-band panel, not a Ribbon or a second shell. It can occupy Top,
 Bottom, Left, or Right and cannot join ordinary tab groups. Its immutable group definitions, ownership,

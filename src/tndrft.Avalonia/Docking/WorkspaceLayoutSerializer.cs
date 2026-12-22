@@ -131,6 +131,7 @@ public sealed class WorkspaceLayoutSerializer
             }
             if (panel.RestoreSlot is not { } slot) continue;
             if (string.IsNullOrWhiteSpace(slot.GroupId)
+                || (slot.AdjacentNodeId is { } adjacent && string.IsNullOrWhiteSpace(adjacent))
                 || slot.TabIndex < 0
                 || slot.Placement is not (WorkspaceDockPlacement.Left
                     or WorkspaceDockPlacement.Right
