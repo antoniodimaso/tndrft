@@ -94,7 +94,7 @@ public sealed class MarkdownExporter : IDocumentExporter, IDocumentExportArtifac
         if (node.IsContainer)
         {
             var headingLevel = Math.Clamp(level, 1, 6);
-            builder.Append(new string('#', headingLevel)).Append(' ').AppendLine(MarkdownEscaping.Text(node.Title)).AppendLine();
+            builder.Append('#', headingLevel).Append(' ').AppendLine(MarkdownEscaping.Text(node.Title)).AppendLine();
         }
         else if (node.Page is not null)
         {
