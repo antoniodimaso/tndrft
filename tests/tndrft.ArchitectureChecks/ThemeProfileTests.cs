@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Avalonia.Media;
+using Avalonia.Threading;
 using tndrft.Avalonia.Services;
 using Xunit;
 
@@ -7,6 +9,21 @@ namespace tndrft.ArchitectureChecks;
 [Collection("Avalonia application")]
 public sealed class ThemeProfileTests
 {
+    [Fact]
+    public void ResolvedPaletteKeepsItsOwnColorsWhenTheDraftChanges()
+    {
+        var draft = ThemeProfileStore.ReadBuiltIn("classic.json", ThemeProfileStore.ClassicId);
+        draft.CoreColors["SelectionBrush"] = "#abcdef";
+        var palette = ThemePaletteResolver.Resolve(draft, "Inter", 5);
+
+        draft.CoreColors["SelectionBrush"] = "#123456";
+
+        Assert.Equal("#ABCDEF", palette.CoreColors["SelectionBrush"]);
+        Assert.Equal("#ABCDEF", ThemePaletteResolver.CreateEditorPalette(palette.CoreColors)["accent"]);
+        Assert.Equal("Inter", palette.FontFamily);
+        Assert.Equal(5, palette.CornerRadius);
+    }
+
     [Fact]
     public async Task BuiltInThemesUseTheSameCompleteReadOnlySchemaAsPersonalThemes()
     {
@@ -69,7 +86,7 @@ public sealed class ThemeProfileTests
     }
 
     [Fact]
-    public async Task SavingAProfileDoesNotActivateItUntilApply()
+    public Task SavingAProfileDoesNotActivateItUntilApply() => AvaloniaApplicationTestGroup.RunOnDispatcherAsync(async () =>
     {
         var directory = Directory.CreateTempSubdirectory("theme-selection-");
         try
@@ -85,7 +102,7 @@ public sealed class ThemeProfileTests
             Assert.Equal(personal.Id, service.CurrentThemeId);
         }
         finally { directory.Delete(recursive: true); }
-    }
+    });
 
     [Fact]
     public async Task ImportCollisionCopiesAndMissingBaseRebasesWithoutChangingColors()
@@ -137,7 +154,7 @@ public sealed class ThemeProfileTests
     }
 
     [Fact]
-    public async Task DeletingActiveProfileSwitchesToClassicAndPersistsTheSelection()
+    public Task DeletingActiveProfileSwitchesToClassicAndPersistsTheSelection() => AvaloniaApplicationTestGroup.RunOnDispatcherAsync(async () =>
     {
         var directory = Directory.CreateTempSubdirectory("theme-active-delete-");
         try
@@ -159,10 +176,47 @@ public sealed class ThemeProfileTests
                 settings.RootElement.GetProperty("ActiveThemeId").GetString());
         }
         finally { directory.Delete(recursive: true); }
-    }
+    });
 
     [Fact]
-    public async Task SettingsWriteFailureRollsBackNewProfileAndLeavesTheThemeUnchanged()
+    public Task SavingAPreviewPublishesResourcesOnTheirDispatcherAfterPersistence() => AvaloniaApplicationTestGroup.RunOnDispatcherAsync(async () =>
+    {
+        var directory = Directory.CreateTempSubdirectory("theme-preview-save-");
+        try
+        {
+            var settingsPath = Path.Combine(directory.FullName, "ui-settings.json");
+            var app = new tndrft.Avalonia.App();
+            app.Initialize();
+            var service = new UiThemeService(app.Resources, settingsPath);
+            var draft = service.CreateProfile(ThemeProfileStore.ClassicId, "Preview");
+            draft.CoreColors["MenuBarBrush"] = "#123456";
+            service.PreviewProfile(draft);
+            Assert.Equal(ThemeProfileStore.ClassicId, service.CurrentThemeId);
+            Assert.False(File.Exists(settingsPath));
+            Assert.DoesNotContain(service.ThemeProfiles, entry => entry.Profile.Id == draft.Id);
+
+            var dispatcher = Dispatcher.CurrentDispatcher;
+            var notifications = 0;
+            service.ThemeChanged += (_, _) =>
+            {
+                Assert.True(dispatcher.CheckAccess());
+                Assert.True(File.Exists(settingsPath));
+                Assert.Equal(draft.Id, service.CurrentThemeId);
+                notifications++;
+            };
+            await Task.Run(() => service.SaveProfileAndApplyAsync(draft));
+            service.CancelPreview();
+
+            Assert.Equal(1, notifications);
+            Assert.Equal(draft.Id, service.CurrentThemeId);
+            Assert.Equal("#123456", service.RequireProfile(draft.Id).Profile.CoreColors["MenuBarBrush"]);
+            Assert.Equal(Color.Parse("#123456"), Assert.IsType<SolidColorBrush>(app.Resources["MenuBarBrush"]).Color);
+        }
+        finally { directory.Delete(recursive: true); }
+    });
+
+    [Fact]
+    public Task SettingsWriteFailureRollsBackNewProfileAndLeavesTheThemeUnchanged() => AvaloniaApplicationTestGroup.RunOnDispatcherAsync(async () =>
     {
         var directory = Directory.CreateTempSubdirectory("theme-write-failure-");
         try
@@ -173,18 +227,48 @@ public sealed class ThemeProfileTests
             app.Initialize();
             var service = new UiThemeService(app.Resources, settingsPath);
             var personal = service.CreateProfile(ThemeProfileStore.ClassicId, "Personal");
+            var original = Assert.IsAssignableFrom<ISolidColorBrush>(app.Resources["MenuBarBrush"]).Color;
+            personal.CoreColors["MenuBarBrush"] = "#123456";
+            service.PreviewProfile(personal);
 
             await Assert.ThrowsAsync<ThemeStorageException>(() => service.SaveProfileAndApplyAsync(personal));
 
             Assert.Equal(ThemeProfileStore.ClassicId, service.CurrentThemeId);
             Assert.DoesNotContain(service.ThemeProfiles, entry => entry.Profile.Id == personal.Id);
             Assert.False(File.Exists(Path.Combine(directory.FullName, "Themes", $"{personal.Id}.json")));
+            Assert.Equal(Color.Parse("#123456"), Assert.IsType<SolidColorBrush>(app.Resources["MenuBarBrush"]).Color);
+            service.CancelPreview();
+            Assert.Equal(original, Assert.IsType<SolidColorBrush>(app.Resources["MenuBarBrush"]).Color);
         }
         finally { directory.Delete(recursive: true); }
-    }
+    });
 
     [Fact]
-    public async Task DamagedActiveThemeRequiresExplicitRecoveryAndPreservesItsFile()
+    public Task ResourceValidationFailureLeavesProfileAndSettingsUnwritten() => AvaloniaApplicationTestGroup.RunOnDispatcherAsync(async () =>
+    {
+        var directory = Directory.CreateTempSubdirectory("theme-resource-failure-");
+        try
+        {
+            var settingsPath = Path.Combine(directory.FullName, "ui-settings.json");
+            var app = new tndrft.Avalonia.App();
+            app.Initialize();
+            var service = new UiThemeService(app.Resources, settingsPath);
+            var original = app.Resources["MenuBarBrush"];
+            app.Resources["TransparentBrush"] = "Invalid brush";
+            var profile = service.CreateProfile(ThemeProfileStore.BlueId, "Unusable resources");
+
+            await Assert.ThrowsAsync<ThemeContractException>(() => service.SaveProfileAndApplyAsync(profile));
+
+            Assert.Same(original, app.Resources["MenuBarBrush"]);
+            Assert.Equal(ThemeProfileStore.ClassicId, service.CurrentThemeId);
+            Assert.DoesNotContain(service.ThemeProfiles, entry => entry.Profile.Id == profile.Id);
+            Assert.Empty(directory.GetFiles("*", SearchOption.AllDirectories));
+        }
+        finally { directory.Delete(recursive: true); }
+    });
+
+    [Fact]
+    public Task DamagedActiveThemeRequiresExplicitRecoveryAndPreservesItsFile() => AvaloniaApplicationTestGroup.RunOnDispatcherAsync(async () =>
     {
         var directory = Directory.CreateTempSubdirectory("theme-recovery-");
         try
@@ -209,10 +293,10 @@ public sealed class ThemeProfileTests
             Assert.Equal(ThemeProfileStore.ClassicId, service.CurrentThemeId);
         }
         finally { directory.Delete(recursive: true); }
-    }
+    });
 
     [Fact]
-    public async Task LegacyCustomizedMigratesColorsAndNonColorSettingsToSeparateProfile()
+    public Task LegacyCustomizedMigratesColorsAndNonColorSettingsToSeparateProfile() => AvaloniaApplicationTestGroup.RunOnDispatcherAsync(async () =>
     {
         var directory = Directory.CreateTempSubdirectory("theme-migration-");
         try
@@ -235,6 +319,6 @@ public sealed class ThemeProfileTests
             Assert.Equal(5, saved.RootElement.GetProperty("UiCornerRadius").GetDouble());
         }
         finally { directory.Delete(recursive: true); }
-    }
+    });
 
 }

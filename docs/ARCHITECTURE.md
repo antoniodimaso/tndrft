@@ -161,7 +161,9 @@ The default UI font is Segoe UI, while saved user font choices and document typo
 The explicit one-time upgrade maps the old Modern selection to Classic and moves the old Customized palette,
 including colors for unavailable plug-ins, into a personal `Custom` profile. Missing or damaged active themes
 require an explicit recovery choice; their files are not overwritten. The modal color editor previews completed
-edits in memory and restores the active theme on Close; Apply persists the profile.
+edits against a separate resolved palette. Native plug-in panels and the editor share that palette during
+preview. Cancel restores the committed palette. Apply validates the resource bindings on the UI dispatcher,
+persists the profile and active selection, then publishes the palette and its change notification on the UI dispatcher.
 
 Document change sets expose dependency helpers for host components and plug-ins.
 The host caches the plug-in document projection by immutable document snapshot. Each SDK reply pairs that

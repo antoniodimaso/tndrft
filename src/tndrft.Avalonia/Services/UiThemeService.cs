@@ -3,11 +3,12 @@ using System.Runtime.ExceptionServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.Threading;
 using tndrft.Application.Abstractions;
 using tndrft.Extensibility.Registry;
-using tndrft.Extensibility.Loading;
 using tndrft.Extensibility.Contracts;
 using tndrft.Plugin.SDK;
+using static tndrft.Avalonia.Services.ThemePaletteResolver;
 
 namespace tndrft.Avalonia.Services;
 
@@ -35,48 +36,50 @@ public sealed class UiThemeService
         DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
     };
     private readonly string _settingsPath;
-    private readonly IResourceDictionary _resources;
+    private readonly AvaloniaThemeResources _resourceTarget;
     private readonly ThemeProfileStore _profiles;
-    private string _activeThemeId = ThemeProfileStore.ClassicId;
+    private ResolvedThemePalette _activePalette;
+    private ResolvedThemePalette? _previewPalette;
     private string _fontFamily = "Segoe UI, Arial";
     private double _cornerRadius = 4;
 
     private PluginThemeCatalog? _pluginThemes;
-    private Dictionary<string, Dictionary<string, Dictionary<string, string>>> _pluginOverrides = new(StringComparer.Ordinal);
-    private Dictionary<string, string>? _previewCoreColors;
 
     public UiThemeService(IAppPaths paths)
-        : this(GetApplicationResources(), paths.UiSettingsPath, paths.ThemesDirectory)
+        : this(GetApplicationResources(), paths.UiSettingsPath, paths.ThemesDirectory, Dispatcher.UIThread)
     {
     }
 
     internal UiThemeService(IResourceDictionary resources, string settingsPath)
-        : this(resources, settingsPath, Path.Combine(Path.GetDirectoryName(Path.GetFullPath(settingsPath))!, "Themes"))
+        : this(resources, settingsPath, Path.Combine(Path.GetDirectoryName(Path.GetFullPath(settingsPath))!, "Themes"),
+            Dispatcher.CurrentDispatcher)
     {
     }
 
-    private UiThemeService(IResourceDictionary resources, string settingsPath, string themesDirectory)
+    private UiThemeService(IResourceDictionary resources, string settingsPath, string themesDirectory, Dispatcher dispatcher)
     {
-        _resources = resources ?? throw new ArgumentNullException(nameof(resources));
+        ArgumentNullException.ThrowIfNull(resources);
         ArgumentException.ThrowIfNullOrWhiteSpace(settingsPath);
+        _resourceTarget = new AvaloniaThemeResources(resources, dispatcher);
         _settingsPath = Path.GetFullPath(settingsPath);
         _profiles = new ThemeProfileStore(themesDirectory);
+        _activePalette = Resolve(_profiles.Require(ThemeProfileStore.ClassicId).Profile, _fontFamily, _cornerRadius);
     }
 
     public event EventHandler? ThemeChanged;
 
-    public string CurrentThemeId => _activeThemeId;
+    public string CurrentThemeId => _activePalette.ProfileId;
     public IReadOnlyList<ThemeProfileEntry> ThemeProfiles => _profiles.Entries;
     public ThemeProfileEntry RequireProfile(string id) => _profiles.Require(id);
 
-    public static IReadOnlyList<UiColorDefinition> ColorDefinitions => Definitions;
+    public static IReadOnlyList<UiColorDefinition> ColorDefinitions => ThemePaletteResolver.ColorDefinitions;
 
     internal IReadOnlyList<PluginThemeTabDefinition> PluginThemeTabs => _pluginThemes?.Tabs ?? [];
 
     internal void ConfigurePluginAppearances(IReadOnlyPluginRegistry plugins, IPluginCatalog catalog)
     {
+        _resourceTarget.Dispatcher.VerifyAccess();
         _pluginThemes = new PluginThemeCatalog(plugins, catalog);
-        ValidatePluginOverrides(_pluginOverrides);
         ThemeChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -93,7 +96,7 @@ public sealed class UiThemeService
         }
         catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
         {
-            ApplyProfileInMemory(_profiles.Require(ThemeProfileStore.ClassicId).Profile);
+            await ApplyStoredProfileAsync(ThemeProfileStore.ClassicId, cancellationToken).ConfigureAwait(false);
             return;
         }
         catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
@@ -129,16 +132,15 @@ public sealed class UiThemeService
             _fontFamily = settings.UiFontFamily ?? ClassicPalette.FontFamily;
             _cornerRadius = settings.UiCornerRadius ?? ClassicPalette.CornerRadius;
             ValidateTypography(_fontFamily, _cornerRadius);
-            ApplyProfileInMemory(_profiles.Require(settings.ActiveThemeId
-                ?? throw new ThemeValidationException("UI settings omit the active theme ID.")).Profile);
+            await ApplyStoredProfileAsync(settings.ActiveThemeId
+                ?? throw new ThemeValidationException("UI settings omit the active theme ID."), cancellationToken)
+                .ConfigureAwait(false);
             return;
         }
 
         var requiresAppearanceReset = settings.SchemaVersion < 3;
         var customizedPalette = requiresAppearanceReset ? null : ReadCustomizedPalette(settings);
-        _pluginOverrides = requiresAppearanceReset
-            ? new Dictionary<string, Dictionary<string, Dictionary<string, string>>>(StringComparer.Ordinal)
-            : NormalizeStoredPluginColors(settings.PluginColors);
+        var pluginOverrides = NormalizeStoredPluginColors(requiresAppearanceReset ? null : settings.PluginColors);
         var requestedTheme = requiresAppearanceReset ? LegacyTheme.Modern : ParseStoredTheme(settings.Theme);
         if (requestedTheme == LegacyTheme.Customized && customizedPalette is null)
             throw new ThemeValidationException("The stored Customized theme does not contain a customized palette.");
@@ -159,7 +161,7 @@ public sealed class UiThemeService
                 "custom", "Custom", ThemeProfileStore.ClassicId) with
             {
                 CoreColors = new Dictionary<string, string>(customizedPalette.Brushes, StringComparer.Ordinal),
-                PluginColors = CloneMutablePluginColors(_pluginOverrides)
+                PluginColors = pluginOverrides
             };
             if (!_profiles.Contains("custom"))
                 await _profiles.SaveAsync(migrated, cancellationToken).ConfigureAwait(true);
@@ -168,15 +170,21 @@ public sealed class UiThemeService
                 JsonSerializer.Serialize(migrated, SettingsJson), StringComparison.Ordinal))
                 throw new ThemeValidationException("An interrupted theme migration conflicts with the existing Custom profile.");
         }
-        await PersistActiveProfileAsync(migratedId, cancellationToken).ConfigureAwait(true);
-        ApplyProfileInMemory(_profiles.Require(migratedId).Profile);
+        await ApplyProfileAsync(migratedId, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task ApplyStoredProfileAsync(string id, CancellationToken cancellationToken)
+    {
+        var profile = _profiles.Require(id).Profile;
+        await _resourceTarget.Dispatcher.InvokeAsync(() => ApplyProfileInMemory(profile),
+            DispatcherPriority.Normal, cancellationToken);
     }
 
     public async Task ApplyProfileAsync(string id, CancellationToken cancellationToken = default)
     {
-        var profile = _profiles.Require(id).Profile;
-        await PersistActiveProfileAsync(id, cancellationToken).ConfigureAwait(true);
-        ApplyProfileInMemory(profile);
+        var commit = await PrepareProfileCommitAsync(_profiles.Require(id).Profile, cancellationToken).ConfigureAwait(false);
+        await PersistActiveProfileAsync(id, cancellationToken).ConfigureAwait(false);
+        await _resourceTarget.Dispatcher.InvokeAsync(commit);
     }
 
     public async Task RecoverToClassicAsync(CancellationToken cancellationToken = default)
@@ -194,13 +202,16 @@ public sealed class UiThemeService
 
     public async Task SaveProfileAndApplyAsync(ThemeProfile profile, CancellationToken cancellationToken = default)
     {
+        ThemeProfileStore.Validate(profile);
+        profile = ThemeProfileStore.Copy(profile, profile.Id, profile.Name);
+        var commit = await PrepareProfileCommitAsync(profile, cancellationToken).ConfigureAwait(false);
         var previous = _profiles.Contains(profile.Id) ? _profiles.Require(profile.Id).Profile : null;
-        await _profiles.SaveAsync(profile, cancellationToken).ConfigureAwait(true);
+        await _profiles.SaveAsync(profile, cancellationToken).ConfigureAwait(false);
         try
         {
-            await ApplyProfileAsync(profile.Id, cancellationToken).ConfigureAwait(true);
+            await PersistActiveProfileAsync(profile.Id, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
+        catch (Exception exception) when (ExceptionPolicy.IsOperational(exception) || exception is OperationCanceledException)
         {
             try
             {
@@ -214,6 +225,7 @@ public sealed class UiThemeService
             }
             throw;
         }
+        await _resourceTarget.Dispatcher.InvokeAsync(commit);
     }
 
     public Task SaveProfileAsync(ThemeProfile profile, CancellationToken cancellationToken = default)
@@ -232,14 +244,14 @@ public sealed class UiThemeService
     {
         var entry = _profiles.Require(id);
         if (entry.IsBuiltIn) throw new ThemeValidationException($"Built-in theme '{id}' cannot be deleted.");
-        var wasActive = _activeThemeId == id;
+        var wasActive = CurrentThemeId == id;
         if (wasActive)
             await ApplyProfileAsync(ThemeProfileStore.ClassicId, cancellationToken).ConfigureAwait(true);
         try
         {
             await _profiles.DeleteAsync(id, cancellationToken).ConfigureAwait(true);
         }
-        catch (Exception exception) when (ExceptionPolicy.IsOperational(exception))
+        catch (Exception exception) when (ExceptionPolicy.IsOperational(exception) || exception is OperationCanceledException)
         {
             if (!wasActive) throw;
             try
@@ -257,110 +269,65 @@ public sealed class UiThemeService
 
     internal void ApplyProfileInMemory(ThemeProfile profile)
     {
-        ThemeProfileStore.Validate(profile);
-        ApplyPalette(profile.CoreColors, _fontFamily, _cornerRadius);
-        _pluginOverrides = CloneMutablePluginColors(profile.PluginColors);
-        _previewCoreColors = null;
-        _activeThemeId = profile.Id;
-        ThemeChanged?.Invoke(this, EventArgs.Empty);
+        var palette = ThemePaletteResolver.Resolve(profile, _fontFamily, _cornerRadius);
+        CommitPalette(palette, _resourceTarget.Prepare(palette));
     }
 
-    internal void PreviewProfileInMemory(ThemeProfile profile)
+    internal void PreviewProfile(ThemeProfile draft)
     {
-        ThemeProfileStore.Validate(profile);
-        ApplyPalette(profile.CoreColors, _fontFamily, _cornerRadius);
-        _pluginOverrides = CloneMutablePluginColors(profile.PluginColors);
-        _previewCoreColors = new Dictionary<string, string>(profile.CoreColors, StringComparer.Ordinal);
+        var palette = ThemePaletteResolver.Resolve(draft, _fontFamily, _cornerRadius);
+        _resourceTarget.Prepare(palette)();
+        _previewPalette = palette;
         ThemeChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    internal void RestoreActiveProfileInMemory()
-        => ApplyProfileInMemory(_profiles.Require(_activeThemeId).Profile);
+    internal void CancelPreview()
+    {
+        if (_previewPalette is null) return;
+        CommitPalette(_activePalette, _resourceTarget.Prepare(_activePalette));
+    }
+
+    private async Task<Action> PrepareProfileCommitAsync(ThemeProfile profile, CancellationToken cancellationToken)
+    {
+        var palette = ThemePaletteResolver.Resolve(profile, _fontFamily, _cornerRadius);
+        return await _resourceTarget.Dispatcher.InvokeAsync(() =>
+        {
+            var applyResources = _resourceTarget.Prepare(palette);
+            return (Action)(() => CommitPalette(palette, applyResources));
+        }, DispatcherPriority.Normal, cancellationToken);
+    }
+
+    private void CommitPalette(ResolvedThemePalette palette, Action applyResources)
+    {
+        applyResources();
+        _activePalette = palette;
+        _previewPalette = null;
+        ThemeChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private ResolvedThemePalette VisiblePalette => _previewPalette ?? _activePalette;
 
     internal IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>> GetResolvedPluginColors()
-        => BuildResolvedPluginColors();
-
-    private Dictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>> BuildResolvedPluginColors()
     {
-        if (_pluginThemes is null) return SnapshotPluginColors(_pluginOverrides);
-        var presetColors = _previewCoreColors ?? _profiles.Require(_activeThemeId).Profile.CoreColors;
-        var result = new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>>(StringComparer.Ordinal);
-        foreach (var tab in _pluginThemes.Tabs)
-        {
-            var surfaces = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
-            foreach (var section in tab.Sections)
-            {
-                var colors = new Dictionary<string, string>(StringComparer.Ordinal);
-                foreach (var definition in section.Colors)
-                {
-                    colors[definition.Id] = TryGetPluginOverride(tab.PluginId, section.SurfaceId, definition.Id)
-                        ?? ResolvePluginDefault(definition, presetColors);
-                }
-                surfaces[section.SurfaceId] = colors;
-            }
-            result[tab.PluginId] = surfaces;
-        }
-        return result;
+        var palette = VisiblePalette;
+        return _pluginThemes is null
+            ? palette.PluginOverrides
+            : _pluginThemes.Tabs.ToDictionary(tab => tab.PluginId,
+                tab => ThemePaletteResolver.ResolvePlugin(palette, tab), StringComparer.Ordinal);
     }
 
     internal IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> GetPluginBaseColors(string baseId, string pluginId)
     {
-        var baseProfile = _profiles.Require(baseId).Profile;
+        var profile = _profiles.Require(baseId).Profile;
         var tab = _pluginThemes?.Tabs.FirstOrDefault(item =>
             string.Equals(item.PluginId, pluginId, StringComparison.Ordinal))
             ?? throw new ThemeValidationException($"Plug-in theme '{pluginId}' is not available.");
-        return tab.Sections.ToDictionary(
-            section => section.SurfaceId,
-            section => (IReadOnlyDictionary<string, string>)section.Colors.ToDictionary(
-                color => color.Id,
-                color => baseProfile.PluginColors.TryGetValue(pluginId, out var surfaces)
-                    && surfaces.TryGetValue(section.SurfaceId, out var slots)
-                    && slots.TryGetValue(color.Id, out var stored)
-                        ? stored
-                        : ResolvePluginDefault(color, baseProfile.CoreColors),
-                StringComparer.Ordinal),
-            StringComparer.Ordinal);
+        var palette = ThemePaletteResolver.Resolve(profile, _fontFamily, _cornerRadius);
+        return ThemePaletteResolver.ResolvePlugin(palette, tab);
     }
 
-    public static IReadOnlyDictionary<string, string> GetCurrentColors()
-        => GetCurrentColors(GetApplicationResources());
-
-    private static Dictionary<string, string> GetCurrentColors(IResourceDictionary resources)
-    {
-        var result = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var definition in Definitions)
-        {
-            result[definition.Key] = GetColor(resources, definition.Key);
-        }
-
-        return result;
-    }
-
-    public static IReadOnlyDictionary<string, string> CreateEditorPalette()
-    {
-        var colors = GetCurrentColors();
-        return new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["workspace"] = colors["WorkspaceBrush"],
-            ["page"] = colors["PageBrush"],
-            ["ink"] = colors["TextBrush"],
-            ["muted"] = colors["MutedTextBrush"],
-            ["subtle"] = colors["SurfaceBrush"],
-            ["surface"] = colors["SurfaceBrush"],
-            ["input"] = colors["InputBrush"],
-            ["border"] = colors["ControlOutlineBrush"],
-            ["strongBorder"] = colors["ControlOutlineBrush"],
-            ["selection"] = colors["SelectionBrush"],
-            ["selectionText"] = colors["SelectionTextBrush"],
-            ["accent"] = colors["SelectionBrush"],
-            ["accentSubtle"] = colors["SelectionBrush"],
-            ["danger"] = colors["ErrorBrush"],
-            ["dangerSubtle"] = colors["SurfaceBrush"],
-            ["link"] = colors["SelectionBrush"],
-            ["placeholder"] = colors["MutedTextBrush"],
-            ["shadow"] = colors["ShadowBrush"]
-        };
-    }
+    internal IReadOnlyDictionary<string, string> CreateEditorPalette()
+        => ThemePaletteResolver.CreateEditorPalette(VisiblePalette.CoreColors);
 
     public static IBrush GetBrush(string key)
         => GetResource<IBrush>(key);
@@ -375,84 +342,22 @@ public sealed class UiThemeService
     }
 
     public static string ToHex(Color color)
-        => FormattableString.Invariant($"#{color.R:X2}{color.G:X2}{color.B:X2}");
+        => ThemePaletteResolver.ToHex(color);
 
     public static bool TryNormalizeColor(string? value, out string normalized)
+        => ThemePaletteResolver.TryNormalizeColor(value, out normalized);
+
+
+    private static Dictionary<string, string> MergeLegacyColors(
+        Dictionary<string, string> colors,
+        IReadOnlyDictionary<string, string> classicColors)
     {
-        normalized = string.Empty;
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return false;
-        }
-
-        try
-        {
-            normalized = ToHex(Color.Parse(value.Trim()));
-            return true;
-        }
-        catch (Exception exception) when (exception is FormatException or ArgumentException)
-        {
-            return false;
-        }
-    }
-
-    private void ApplyPalette(IReadOnlyDictionary<string, string> colors, string fontFamily, double cornerRadius)
-    {
-        ValidateTypography(fontFamily, cornerRadius);
-        var plannedColors = MergeColors(colors, ClassicPalette.Brushes, rejectUnknownKeys: false);
-        var requiredBrushes = Definitions.ToDictionary(
-            definition => definition.Key,
-            definition => GetRequiredSolidBrush(_resources, definition.Key),
-            StringComparer.Ordinal);
-        _ = GetRequiredResource<FontFamily>(_resources, "UiFontFamily");
-        _ = GetRequiredResource<CornerRadius>(_resources, "ControlCornerRadius");
-
-        var brushes = requiredBrushes.ToDictionary(
-            pair => pair.Key,
-            pair => pair.Value as SolidColorBrush ?? new SolidColorBrush(pair.Value.Color),
-            StringComparer.Ordinal);
-
-        foreach (var pair in brushes)
-        {
-            if (!ReferenceEquals(pair.Value, requiredBrushes[pair.Key]))
-            {
-                _resources[pair.Key] = pair.Value;
-            }
-        }
-
-        foreach (var definition in Definitions)
-        {
-            brushes[definition.Key].Color = Color.Parse(plannedColors[definition.Key]);
-        }
-
-        _resources["UiFontFamily"] = new FontFamily(fontFamily);
-        _resources["ControlCornerRadius"] = new CornerRadius(cornerRadius);
-        ApplyFluentResourceAliases(_resources);
-    }
-
-    private static Dictionary<string, string> MergeColors(
-        IReadOnlyDictionary<string, string> colors,
-        IReadOnlyDictionary<string, string> fallbackColors,
-        bool rejectUnknownKeys)
-    {
-        ArgumentNullException.ThrowIfNull(colors);
-        if (rejectUnknownKeys)
-        {
-            var knownKeys = Definitions.Select(definition => definition.Key).ToHashSet(StringComparer.Ordinal);
-            var unknownKey = colors.Keys.FirstOrDefault(key => !knownKeys.Contains(key));
-            if (unknownKey is not null)
-            {
-                throw new ThemeValidationException($"'{unknownKey}' is not a supported semantic color resource.");
-            }
-        }
-
         var merged = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var definition in Definitions)
+        foreach (var definition in ColorDefinitions)
         {
-            var fallback = fallbackColors[definition.Key];
             if (!colors.TryGetValue(definition.Key, out var candidate))
             {
-                merged[definition.Key] = fallback;
+                merged[definition.Key] = classicColors[definition.Key];
                 continue;
             }
             if (!TryNormalizeColor(candidate, out var normalized))
@@ -466,64 +371,6 @@ public sealed class UiThemeService
         return merged;
     }
 
-    private static void ApplyFluentResourceAliases(global::Avalonia.Controls.IResourceDictionary resources)
-    {
-        var selection = GetRequiredSolidBrush(resources, "SelectionBrush");
-        var panelTabAccent = GetRequiredSolidBrush(resources, "PanelTabAccentBrush");
-        var selectionText = GetRequiredSolidBrush(resources, "SelectionTextBrush");
-        var surface = GetRequiredSolidBrush(resources, "SurfaceBrush");
-        var input = GetRequiredSolidBrush(resources, "InputBrush");
-        var border = GetRequiredSolidBrush(resources, "ControlOutlineBrush");
-        var text = GetRequiredSolidBrush(resources, "TextBrush");
-        var muted = GetRequiredSolidBrush(resources, "MutedTextBrush");
-
-        SetSystemAccentColors(resources, selection.Color);
-
-        SetAliases(resources, SelectionAliases, selection);
-
-        SetAliases(resources, SelectionTextAliases, selectionText);
-
-        SetAliases(resources, SurfaceAliases, surface);
-
-        SetAliases(resources, InputAliases, input);
-
-        SetAliases(resources, BorderAliases, border);
-
-        SetAliases(resources, TextAliases, text);
-
-        SetAliases(resources, MutedAliases, muted);
-
-        resources["ChromeBrush"] = GetRequiredSolidBrush(resources, "CommandBarBrush");
-        resources["ChromeControlBrush"] = GetRequiredSolidBrush(resources, "CommandControlBrush");
-        SetAliases(resources, DockWorkspaceAliases, GetRequiredSolidBrush(resources, "WorkspaceBrush"));
-        SetAliases(resources, DockAccentAliases, selection);
-        SetAliases(resources, DockPanelTabAccentAliases, panelTabAccent);
-        SetAliases(resources, DockSurfaceAliases, surface);
-        SetAliases(resources, DockHeaderAliases, GetRequiredSolidBrush(resources, "PanelHeaderBrush"));
-        SetAliases(resources, DockActiveSurfaceAliases, GetRequiredSolidBrush(resources, "PanelHeaderBrush"));
-        SetAliases(resources, DockBorderAliases, GetRequiredSolidBrush(resources, "TransparentBrush"));
-        SetAliases(resources, DockTextAliases, text);
-        SetAliases(resources, DockMutedAliases, muted);
-    }
-
-    private static void SetSystemAccentColors(global::Avalonia.Controls.IResourceDictionary resources, Color color)
-    {
-        foreach (var key in SystemAccentColors)
-        {
-            resources[key] = color;
-        }
-    }
-
-    private static void SetAliases(global::Avalonia.Controls.IResourceDictionary resources, IEnumerable<string> keys, IBrush brush)
-    {
-        foreach (var key in keys)
-        {
-            resources[key] = brush;
-        }
-    }
-
-    private static string GetColor(IResourceDictionary resources, string key)
-        => ToHex(GetRequiredSolidBrush(resources, key).Color);
 
     private static ThemePalette? ReadCustomizedPalette(UiSettings settings)
     {
@@ -541,7 +388,7 @@ public sealed class UiThemeService
         return new ThemePalette(
             fontFamily,
             cornerRadius,
-            MergeColors(storedColors, ClassicPalette.Brushes, rejectUnknownKeys: false));
+            MergeLegacyColors(storedColors, ClassicPalette.Brushes));
     }
 
     private static LegacyTheme ParseStoredTheme(string? value)
@@ -614,87 +461,21 @@ public sealed class UiThemeService
         }
     }
 
-    private static ISolidColorBrush GetRequiredSolidBrush(
-        global::Avalonia.Controls.IResourceDictionary resources,
-        string key)
-        => GetRequiredResource<ISolidColorBrush>(resources, key);
-
-    private static T GetRequiredResource<T>(
-        global::Avalonia.Controls.IResourceDictionary resources,
-        string key)
-        => resources.TryGetResource(key, null, out var resource) && resource is T typed
-            ? typed
-            : throw new ThemeContractException(
-                $"Required theme resource '{key}' is missing or is not a {typeof(T).Name}.");
 
     private static IResourceDictionary GetApplicationResources()
         => global::Avalonia.Application.Current?.Resources
             ?? throw new ThemeContractException("Application resources are not available.");
-
-    private static void ValidateTypography(string fontFamily, double cornerRadius)
-    {
-        if (string.IsNullOrWhiteSpace(fontFamily))
-        {
-            throw new ThemeValidationException("The UI font family cannot be empty.");
-        }
-        if (!double.IsFinite(cornerRadius) || cornerRadius is < 0 or > 16)
-        {
-            throw new ThemeValidationException("The UI corner radius must be between 0 and 16.");
-        }
-    }
 
     internal PluginThemePalette GetResolvedPluginPalette(string pluginId, string surfaceId)
     {
         var tab = _pluginThemes?.Tabs.FirstOrDefault(item =>
             string.Equals(item.PluginId, pluginId, StringComparison.Ordinal));
         var section = tab?.Sections.FirstOrDefault(item =>
-            string.Equals(item.SurfaceId, surfaceId, StringComparison.Ordinal));
-        if (section is null)
-            throw new ThemeValidationException($"Plug-in theme surface '{pluginId}/{surfaceId}' is not declared.");
+            string.Equals(item.SurfaceId, surfaceId, StringComparison.Ordinal))
+            ?? throw new ThemeValidationException($"Plug-in theme surface '{pluginId}/{surfaceId}' is not declared.");
         return new PluginThemePalette(
-            pluginId,
-            surfaceId,
-            section.Colors.ToDictionary(
-                color => color.Id,
-                color => TryGetPluginOverride(pluginId, surfaceId, color.Id)
-                    ?? ResolvePluginDefault(color, _profiles.Require(_activeThemeId).Profile.CoreColors),
-                StringComparer.Ordinal));
+            pluginId, surfaceId, ThemePaletteResolver.ResolvePluginSection(VisiblePalette, pluginId, section));
     }
-
-    private static string ResolvePluginDefault(
-        PluginThemeColorDefinition definition,
-        Dictionary<string, string> presetColors)
-    {
-        if (definition.DefaultColor is { } explicitColor)
-        {
-            if (!TryNormalizeColor(explicitColor, out var normalized))
-                throw new ThemeContractException($"Plug-in theme default '{explicitColor}' is invalid.");
-            return normalized;
-        }
-
-        var key = definition.DefaultRole switch
-        {
-            PluginThemeRole.Background => "SurfaceBrush",
-            PluginThemeRole.Text => "TextBrush",
-            PluginThemeRole.MutedText => "MutedTextBrush",
-            PluginThemeRole.Surface => "SurfaceBrush",
-            PluginThemeRole.Input => "InputBrush",
-            PluginThemeRole.ControlOutline => "ControlOutlineBrush",
-            PluginThemeRole.Divider => "PanelDividerBrush",
-            PluginThemeRole.Accent => "SelectionBrush",
-            PluginThemeRole.AccentText => "SelectionTextBrush",
-            PluginThemeRole.Error => "ErrorBrush",
-            _ => throw new ThemeContractException($"Plug-in theme role '{definition.DefaultRole}' is unsupported.")
-        };
-        return presetColors[key];
-    }
-
-    private string? TryGetPluginOverride(string pluginId, string surfaceId, string slotId)
-        => _pluginOverrides.TryGetValue(pluginId, out var surfaces)
-           && surfaces.TryGetValue(surfaceId, out var colors)
-           && colors.TryGetValue(slotId, out var color)
-            ? color
-            : null;
 
     private static Dictionary<string, string> GetOrCreateSurface(
         Dictionary<string, Dictionary<string, Dictionary<string, string>>> colors,
@@ -749,29 +530,6 @@ public sealed class UiThemeService
         return result;
     }
 
-    private static void ValidatePluginOverrides(
-        Dictionary<string, Dictionary<string, Dictionary<string, string>>> colors)
-        => _ = NormalizeStoredPluginColors(colors);
-
-    private static Dictionary<string, Dictionary<string, Dictionary<string, string>>> CloneMutablePluginColors(
-        IReadOnlyDictionary<string, Dictionary<string, Dictionary<string, string>>> colors)
-        => colors.ToDictionary(
-            plugin => plugin.Key,
-            plugin => plugin.Value.ToDictionary(
-                surface => surface.Key,
-                surface => new Dictionary<string, string>(surface.Value, StringComparer.Ordinal),
-                StringComparer.Ordinal),
-            StringComparer.Ordinal);
-
-    private static Dictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>> SnapshotPluginColors(
-        IReadOnlyDictionary<string, Dictionary<string, Dictionary<string, string>>> colors)
-        => colors.ToDictionary(
-            plugin => plugin.Key,
-            plugin => (IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>)plugin.Value.ToDictionary(
-                surface => surface.Key,
-                surface => (IReadOnlyDictionary<string, string>)new Dictionary<string, string>(surface.Value, StringComparer.Ordinal),
-                StringComparer.Ordinal),
-            StringComparer.Ordinal);
 
     private sealed class UiSettings
     {
@@ -791,117 +549,6 @@ public sealed class UiThemeService
         double CornerRadius,
         IReadOnlyDictionary<string, string> Brushes);
 
-    private static readonly UiColorDefinition[] Definitions =
-    [
-        new("WindowBackgroundBrush", "Application background", "General"),
-        new("MenuBarBrush", "Top menu bar", "Bars"),
-        new("CommandBarBrush", "Toolbar", "Bars"),
-        new("CommandControlBrush", "Toolbar controls", "Bars"),
-        new("ToolbarGroupSurfaceBrush", "Toolbar group surface", "Bars"),
-        new("ToolbarGroupBorderBrush", "Toolbar group border", "Structure"),
-        new("ToolbarGroupFooterBrush", "Toolbar group footer", "Bars"),
-        new("PageTabBarBrush", "Open page tabs", "Bars"),
-        new("StatusBarBrush", "Bottom status bar", "Bars"),
-        new("PanelHeaderBrush", "Panel headers", "Bars"),
-        new("SurfaceBrush", "Menus, dialogs and surfaces", "Surfaces"),
-        new("InputBrush", "Input fields", "Surfaces"),
-        new("WorkspaceBrush", "Background around the sheet", "Editor"),
-        new("PageBrush", "A4 sheet", "Editor"),
-        new("ControlOutlineBrush", "Control outlines", "Structure"),
-        new("MenuSeparatorBrush", "Menu separators", "Structure"),
-        new("PanelBorderBrush", "Panel borders", "Structure"),
-        new("PanelDividerBrush", "Panel dividers", "Structure"),
-        new("TextBrush", "Primary text", "Text"),
-        new("MutedTextBrush", "Secondary and disabled text", "Text"),
-        new("ChromeTextBrush", "Text on bars and toolbar controls", "Text"),
-        new("SelectionBrush", "Hover, selection and accent", "Interaction"),
-        new("PanelTabAccentBrush", "Selected panel tabs", "Interaction"),
-        new("SelectionTextBrush", "Text on hover and selection", "Interaction"),
-        new("ErrorBrush", "Errors and destructive actions", "Feedback"),
-        new("BusyOverlayBrush", "Busy overlay", "Feedback"),
-        new("ShadowBrush", "Sheet shadow", "Editor"),
-        new("DefaultHighlightBrush", "Default text highlighter", "Editor")
-    ];
-
-    private static readonly string[] SystemAccentColors =
-    [
-        "SystemAccentColor", "SystemAccentColorLight1", "SystemAccentColorLight2",
-        "SystemAccentColorLight3", "SystemAccentColorDark1", "SystemAccentColorDark2",
-        "SystemAccentColorDark3"
-    ];
-
-    private static readonly string[] SelectionAliases =
-    [
-        "SystemControlHighlightAccentBrush", "SystemControlForegroundAccentBrush",
-        "SystemControlBackgroundAccentBrush", "SystemControlHighlightListAccentLowBrush",
-        "SystemControlHighlightListAccentMediumBrush", "SystemControlHighlightListAccentHighBrush",
-        "SystemControlHighlightBaseLowBrush", "SystemControlHighlightBaseMediumLowBrush",
-        "SystemControlHighlightBaseMediumBrush", "SystemControlHighlightBaseHighBrush"
-    ];
-
-    private static readonly string[] SelectionTextAliases =
-    ["SystemControlForegroundAltHighBrush", "SystemControlForegroundChromeWhiteBrush"];
-
-    private static readonly string[] SurfaceAliases =
-    [
-        "SystemControlBackgroundAltHighBrush", "SystemControlBackgroundAltMediumHighBrush",
-        "SystemControlBackgroundAltMediumBrush", "SystemControlBackgroundAltMediumLowBrush",
-        "SystemControlBackgroundAltLowBrush", "SystemControlBackgroundBaseHighBrush",
-        "SystemControlBackgroundBaseMediumHighBrush", "SystemControlBackgroundBaseMediumBrush",
-        "SystemControlBackgroundBaseMediumLowBrush", "SystemControlBackgroundBaseLowBrush",
-        "SystemControlBackgroundChromeWhiteBrush", "SystemControlBackgroundChromeMediumLowBrush",
-        "SystemControlDisabledBaseLowBrush"
-    ];
-
-    private static readonly string[] InputAliases =
-    ["TextControlBackground", "TextControlBackgroundFocused", "TextControlBackgroundPointerOver"];
-
-    private static readonly string[] BorderAliases =
-    [
-        "SystemControlBorderBaseLowBrush", "SystemControlBorderBaseMediumLowBrush",
-        "SystemControlBorderBaseMediumBrush", "SystemControlBorderBaseMediumHighBrush",
-        "SystemControlBorderBaseHighBrush", "SystemControlBorderChromeBlackLowBrush",
-        "SystemControlBorderChromeBlackMediumLowBrush", "SystemControlBorderChromeBlackMediumBrush",
-        "SystemControlBorderChromeBlackHighBrush"
-    ];
-
-    private static readonly string[] TextAliases =
-    ["SystemControlForegroundBaseHighBrush", "SystemControlForegroundChromeBlackHighBrush"];
-
-    private static readonly string[] MutedAliases =
-    [
-        "SystemControlForegroundBaseMediumHighBrush", "SystemControlForegroundBaseMediumBrush",
-        "SystemControlForegroundBaseMediumLowBrush", "SystemControlForegroundBaseLowBrush",
-        "SystemControlDisabledBaseMediumLowBrush", "SystemControlDisabledBaseMediumBrush",
-        "SystemControlDisabledChromeDisabledLowBrush"
-    ];
-
-    private static readonly string[] DockWorkspaceAliases =
-    ["DockThemeBackgroundBrush", "DockSurfaceWorkbenchBrush"];
-
-    private static readonly string[] DockAccentAliases =
-    ["DockThemeAccentBrush"];
-
-    private static readonly string[] DockPanelTabAccentAliases =
-    ["DockTabActiveIndicatorBrush", "DockTabActiveForegroundBrush"];
-
-    private static readonly string[] DockSurfaceAliases =
-    ["DockSurfacePanelBrush", "DockTabBackgroundBrush"];
-
-    private static readonly string[] DockHeaderAliases =
-    ["DockSurfaceHeaderBrush"];
-
-    private static readonly string[] DockActiveSurfaceAliases =
-    ["DockSurfaceHeaderActiveBrush", "DockTabActiveBackgroundBrush"];
-
-    private static readonly string[] DockBorderAliases =
-    ["DockBorderSubtleBrush", "DockSeparatorBrush"];
-
-    private static readonly string[] DockTextAliases =
-    ["DockThemeForegroundBrush"];
-
-    private static readonly string[] DockMutedAliases =
-    ["DockToolChromeIconBrush", "DockTabForegroundBrush", "DockChromeButtonForegroundBrush"];
 
     private static readonly ThemePalette ClassicPalette = new(
         "Segoe UI, Arial", 2,

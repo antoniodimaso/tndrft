@@ -121,7 +121,7 @@ public sealed class ThemeResourceTests : IDisposable
     }
 
     [Fact]
-    public async Task BlueThemeAppliesXpColorRolesAndRestoresAfterRestart()
+    public Task BlueThemeAppliesXpColorRolesAndRestoresAfterRestart() => AvaloniaApplicationTestGroup.RunOnDispatcherAsync(async () =>
     {
         var directory = Directory.CreateTempSubdirectory("tndrft-blue-theme-");
         try
@@ -162,7 +162,7 @@ public sealed class ThemeResourceTests : IDisposable
         {
             directory.Delete(recursive: true);
         }
-    }
+    });
 
     [Fact]
     public void ToolbarGroupColorsCanBeCustomizedIndependently()
@@ -202,7 +202,7 @@ public sealed class ThemeResourceTests : IDisposable
             ["surface"] = new(StringComparer.Ordinal) { ["color"] = "#654321" }
         };
 
-        service.PreviewProfileInMemory(draft);
+        service.PreviewProfile(draft);
 
         Assert.Equal(ThemeProfileStore.ClassicId, service.CurrentThemeId);
         Assert.Equal(Color.Parse("#123456"), Assert.IsType<SolidColorBrush>(
@@ -210,7 +210,7 @@ public sealed class ThemeResourceTests : IDisposable
         Assert.Equal("#654321", service.GetResolvedPluginColors()["absent.plugin"]["surface"]["color"]);
         Assert.False(File.Exists(settingsPath));
 
-        service.RestoreActiveProfileInMemory();
+        service.CancelPreview();
 
         Assert.Equal(original, Assert.IsType<SolidColorBrush>(application.Resources["MenuBarBrush"]).Color);
         Assert.Empty(service.GetResolvedPluginColors());
@@ -218,7 +218,7 @@ public sealed class ThemeResourceTests : IDisposable
     }
 
     [Fact]
-    public async Task SavedCustomizedPaletteWithoutToolbarGroupColorsUsesNewDefaults()
+    public Task SavedCustomizedPaletteWithoutToolbarGroupColorsUsesNewDefaults() => AvaloniaApplicationTestGroup.RunOnDispatcherAsync(async () =>
     {
         var directory = Directory.CreateTempSubdirectory("tndrft-toolbar-colors-");
         try
@@ -234,19 +234,14 @@ public sealed class ThemeResourceTests : IDisposable
 
             var customized = service.RequireProfile("custom").Profile.CoreColors;
             Assert.Equal("#123456", customized["CommandBarBrush"]);
-            foreach (var key in new[]
-                     {
-                         "ToolbarGroupSurfaceBrush",
-                         "ToolbarGroupBorderBrush",
-                         "ToolbarGroupFooterBrush"
-                     })
+            foreach (string key in ToolbarGroupColorKeys)
                 Assert.Equal(service.RequireProfile(ThemeProfileStore.ClassicId).Profile.CoreColors[key], customized[key]);
         }
         finally
         {
             Directory.Delete(directory.FullName, recursive: true);
         }
-    }
+    });
 
     [Fact]
     public void ThemeResourceContractAcceptsCompiledBrushesAndMakesThemMutable()
@@ -356,6 +351,9 @@ public sealed class ThemeResourceTests : IDisposable
             application.Resources[invalidKey] = original;
         }
     }
+
+    private static readonly string[] ToolbarGroupColorKeys =
+        ["ToolbarGroupSurfaceBrush", "ToolbarGroupBorderBrush", "ToolbarGroupFooterBrush"];
 
     private static Dictionary<string, string> CreatePalette(string color)
         => UiThemeService.ColorDefinitions.ToDictionary(

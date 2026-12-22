@@ -20,7 +20,6 @@ public sealed partial class UiCustomizationWindow : FixedPanelHostWindow
     private bool _syncing;
     private bool _modified;
     private bool _pickerPreviewPending;
-    private bool _previewApplied;
     private bool _applied;
     private bool _applying;
 
@@ -219,8 +218,7 @@ public sealed partial class UiCustomizationWindow : FixedPanelHostWindow
 
     private void PreviewCurrentColors()
     {
-        _themes.PreviewProfileInMemory(CreateDraftProfile());
-        _previewApplied = true;
+        if (!_applying) _themes.PreviewProfile(CreateDraftProfile());
     }
 
     private async void OnApplyClick(object? sender, RoutedEventArgs e)
@@ -291,7 +289,7 @@ public sealed partial class UiCustomizationWindow : FixedPanelHostWindow
 
     private void OnClosed(object? sender, EventArgs e)
     {
-        if (!_applied && _previewApplied) _themes.RestoreActiveProfileInMemory();
+        _themes.CancelPreview();
     }
 
     private sealed record OwnerEntry(string? PluginId, string Title)

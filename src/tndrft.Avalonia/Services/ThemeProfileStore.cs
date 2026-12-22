@@ -213,7 +213,7 @@ public sealed class ThemeProfileStore
             throw new ThemeValidationException("A personal theme cannot use itself as its reset base.");
         if (string.IsNullOrWhiteSpace(profile.Name) || profile.Name.Length > 80)
             throw new ThemeValidationException("Theme name must contain 1–80 characters.");
-        var expected = UiThemeService.ColorDefinitions.Select(item => item.Key).ToHashSet(StringComparer.Ordinal);
+        var expected = ThemePaletteResolver.ColorDefinitions.Select(item => item.Key).ToHashSet(StringComparer.Ordinal);
         if (profile.CoreColors is null || profile.CoreColors.Count != expected.Count ||
             profile.CoreColors.Keys.Any(key => !expected.Contains(key)))
             throw new ThemeValidationException("A theme must contain exactly the complete Core palette.");

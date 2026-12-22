@@ -13,7 +13,7 @@ namespace tndrft.ArchitectureChecks;
 public sealed class PluginThemePersistenceTests
 {
     [Fact]
-    public async Task BluePresetPropagatesSemanticColorsToPluginPanels()
+    public Task BluePresetPropagatesSemanticColorsToPluginPanels() => AvaloniaApplicationTestGroup.RunOnDispatcherAsync(async () =>
     {
         var directory = Directory.CreateTempSubdirectory("tndrft-blue-plugin-theme-");
         try
@@ -35,15 +35,23 @@ public sealed class PluginThemePersistenceTests
             Assert.Equal("#000000", colors[PluginThemeSlots.Text]);
             Assert.Equal("#316AC5", colors[PluginThemeSlots.Accent]);
             Assert.Equal("#B8B7A8", colors[PluginThemeSlots.Divider]);
+
+            var draft = service.CreateProfile(ThemeProfileStore.BlueId, "Preview");
+            draft.CoreColors["SelectionBrush"] = "#AABBCC";
+            service.PreviewProfile(draft);
+            Assert.Equal("#AABBCC", service.GetResolvedPluginColors()[metadata.Id]["navigator"][PluginThemeSlots.Accent]);
+            Assert.Equal("#AABBCC", service.GetResolvedPluginPalette(metadata.Id, "navigator").Colors[PluginThemeSlots.Accent]);
+            service.CancelPreview();
+            Assert.Equal("#316AC5", service.GetResolvedPluginPalette(metadata.Id, "navigator").Colors[PluginThemeSlots.Accent]);
         }
         finally
         {
             directory.Delete(recursive: true);
         }
-    }
+    });
 
     [Fact]
-    public async Task PreviousAppearanceSchemaResetsAtomicallyToModern()
+    public Task PreviousAppearanceSchemaResetsAtomicallyToModern() => AvaloniaApplicationTestGroup.RunOnDispatcherAsync(async () =>
     {
         var directory = Path.Combine(Path.GetTempPath(), $"theme-{Guid.NewGuid():N}");
         Directory.CreateDirectory(directory);
@@ -99,7 +107,7 @@ public sealed class PluginThemePersistenceTests
         {
             Directory.Delete(directory, recursive: true);
         }
-    }
+    });
 
     private sealed class AppearanceProvider : IHostContributionProvider
     {
