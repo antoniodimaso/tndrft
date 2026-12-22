@@ -135,6 +135,9 @@ plug-in remains opaque and active because unavailability is not a validation fai
 Application I/O does not depend on the caller synchronization context. Session mutations are dispatched explicitly by the desktop host. Recoverable operations return structured results; unexpected programming errors trigger diagnostic logging and emergency recovery instead of being silently consumed.
 
 Application selects importers and exporters and delegates publication through `IDocumentExportPublisher`.
+Export preparation binds the selected exporter, the document revision, and its loss warnings. The desktop
+asks the user to confirm those warnings, then publishes the prepared revision even if the session changed
+while the prompt was open. Export overloads without a confirmation step report any warnings as an operation failure.
 Infrastructure owns the atomic export transaction, including staging, validation, backup, rollback, and cleanup.
 The desktop composition supplies a stable storage namespace independently from the display name; `AppPaths`
 is the sole source of settings, workspace, diagnostics, cache, plug-in, and recovery locations.

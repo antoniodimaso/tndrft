@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using tndrft.Application.Abstractions;
 using tndrft.Application.Results;
 using tndrft.Domain;
@@ -89,6 +90,18 @@ public sealed class ImportExportCoordinator(
         return await ExportAsync(exporter, path, cancellationToken).ConfigureAwait(false);
     }
 
+    public async Task<PreparedDocumentExport> PrepareExportAsync(
+        IDocumentExporter exporter,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(exporter);
+        var snapshot = await _dispatcher.InvokeAsync(() => session.Snapshot, cancellationToken).ConfigureAwait(false);
+        var warnings = exporter is IDocumentExportAnalyzer analyzer
+            ? analyzer.Analyze(snapshot).ToImmutableArray()
+            : ImmutableArray<DocumentExportWarning>.Empty;
+        return new PreparedDocumentExport(exporter, snapshot, warnings);
+    }
+
     public async Task<OperationResult> ExportAsync(
         IDocumentExporter exporter,
         string path,
@@ -96,14 +109,33 @@ public sealed class ImportExportCoordinator(
     {
         ArgumentNullException.ThrowIfNull(exporter);
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        var export = await PrepareExportAsync(exporter, cancellationToken).ConfigureAwait(false);
+        if (!export.Warnings.IsEmpty)
+        {
+            var message = "Export requires confirmation of the following limitations: "
+                + string.Join(" ", export.Warnings.Select(warning => warning.Message));
+            return OperationResult.Failure(message, new OperationError(
+                "document.export-confirmation-required", message, "prepare export", nameof(ImportExportCoordinator),
+                DocumentId: export.Snapshot.DocumentId, Severity: OperationErrorSeverity.Warning));
+        }
+
+        return await ExportAsync(export, path, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<OperationResult> ExportAsync(
+        PreparedDocumentExport export,
+        string path,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(export);
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
         try
         {
             return await _operations.RunAsync(async token =>
             {
-                var snapshot = await _dispatcher.InvokeAsync(
-                    () => session.Snapshot.MaterializeForPersistence(),
-                    token).ConfigureAwait(false);
+                var exporter = export.Exporter;
+                var snapshot = export.Snapshot.MaterializeForPersistence();
                 var validationErrors = DomainRules.Validate(snapshot);
                 if (validationErrors.Count != 0)
                 {

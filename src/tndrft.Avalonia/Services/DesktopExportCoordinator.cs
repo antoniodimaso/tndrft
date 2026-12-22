@@ -41,13 +41,10 @@ public sealed class DesktopExportCoordinator(
                 cancellationToken);
             if (path is null) return;
 
-            if (exporter is IDocumentExportAnalyzer analyzer)
-            {
-                var warnings = analyzer.Analyze(session.Snapshot);
-                if (warnings.Count > 0 && !await ConfirmLimitationsAsync(warnings)) return;
-            }
+            var export = await conversion.PrepareExportAsync(exporter, cancellationToken);
+            if (!export.Warnings.IsEmpty && !await ConfirmLimitationsAsync(export.Warnings)) return;
 
-            var result = await conversion.ExportAsync(exporter, path, cancellationToken);
+            var result = await conversion.ExportAsync(export, path, cancellationToken);
             if (!result.Succeeded)
             {
                 await messages.ShowErrorAsync(result.Error ?? "Could not export the document.");

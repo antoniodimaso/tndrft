@@ -3,10 +3,13 @@ using System.Text.Json.Nodes;
 using tndrft.Application.Abstractions;
 using tndrft.Application.Results;
 using tndrft.Application.Services;
+using tndrft.Avalonia.Services;
 using tndrft.Domain;
 using tndrft.Domain.Blocks;
 using tndrft.Domain.Documents;
 using tndrft.Extensibility.Contracts;
+using tndrft.Extensibility.Contributions;
+using tndrft.ImportExport.Markdown;
 using tndrft.Presentation.Abstractions;
 using tndrft.Presentation.Services;
 using tndrft.Presentation.ViewModels;
@@ -214,6 +217,55 @@ public sealed class PresentationWorkflowTests
     }
 
     [Fact]
+    public async Task DesktopExportWritesTheRevisionReviewedBeforeConfirmation()
+    {
+        using var session = new DocumentSession();
+        var page = session.Snapshot.FindFirstPage()!.Page!;
+        var original = page.WithBlocks([ParagraphBlock.FromText("Reviewed content")]);
+        Assert.True((await session.ExecuteAsync(new ReplacePageContentCommand(page.Id, original))).Succeeded);
+        var reviewedRevision = session.Snapshot.Revision;
+
+        var folder = Directory.CreateTempSubdirectory("tndrft-export-");
+        try
+        {
+            var path = Path.Combine(folder.FullName, "document.md");
+            var exporter = new MarkdownExporter();
+            var contribution = new HostExporterContribution("markdown", "Markdown", ".md", () => exporter);
+            var files = new Dialogs { SaveFileResult = path };
+            var messages = new RecordingMessages
+            {
+                Confirm = async warning =>
+                {
+                    Assert.Contains("Page layout and pagination are not preserved.", warning, StringComparison.Ordinal);
+                    Assert.Equal(reviewedRevision, session.Snapshot.Revision);
+                    Assert.False(File.Exists(path));
+                    var edited = page.WithBlocks([ParagraphBlock.FromText("Edited during confirmation")]);
+                    Assert.True((await session.ExecuteAsync(new ReplacePageContentCommand(page.Id, edited))).Succeeded);
+                    return true;
+                }
+            };
+            using var operations = new DocumentOperationGate();
+            var conversion = new ImportExportCoordinator(
+                [], [exporter], session, new AtomicDocumentExportPublisher(), operations: operations);
+            var desktop = new DesktopExportCoordinator(
+                new Dictionary<string, IDocumentExporter> { [contribution.Id] = exporter },
+                conversion, session, new RecordingStateCoordinator(), files, messages, new ErrorHandlerFake());
+
+            Assert.True(await desktop.ExportAsync(contribution));
+            Assert.True(session.Snapshot.Revision > reviewedRevision);
+            Assert.Equal("Edited during confirmation", Assert.IsType<ParagraphBlock>(
+                session.Snapshot.FindFirstPage()!.Page!.Blocks[0]).PlainText);
+            var exportedLines = await File.ReadAllLinesAsync(path);
+            Assert.Contains("Reviewed content", exportedLines);
+            Assert.DoesNotContain("Edited during confirmation", exportedLines);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task WorkspaceNavigatorFlushesPagesAndClearsInvalidSelections()
     {
         var session = new DocumentSession();
@@ -355,9 +407,10 @@ public sealed class PresentationWorkflowTests
     {
         public List<string> Info { get; } = [];
         public List<string> Errors { get; } = [];
+        public Func<string, Task<bool>>? Confirm { get; init; }
         public Task ShowInfoAsync(string message, string? title = null) { Info.Add(message); return Task.CompletedTask; }
         public Task ShowErrorAsync(string message, string? title = null) { Errors.Add(message); return Task.CompletedTask; }
-        public Task<bool> ConfirmAsync(string message, string? title = null) => Task.FromResult(true);
+        public Task<bool> ConfirmAsync(string message, string? title = null) => Confirm?.Invoke(message) ?? Task.FromResult(true);
         public Task<UnsavedChangesChoice> AskSaveChangesAsync(string message = "Save changes before continuing?", string? title = null)
             => Task.FromResult(UnsavedChangesChoice.Discard);
         public Task<string?> PromptAsync(string message, string initialValue = "", string? title = null) => Task.FromResult<string?>(null);
@@ -374,9 +427,10 @@ public sealed class PresentationWorkflowTests
     {
         public string? OpenProjectResult { get; set; }
         public string? SaveProjectResult { get; set; }
+        public string? SaveFileResult { get; init; }
         public string? OpenFileResult { get; set; }
         public Task<string?> OpenFileAsync(string title, IReadOnlyList<FileDialogFilter> filters, CancellationToken cancellationToken = default) => Task.FromResult(OpenFileResult);
-        public Task<string?> SaveFileAsync(string title, string suggestedFileName, string defaultExtension, IReadOnlyList<FileDialogFilter> filters, CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
+        public Task<string?> SaveFileAsync(string title, string suggestedFileName, string defaultExtension, IReadOnlyList<FileDialogFilter> filters, CancellationToken cancellationToken = default) => Task.FromResult(SaveFileResult);
         public Task<string?> OpenProjectAsync(CancellationToken cancellationToken = default) => Task.FromResult(OpenProjectResult);
         public Task<string?> SaveProjectAsync(string suggestedFileName, CancellationToken cancellationToken = default) => Task.FromResult(SaveProjectResult);
         public Task<string?> OpenImageAsync(CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
