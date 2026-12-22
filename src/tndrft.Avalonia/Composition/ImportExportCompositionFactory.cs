@@ -2,14 +2,11 @@ using tndrft.Application.Abstractions;
 using tndrft.Application.Services;
 using tndrft.Avalonia.Services;
 using tndrft.Extensibility.Registry;
-using tndrft.ImportExport.Markdown;
-using tndrft.ImportExport.Pdf;
 using tndrft.Infrastructure.Storage;
 
 namespace tndrft.Avalonia.Composition;
 
 internal sealed record ImportExportComposition(
-    IReadOnlyList<IDocumentImporter> Importers,
     IReadOnlyDictionary<string, IDocumentExporter> Exporters,
     ImportExportCoordinator Conversion);
 
@@ -32,7 +29,7 @@ internal static class ImportExportCompositionFactory
             errors,
             operations,
             dispatcher);
-        return new ImportExportComposition(importers, exporters, conversion);
+        return new ImportExportComposition(exporters, conversion);
     }
 
     private static List<IDocumentImporter> CreateImporters(
@@ -40,14 +37,11 @@ internal static class ImportExportCompositionFactory
         IErrorHandler errors)
     {
         var result = new List<IDocumentImporter>();
-        var projections = plugins.MarkdownProjections.Select(item => item.Contribution.Projection).ToArray();
-        var pdfProjections = plugins.PdfProjections.Select(item => item.Contribution.Projection).ToArray();
         foreach (var registered in plugins.Importers)
         {
             try
             {
-                var importer = registered.Contribution.CreateImporter();
-                result.Add(importer is MarkdownImporter ? new MarkdownImporter(projections) : importer);
+                result.Add(registered.Contribution.CreateImporter());
             }
             catch (Exception exception) when (PluginBoundaryExceptionPolicy.IsIsolatedFailure(exception))
             {
@@ -62,16 +56,11 @@ internal static class ImportExportCompositionFactory
         IErrorHandler errors)
     {
         var result = new Dictionary<string, IDocumentExporter>(StringComparer.Ordinal);
-        var projections = plugins.MarkdownProjections.Select(item => item.Contribution.Projection).ToArray();
-        var pdfProjections = plugins.PdfProjections.Select(item => item.Contribution.Projection).ToArray();
         foreach (var registered in plugins.Exporters)
         {
             try
             {
-                var exporter = registered.Contribution.CreateExporter();
-                result.Add(registered.Contribution.Id,
-                    exporter is MarkdownExporter ? new MarkdownExporter(projections)
-                    : exporter is PdfExporter ? new PdfExporter(pdfProjections) : exporter);
+                result.Add(registered.Contribution.Id, registered.Contribution.CreateExporter());
             }
             catch (Exception exception) when (PluginBoundaryExceptionPolicy.IsIsolatedFailure(exception))
             {

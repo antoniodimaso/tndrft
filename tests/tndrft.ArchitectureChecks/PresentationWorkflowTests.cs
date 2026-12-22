@@ -11,8 +11,11 @@ using tndrft.Domain.Documents;
 using tndrft.Domain.Styling;
 using tndrft.Extensibility.Contracts;
 using tndrft.Extensibility.Contributions;
+using tndrft.Extensibility.Registry;
+using tndrft.ImportExport.Contracts;
 using tndrft.ImportExport.Markdown;
 using tndrft.Infrastructure.Platform;
+using tndrft.Kernel;
 using tndrft.Presentation.Abstractions;
 using tndrft.Presentation.Services;
 using tndrft.Presentation.ViewModels;
@@ -280,6 +283,113 @@ public sealed class PresentationWorkflowTests
     }
 
     [Fact]
+    public void FormatCompositionUsesTheConverterSuppliedByItsFactory()
+    {
+        using var session = new DocumentSession();
+        using var operations = new DocumentOperationGate();
+        var plugins = new PluginRegistry();
+        var configured = new MarkdownExporter(
+            [new MarkdownProjection("test.plugin", "sample", RenderBlock: _ => "Configured output")]);
+        plugins.RegisterCore(core => core.AddExporter(
+            new HostExporterContribution("test.markdown", "Configured Markdown", ".md", () => configured)));
+        plugins.Seal();
+
+        var composition = ImportExportCompositionFactory.Create(
+            plugins, new ErrorHandlerFake(), session, operations, InlineApplicationDispatcher.Instance);
+
+        Assert.Same(configured, composition.Exporters["test.markdown"]);
+    }
+
+    [Fact]
+    public async Task BuiltInMarkdownUsesProjectionsRegisteredAfterTheFormatFactories()
+    {
+        using var session = new DocumentSession();
+        using var operations = new DocumentOperationGate();
+        var plugins = new PluginRegistry();
+        DesktopComposition.RegisterBuiltInFormats(plugins);
+        const string pluginId = "test.projection";
+        const string typeId = "sample";
+        var projection = new MarkdownProjection(pluginId, typeId,
+            RenderBlock: _ => "Rendered by the projection",
+            ParseBlock: text => text == "projection marker"
+                ? new ExchangePluginContent(pluginId, typeId, 1, PluginPayload.EmptyObject, [])
+                : null);
+        plugins.RegisterCore(core => core.AddMarkdownProjection(
+            new MarkdownProjectionContribution("test.markdown.projection", pluginId, typeId, projection)));
+        plugins.Seal();
+
+        var folder = Directory.CreateTempSubdirectory("tndrft-markdown-projection-");
+        try
+        {
+            var inputPath = Path.Combine(folder.FullName, "input.md");
+            var outputPath = Path.Combine(folder.FullName, "output.md");
+            await File.WriteAllTextAsync(inputPath, "```\nprojection marker\n```\n");
+            var composition = ImportExportCompositionFactory.Create(
+                plugins, new ErrorHandlerFake(), session, operations, InlineApplicationDispatcher.Instance);
+
+            Assert.True((await composition.Conversion.ImportAsync(inputPath)).Succeeded);
+            var page = Assert.IsType<PageContent>(session.Snapshot.FindFirstPage()?.Page);
+            var block = Assert.IsType<PluginBlock>(Assert.Single(page.Blocks));
+            Assert.Equal(pluginId, block.PluginId);
+            Assert.Equal(typeId, block.TypeId);
+
+            var export = await composition.Conversion.PrepareExportAsync(composition.Exporters["tndrft.core.export.markdown"]);
+            Assert.True((await composition.Conversion.ExportAsync(export, outputPath)).Succeeded);
+            Assert.Contains("Rendered by the projection", await File.ReadAllTextAsync(outputPath), StringComparison.Ordinal);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RegisteredTestFormatIsConstructedOnceAndHandlesImportAndExport()
+    {
+        using var session = new DocumentSession();
+        using var operations = new DocumentOperationGate();
+        var plugins = new PluginRegistry();
+        const string prefix = "test-format:";
+        int importersCreated = 0;
+        int exportersCreated = 0;
+        plugins.RegisterCore(core =>
+        {
+            core.AddImporter(new HostImporterContribution("test.import", "Test format", () =>
+            {
+                importersCreated++;
+                return new TestDocumentFormat(prefix);
+            }));
+            core.AddExporter(new HostExporterContribution("test.export", "Test format", ".testdoc", () =>
+            {
+                exportersCreated++;
+                return new TestDocumentFormat(prefix);
+            }));
+        });
+        plugins.Seal();
+
+        var folder = Directory.CreateTempSubdirectory("tndrft-test-format-");
+        try
+        {
+            var inputPath = Path.Combine(folder.FullName, "input.testdoc");
+            var outputPath = Path.Combine(folder.FullName, "output.testdoc");
+            await File.WriteAllTextAsync(inputPath, "test-format:Imported title");
+            var composition = ImportExportCompositionFactory.Create(
+                plugins, new ErrorHandlerFake(), session, operations, InlineApplicationDispatcher.Instance);
+
+            Assert.True((await composition.Conversion.ImportAsync(inputPath)).Succeeded);
+            Assert.Equal("Imported title", session.Snapshot.Title);
+            Assert.True((await composition.Conversion.ExportAsync(outputPath)).Succeeded);
+            Assert.Equal("test-format:Imported title", await File.ReadAllTextAsync(outputPath));
+            Assert.Equal(1, importersCreated);
+            Assert.Equal(1, exportersCreated);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task PluginSnapshotRefreshesThePageSelectionWithoutChangingTheDocumentRevision()
     {
         using var session = new DocumentSession();
@@ -425,6 +535,22 @@ public sealed class PresentationWorkflowTests
     }
 
     private sealed class FixedClock : IClock { public DateTimeOffset UtcNow => DateTimeOffset.UnixEpoch; }
+    private sealed class TestDocumentFormat(string prefix) : IDocumentImporter, IDocumentExporter
+    {
+        public IReadOnlyCollection<string> SupportedExtensions { get; } = [".testdoc"];
+
+        public async Task<DocumentProject> ImportAsync(string path, CancellationToken cancellationToken = default)
+        {
+            var content = await File.ReadAllTextAsync(path, cancellationToken);
+            if (!content.StartsWith(prefix, StringComparison.Ordinal))
+                throw new InvalidDataException("The test format prefix is missing.");
+            return DocumentProject.CreateNew(content[prefix.Length..]);
+        }
+
+        public Task ExportAsync(DocumentProject project, string path, CancellationToken cancellationToken = default)
+            => File.WriteAllTextAsync(path, prefix + project.Document.Title, cancellationToken);
+    }
+
     private sealed class MemoryRepository : IProjectRepository
     {
         public DocumentProject Loaded { get; set; } = DocumentProject.CreateNew("Loaded");

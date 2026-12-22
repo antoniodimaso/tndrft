@@ -9,6 +9,7 @@ using tndrft.Extensibility.Loading;
 using tndrft.Extensibility.Registry;
 using tndrft.Extensibility.Services;
 using tndrft.Extensibility.Contributions;
+using tndrft.ImportExport.Contracts;
 using tndrft.Infrastructure.Platform;
 using tndrft.ImportExport.Markdown;
 using tndrft.ImportExport.Pdf;
@@ -37,19 +38,7 @@ public static class DesktopComposition
         await theme.ApplyStoredThemeAsync().ConfigureAwait(true);
 
         var plugins = new PluginRegistry();
-        plugins.RegisterCore(core =>
-        {
-            core.AddImporter(new HostImporterContribution(
-                "tndrft.core.import.markdown", "Markdown", () => new MarkdownImporter(), 100));
-            core.AddImporter(new HostImporterContribution(
-                "tndrft.core.import.plaintext", "Plain text", () => new PlainTextImporter(), 110));
-            core.AddExporter(new HostExporterContribution(
-                "tndrft.core.export.markdown", "Markdown", ".md", () => new MarkdownExporter(), 100));
-            core.AddExporter(new HostExporterContribution(
-                "tndrft.core.export.plaintext", "Plain text", ".txt", () => new PlainTextExporter(), 110));
-            core.AddExporter(new HostExporterContribution(
-                "tndrft.core.export.pdf", "PDF", ".pdf", () => new PdfExporter(), 200));
-        });
+        RegisterBuiltInFormats(plugins);
         var documentComposition = DocumentCompositionFactory.Create(paths, errors, clock, dispatcher, plugins);
         var session = documentComposition.Session;
         var documentOperations = documentComposition.Operations;
@@ -96,7 +85,6 @@ public static class DesktopComposition
 
         var importExport = ImportExportCompositionFactory.Create(
             plugins, errors, session, documentOperations, dispatcher);
-        var importers = importExport.Importers;
         var exporters = importExport.Exporters;
         var conversion = importExport.Conversion;
         var exportCoordinator = new DesktopExportCoordinator(
@@ -155,6 +143,29 @@ public static class DesktopComposition
         var window = new MainWindow(dependencies);
         windows.Attach(window);
         return window;
+    }
+
+    internal static void RegisterBuiltInFormats(PluginRegistry plugins)
+    {
+        // The format IDs are reserved before plug-in loading, and the factories
+        // read projection contributions when composition runs after registration.
+        IEnumerable<MarkdownProjection> MarkdownProjections()
+            => plugins.MarkdownProjections.Select(item => item.Contribution.Projection);
+
+        plugins.RegisterCore(core =>
+        {
+            core.AddImporter(new HostImporterContribution(
+                "tndrft.core.import.markdown", "Markdown", () => new MarkdownImporter(MarkdownProjections()), 100));
+            core.AddImporter(new HostImporterContribution(
+                "tndrft.core.import.plaintext", "Plain text", () => new PlainTextImporter(), 110));
+            core.AddExporter(new HostExporterContribution(
+                "tndrft.core.export.markdown", "Markdown", ".md", () => new MarkdownExporter(MarkdownProjections()), 100));
+            core.AddExporter(new HostExporterContribution(
+                "tndrft.core.export.plaintext", "Plain text", ".txt", () => new PlainTextExporter(), 110));
+            core.AddExporter(new HostExporterContribution(
+                "tndrft.core.export.pdf", "PDF", ".pdf",
+                () => new PdfExporter(plugins.PdfProjections.Select(item => item.Contribution.Projection)), 200));
+        });
     }
 
     private static async Task WritePluginDiagnosticsAsync(PluginRegistry plugins, ApplicationErrorHandler errors)

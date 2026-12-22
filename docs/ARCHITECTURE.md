@@ -142,6 +142,8 @@ plug-in remains opaque and active because unavailability is not a validation fai
 Application I/O does not depend on the caller synchronization context. Session mutations are dispatched explicitly by the desktop host. Recoverable operations return structured results; unexpected programming errors trigger diagnostic logging and emergency recovery instead of being silently consumed.
 
 Application selects importers and exporters and delegates publication through `IDocumentExportPublisher`.
+The desktop registers format factories before loading plug-ins and invokes each factory once after the registry
+is sealed. Built-in factories supply their format's projection contributions when constructing the converter.
 Export preparation binds the selected exporter, the document revision, and its loss warnings. The desktop
 asks the user to confirm those warnings, then publishes the prepared revision even if the session changed
 while the prompt was open. Export overloads without a confirmation step report any warnings as an operation failure.
