@@ -35,8 +35,11 @@ public sealed class MainWindowEditorBinding : IDisposable
     public event EventHandler<EditorStatusChangedEventArgs>? StatusChanged;
     public event EventHandler<WorkspaceNavigationChangedEventArgs>? NavigationChanged;
 
-    public void ExecuteCommand(string command, object? argument = null)
-        => _editor.ExecuteCommand(command, argument);
+    public void ExecuteCommand(EditorCommand command)
+        => _editor.ExecuteCommand(command);
+
+    public void ExecutePluginCommand(string command, object? argument)
+        => _editor.ExecutePluginCommand(command, argument);
 
     public void SetZoom(double factor) => _editor.SetZoom(factor);
 

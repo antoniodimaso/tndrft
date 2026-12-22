@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:tndrft.Presentation.ViewModels"
+        xmlns:editor="using:tndrft.Presentation.Abstractions"
         xmlns:docking="using:tndrft.Avalonia.Docking"
         xmlns:pluginUi="using:tndrft.Plugin.UI.Contracts"
         x:Class="tndrft.Avalonia.Views.MainWindow"
@@ -39,13 +40,13 @@
       </MenuItem>
 
       <MenuItem x:Name="EditMenuItem" Classes="top-menu" Header="_Edit" IsEnabled="{Binding IsPageSelected}">
-        <MenuItem Header="_Undo" Command="{Binding EditorCommand}" CommandParameter="undo" IsEnabled="{Binding CanUndo}" HotKey="Ctrl+Z" />
-        <MenuItem Header="_Redo" Command="{Binding EditorCommand}" CommandParameter="redo" IsEnabled="{Binding CanRedo}" HotKey="Ctrl+Y" />
+        <MenuItem Header="_Undo" Command="{Binding EditorActionCommand}" CommandParameter="{x:Static editor:EditorAction.Undo}" IsEnabled="{Binding CanUndo}" HotKey="Ctrl+Z" />
+        <MenuItem Header="_Redo" Command="{Binding EditorActionCommand}" CommandParameter="{x:Static editor:EditorAction.Redo}" IsEnabled="{Binding CanRedo}" HotKey="Ctrl+Y" />
         <Separator />
-        <MenuItem Header="Cu_t" Command="{Binding EditorCommand}" CommandParameter="cut" HotKey="Ctrl+X" />
-        <MenuItem Header="_Copy" Command="{Binding EditorCommand}" CommandParameter="copy" HotKey="Ctrl+C" />
-        <MenuItem Header="_Paste" Command="{Binding EditorCommand}" CommandParameter="paste" HotKey="Ctrl+V" />
-        <MenuItem Header="Select _All" Command="{Binding EditorCommand}" CommandParameter="selectAll" HotKey="Ctrl+A" />
+        <MenuItem Header="Cu_t" Command="{Binding EditorActionCommand}" CommandParameter="{x:Static editor:EditorAction.Cut}" HotKey="Ctrl+X" />
+        <MenuItem Header="_Copy" Command="{Binding EditorActionCommand}" CommandParameter="{x:Static editor:EditorAction.Copy}" HotKey="Ctrl+C" />
+        <MenuItem Header="_Paste" Command="{Binding EditorActionCommand}" CommandParameter="{x:Static editor:EditorAction.Paste}" HotKey="Ctrl+V" />
+        <MenuItem Header="Select _All" Command="{Binding EditorActionCommand}" CommandParameter="{x:Static editor:EditorAction.SelectAll}" HotKey="Ctrl+A" />
       </MenuItem>
 
       <MenuItem x:Name="InsertMenuItem" Classes="top-menu" Header="_Insert" />
@@ -83,6 +84,7 @@
                           docking:ToolbarCommandLayout.CommandLayout="Wide"
                           Width="118"
                           ItemsSource="{Binding ParagraphRoles}"
+                          DisplayMemberBinding="{Binding Label}"
                           SelectionChanged="OnParagraphRoleChanged"
                           ToolTip.Tip="Style" />
               </docking:ToolbarCommandLayout>
@@ -125,8 +127,8 @@
                  <ToggleButton Classes="toolbar"
                               IsThreeState="True"
                               IsChecked="{Binding IsBold, Mode=OneWay}"
-                              Command="{Binding EditorCommand}"
-                              CommandParameter="toggleBold"
+                              Command="{Binding EditorActionCommand}"
+                              CommandParameter="{x:Static editor:EditorAction.ToggleBold}"
                               ToolTip.Tip="Bold (Ctrl+B)"
                               AutomationProperties.Name="Bold">
                   <Image Classes="toolbar-icon" Source="avares://tndrft/Assets/Icons/bold.png" />
@@ -134,8 +136,8 @@
                 <ToggleButton Classes="toolbar"
                               IsThreeState="True"
                               IsChecked="{Binding IsItalic, Mode=OneWay}"
-                              Command="{Binding EditorCommand}"
-                              CommandParameter="toggleItalic"
+                              Command="{Binding EditorActionCommand}"
+                              CommandParameter="{x:Static editor:EditorAction.ToggleItalic}"
                               ToolTip.Tip="Italic (Ctrl+I)"
                               AutomationProperties.Name="Italic">
                   <Image Classes="toolbar-icon" Source="avares://tndrft/Assets/Icons/italic.png" />
@@ -143,8 +145,8 @@
                 <ToggleButton Classes="toolbar"
                               IsThreeState="True"
                               IsChecked="{Binding IsUnderline, Mode=OneWay}"
-                              Command="{Binding EditorCommand}"
-                              CommandParameter="toggleUnderline"
+                              Command="{Binding EditorActionCommand}"
+                              CommandParameter="{x:Static editor:EditorAction.ToggleUnderline}"
                               ToolTip.Tip="Underline (Ctrl+U)"
                               AutomationProperties.Name="Underline">
                   <Image Classes="toolbar-icon" Source="avares://tndrft/Assets/Icons/underline.png" />
@@ -152,8 +154,8 @@
                 <ToggleButton Classes="toolbar"
                               IsThreeState="True"
                               IsChecked="{Binding IsStrike, Mode=OneWay}"
-                              Command="{Binding EditorCommand}"
-                              CommandParameter="toggleStrike"
+                              Command="{Binding EditorActionCommand}"
+                              CommandParameter="{x:Static editor:EditorAction.ToggleStrikethrough}"
                               ToolTip.Tip="Strikethrough"
                               AutomationProperties.Name="Strikethrough">
                   <Image Classes="toolbar-icon" Source="avares://tndrft/Assets/Icons/strike.png" />
@@ -249,8 +251,8 @@
               <ToggleButton Classes="toolbar"
                       IsThreeState="True"
                       IsChecked="{Binding IsAlignLeft, Mode=OneWay}"
-                      Command="{Binding EditorCommand}"
-                      CommandParameter="alignLeft"
+                      Command="{Binding EditorActionCommand}"
+                      CommandParameter="{x:Static editor:EditorAction.AlignLeft}"
                       ToolTip.Tip="Align left"
                       AutomationProperties.Name="Align left">
                 <Image Classes="toolbar-icon" Source="avares://tndrft/Assets/Icons/align-left.png" />
@@ -258,8 +260,8 @@
               <ToggleButton Classes="toolbar"
                       IsThreeState="True"
                       IsChecked="{Binding IsAlignCenter, Mode=OneWay}"
-                      Command="{Binding EditorCommand}"
-                      CommandParameter="alignCenter"
+                      Command="{Binding EditorActionCommand}"
+                      CommandParameter="{x:Static editor:EditorAction.AlignCenter}"
                       ToolTip.Tip="Align center"
                       AutomationProperties.Name="Align center">
                 <Image Classes="toolbar-icon" Source="avares://tndrft/Assets/Icons/align-center.png" />
@@ -267,8 +269,8 @@
               <ToggleButton Classes="toolbar"
                       IsThreeState="True"
                       IsChecked="{Binding IsAlignRight, Mode=OneWay}"
-                      Command="{Binding EditorCommand}"
-                      CommandParameter="alignRight"
+                      Command="{Binding EditorActionCommand}"
+                      CommandParameter="{x:Static editor:EditorAction.AlignRight}"
                       ToolTip.Tip="Align right"
                       AutomationProperties.Name="Align right">
                 <Image Classes="toolbar-icon" Source="avares://tndrft/Assets/Icons/align-right.png" />
@@ -283,8 +285,8 @@
               <ToggleButton Classes="toolbar"
                       IsThreeState="True"
                       IsChecked="{Binding IsBulletList, Mode=OneWay}"
-                      Command="{Binding EditorCommand}"
-                      CommandParameter="toggleBulletList"
+                      Command="{Binding EditorActionCommand}"
+                      CommandParameter="{x:Static editor:EditorAction.ToggleBulletList}"
                       ToolTip.Tip="Bulleted list"
                       AutomationProperties.Name="Bulleted list">
                 <Image Classes="toolbar-icon" Source="avares://tndrft/Assets/Icons/bullets.png" />
@@ -292,8 +294,8 @@
               <ToggleButton Classes="toolbar"
                       IsThreeState="True"
                       IsChecked="{Binding IsOrderedList, Mode=OneWay}"
-                      Command="{Binding EditorCommand}"
-                      CommandParameter="toggleOrderedList"
+                      Command="{Binding EditorActionCommand}"
+                      CommandParameter="{x:Static editor:EditorAction.ToggleOrderedList}"
                       ToolTip.Tip="Numbered list"
                       AutomationProperties.Name="Numbered list">
                 <Image Classes="toolbar-icon" Source="avares://tndrft/Assets/Icons/numbering.png" />

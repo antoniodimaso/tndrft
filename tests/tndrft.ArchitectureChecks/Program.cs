@@ -2087,7 +2087,8 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
             JsonObject? assets = null,
             EditorInsertionPlacement placement = EditorInsertionPlacement.Selection)
         { }
-        public void ExecuteCommand(string command, object? argument = null) { }
+        public void ExecuteCommand(EditorCommand command) { }
+        public void ExecutePluginCommand(string command, object? argument) { }
         public void SetZoom(double zoomFactor) { }
         public void Send(string pluginId, string messageType, JsonNode? payload = null, int contractVersion = 1) { }
     }

@@ -248,8 +248,11 @@ public sealed class NativeWebEditorGateway : IPageEditorGateway, IEditorTranspor
         EditorInsertionPlacement placement = EditorInsertionPlacement.Selection)
         => _commands.InsertContent(node, assets, placement, _generation);
 
-    public void ExecuteCommand(string command, object? argument = null)
-        => _commands.ExecuteCommand(command, argument);
+    public void ExecuteCommand(EditorCommand command)
+        => _commands.ExecuteCommand(command);
+
+    public void ExecutePluginCommand(string command, object? argument)
+        => _commands.ExecutePluginCommand(command, argument);
 
     public void SetZoom(double zoomFactor)
         => _commands.SetZoom(zoomFactor);

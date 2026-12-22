@@ -7,6 +7,7 @@ using tndrft.Avalonia.Services;
 using tndrft.Domain;
 using tndrft.Domain.Blocks;
 using tndrft.Domain.Documents;
+using tndrft.Domain.Styling;
 using tndrft.Extensibility.Contracts;
 using tndrft.Extensibility.Contributions;
 using tndrft.ImportExport.Markdown;
@@ -27,10 +28,10 @@ public sealed class PresentationWorkflowTests
 
         fixture.Editor.RaiseStatus(new EditorStatusChangedEventArgs(
             12, 80, 1.25, true, true, true, true, true, true,
-            "heading2", "center", "Inter", 16, "#112233", "#ffeeaa"));
+            ParagraphRole.Heading2, "center", "Inter", 16, "#112233", "#ffeeaa"));
         Assert.Equal(12, viewModel.WordCount);
         Assert.Equal(125, viewModel.ZoomPercent);
-        Assert.Equal("Heading 2", viewModel.SelectedParagraphRole);
+        Assert.Equal(ParagraphRole.Heading2, viewModel.SelectedParagraphRole);
         Assert.True(viewModel.IsBold);
         Assert.True(viewModel.IsItalic);
         Assert.True(viewModel.IsUnderline);
@@ -39,30 +40,40 @@ public sealed class PresentationWorkflowTests
         viewModel.SetZoom(118);
         viewModel.SetFontFamily("Cambria");
         viewModel.SetFontSize(18);
-        viewModel.SetParagraphRole("Title");
+        viewModel.SetParagraphRole(ParagraphRole.Title);
         viewModel.SetTextColor("#010203");
         viewModel.SetHighlight("#ffffff");
         viewModel.SetHighlight(null);
-        viewModel.EditorCommand.Execute("toggleBold");
+        System.Windows.Input.ICommand editorAction = viewModel.EditorActionCommand;
+        Assert.True(editorAction.CanExecute(EditorAction.ToggleBold));
+        editorAction.Execute(EditorAction.ToggleBold);
         Assert.Equal(1.25, fixture.Editor.Zoom);
-        Assert.Contains(fixture.Editor.Commands, value => value.Command == "unsetHighlight");
+        Assert.Equal<EditorCommand>(
+        [
+            new EditorCommand.SetFontFamily("Cambria"),
+            new EditorCommand.SetFontSize(18),
+            new EditorCommand.SetParagraphRole(ParagraphRole.Title),
+            new EditorCommand.SetTextColor("#010203"),
+            new EditorCommand.SetHighlight("#ffffff"),
+            new EditorCommand.SetHighlight(null),
+            new EditorCommand.Perform(EditorAction.ToggleBold)
+        ], fixture.Editor.Commands);
 
         fixture.Navigator.Raise(new WorkspaceNavigationChangedEventArgs(Guid.NewGuid(), "Chapter", false));
         Assert.Equal(0, viewModel.WordCount);
         Assert.Equal("Chapter — chapter", viewModel.StatusText);
         fixture.Navigator.Raise(new WorkspaceNavigationChangedEventArgs(Guid.NewGuid(), "Page", true));
         Assert.Equal("Page", viewModel.StatusText);
-        foreach (var (role, display) in new[]
-                 {
-                     ("title", "Title"), ("heading1", "Heading 1"), ("heading3", "Heading 3"),
-                     ("quote", "Quote"), ("caption", "Caption"), ("unknown", "Normal")
-                 })
+        foreach (var option in viewModel.ParagraphRoles)
         {
             fixture.Editor.RaiseStatus(new EditorStatusChangedEventArgs(1, 1, 1,
-                paragraphRole: role, fontFamily: "", fontSize: 0, foreground: "", highlight: ""));
-            Assert.Equal(display, viewModel.SelectedParagraphRole);
+                paragraphRole: option.Role, fontFamily: "", fontSize: 0, foreground: "", highlight: ""));
+            Assert.Equal(option.Role, viewModel.SelectedParagraphRole);
         }
-        viewModel.EditorCommand.Execute(" ");
+        editorAction.Execute(null);
+        Assert.Equal(7, fixture.Editor.Commands.Count);
+        ((IEditorHost)viewModel).ExecuteEditorCommand("example.custom", "argument");
+        Assert.Equal(("example.custom", "argument"), Assert.Single(fixture.Editor.PluginCommands));
         fixture.Navigator.Raise(new WorkspaceNavigationChangedEventArgs(null, null, false));
         Assert.Equal("No page", viewModel.StatusText);
 
@@ -105,7 +116,7 @@ public sealed class PresentationWorkflowTests
 
         fixture.Editor.RaiseStatus(new EditorStatusChangedEventArgs(
             2, 12, 1,
-            paragraphRole: "normal",
+            paragraphRole: ParagraphRole.Normal,
             alignment: "center",
             fontFamily: "Segoe UI",
             fontSize: 11,
@@ -143,7 +154,7 @@ public sealed class PresentationWorkflowTests
         Assert.Equal(1, statuses);
         Assert.Equal(1, navigations);
 
-        binding.ExecuteCommand("toggleBold", true);
+        binding.ExecuteCommand(new EditorCommand.Perform(EditorAction.ToggleBold));
         binding.SetZoom(1.5);
         binding.InsertContent(new JsonObject { ["type"] = "paragraph" }, null,
             EditorInsertionPlacement.TopLevelAfterSelection);
@@ -471,7 +482,8 @@ public sealed class PresentationWorkflowTests
         public Guid? LastPageId { get; private set; }
         public int ClearCount { get; private set; }
         public int FocusCount { get; private set; }
-        public List<(string Command, object? Argument)> Commands { get; } = [];
+        public List<EditorCommand> Commands { get; } = [];
+        public List<(string Command, object? Argument)> PluginCommands { get; } = [];
         public List<JsonObject> Insertions { get; } = [];
         public event EventHandler? ContentChanged;
         public event EventHandler<EditorPageSnapshotEventArgs>? SnapshotCommitted;
@@ -495,7 +507,8 @@ public sealed class PresentationWorkflowTests
                 : EditorSynchronizationState.Pending;
         public void Focus() => FocusCount++;
         public void InsertContent(JsonObject node, JsonObject? assets = null, EditorInsertionPlacement placement = EditorInsertionPlacement.Selection) => Insertions.Add(node);
-        public void ExecuteCommand(string command, object? argument = null) => Commands.Add((command, argument));
+        public void ExecuteCommand(EditorCommand command) => Commands.Add(command);
+        public void ExecutePluginCommand(string command, object? argument) => PluginCommands.Add((command, argument));
         public void SetZoom(double zoomFactor) => Zoom = zoomFactor;
         public void Send(string pluginId, string messageType, JsonNode? payload = null, int contractVersion = 1) { }
         public void RaiseContentChanged()

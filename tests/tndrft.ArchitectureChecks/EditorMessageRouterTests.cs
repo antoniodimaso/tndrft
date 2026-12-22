@@ -5,6 +5,7 @@ using tndrft.Application.Abstractions;
 using tndrft.Avalonia.Editor;
 using tndrft.Domain.Blocks;
 using tndrft.Domain.Documents;
+using tndrft.Domain.Styling;
 using tndrft.Editor.Contracts;
 using tndrft.Extensibility.Registry;
 using tndrft.Presentation.Abstractions;
@@ -127,13 +128,17 @@ public sealed class EditorMessageRouterTests
             ["pageId"] = Guid.NewGuid().ToString("D"),
             ["status"] = status.DeepClone()
         });
-        fixture.Send(EditorMessageTypes.StatusChanged, status);
+        var mixedStatus = status.DeepClone().AsObject();
+        mixedStatus["paragraphRole"] = null;
+        fixture.Send(EditorMessageTypes.StatusChanged, mixedStatus);
         fixture.Send(EditorMessageTypes.StatusChanged, Status(Guid.NewGuid()));
         fixture.Send(EditorMessageTypes.StatusChanged, new JsonObject { ["pageId"] = null });
         fixture.Send(EditorMessageTypes.StatusChanged, new JsonObject { ["wordCount"] = "invalid" });
         Assert.Equal(1, contentChanges);
         Assert.Equal(2, statuses.Count);
         Assert.Equal(1.25, statuses[0].ZoomFactor);
+        Assert.Equal(ParagraphRole.Heading2, statuses[0].ParagraphRole);
+        Assert.Null(statuses[1].ParagraphRole);
         Assert.True(statuses[0].BulletList);
         Assert.False(statuses[0].OrderedList);
 
@@ -217,7 +222,7 @@ public sealed class EditorMessageRouterTests
         ["italic"] = false,
         ["underline"] = false,
         ["strike"] = false,
-        ["paragraphRole"] = "body",
+        ["paragraphRole"] = "heading2",
         ["fontFamily"] = "Inter",
         ["fontSize"] = 11,
         ["foreground"] = "#FF000000",

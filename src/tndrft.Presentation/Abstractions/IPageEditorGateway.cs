@@ -1,6 +1,7 @@
 using tndrft.Domain;
 using System.Text.Json.Nodes;
 using tndrft.Domain.Documents;
+using tndrft.Domain.Styling;
 using tndrft.Application.Results;
 using tndrft.Extensibility.Contracts;
 
@@ -22,7 +23,8 @@ public interface IPageEditorGateway : IEditorPluginChannel
         JsonObject node,
         JsonObject? assets = null,
         EditorInsertionPlacement placement = EditorInsertionPlacement.Selection);
-    void ExecuteCommand(string command, object? argument = null);
+    void ExecuteCommand(EditorCommand command);
+    void ExecutePluginCommand(string command, object? argument);
     void SetZoom(double zoomFactor);
 }
 
@@ -51,7 +53,7 @@ public sealed class EditorStatusChangedEventArgs : EventArgs
         bool? italic = false,
         bool? underline = false,
         bool? strike = false,
-        string? paragraphRole = "normal",
+        ParagraphRole? paragraphRole = tndrft.Domain.Styling.ParagraphRole.Normal,
         string? alignment = "left",
         string? fontFamily = null,
         double? fontSize = null,
@@ -88,7 +90,7 @@ public sealed class EditorStatusChangedEventArgs : EventArgs
     public bool? Italic { get; }
     public bool? Underline { get; }
     public bool? Strike { get; }
-    public string? ParagraphRole { get; }
+    public ParagraphRole? ParagraphRole { get; }
     public string? Alignment { get; }
     public string? FontFamily { get; }
     public double? FontSize { get; }

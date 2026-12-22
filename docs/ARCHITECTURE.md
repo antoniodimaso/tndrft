@@ -69,6 +69,10 @@ Every load is bounded by package, entry, document, asset, and expanded-size limi
 
 ## Editor boundary
 
+Desktop menus and formatting controls send typed actions and arguments through the presentation gateway.
+The Avalonia editor bridge translates them into Tiptap command identifiers and JSON payloads. Plug-in
+commands enter through the existing string-based extension contract and use the same validated transport.
+
 The Avalonia bridge accepts only the packaged editor origin and blocks other navigation. Messages use a versioned envelope, validated command identifiers, bounded queues, transfer limits, timeouts, and explicit recovery behavior. Large assets are transferred in chunks and retained in the web runtime as revocable blob URLs rather than base64 strings.
 
 Transport coordination, message routing, transfer/replay, structural mapping, plug-in-content mapping, style mapping, export flow, and plug-in UI composition are separated into dedicated components. Unsupported or malformed editor content is rejected before the domain page is changed.

@@ -60,9 +60,9 @@ internal sealed class MainWindowBindingCoordinator : IDisposable
 
     public void HandleParagraphRoleChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (!_syncingToolbar && _paragraphRoleBox.SelectedItem is string value)
+        if (!_syncingToolbar && _paragraphRoleBox.SelectedItem is ParagraphRoleOption option)
         {
-            _viewModel.SetParagraphRole(value);
+            _viewModel.SetParagraphRole(option.Role);
         }
     }
 
@@ -136,7 +136,8 @@ internal sealed class MainWindowBindingCoordinator : IDisposable
         _syncingToolbar = true;
         try
         {
-            _paragraphRoleBox.SelectedItem = _viewModel.SelectedParagraphRole;
+            _paragraphRoleBox.SelectedItem = _viewModel.ParagraphRoles
+                .FirstOrDefault(option => option.Role == _viewModel.SelectedParagraphRole);
             _fontFamilyBox.SelectedItem = _viewModel.SelectedFontFamily is { } fontFamily
                 && _viewModel.FontFamilies.Contains(fontFamily, StringComparer.Ordinal)
                 ? fontFamily

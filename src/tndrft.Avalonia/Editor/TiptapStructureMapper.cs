@@ -271,8 +271,9 @@ internal sealed class TiptapStructureMapper(
         throw new InvalidDataException("The editor content has an invalid identifier.");
     }
 
-    private static string RoleName(ParagraphRole role) => role switch
+    internal static string RoleName(ParagraphRole role) => role switch
     {
+        ParagraphRole.Normal => "normal",
         ParagraphRole.Title => "title",
         ParagraphRole.Heading1 => "heading1",
         ParagraphRole.Heading2 => "heading2",
@@ -280,10 +281,10 @@ internal sealed class TiptapStructureMapper(
         ParagraphRole.Quote => "quote",
         ParagraphRole.Code => "code",
         ParagraphRole.Caption => "caption",
-        _ => "normal"
+        _ => throw new ArgumentOutOfRangeException(nameof(role), role, "Unknown paragraph role.")
     };
 
-    private static ParagraphRole ParseRole(string? role, string? nodeType, int? level) => role?.ToLowerInvariant() switch
+    internal static ParagraphRole ParseRole(string? role, string? nodeType = null, int? level = null) => role?.ToLowerInvariant() switch
     {
         "title" => ParagraphRole.Title,
         "heading1" => ParagraphRole.Heading1,

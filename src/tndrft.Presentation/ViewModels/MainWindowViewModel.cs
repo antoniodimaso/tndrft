@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using tndrft.Application.Abstractions;
 using tndrft.Application.Services;
+using tndrft.Domain.Styling;
 using tndrft.Extensibility.Contracts;
 using tndrft.Presentation.Abstractions;
 using tndrft.Presentation.Services;
@@ -15,6 +16,8 @@ public sealed record MainWindowViewModelDependencies(
     MainWindowEditorBinding EditorBinding,
     IErrorHandler Errors,
     ProductIdentity ProductIdentity);
+
+public sealed record ParagraphRoleOption(ParagraphRole Role, string Label);
 
 public sealed partial class MainWindowViewModel : ObservableObject, IEditorHost, IDisposable
 {
@@ -43,9 +46,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IEditorHost,
         SaveCommand = Wrap(async () => { await _workflow.SaveAsync().ConfigureAwait(true); }, "save the document");
         SaveAsCommand = Wrap(_workflow.SaveAsAsync, "save the document under a new name");
         ImportCommand = Wrap(_workflow.ImportAsync, "import a document");
-        EditorCommand = new RelayCommand<string>(command =>
+        EditorActionCommand = new RelayCommand<EditorAction?>(action =>
         {
-            if (!string.IsNullOrWhiteSpace(command)) _editorBinding.ExecuteCommand(command);
+            if (action is { } value) _editorBinding.ExecuteCommand(new EditorCommand.Perform(value));
         });
 
         IsBusy = _workflow.IsBusy;
@@ -54,8 +57,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IEditorHost,
         UpdateWindowState();
     }
 
-    public IReadOnlyList<string> ParagraphRoles { get; } =
-        ["Normal", "Title", "Heading 1", "Heading 2", "Heading 3", "Quote", "Caption"];
+    public IReadOnlyList<ParagraphRoleOption> ParagraphRoles { get; } =
+    [
+        new(ParagraphRole.Normal, "Normal"),
+        new(ParagraphRole.Title, "Title"),
+        new(ParagraphRole.Heading1, "Heading 1"),
+        new(ParagraphRole.Heading2, "Heading 2"),
+        new(ParagraphRole.Heading3, "Heading 3"),
+        new(ParagraphRole.Quote, "Quote"),
+        new(ParagraphRole.Caption, "Caption")
+    ];
     public IReadOnlyList<string> FontFamilies { get; } =
         ["Arial", "Calibri", "Cambria", "Cascadia Mono", "Georgia", "Inter", "Segoe UI", "Times New Roman"];
     public IReadOnlyList<double> FontSizes { get; } =
@@ -67,7 +78,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IEditorHost,
     public IAsyncRelayCommand SaveCommand { get; }
     public IAsyncRelayCommand SaveAsCommand { get; }
     public IAsyncRelayCommand ImportCommand { get; }
-    public IRelayCommand<string> EditorCommand { get; }
+    public IRelayCommand<EditorAction?> EditorActionCommand { get; }
 
     [ObservableProperty] private string _windowTitle = string.Empty;
     [ObservableProperty] private string _statusText = "Ready";
@@ -87,7 +98,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IEditorHost,
     [ObservableProperty] private bool? _isOrderedList;
     [ObservableProperty] private bool _canUndo;
     [ObservableProperty] private bool _canRedo;
-    [ObservableProperty] private string? _selectedParagraphRole = "Normal";
+    [ObservableProperty] private ParagraphRole? _selectedParagraphRole = ParagraphRole.Normal;
     [ObservableProperty] private string? _selectedFontFamily = "Segoe UI";
     [ObservableProperty] private double? _selectedFontSize = 11;
     [ObservableProperty] private string? _selectedTextColor = "#202020";
@@ -108,31 +119,31 @@ public sealed partial class MainWindowViewModel : ObservableObject, IEditorHost,
     public void SetFontFamily(string value)
     {
         SelectedFontFamily = value;
-        _editorBinding.ExecuteCommand("setFontFamily", value);
+        _editorBinding.ExecuteCommand(new EditorCommand.SetFontFamily(value));
     }
 
     public void SetFontSize(double value)
     {
         SelectedFontSize = value;
-        _editorBinding.ExecuteCommand("setFontSize", value);
+        _editorBinding.ExecuteCommand(new EditorCommand.SetFontSize(value));
     }
 
-    public void SetParagraphRole(string value)
+    public void SetParagraphRole(ParagraphRole value)
     {
         SelectedParagraphRole = value;
-        _editorBinding.ExecuteCommand("setParagraphRole", value);
+        _editorBinding.ExecuteCommand(new EditorCommand.SetParagraphRole(value));
     }
 
     public void SetTextColor(string value)
     {
         SelectedTextColor = value;
-        _editorBinding.ExecuteCommand("setColor", value);
+        _editorBinding.ExecuteCommand(new EditorCommand.SetTextColor(value));
     }
 
     public void SetHighlight(string? value)
     {
         SelectedHighlightColor = value;
-        _editorBinding.ExecuteCommand(value is null ? "unsetHighlight" : "setHighlight", value);
+        _editorBinding.ExecuteCommand(new EditorCommand.SetHighlight(value));
     }
 
     void IEditorHost.InsertContent(
@@ -142,7 +153,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IEditorHost,
         => _editorBinding.InsertContent(node, assets, placement);
 
     void IEditorHost.ExecuteEditorCommand(string command, object? argument)
-        => _editorBinding.ExecuteCommand(command, argument);
+        => _editorBinding.ExecutePluginCommand(command, argument);
 
     private AsyncRelayCommand Wrap(Func<Task> action, string operation)
         => new(() => _errors.RunAsync(operation, action));
@@ -170,7 +181,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IEditorHost,
         IsItalic = e.Italic;
         IsUnderline = e.Underline;
         IsStrike = e.Strike;
-        SelectedParagraphRole = e.ParagraphRole is null ? null : DisplayRole(e.ParagraphRole);
+        SelectedParagraphRole = e.ParagraphRole == ParagraphRole.Code ? ParagraphRole.Normal : e.ParagraphRole;
         SelectedFontFamily = e.FontFamily;
         SelectedFontSize = e.FontSize;
         SelectedTextColor = e.Foreground;
@@ -214,17 +225,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IEditorHost,
         if (string.IsNullOrWhiteSpace(title)) title = "Untitled document";
         WindowTitle = $"{(_session.IsDirty ? "*" : string.Empty)}{title} — {_productDisplayName}";
     }
-
-    private static string DisplayRole(string value) => value switch
-    {
-        "title" => "Title",
-        "heading1" => "Heading 1",
-        "heading2" => "Heading 2",
-        "heading3" => "Heading 3",
-        "quote" => "Quote",
-        "caption" => "Caption",
-        _ => "Normal"
-    };
 
     private static string FormatPackageStatus(PackagePublicationStatus status) => status switch
     {

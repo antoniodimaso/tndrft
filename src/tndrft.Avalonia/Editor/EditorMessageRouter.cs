@@ -343,7 +343,7 @@ internal sealed class EditorMessageRouter
                 status.Italic,
                 status.Underline,
                 status.Strike,
-                status.ParagraphRole,
+                status.ParagraphRole is { } role ? TiptapStructureMapper.ParseRole(role) : null,
                 status.Alignment,
                 status.FontFamily,
                 status.FontSize,
