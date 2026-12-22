@@ -30,7 +30,7 @@ internal sealed class PluginCapabilityFactory(
     IDiagnosticLog diagnosticLog,
     IClock clock)
 {
-    private readonly SnapshotCache _snapshotCache = new();
+    private readonly DocumentProjectionCache _documentProjectionCache = new();
 
     public PluginContext Create(string pluginId)
         => Create(pluginId, null);
@@ -38,7 +38,7 @@ internal sealed class PluginCapabilityFactory(
     public PluginContext Create(string pluginId, string? packagePath)
         => new(
             pluginId,
-            new DocumentHost(pluginId, session, structure, stateCoordinator, navigator, _snapshotCache),
+            new DocumentHost(pluginId, session, structure, stateCoordinator, navigator, _documentProjectionCache),
             new EditorHost(pluginId, session, editor, editorHost),
             new AssetHost(session, assets),
             new InteractionHost(messages, files, toolPanels),
@@ -99,44 +99,6 @@ internal sealed class PluginCapabilityFactory(
                 node.Page!.Id,
                 CollectPluginContent(node, annotations),
                 []);
-
-        private static ImmutableArray<PluginContentSnapshot> CollectPluginContent(
-            DocumentNode pageNode,
-            ImmutableArray<PluginInlineAnnotationSnapshot>.Builder annotations)
-        {
-            var result = ImmutableArray.CreateBuilder<PluginContentSnapshot>();
-            foreach (var block in pageNode.Page!.Blocks)
-            {
-                if (block is PluginBlock plugin)
-                    result.Add(new PluginContentSnapshot(plugin.Id, plugin.PluginId, plugin.TypeId,
-                        plugin.SchemaVersion, plugin.Data, plugin.AssetIds, Inline: false));
-                else if (block is ParagraphBlock paragraph)
-                    AddInline(paragraph.Runs, pageNode.Id, pageNode.Page.Id, result, annotations);
-                else if (block is ListBlock list)
-                    foreach (var item in list.Items)
-                        AddInline(item.Runs, pageNode.Id, pageNode.Page.Id, result, annotations);
-            }
-            return result.ToImmutable();
-        }
-
-        private static void AddInline(
-            IEnumerable<InlineRun> runs,
-            Guid pageNodeId,
-            Guid pageContentId,
-            ImmutableArray<PluginContentSnapshot>.Builder result,
-            ImmutableArray<PluginInlineAnnotationSnapshot>.Builder annotations)
-        {
-            foreach (var run in runs)
-            {
-                if (run.PluginContent is { } plugin)
-                    result.Add(new PluginContentSnapshot(run.Id, plugin.PluginId, plugin.TypeId,
-                        plugin.SchemaVersion, plugin.Data, plugin.AssetIds, Inline: true));
-                foreach (var mark in run.Marks.IsDefault ? [] : run.Marks)
-                    annotations.Add(new PluginInlineAnnotationSnapshot(
-                        mark.Id, pageNodeId, pageContentId, run.Id, run.Text,
-                        mark.PluginId, mark.TypeId, mark.SchemaVersion, mark.Payload));
-            }
-        }
     }
 
     private sealed class DocumentHost : IPluginDocumentCapability, IDisposable
@@ -146,7 +108,7 @@ internal sealed class PluginCapabilityFactory(
         private readonly DocumentStructureService _structure;
         private readonly IDocumentStateCoordinator _stateCoordinator;
         private readonly IWorkspaceNavigator _navigator;
-        private readonly SnapshotCache _snapshotCache;
+        private readonly DocumentProjectionCache _projectionCache;
         private long _observedRevision;
         private bool _disposed;
 
@@ -156,14 +118,14 @@ internal sealed class PluginCapabilityFactory(
             DocumentStructureService structure,
             IDocumentStateCoordinator stateCoordinator,
             IWorkspaceNavigator navigator,
-            SnapshotCache snapshotCache)
+            DocumentProjectionCache projectionCache)
         {
             _pluginId = pluginId;
             _session = session;
             _structure = structure;
             _stateCoordinator = stateCoordinator;
             _navigator = navigator;
-            _snapshotCache = snapshotCache;
+            _projectionCache = projectionCache;
             _observedRevision = session.Snapshot.Revision;
             _session.DocumentChanged += OnDocumentChanged;
             _session.ProjectChanged += OnProjectChanged;
@@ -174,25 +136,17 @@ internal sealed class PluginCapabilityFactory(
         public ValueTask<PluginDocumentSnapshot> GetSnapshotAsync(CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            lock (_snapshotCache.Gate)
-            {
-                var snapshot = _session.Snapshot;
-                if (_snapshotCache.Value is not null && _snapshotCache.Revision == snapshot.Revision)
-                    return ValueTask.FromResult(_snapshotCache.Value);
-
-                var annotations = ImmutableArray.CreateBuilder<PluginInlineAnnotationSnapshot>();
-                _snapshotCache.Value = new PluginDocumentSnapshot(
-                    snapshot.DocumentId,
-                    snapshot.Title,
-                    snapshot.Revision,
-                    _session.CurrentPageNodeId,
-                    snapshot.Document.Nodes.Select(node => ToSnapshot(node, annotations)).ToImmutableArray(),
-                    snapshot.Document.PluginStates.Select(state => new PluginDocumentStateSnapshot(
-                        state.PluginId, state.TypeId, state.SchemaVersion, state.Data, state.AssetIds)).ToImmutableArray(),
-                    annotations.ToImmutable());
-                _snapshotCache.Revision = snapshot.Revision;
-                return ValueTask.FromResult(_snapshotCache.Value);
-            }
+            var snapshot = _session.Snapshot;
+            var currentPageNodeId = _session.CurrentPageNodeId;
+            var projection = _projectionCache.Get(snapshot);
+            return ValueTask.FromResult(new PluginDocumentSnapshot(
+                snapshot.DocumentId,
+                snapshot.Title,
+                snapshot.Revision,
+                currentPageNodeId,
+                projection.Nodes,
+                projection.States,
+                projection.InlineAnnotations));
         }
 
         public ValueTask<PluginOperationResult> ExecuteAsync(
@@ -310,7 +264,7 @@ internal sealed class PluginCapabilityFactory(
 
         private void OnDocumentChanged(object? sender, DocumentChangedEventArgs args)
         {
-            InvalidateSnapshotCache();
+            _projectionCache.Invalidate();
             _observedRevision = args.Revision;
             Changed?.Invoke(this, new PluginDocumentChangedEventArgs(new PluginDocumentChangeSet(
                 args.PreviousRevision, args.Revision,
@@ -321,7 +275,7 @@ internal sealed class PluginCapabilityFactory(
 
         private void OnProjectChanged(object? sender, EventArgs args)
         {
-            InvalidateSnapshotCache();
+            _projectionCache.Invalidate();
             var revision = _session.Snapshot.Revision;
             var previousRevision = _observedRevision;
             _observedRevision = revision;
@@ -337,11 +291,6 @@ internal sealed class PluginCapabilityFactory(
                 AffectsEntireDocument: true)));
         }
 
-        private void InvalidateSnapshotCache()
-        {
-            _snapshotCache.Invalidate();
-        }
-
         public void Dispose()
         {
             if (_disposed) return;
@@ -349,6 +298,43 @@ internal sealed class PluginCapabilityFactory(
             _session.DocumentChanged -= OnDocumentChanged;
             _session.ProjectChanged -= OnProjectChanged;
             Changed = null;
+        }
+    }
+
+    private sealed record DocumentProjection(
+        DocumentSnapshot Source,
+        ImmutableArray<PluginDocumentNodeSnapshot> Nodes,
+        ImmutableArray<PluginDocumentStateSnapshot> States,
+        ImmutableArray<PluginInlineAnnotationSnapshot> InlineAnnotations);
+
+    private sealed class DocumentProjectionCache
+    {
+        private readonly object _gate = new();
+        private DocumentProjection? _projection;
+
+        public DocumentProjection Get(DocumentSnapshot snapshot)
+        {
+            lock (_gate)
+            {
+                if (_projection is { } cached && ReferenceEquals(cached.Source, snapshot)) return cached;
+
+                var annotations = ImmutableArray.CreateBuilder<PluginInlineAnnotationSnapshot>();
+                _projection = new DocumentProjection(
+                    snapshot,
+                    snapshot.Document.Nodes.Select(node => ToSnapshot(node, annotations)).ToImmutableArray(),
+                    snapshot.Document.PluginStates.Select(state => new PluginDocumentStateSnapshot(
+                        state.PluginId, state.TypeId, state.SchemaVersion, state.Data, state.AssetIds)).ToImmutableArray(),
+                    annotations.ToImmutable());
+                return _projection;
+            }
+        }
+
+        public void Invalidate()
+        {
+            lock (_gate)
+            {
+                _projection = null;
+            }
         }
 
         private static PluginDocumentNodeSnapshot ToSnapshot(
@@ -361,76 +347,60 @@ internal sealed class PluginCapabilityFactory(
                 node.Page?.Id,
                 node.Page is null ? [] : CollectPluginContent(node, annotations),
                 node.Children.Select(child => ToSnapshot(child, annotations)).ToImmutableArray());
-
-        private static ImmutableArray<PluginContentSnapshot> CollectPluginContent(
-            DocumentNode pageNode,
-            ImmutableArray<PluginInlineAnnotationSnapshot>.Builder annotations)
-        {
-            var result = ImmutableArray.CreateBuilder<PluginContentSnapshot>();
-            foreach (var block in pageNode.Page!.Blocks)
-            {
-                if (block is PluginBlock plugin)
-                {
-                    result.Add(new PluginContentSnapshot(plugin.Id, plugin.PluginId, plugin.TypeId,
-                        plugin.SchemaVersion, plugin.Data, plugin.AssetIds, Inline: false));
-                }
-                else if (block is ParagraphBlock paragraph)
-                {
-                    AddInline(paragraph.Runs, pageNode.Id, pageNode.Page.Id, result, annotations);
-                }
-                else if (block is ListBlock list)
-                {
-                    foreach (var item in list.Items)
-                        AddInline(item.Runs, pageNode.Id, pageNode.Page.Id, result, annotations);
-                }
-            }
-            return result.ToImmutable();
-        }
-
-        private static void AddInline(
-            IEnumerable<InlineRun> runs,
-            Guid pageNodeId,
-            Guid pageContentId,
-            ImmutableArray<PluginContentSnapshot>.Builder result,
-            ImmutableArray<PluginInlineAnnotationSnapshot>.Builder annotations)
-        {
-            foreach (var run in runs)
-            {
-                if (run.PluginContent is { } plugin)
-                {
-                    result.Add(new PluginContentSnapshot(run.Id, plugin.PluginId, plugin.TypeId,
-                        plugin.SchemaVersion, plugin.Data, plugin.AssetIds, Inline: true));
-                }
-
-                foreach (var mark in run.Marks.IsDefault ? [] : run.Marks)
-                {
-                    annotations.Add(new PluginInlineAnnotationSnapshot(
-                        mark.Id,
-                        pageNodeId,
-                        pageContentId,
-                        run.Id,
-                        run.Text,
-                        mark.PluginId,
-                        mark.TypeId,
-                        mark.SchemaVersion,
-                        mark.Payload));
-                }
-            }
-        }
     }
 
-    private sealed class SnapshotCache
+    private static ImmutableArray<PluginContentSnapshot> CollectPluginContent(
+        DocumentNode pageNode,
+        ImmutableArray<PluginInlineAnnotationSnapshot>.Builder annotations)
     {
-        public object Gate { get; } = new();
-        public PluginDocumentSnapshot? Value { get; set; }
-        public long Revision { get; set; } = -1;
-
-        public void Invalidate()
+        var result = ImmutableArray.CreateBuilder<PluginContentSnapshot>();
+        foreach (var block in pageNode.Page!.Blocks)
         {
-            lock (Gate)
+            if (block is PluginBlock plugin)
             {
-                Value = null;
-                Revision = -1;
+                result.Add(new PluginContentSnapshot(plugin.Id, plugin.PluginId, plugin.TypeId,
+                    plugin.SchemaVersion, plugin.Data, plugin.AssetIds, Inline: false));
+            }
+            else if (block is ParagraphBlock paragraph)
+            {
+                AddInline(paragraph.Runs, pageNode.Id, pageNode.Page.Id, result, annotations);
+            }
+            else if (block is ListBlock list)
+            {
+                foreach (var item in list.Items)
+                    AddInline(item.Runs, pageNode.Id, pageNode.Page.Id, result, annotations);
+            }
+        }
+        return result.ToImmutable();
+    }
+
+    private static void AddInline(
+        IEnumerable<InlineRun> runs,
+        Guid pageNodeId,
+        Guid pageContentId,
+        ImmutableArray<PluginContentSnapshot>.Builder result,
+        ImmutableArray<PluginInlineAnnotationSnapshot>.Builder annotations)
+    {
+        foreach (var run in runs)
+        {
+            if (run.PluginContent is { } plugin)
+            {
+                result.Add(new PluginContentSnapshot(run.Id, plugin.PluginId, plugin.TypeId,
+                    plugin.SchemaVersion, plugin.Data, plugin.AssetIds, Inline: true));
+            }
+
+            foreach (var mark in run.Marks.IsDefault ? [] : run.Marks)
+            {
+                annotations.Add(new PluginInlineAnnotationSnapshot(
+                    mark.Id,
+                    pageNodeId,
+                    pageContentId,
+                    run.Id,
+                    run.Text,
+                    mark.PluginId,
+                    mark.TypeId,
+                    mark.SchemaVersion,
+                    mark.Payload));
             }
         }
     }

@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using tndrft.Application.Abstractions;
 using tndrft.Application.Results;
 using tndrft.Application.Services;
+using tndrft.Avalonia.Composition;
 using tndrft.Avalonia.Services;
 using tndrft.Domain;
 using tndrft.Domain.Blocks;
@@ -11,9 +12,11 @@ using tndrft.Domain.Styling;
 using tndrft.Extensibility.Contracts;
 using tndrft.Extensibility.Contributions;
 using tndrft.ImportExport.Markdown;
+using tndrft.Infrastructure.Platform;
 using tndrft.Presentation.Abstractions;
 using tndrft.Presentation.Services;
 using tndrft.Presentation.ViewModels;
+using tndrft.UI.Contracts;
 using Xunit;
 
 namespace tndrft.ArchitectureChecks;
@@ -274,6 +277,43 @@ public sealed class PresentationWorkflowTests
         {
             folder.Delete(recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task PluginSnapshotRefreshesThePageSelectionWithoutChangingTheDocumentRevision()
+    {
+        using var session = new DocumentSession();
+        var structure = new DocumentStructureService(session);
+        var first = session.Snapshot.FindFirstPage()!;
+        var second = await structure.AddPageAsync(structure.FindParent(first), "Second page");
+        var state = new RecordingStateCoordinator();
+        var editor = new EditorFake();
+        using var navigator = new WorkspaceNavigator(session, editor, state);
+        var paths = new AppPaths("TypendraftArchitectureChecks");
+        var clock = new FixedClock();
+        using var settings = new JsonPluginSettingsStore(paths);
+        var factory = new PluginCapabilityFactory(
+            session, structure, state, navigator, new AssetService(session, new LocalAssetFileReader()),
+            editor, () => throw new InvalidOperationException("The editor host is unused in this test."),
+            new RecordingMessages(), new Dialogs(), new ToolPanelService(), settings, new ErrorHandlerFake(),
+            new FileDiagnosticLog(paths, "test", clock), clock);
+        var context = factory.Create("test.snapshot");
+        using var documentCapability = Assert.IsAssignableFrom<IDisposable>(context.Documents);
+        using var editorCapability = Assert.IsAssignableFrom<IDisposable>(context.Editor);
+
+        await navigator.NavigateAsync(first.Id);
+        var before = await context.Documents.GetSnapshotAsync();
+        Assert.Equal(first.Id, before.CurrentPageNodeId);
+
+        await navigator.NavigateAsync(second.Id);
+        Assert.Equal(second.Id, session.CurrentPageNodeId);
+        Assert.Equal(before.Revision, session.Snapshot.Revision);
+        var after = await context.Documents.GetSnapshotAsync();
+
+        Assert.Equal(second.Id, after.CurrentPageNodeId);
+        Assert.Equal(first.Id, before.CurrentPageNodeId);
+        Assert.Equal(before.Revision, after.Revision);
+        Assert.Same(Assert.Single(before.Nodes), Assert.Single(after.Nodes));
     }
 
     [Fact]

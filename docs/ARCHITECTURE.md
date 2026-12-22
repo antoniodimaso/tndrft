@@ -162,6 +162,8 @@ require an explicit recovery choice; their files are not overwritten. The modal 
 edits in memory and restores the active theme on Close; Apply persists the profile.
 
 Document change sets expose dependency helpers for host components and plug-ins.
+The host caches the plug-in document projection by immutable document snapshot. Each SDK reply pairs that
+projection with the current page selection from the session, so navigation can reuse the projected content.
 Workspace commits use a page-only SQLite update when the change set proves that
 structure, plug-in state, and assets are unaffected; broader changes retain the
 complete transactional replacement path. The publisher coalesces pending
