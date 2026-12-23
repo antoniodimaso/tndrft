@@ -1,42 +1,44 @@
 # Typendraft
 
-Typendraft is a local document and note editor built with Avalonia and Tiptap. It is intended for structured notes organized into chapters and pages, with optional tools supplied as plug-ins. Documents are stored locally as `.tndrft` packages. Older documents and local profiles remain accessible through their original app version. External plug-ins must be rebuilt against the current SDK.
-
-Typendraft is tested on Windows. Avalonia supports macOS and Linux, but Typendraft has not been validated on those platforms.
+Typendraft is a desktop editor for documents and notes organized into chapters and pages. It uses Avalonia for the workspace and Tiptap for rich-text editing. Documents are stored locally as `.tndrft` packages.
 
 ## Features
-
-Core functionality:
 
 - Text formatting and page layout.
 - Local package persistence, autosave, and recovery.
 - Import and export with explicit warnings for lossy conversions.
-- Optional native and external plug-ins.
+- Dockable panels and plug-ins for navigation, dictionary entries, math, drawing, media, code blocks, PDF viewing, and additional formats.
 
-Native plug-ins provide navigation, a document dictionary, math, drawing and media, code blocks, PDF viewing, and import/export.
+## Build on Windows
 
-## Requirements
+The desktop app is tested on Windows. To build the Windows x64 package, install the .NET 10 SDK and Node.js 22 or newer with npm. Make sure `dotnet`, `node`, and `npm` are on your `PATH`. The app uses the [Microsoft Edge WebView2 Runtime](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution) when it runs.
 
-- .NET 10 SDK.
-- Node.js 22 or newer with npm on PATH.
+Run this from the repository root in PowerShell.
 
-## Publish
-
-```bat
-publish.cmd win-x64
+```powershell
+.\publish.cmd win-x64
 ```
 
-Output is written to `artifacts/publish/<runtime>`.
-The output includes the application license and the notices for bundled dependencies and assets. See [Third-party notices](docs/THIRD_PARTY_ASSETS.md).
-On Windows, double-clicking `publish.cmd` uses `win-x64` and keeps the window open so you can read the result.
-Pass the runtime explicitly when running from a terminal or automation to return immediately with the publish exit code.
+The script builds the web bundles, compiles the solution in Release, runs the web and architecture tests, and packages the app with its native plug-ins and third-party notices. Open `artifacts/publish/win-x64/tndrft.exe` from the generated folder. Keep the editor and plug-in folders alongside the executable.
+
+You can also double-click `publish.cmd` to build for Windows x64. The window stays open so you can read the result.
+
+## Code walkthroughs
+
+1. **Export the reviewed document revision.** The [desktop export workflow](src/tndrft.Avalonia/Services/DesktopExportCoordinator.cs) prepares an export before asking for confirmation. The [import/export coordinator](src/tndrft.Application/Services/ImportExportCoordinator.cs) analyzes conversion loss and writes the same document snapshot, even if the current document changes while the confirmation is open.
+2. **Follow an editor command across the bridge.** The desktop starts with a typed [editor command](src/tndrft.Presentation/Abstractions/EditorCommand.cs). The [desktop bridge](src/tndrft.Avalonia/Editor/EditorCommandCoordinator.cs) translates it into a protocol message that the [Tiptap dispatcher](src/tndrft.Editor.Tiptap/src/editor-commands.ts) turns into an editing operation.
+3. **Restore a hidden panel.** The [restore planner](src/tndrft.Avalonia/Docking/WorkspacePanelRestorePlanner.cs) uses the saved layout to decide where the panel belongs. It selects a tab position in the original group or plans a split with the saved proportion. The [docking host](src/tndrft.Avalonia/Docking/DockWorkspaceHost.axaml.cs) applies that plan to the existing view.
+
+See the [architecture guide](docs/ARCHITECTURE.md) for the application layers, document format, and plug-in boundaries.
+
+## Compatibility
+
+Use the corresponding earlier app version to open older document packages and local profiles. External plug-ins must be rebuilt against the current SDK.
 
 ## Security
 
 External plug-ins run with the current user's permissions and are disabled until trusted. Plug-in security details are maintained in [docs/PLUGIN_SECURITY.md](docs/PLUGIN_SECURITY.md).
 
-Architecture guidance is available in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See the [project license](LICENSE) and [third-party notices](docs/THIRD_PARTY_ASSETS.md).
