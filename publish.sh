@@ -24,4 +24,5 @@ dotnet test tests/tndrft.ArchitectureChecks/tndrft.ArchitectureChecks.csproj -c 
 dotnet restore src/tndrft.Avalonia/tndrft.Avalonia.csproj -r "$runtime"
 dotnet publish src/tndrft.Avalonia/tndrft.Avalonia.csproj -c Release -r "$runtime" --self-contained true --no-restore -p:PublishSingleFile=false -o "$output"
 node scripts/package-native-plugins.mjs Release "$output"
+node scripts/package-distribution-notices.mjs "$output" src/tndrft.Avalonia/obj/project.assets.json "src/tndrft.Avalonia/bin/Release/net10.0/$runtime/tndrft.deps.json"
 echo "Typendraft published successfully to $output"

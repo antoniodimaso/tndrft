@@ -15,6 +15,11 @@
 !scripts/
 !scripts/package-native-plugins.mjs
 !scripts/build-native-plugin-web.mjs
+!scripts/package-distribution-notices.mjs
+!scripts/write-web-notices.mjs
+!licenses/
+!licenses/*.json
+!licenses/*.txt
 !.github/
 !.github/**/
 !.github/dependabot.yml
@@ -33,6 +38,8 @@
 !src/**/*.mjs
 !src/tndrft.Plugins/**/web/src/*.js
 !src/tndrft.Plugins/**/bundle/**/*.js
+!src/**/licenses/*.txt
+!src/tndrft.Plugins/**/bundle/THIRD-PARTY-NOTICES.txt
 !src/**/*.xml
 !src/**/*.manifest
 !src/**/*.png

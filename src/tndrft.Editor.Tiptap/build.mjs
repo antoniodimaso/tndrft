@@ -1,7 +1,8 @@
 import { build } from 'esbuild'
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, readFile, rm } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { writeWebNotices } from '../../scripts/write-web-notices.mjs'
 
 const root = dirname(fileURLToPath(import.meta.url))
 const dist = resolve(root, 'dist')
@@ -28,7 +29,9 @@ const common = {
   platform: 'browser',
   target: ['chrome109', 'safari16', 'firefox115'],
   minify: true,
-  legalComments: 'none',
+  absWorkingDir: root,
+  metafile: true,
+  legalComments: 'eof',
   define: {
     __TNDRFT_VERSION__: JSON.stringify(applicationVersion),
     __TNDRFT_PROTOCOL_VERSION__: JSON.stringify(editorProtocolVersion),
@@ -37,16 +40,13 @@ const common = {
   assetNames: 'assets/[name]-[hash]',
 }
 
-await build({
+const editorBuild = await build({
   ...common,
   entryPoints: [resolve(root, 'src/editor.ts')],
   outfile: resolve(dist, 'editor.js'),
   format: 'iife',
 })
-
-
-
-
-
+await writeWebNotices(root, dist, [editorBuild])
+await cp(resolve(root, 'licenses', 'KaTeX-Fonts-OFL.txt'), resolve(dist, 'KaTeX-Fonts-OFL.txt'))
 await cp(resolve(root, 'src/index.html'), resolve(dist, 'index.html'))
 console.log(`tndrft editor bundle built in ${dist}`)

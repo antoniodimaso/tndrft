@@ -1,0 +1,5 @@
+SQLite is distributed in the public domain by its authors.
+https://sqlite.org/copyright.html
+
+The SQLitePCLRaw package that delivers the native SQLite library has
+separate terms in SQLitePCLRaw.txt.

@@ -222,11 +222,26 @@ public sealed partial class ArchitectureComplianceTests
         var packaging = File.ReadAllText(Path.Combine(root, "scripts", "package-native-plugins.mjs"));
         Xunit.Assert.Contains("iconDirectory", packaging, StringComparison.Ordinal);
         Xunit.Assert.Contains("join(destination, 'Assets')", packaging, StringComparison.Ordinal);
+    }
 
+    [Fact]
+    public void DesktopAndNativePluginPngsHaveRecordedAttributions()
+    {
+        var root = FindRepositoryRoot();
         var notices = File.ReadAllText(Path.Combine(root, "docs", "THIRD_PARTY_ASSETS.md"));
-        Xunit.Assert.Contains("08de156447cfacf9aabc971cf59a407114b6ae98", notices, StringComparison.Ordinal);
-        Xunit.Assert.Contains("Microsoft Fluent System Icons", notices, StringComparison.Ordinal);
-        Xunit.Assert.Contains("License: MIT", notices, StringComparison.Ordinal);
+        var assetDirectories = Directory.EnumerateDirectories(Path.Combine(root, "src", "tndrft.Plugins"))
+            .Select(path => Path.Combine(path, "Assets"))
+            .Where(Directory.Exists)
+            .Append(Path.Combine(root, "src", "tndrft.Avalonia", "Assets"));
+
+        foreach (var directory in assetDirectories)
+        {
+            foreach (var asset in Directory.EnumerateFiles(directory, "*.png", SearchOption.AllDirectories))
+            {
+                var path = Path.GetRelativePath(root, asset).Replace(Path.DirectorySeparatorChar, '/');
+                Xunit.Assert.Contains($"`{path}`", notices, StringComparison.Ordinal);
+            }
+        }
     }
 
     [Fact]

@@ -2,6 +2,7 @@ import { build } from 'esbuild'
 import { cp, mkdir, readFile, rm } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { writeWebNotices } from '../../../../scripts/write-web-notices.mjs'
 
 const root = dirname(fileURLToPath(import.meta.url))
 const bundle = resolve(root, '..', 'bundle')
@@ -38,12 +39,14 @@ const assetLoaders = {
   '.png': 'file',
 }
 
-await build({
+const viewerBuild = await build({
+  absWorkingDir: root,
+  metafile: true,
   bundle: true,
   platform: 'browser',
   target: ['chrome70'],
   minify: false,
-  legalComments: 'none',
+  legalComments: 'eof',
   loader: assetLoaders,
   assetNames: 'assets/[name]-[hash]',
   entryPoints: [resolve(root, 'src/lectern.ts')],
@@ -51,12 +54,14 @@ await build({
   format: 'iife',
 })
 
-await build({
+const workerBuild = await build({
+  absWorkingDir: root,
+  metafile: true,
   bundle: true,
   platform: 'browser',
   target: ['chrome70'],
   minify: false,
-  legalComments: 'none',
+  legalComments: 'eof',
   banner: { js: workerPolyfills },
   entryPoints: [workerEntry],
   outfile: resolve(bundle, 'pdf.worker.mjs'),
@@ -71,5 +76,7 @@ await cp(resolve(root, 'node_modules/pdfjs-dist/standard_fonts'), resolve(bundle
 await cp(resolve(root, 'node_modules/pdfjs-dist/wasm'), resolve(bundle, 'wasm'), { recursive: true })
 await cp(resolve(root, 'node_modules/pdfjs-dist/legacy/web/images'), resolve(bundle, 'images'), { recursive: true })
 await cp(resolve(root, 'node_modules/pdfjs-dist/LICENSE'), resolve(bundle, 'PDFJS-LICENSE'))
+await cp(resolve(root, 'licenses'), resolve(bundle, 'licenses'), { recursive: true })
+await writeWebNotices(root, bundle, [viewerBuild, workerBuild])
 
 console.log(`Lectern web bundle built in ${bundle} using ${packageJson.name}`)

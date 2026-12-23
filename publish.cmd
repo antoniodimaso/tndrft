@@ -139,6 +139,13 @@ if errorlevel 1 (
   goto :failed
 )
 
+echo Packaging distribution notices...
+node "scripts\package-distribution-notices.mjs" "%OUTPUT%" "src\tndrft.Avalonia\obj\project.assets.json" "src\tndrft.Avalonia\bin\Release\net10.0\%RUNTIME%\tndrft.deps.json"
+if errorlevel 1 (
+  echo ERROR: Distribution notices could not be packaged.
+  goto :failed
+)
+
 if /i "%RUNTIME:~0,3%"=="win" if not exist "%OUTPUT%\tndrft.exe" (
   echo ERROR: Publish completed without producing tndrft.exe.
   goto :failed

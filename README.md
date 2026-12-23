@@ -27,6 +27,7 @@ publish.cmd win-x64
 ```
 
 Output is written to `artifacts/publish/<runtime>`.
+The output includes the application license and the notices for bundled dependencies and assets. See [Third-party notices](docs/THIRD_PARTY_ASSETS.md).
 On Windows, double-clicking `publish.cmd` uses `win-x64` and keeps the window open so you can read the result.
 Pass the runtime explicitly when running from a terminal or automation to return immediately with the publish exit code.
 
