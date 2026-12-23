@@ -115,7 +115,9 @@ public sealed class SemanticDependencyTests
                 var references = document.Descendants("ProjectReference")
                     .Select(element => element.Attribute("Include")?.Value)
                     .Where(include => !string.IsNullOrWhiteSpace(include))
-                    .Select(include => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(path)!, include!)))
+                    .Select(include => Path.GetFullPath(
+                        include!.Replace('\\', Path.DirectorySeparatorChar),
+                        Path.GetDirectoryName(path)!))
                     .Select(referencePath => namesByPath.TryGetValue(referencePath, out var owner)
                         ? owner!
                         : throw new InvalidDataException($"Broken project reference: {path} -> {referencePath}"))

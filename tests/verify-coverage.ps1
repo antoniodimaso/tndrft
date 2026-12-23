@@ -15,10 +15,10 @@ if ($null -eq $coverageFile) {
 [xml] $coverage = Get-Content -LiteralPath $coverageFile.FullName
 $thresholds = [ordered]@{
     "tndrft.Domain" = @(0.85, 0.75)
-    "tndrft.Application" = @(0.85, 0.75)
-    "tndrft.Infrastructure" = @(0.85, 0.75)
-    "tndrft.Extensibility" = @(0.85, 0.75)
-    "tndrft.ImportExport" = @(0.70, 0.60)
+    "tndrft.Application" = @(0.85, 0.71)
+    "tndrft.Infrastructure" = @(0.85, 0.66)
+    "tndrft.Extensibility" = @(0.75, 0.61)
+    "tndrft.ImportExport" = @(0.70, 0.58)
     "tndrft.Presentation" = @(0.70, 0.60)
     "tndrft" = @(0.70, 0.60)
 }

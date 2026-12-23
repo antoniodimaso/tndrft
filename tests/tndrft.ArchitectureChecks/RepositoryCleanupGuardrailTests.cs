@@ -250,8 +250,8 @@ public sealed partial class ArchitectureComplianceTests
         var root = FindRepositoryRoot();
         var solution = File.ReadAllText(Path.Combine(root, "tndrft.sln"));
         var projects = Directory.EnumerateFiles(root, "*.csproj", SearchOption.AllDirectories)
-            .Where(path => !path.Contains("\\bin\\", StringComparison.OrdinalIgnoreCase)
-                && !path.Contains("\\obj\\", StringComparison.OrdinalIgnoreCase));
+            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+                && !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase));
 
         foreach (var project in projects)
         {
@@ -263,7 +263,9 @@ public sealed partial class ArchitectureComplianceTests
             {
                 var include = reference.Attribute("Include")?.Value;
                 Xunit.Assert.False(string.IsNullOrWhiteSpace(include));
-                var referencedPath = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(project)!, include!));
+                var referencedPath = Path.GetFullPath(
+                    include!.Replace('\\', Path.DirectorySeparatorChar),
+                    Path.GetDirectoryName(project)!);
                 Xunit.Assert.True(File.Exists(referencedPath), $"Broken project reference: {relative} -> {include}");
             }
         }
