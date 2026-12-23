@@ -71,7 +71,7 @@ try
     _ = DocumentIndex.Build(project);
     var results = new[]
     {
-        Measure("snapshot-medium", 3, () => _ = DocumentSnapshot.Create(project)),
+        Measure("snapshot-medium", 1_000, () => _ = DocumentSnapshot.Create(project)),
         Measure("index-medium", 100, () => _ = DocumentIndex.Build(project)),
         Measure("save-medium", 5, () =>
             repository.SaveAsync(mediumPackage, project).GetAwaiter().GetResult()),

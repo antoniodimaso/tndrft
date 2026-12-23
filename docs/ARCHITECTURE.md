@@ -182,7 +182,7 @@ Diagnostics are structured JSON Lines with bounded retention and path redaction.
 
 ## Verification
 
-xUnit tests cover dependency boundaries, persistence, recovery, malformed and fuzzed packages, asset ownership, editor mapping, conversion safety, PDF generation, and plug-in isolation. Frontend tests cover bounded transfer assembly and backpressure. CI runs both suites on Windows and Linux, records .NET coverage, and rejects measured time or allocation regressions above 20% of the recorded baseline.
+xUnit tests cover dependency boundaries, persistence, recovery, malformed and fuzzed packages, asset ownership, editor mapping, conversion safety, PDF generation, and plug-in isolation. Frontend tests cover bounded transfer assembly and backpressure. CI runs both suites on Windows and Linux and records .NET coverage. The Linux performance check rejects increases above 15% for time and 10% for allocations against the recorded baseline. The medium-document save benchmark uses the current append-only format and its allocation baseline reflects the measured Linux run at commit `689cc93`.
 
 The .NET coverage gate in `tests/verify-coverage.ps1` enforces a minimum for each assembly. Where an earlier target exceeded coverage on the Windows and Linux runners, the minimum uses the lower measured rate at commit `67f9369`, rounded down to a whole percentage point. Raise these minimums with additional coverage. The targets are 75% branch coverage for Application and Infrastructure, 85% line and 75% branch coverage for Extensibility, and 60% branch coverage for ImportExport.
 

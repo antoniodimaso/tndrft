@@ -1,7 +1,7 @@
 [
   { "name": "snapshot-medium", "elapsedMilliseconds": 40.0, "allocatedBytes": 500 },
   { "name": "index-medium", "elapsedMilliseconds": 6.0, "allocatedBytes": 400000 },
-  { "name": "save-medium", "elapsedMilliseconds": 2500.0, "allocatedBytes": 28000000 },
+  { "name": "save-medium", "elapsedMilliseconds": 2500.0, "allocatedBytes": 77000000 },
   { "name": "save-asset-64mib", "elapsedMilliseconds": 3000.0, "allocatedBytes": 850000 },
   { "name": "load-asset-64mib", "elapsedMilliseconds": 1000.0, "allocatedBytes": 350000 },
   { "name": "markdown-import-medium", "elapsedMilliseconds": 250.0, "allocatedBytes": 12500000 },

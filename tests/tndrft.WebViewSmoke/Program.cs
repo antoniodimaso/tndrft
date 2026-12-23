@@ -236,15 +236,18 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         var window = new Window
         {
             Title = "tndrft workspace and WebView smoke test",
-            // Keep a realistic desktop viewport after exercising simultaneous
-            // left and right panel splits. WebView2 defers native-controller
-            // creation when its host is squeezed below a viable surface.
-            Width = 1200,
-            Height = 720,
+            WindowStartupLocation = WindowStartupLocation.CenterScreen,
             ShowInTaskbar = false,
             Topmost = true,
             Content = _workspace
         };
+        var screen = window.Screens.Primary
+            ?? throw new InvalidOperationException("The WebView smoke test requires an interactive desktop screen.");
+        // Keep the native drag targets inside the visible desktop, including on hosted runners.
+        // The margin leaves room for the window frame and title bar.
+        const double windowChromeMargin = 48;
+        window.Width = Math.Min(1200, screen.WorkingArea.Width / screen.Scaling - windowChromeMargin);
+        window.Height = Math.Min(720, screen.WorkingArea.Height / screen.Scaling - windowChromeMargin);
         desktop.MainWindow = window;
         window.Show();
         _desktopWindowCount = desktop.Windows.Count;
@@ -1065,7 +1068,13 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
             var targetPoint = target.PointToScreen(new Point(
                 target.Bounds.Width / 2,
                 target.Bounds.Height / 2));
-            NativeMouse.SetCursorPos(targetPoint.X, targetPoint.Y);
+            if (TopLevel.GetTopLevel(target)?.Screens?.Primary is not { } targetScreen
+                || !targetScreen.WorkingArea.Contains(targetPoint)
+                || !NativeMouse.SetCursorPos(targetPoint.X, targetPoint.Y))
+            {
+                Finish($"The real Toolbar drag could not reach the {placement} target at {targetPoint}.");
+                return false;
+            }
             await Task.Delay(180).ConfigureAwait(true);
             NativeMouse.mouse_event(NativeMouse.LeftUp, 0, 0, 0, UIntPtr.Zero);
             buttonDown = false;
