@@ -26,9 +26,9 @@ Write a definition with the wording, notation, or example your instructor uses. 
 
 ### Print your notes in chapter order
 
-Export the document as one PDF. Pages follow the order of your chapters and pages in the editor, so you can share or print the whole set. The export warns about conversion limits. Freehand canvases appear as placeholders, and formulas can appear as LaTeX source.
+Export your notes as one PDF in chapter and page order. Typendraft uses the editor's renderer to preserve formatting, equations, images, and freehand sketches. Dictionary definitions appear as text. Share the file or print the whole set for class.
 
-![Four pages from a single exported PDF, in chapter order with consecutive page numbers](docs/media/ordered-pdf-export.jpg)
+![Four pages from one exported PDF showing equations, a freehand sketch, course definitions, and an embedded image](docs/media/ordered-pdf-export.jpg)
 
 ## Features
 
