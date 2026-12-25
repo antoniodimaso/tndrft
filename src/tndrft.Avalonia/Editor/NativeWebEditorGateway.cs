@@ -124,6 +124,7 @@ public sealed class NativeWebEditorGateway : IPageEditorGateway, IEditorTranspor
     private NativeWebView? _webView => _webViewLifecycle.WebView;
 
     public bool IsAttached => _webView is not null;
+    internal JsonObject? ThemePayload => _commands.ThemePayload;
     public event EventHandler? ContentChanged;
     public event EventHandler<EditorPageSnapshotEventArgs>? SnapshotCommitted;
     public event EventHandler<EditorStatusChangedEventArgs>? StatusChanged;
@@ -195,6 +196,7 @@ public sealed class NativeWebEditorGateway : IPageEditorGateway, IEditorTranspor
         _snapshotTransfers.Clear();
         _currentPage = null;
         _currentSnapshot = null;
+        _transfer.InvalidateRuntimeCaches();
         Send(new EditorEnvelope(EditorMessageTypes.Clear));
     }
 

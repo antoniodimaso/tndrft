@@ -16,3 +16,19 @@ test('document transfer runtime owns assembly and commits one parsed payload', (
     /Transfer is unknown/u,
   )
 })
+
+test('switching pages keeps shared images and releases images the next page does not use', () => {
+  const runtime = new EditorTransferRuntime(() => {})
+  runtime.registerPayloadAssets({
+    assets: { shared: 'data:image/png;base64,AA==', previous: 'data:image/png;base64,AA==' },
+  })
+  const sharedSource = runtime.getAssetSource('shared')
+
+  runtime.beginDocument({ transferId: 'second', retainedAssetIds: ['shared'] })
+  assert.ok(sharedSource?.startsWith('blob:'))
+  assert.equal(runtime.getAssetSource('shared'), sharedSource)
+  assert.equal(runtime.getAssetSource('previous'), null)
+
+  runtime.beginDocument({ transferId: 'third', retainedAssetIds: [] })
+  assert.equal(runtime.getAssetSource('shared'), null)
+})

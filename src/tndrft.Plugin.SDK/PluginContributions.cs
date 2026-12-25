@@ -18,7 +18,6 @@ public interface IPluginContributionRegistry
     void AddImporter(PluginImporterContribution contribution);
     void AddExporter(PluginExporterContribution contribution);
     void AddMarkdownProjection(PluginMarkdownProjectionContribution contribution);
-    void AddPdfProjection(PluginPdfProjectionContribution contribution);
     void AddBlock(PluginContentContribution contribution);
     void AddInline(PluginContentContribution contribution);
     void AddInlineMark(PluginInlineMarkContribution contribution);
@@ -108,14 +107,6 @@ public sealed record PluginMarkdownProjectionContribution(
     Func<string, PluginContentValue?>? ParseInline = null,
     int Order = 0,
     Func<PluginInlineMarkValue, string, string?>? RenderMark = null) : PluginContribution(Id, Order);
-
-public sealed record PluginPdfProjectionContribution(
-    string Id,
-    string TypeId,
-    Func<PluginContentValue, PdfRenderFragment?>? RenderBlock = null,
-    Func<PluginContentValue, PdfRenderFragment?>? RenderInline = null,
-    int Order = 0,
-    Func<PluginInlineMarkValue, string, PdfRenderFragment?>? RenderMark = null) : PluginContribution(Id, Order);
 
 public sealed record PluginInlineMarkValue(
     Guid Id,

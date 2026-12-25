@@ -52,14 +52,7 @@ public sealed class MathPlugin : IPluginContributionProvider
             RenderInline: RenderInline,
             ParseBlock: ParseBlock,
             ParseInline: ParseInline));
-        registry.AddPdfProjection(new PluginPdfProjectionContribution(
-            "antoniodim.tndrft.math.pdf", "formula",
-            RenderBlock: content => new tndrft.ImportExport.Contracts.PdfRenderFragment(
-                tndrft.ImportExport.Contracts.PdfFragmentKind.Box,
-                content.Data["latex"]?.GetValue<string>() ?? content.RecoveryRepresentation?.PlainText ?? string.Empty),
-            RenderInline: content => new tndrft.ImportExport.Contracts.PdfRenderFragment(
-                tndrft.ImportExport.Contracts.PdfFragmentKind.Text,
-                $"${content.Data["latex"]?.GetValue<string>() ?? content.RecoveryRepresentation?.PlainText ?? string.Empty}$")));
+
     }
 
     private static async ValueTask InsertFormulaAsync(PluginContext context, CancellationToken cancellationToken)

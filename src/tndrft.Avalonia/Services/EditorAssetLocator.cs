@@ -2,12 +2,38 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using tndrft.Application.Abstractions;
+using tndrft.Extensibility.Registry;
 using tndrft.UI.Contracts;
 
 namespace tndrft.Avalonia.Services;
 
 public sealed class EditorAssetLocator(IAppPaths paths, IClock clock) : IEmbeddedWebAssetProvider
 {
+    internal static EditorPluginAssets DescribePlugins(IReadOnlyPluginRegistry plugins)
+        => new(
+            plugins.DocumentBlocks
+                .Select(item => item.Contribution.EditorNodeType)
+                .Where(type => !string.IsNullOrWhiteSpace(type))
+                .Select(type => type!)
+                .Distinct(StringComparer.Ordinal)
+                .ToArray(),
+            plugins.InlineContents
+                .Select(item => item.Contribution.EditorNodeType)
+                .Where(type => !string.IsNullOrWhiteSpace(type))
+                .Select(type => type!)
+                .Distinct(StringComparer.Ordinal)
+                .ToArray(),
+            plugins.EditorExtensions.Select(item => new EditorExtensionAsset(
+                item.Owner.Id,
+                item.Contribution.Id,
+                item.Contribution.Order,
+                item.Contribution.ScriptPath,
+                item.Contribution.StylePath)).ToArray(),
+            plugins.DocumentBlocks.Any(item => item.Contribution.ToEditorNode is not null
+                || item.Contribution.ToEditorNodeWithContext is not null)
+            || plugins.InlineContents.Any(item => item.Contribution.ToEditorNode is not null
+                || item.Contribution.ToEditorNodeWithContext is not null));
+
     public Task<Uri> GetEditorUriAsync(
         EditorPluginAssets plugins,
         CancellationToken cancellationToken = default)

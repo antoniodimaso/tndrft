@@ -19,7 +19,6 @@ public sealed class PluginRegistry : IReadOnlyPluginRegistry
     private readonly Dictionary<string, RegisteredContribution<HostImporterContribution>> _importers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RegisteredContribution<HostExporterContribution>> _exporters = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RegisteredContribution<MarkdownProjectionContribution>> _markdownProjections = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, RegisteredContribution<PdfProjectionContribution>> _pdfProjections = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RegisteredContribution<ProjectDocumentBlockContribution>> _blocks = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RegisteredContribution<HostInlineContentContribution>> _inline = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RegisteredContribution<HostInlineMarkContribution>> _inlineMarks = new(StringComparer.Ordinal);
@@ -37,7 +36,6 @@ public sealed class PluginRegistry : IReadOnlyPluginRegistry
     private RegisteredContribution<HostImporterContribution>[]? _orderedImporters;
     private RegisteredContribution<HostExporterContribution>[]? _orderedExporters;
     private RegisteredContribution<MarkdownProjectionContribution>[]? _orderedMarkdownProjections;
-    private RegisteredContribution<PdfProjectionContribution>[]? _orderedPdfProjections;
     private RegisteredContribution<ProjectDocumentBlockContribution>[]? _orderedDocumentBlocks;
     private RegisteredContribution<HostInlineContentContribution>[]? _orderedInlineContents;
     private RegisteredContribution<HostInlineMarkContribution>[]? _orderedInlineMarks;
@@ -56,7 +54,6 @@ public sealed class PluginRegistry : IReadOnlyPluginRegistry
     public IReadOnlyList<RegisteredContribution<HostImporterContribution>> Importers => Ordered(_importers.Values, ref _orderedImporters);
     public IReadOnlyList<RegisteredContribution<HostExporterContribution>> Exporters => Ordered(_exporters.Values, ref _orderedExporters);
     public IReadOnlyList<RegisteredContribution<MarkdownProjectionContribution>> MarkdownProjections => Ordered(_markdownProjections.Values, ref _orderedMarkdownProjections);
-    public IReadOnlyList<RegisteredContribution<PdfProjectionContribution>> PdfProjections => Ordered(_pdfProjections.Values, ref _orderedPdfProjections);
     public IReadOnlyList<RegisteredContribution<ProjectDocumentBlockContribution>> DocumentBlocks => Ordered(_blocks.Values, ref _orderedDocumentBlocks);
     public IReadOnlyList<RegisteredContribution<HostInlineContentContribution>> InlineContents => Ordered(_inline.Values, ref _orderedInlineContents);
     public IReadOnlyList<RegisteredContribution<HostInlineMarkContribution>> InlineMarks => Ordered(_inlineMarks.Values, ref _orderedInlineMarks);
@@ -209,7 +206,6 @@ public sealed class PluginRegistry : IReadOnlyPluginRegistry
         AppendContributions(builder, "importers", Importers);
         AppendContributions(builder, "exporters", Exporters);
         AppendContributions(builder, "markdown-projections", MarkdownProjections);
-        AppendContributions(builder, "pdf-projections", PdfProjections);
         AppendContributions(builder, "blocks", DocumentBlocks);
         AppendContributions(builder, "inline", InlineContents);
         AppendContributions(builder, "inline-marks", InlineMarks);
@@ -307,12 +303,6 @@ public sealed class PluginRegistry : IReadOnlyPluginRegistry
             ArgumentNullException.ThrowIfNull(item.Contribution.CreateExporter);
         }
         foreach (var item in _markdownProjections.Values.Where(item => Included(item.Owner.Id)))
-        {
-            RequireIdentifier(item.Contribution.PluginId, item.Contribution.Id, "projection plugin");
-            RequireIdentifier(item.Contribution.TypeId, item.Contribution.Id, "projection type");
-            ArgumentNullException.ThrowIfNull(item.Contribution.Projection);
-        }
-        foreach (var item in _pdfProjections.Values.Where(item => Included(item.Owner.Id)))
         {
             RequireIdentifier(item.Contribution.PluginId, item.Contribution.Id, "projection plugin");
             RequireIdentifier(item.Contribution.TypeId, item.Contribution.Id, "projection type");
@@ -431,8 +421,7 @@ public sealed class PluginRegistry : IReadOnlyPluginRegistry
         if ((_blocks.Values.Any(IsOwned)
              || _inline.Values.Any(IsOwned)
              || _inlineMarks.Values.Any(IsOwned)
-             || _markdownProjections.Values.Any(IsOwned)
-             || _pdfProjections.Values.Any(IsOwned))
+             || _markdownProjections.Values.Any(IsOwned))
             && !declared.Contains("document-content"))
         {
             throw new InvalidDataException(
@@ -690,7 +679,6 @@ public sealed class PluginRegistry : IReadOnlyPluginRegistry
         RemoveOwned(_importers, pluginId, _contributionIds);
         RemoveOwned(_exporters, pluginId, _contributionIds);
         RemoveOwned(_markdownProjections, pluginId, _contributionIds);
-        RemoveOwned(_pdfProjections, pluginId, _contributionIds);
         RemoveOwned(_blocks, pluginId, _contributionIds);
         RemoveOwned(_inline, pluginId, _contributionIds);
         RemoveOwned(_inlineMarks, pluginId, _contributionIds);
@@ -855,7 +843,6 @@ public sealed class PluginRegistry : IReadOnlyPluginRegistry
         _orderedImporters = null;
         _orderedExporters = null;
         _orderedMarkdownProjections = null;
-        _orderedPdfProjections = null;
         _orderedDocumentBlocks = null;
         _orderedInlineContents = null;
         _orderedInlineMarks = null;
@@ -880,8 +867,6 @@ public sealed class PluginRegistry : IReadOnlyPluginRegistry
         public void AddExporter(HostExporterContribution contribution) => owner.Add(owner._exporters, metadata, contribution, "exporter");
         public void AddMarkdownProjection(MarkdownProjectionContribution contribution)
             => owner.Add(owner._markdownProjections, metadata, contribution, "markdown projection");
-        public void AddPdfProjection(PdfProjectionContribution contribution)
-            => owner.Add(owner._pdfProjections, metadata, contribution, "pdf projection");
         public void AddDocumentBlock(ProjectDocumentBlockContribution contribution)
         {
             ValidateContentType(contribution.TypeId, contribution.CurrentSchemaVersion);

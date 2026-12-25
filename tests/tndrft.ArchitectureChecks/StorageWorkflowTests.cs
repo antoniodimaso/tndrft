@@ -28,5 +28,4 @@ public sealed partial class ArchitectureComplianceTests
     [Fact] public void CommonMarkImportAndExportLimitations() => CheckMarkdownInterchange();
     [Fact] public void AtomicExportWithSidecarArtifacts() => CheckAtomicSidecarExport();
     [Fact] public void MalformedSidecarArtifactsDoNotReplaceDocument() => CheckMalformedSidecarExport();
-    [Fact] public void PdfExportUsesBundledFonts() => CheckPortablePdfExport();
 }

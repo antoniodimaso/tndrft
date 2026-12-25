@@ -4,7 +4,7 @@ namespace tndrft.Plugin.SDK;
 
 public static class PluginSdkContract
 {
-    public const int MajorVersion = 6;
+    public const int MajorVersion = 7;
 }
 
 public sealed record PluginContext(

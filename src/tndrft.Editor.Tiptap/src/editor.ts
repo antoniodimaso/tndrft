@@ -21,11 +21,14 @@ import { loadEditorPluginExtensions } from './editor-plugin-runtime'
 import { createDocumentSchemaExtensions } from './editor-schema'
 import { EditorMetricsController } from './editor-metrics'
 import { applyEditorTheme } from './theme-runtime'
+import { configurePrintPage, waitForPrintContent } from './editor-print'
 
 declare const __TNDRFT_VERSION__: string
 declare const __TNDRFT_PROTOCOL_VERSION__: number
 
 const protocolVersion = __TNDRFT_PROTOCOL_VERSION__
+const renderMode = window.location.hash === '#print' ? 'print' : 'interactive'
+document.documentElement.dataset.editorRenderMode = renderMode
 let suppressUpdates = false
 let zoomFactor = 1
 let currentPageId: string | null = null
@@ -55,6 +58,7 @@ const { safeNumber, mm } = documentSchema
 
 
 const editorPluginSdkBase: Record<string, unknown> = Object.freeze({
+  renderMode,
   Extension,
   Mark,
   Node: TiptapNode,
@@ -126,6 +130,7 @@ function handleEditorTab(view: any, event: KeyboardEvent): boolean {
 
 const editor = new Editor({
   element: editorElement,
+  editable: renderMode === 'interactive',
   extensions: [
     StarterKit.configure({ heading: { levels: [1, 2, 3] }, codeBlock: false, listItem: false }),
     documentSchema.listItem,
@@ -202,6 +207,12 @@ function setPage(payload: JsonRecord): void {
   root.style.setProperty('--page-margin-right', mm(page.marginRightMm, 20))
   root.style.setProperty('--page-margin-bottom', mm(page.marginBottomMm, 20))
   root.style.setProperty('--page-margin-left', mm(page.marginLeftMm, 20))
+  if (typeof page.background === 'string' && page.background.toLowerCase() !== '#ffffff') {
+    root.style.setProperty('--document-page-background', page.background)
+  } else {
+    root.style.removeProperty('--document-page-background')
+  }
+  if (renderMode === 'print') configurePrintPage(mm(page.widthMm, 210), mm(page.heightMm, 297))
 }
 
 function setTheme(payload: JsonRecord): void {
@@ -232,9 +243,20 @@ function setDocument(payload: JsonRecord): void {
   setPage(payload)
   suppressUpdates = true
   try {
-    editor.commands.setContent((payload.document ?? { type: 'doc', content: [{ type: 'paragraph' }] }) as any, { emitUpdate: false })
+    editor.commands.setContent((payload.document ?? { type: 'doc', content: [{ type: 'paragraph' }] }) as any, {
+      emitUpdate: false,
+      errorOnInvalidContent: renderMode === 'print',
+    })
   } finally {
     suppressUpdates = false
+  }
+  if (renderMode === 'print') {
+    const pageId = currentPageId
+    void waitForPrintContent(editor.view.dom).then(
+      () => send('printPageReady', { pageId }),
+      error => reportEditorError('Prepare printable page', error),
+    )
+    return
   }
   refreshTextMetrics()
   refreshEditorAfterDocumentLoad()

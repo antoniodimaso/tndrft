@@ -21,7 +21,6 @@ using tndrft.Extensibility.Loading;
 using tndrft.Extensibility.Registry;
 using tndrft.Extensibility.Services;
 using tndrft.ImportExport.Markdown;
-using tndrft.ImportExport.Pdf;
 using tndrft.Infrastructure.Platform;
 using tndrft.Infrastructure.Storage;
 using tndrft.Presentation.Abstractions;
@@ -401,7 +400,7 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
             WriteTestPluginPackage(root, "b-duplicate", "test.duplicate", typeof(ValidTestPlugin));
             WriteTestPluginPackage(root, "c-incompatible", "test.incompatible", typeof(ValidTestPlugin), minimumHostVersion: "99.0.0");
             WriteTestPluginPackage(root, "d-disabled", "test.disabled", typeof(ValidTestPlugin));
-            WriteTestPluginPackage(root, "e-sdk-5", "test.sdk-5", typeof(ValidTestPlugin), sdkMajorVersion: 5);
+            WriteTestPluginPackage(root, "e-sdk-6", "test.sdk-6", typeof(ValidTestPlugin), sdkMajorVersion: 6);
             var store = new MemoryPluginSettingsStore(new PluginSettings
             {
                 Enabled = new Dictionary<string, bool>(StringComparer.Ordinal) { ["test.disabled"] = false }
@@ -416,8 +415,8 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
                 "Disabled plug-in was activated.");
             Assert(catalog.Entries.Count(item => item.Metadata.Id == "test.duplicate") == 1 && errors.Count >= 2,
                 "Duplicate identifier was not rejected and logged.");
-            Assert(errors.Any(error => error.ToString().Contains("targets SDK major 5", StringComparison.Ordinal)),
-                "An SDK 5 package was not rejected with an explicit compatibility diagnostic.");
+            Assert(errors.Any(error => error.ToString().Contains("targets SDK major 6", StringComparison.Ordinal)),
+                "An SDK 6 package was not rejected with an explicit compatibility diagnostic.");
             await catalog.SetEnabledAsync("test.disabled", true);
             Assert(catalog.Entries.Single(item => item.Metadata.Id == "test.disabled").RestartRequired,
                 "Configuration change took effect without restart.");
@@ -1596,25 +1595,6 @@ public sealed partial class ArchitectureComplianceTests : IDisposable
             Assert(!string.Equals(referencedDirectory, currentDirectory, StringComparison.OrdinalIgnoreCase)
                    && !Directory.Exists(referencedDirectory),
                 "A committed Markdown export retained an obsolete sidecar version.");
-        }
-        finally { Directory.Delete(root, true); }
-    }
-
-    static void CheckPortablePdfExport()
-    {
-        var root = CreateTemporaryDirectory("tndrft-pdf");
-        try
-        {
-            var path = Path.Combine(root, "portable.pdf");
-            var project = WithFirstPageBlocks(
-                DocumentProject.CreateNew("Portable PDF"),
-                ParagraphBlock.FromText("Portable text"));
-            new PdfExporter().ExportAsync(project, path).GetAwaiter().GetResult();
-
-            var bytes = File.ReadAllBytes(path);
-            Assert(bytes.Length > 1024
-                   && bytes.AsSpan(0, 5).SequenceEqual("%PDF-"u8),
-                "PDF export did not produce a valid PDF document.");
         }
         finally { Directory.Delete(root, true); }
     }

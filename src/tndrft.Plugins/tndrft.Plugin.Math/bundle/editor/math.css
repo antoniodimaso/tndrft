@@ -9,8 +9,10 @@
   cursor: default;
   user-select: none;
 }
-.tndrft-inline-math:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
-.tndrft-inline-math.is-selected {
+:where([data-editor-render-mode="interactive"]) .tndrft-inline-math:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+:where([data-editor-render-mode="interactive"]) .tndrft-inline-math.is-selected {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
   box-shadow: 0 0 0 1px var(--accent);
 }

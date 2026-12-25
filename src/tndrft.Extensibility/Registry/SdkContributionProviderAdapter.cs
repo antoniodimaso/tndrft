@@ -102,19 +102,6 @@ internal sealed class SdkContributionProviderAdapter(
                     contribution.RenderMark is null ? null : (mark, text) => contribution.RenderMark(ToSdk(mark), text)),
                 contribution.Order));
 
-        public void AddPdfProjection(PluginPdfProjectionContribution contribution)
-            => registry.AddPdfProjection(new PdfProjectionContribution(
-                contribution.Id,
-                pluginId,
-                contribution.TypeId,
-                new PdfProjection(
-                    pluginId,
-                    contribution.TypeId,
-                    contribution.RenderBlock is null ? null : content => contribution.RenderBlock(ToSdk(content)),
-                    contribution.RenderInline is null ? null : content => contribution.RenderInline(ToSdk(content)),
-                    contribution.RenderMark is null ? null : (mark, text) => contribution.RenderMark(ToSdk(mark), text)),
-                contribution.Order));
-
         public void AddBlock(PluginContentContribution contribution)
             => registry.AddDocumentBlock(new ProjectDocumentBlockContribution(
                 contribution.Id, contribution.TypeId, contribution.CurrentSchemaVersion,

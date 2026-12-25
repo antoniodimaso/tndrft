@@ -6,7 +6,7 @@
   overflow: visible;
   transition: box-shadow 120ms ease;
 }
-.tndrft-definition.is-selected {
+:where([data-editor-render-mode="interactive"]) .tndrft-definition.is-selected {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--plugin-error) 22%, transparent);
 }
 .tndrft-definition-header {

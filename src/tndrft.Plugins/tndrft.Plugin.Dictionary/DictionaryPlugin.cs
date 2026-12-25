@@ -62,12 +62,7 @@ public sealed class DictionaryPlugin :
                 var text = content.RecoveryRepresentation?.PlainText ?? string.Empty;
                 return $"> **{term}**\n" + string.Join("\n", text.Split('\n').Select(line => $"> {line}"));
             }));
-        registry.AddPdfProjection(new PluginPdfProjectionContribution(
-            PluginId + ".pdf", "definition",
-            RenderBlock: content => new tndrft.ImportExport.Contracts.PdfRenderFragment(
-                tndrft.ImportExport.Contracts.PdfFragmentKind.Box,
-                $"{content.Data["term"]?.GetValue<string>() ?? content.RecoveryRepresentation?.Label ?? "Definition"}\n{content.RecoveryRepresentation?.PlainText ?? string.Empty}",
-                Emphasized: true)));
+
     }
 
     public void RegisterUiContributions(IPluginUiContributionRegistry registry)

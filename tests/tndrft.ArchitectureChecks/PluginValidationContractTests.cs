@@ -246,7 +246,6 @@ public sealed class PluginValidationContractTests
         public List<PluginPanelContribution> Panels { get; } = [];
         public List<PluginPanelActionContribution> PanelActions { get; } = [];
         public List<PluginMarkdownProjectionContribution> Markdown { get; } = [];
-        public List<PluginPdfProjectionContribution> Pdf { get; } = [];
         public List<PluginAppearanceContribution> Appearances { get; } = [];
         public void AddBlock(PluginContentContribution contribution) => Blocks.Add(contribution);
         public void AddInline(PluginContentContribution contribution) => Inline.Add(contribution);
@@ -259,7 +258,6 @@ public sealed class PluginValidationContractTests
         public void AddImporter(PluginImporterContribution contribution) { }
         public void AddExporter(PluginExporterContribution contribution) { }
         public void AddMarkdownProjection(PluginMarkdownProjectionContribution contribution) => Markdown.Add(contribution);
-        public void AddPdfProjection(PluginPdfProjectionContribution contribution) => Pdf.Add(contribution);
         public void AddDocumentState(PluginStateContribution contribution) { }
         public void AddEditorExtension(PluginEditorExtensionContribution contribution) { }
         public void AddFileDropHandler(PluginFileDropContribution contribution) { }

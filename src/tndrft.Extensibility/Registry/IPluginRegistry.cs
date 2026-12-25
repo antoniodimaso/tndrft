@@ -13,7 +13,6 @@ public interface IPluginRegistry
     void AddImporter(HostImporterContribution contribution);
     void AddExporter(HostExporterContribution contribution);
     void AddMarkdownProjection(MarkdownProjectionContribution contribution);
-    void AddPdfProjection(PdfProjectionContribution contribution);
     void AddDocumentBlock(ProjectDocumentBlockContribution contribution);
     void AddInlineContent(HostInlineContentContribution contribution);
     void AddInlineMark(HostInlineMarkContribution contribution);
@@ -33,7 +32,6 @@ public interface IReadOnlyPluginRegistry
     IReadOnlyList<RegisteredContribution<HostImporterContribution>> Importers { get; }
     IReadOnlyList<RegisteredContribution<HostExporterContribution>> Exporters { get; }
     IReadOnlyList<RegisteredContribution<MarkdownProjectionContribution>> MarkdownProjections { get; }
-    IReadOnlyList<RegisteredContribution<PdfProjectionContribution>> PdfProjections { get; }
     IReadOnlyList<RegisteredContribution<ProjectDocumentBlockContribution>> DocumentBlocks { get; }
     IReadOnlyList<RegisteredContribution<HostInlineContentContribution>> InlineContents { get; }
     IReadOnlyList<RegisteredContribution<HostInlineMarkContribution>> InlineMarks { get; }

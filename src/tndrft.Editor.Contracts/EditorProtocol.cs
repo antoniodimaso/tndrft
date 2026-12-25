@@ -5,7 +5,7 @@ namespace tndrft.Editor.Contracts;
 
 public static class EditorProtocol
 {
-    public const int CurrentVersion = 7;
+    public const int CurrentVersion = 8;
     public const int MaxMessageCharacters = 16 * 1024 * 1024;
     public const int MaxDocumentTransferCharacters = 16 * 1024 * 1024;
     public const int MaxAssetBytes = 64 * 1024 * 1024;
@@ -44,6 +44,7 @@ public static class EditorMessageTypes
     public const string ApplyIncrementalUpdate = "applyIncrementalUpdate";
     public const string IncrementalUpdateApplied = "incrementalUpdateApplied";
     public const string Acknowledged = "acknowledged";
+    public const string PrintPageReady = "printPageReady";
 }
 
 public sealed record EditorEnvelope(

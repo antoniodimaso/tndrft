@@ -298,15 +298,15 @@ public sealed partial class ArchitectureComplianceTests
         var properties = project.Descendants("PropertyGroup").SelectMany(group => group.Elements())
             .Where(element => element.Name.LocalName is "Version" or "AssemblyVersion" or "FileVersion" or "InformationalVersion")
             .ToDictionary(element => element.Name.LocalName, element => element.Value.Trim(), StringComparer.Ordinal);
-        Xunit.Assert.Equal("6.0.0", properties["Version"]);
-        Xunit.Assert.Equal("6.0.0.0", properties["AssemblyVersion"]);
-        Xunit.Assert.Equal("6.0.0.0", properties["FileVersion"]);
-        Xunit.Assert.Equal("6.0.0", properties["InformationalVersion"]);
+        Xunit.Assert.Equal("7.0.0", properties["Version"]);
+        Xunit.Assert.Equal("7.0.0.0", properties["AssemblyVersion"]);
+        Xunit.Assert.Equal("7.0.0.0", properties["FileVersion"]);
+        Xunit.Assert.Equal("7.0.0", properties["InformationalVersion"]);
         Xunit.Assert.False(File.Exists(Path.Combine(root, "docs", "PLUGIN_SDK_2_1.md")));
         Xunit.Assert.False(File.Exists(Path.Combine(root, "docs", "PLUGIN_SDK_4_0_MIGRATION.md")));
         var security = File.ReadAllText(Path.Combine(root, "docs", "PLUGIN_SECURITY.md"));
-        Xunit.Assert.Contains("requires SDK major version 6", security, StringComparison.Ordinal);
-        Xunit.Assert.Contains("SDK 5.x and earlier packages are rejected explicitly", security, StringComparison.Ordinal);
+        Xunit.Assert.Contains("requires SDK major version 7", security, StringComparison.Ordinal);
+        Xunit.Assert.Contains("SDK 6.x and earlier packages are rejected explicitly", security, StringComparison.Ordinal);
     }
 
     [Fact]

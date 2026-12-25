@@ -1,5 +1,8 @@
 using DocumentFormat.OpenXml.Packaging;
+using QuestPDF.Fluent;
+using System.Text;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using tndrft.Application.Results;
 using tndrft.Domain;
 using tndrft.Domain.Assets;
@@ -18,6 +21,34 @@ namespace tndrft.ArchitectureChecks;
 
 public sealed class ImportExportCoverageTests
 {
+    [Fact]
+    public void PdfAssemblyKeepsOrderedPageSizesAndRejectsAnEmptyDocument()
+    {
+        var root = CreateRoot();
+        try
+        {
+            var first = Path.Combine(root, "first.pdf");
+            var second = Path.Combine(root, "second.pdf");
+            var output = Path.Combine(root, "combined.pdf");
+            QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
+            WriteBlankPage(first, 200, 300);
+            WriteBlankPage(second, 320, 410);
+
+            Assert.Throws<InvalidDataException>(() => PdfPageAssembler.Merge([], output, CancellationToken.None));
+            Assert.False(File.Exists(output));
+
+            PdfPageAssembler.Merge([first, second], output, CancellationToken.None);
+
+            var pdf = Encoding.Latin1.GetString(File.ReadAllBytes(output));
+            var pages = Regex.Matches(pdf, @"/MediaBox\s*\[\s*0\s+0\s+(\d+)\s+(\d+)\s*\]");
+            Assert.Equal(["200x300", "320x410"], pages.Select(page => $"{page.Groups[1].Value}x{page.Groups[2].Value}"));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+
+        static void WriteBlankPage(string path, float width, float height)
+            => Document.Create(document => document.Page(page => page.Size(width, height))).GeneratePdf(path);
+    }
+
     [Fact]
     public async Task MarkdownImporterHandlesStructuralAndInlineConstructs()
     {
@@ -219,72 +250,6 @@ public sealed class ImportExportCoverageTests
             Assert.Contains("Plug-in content", markdown, StringComparison.Ordinal);
             Assert.Contains("opaque", markdown, StringComparison.Ordinal);
             Assert.Equal(2, Directory.GetFiles(Path.Combine(root, "complete_assets")).Length);
-        }
-        finally { Directory.Delete(root, recursive: true); }
-    }
-
-    [Fact]
-    public async Task PdfExporterRendersAllDomainBlockKindsAndPluginRecoveryRepresentations()
-    {
-        var root = CreateRoot();
-        try
-        {
-            var png = Convert.FromBase64String(
-                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
-            var image = ProjectAsset.Create("image.png", "image/png", png);
-            var preview = ProjectAsset.Create("preview.png", "image/png", png);
-            var styled = TextStyle.Create(bold: true, italic: true, underline: true, strikethrough: true);
-            var runs = new[]
-            {
-                InlineRun.FromText("styled", styled),
-                InlineRun.Create(Guid.NewGuid(), "", TextStyle.Default,
-                    PluginInlineContent.Create("antoniodim.tndrft.math", "formula", 1,
-                        PluginPayload.FromJsonObject(new JsonObject { ["latex"] = "x" }))),
-                InlineRun.Create(Guid.NewGuid(), "", TextStyle.Default,
-                    PluginInlineContent.Create("test.plugin", "inline", 1, PluginPayload.EmptyObject,
-                        recoveryRepresentation: PluginRecoveryRepresentation.Create("Inline", "inline fallback")))
-            };
-            var blocks = new DocumentBlock[]
-            {
-                ParagraphBlock.Create(ParagraphRole.Normal, ParagraphStyle.Create(ParagraphAlignment.Center), runs),
-                ParagraphBlock.Create(ParagraphRole.Normal, ParagraphStyle.Create(ParagraphAlignment.Right), [InlineRun.FromText("right")]),
-                ListBlock.Create(true, 2, [ListItemContent.Create(ParagraphStyle.Default, [InlineRun.FromText("item")])]),
-                ListBlock.Create(false, 1, [ListItemContent.Create(ParagraphStyle.Default, [InlineRun.FromText("bullet")])]),
-                HorizontalRuleBlock.Create(2, "#FF112233"),
-                PluginBlock.Create("antoniodim.tndrft.math", "formula", 1,
-                    PluginPayload.FromJsonObject(new JsonObject { ["latex"] = "a+b" })),
-                PluginBlock.Create("antoniodim.tndrft.media", "image", 1,
-                    PluginPayload.FromJsonObject(new JsonObject
-                    {
-                        ["assetId"] = image.Id,
-                        ["caption"] = "caption"
-                    }), [image.Id]),
-                PluginBlock.Create("antoniodim.tndrft.code", "code", 1,
-                    PluginPayload.FromJsonObject(new JsonObject { ["text"] = "code" })),
-                PluginBlock.Create("antoniodim.tndrft.dictionary", "definition", 1,
-                    PluginPayload.FromJsonObject(new JsonObject { ["term"] = "Term" }),
-                    recoveryRepresentation: PluginRecoveryRepresentation.Create("Definition", "meaning")),
-                PluginBlock.Create("antoniodim.tndrft.media", "canvas", 1, PluginPayload.EmptyObject),
-                PluginBlock.Create("test.plugin", "preview", 1, PluginPayload.EmptyObject,
-                    [preview.Id], PluginRecoveryRepresentation.Create("Preview", previewAssetId: preview.Id)),
-                PluginBlock.Create("test.plugin", "fallback", 1, PluginPayload.EmptyObject,
-                    recoveryRepresentation: PluginRecoveryRepresentation.Create("Fallback", "text"))
-            };
-            var page = PageContent.Create(blocks, PageSettings.Create(backgroundHex: "#FFFDFDFD"));
-            var node = DocumentNode.PageNode("PDF page").WithPage(page);
-            var created = DocumentProject.CreateNew("PDF coverage");
-            var document = created.Document.WithNodes([DocumentNode.Chapter("Chapter").WithChildren([node])])
-                .WithPluginStates([PluginDocumentState.Create("test.plugin", "state", 1, PluginPayload.EmptyObject)]);
-            var project = created.WithDocument(document).AddAsset(image).AddAsset(preview);
-            var exporter = new PdfExporter();
-            var warnings = exporter.Analyze(DocumentSnapshot.Create(project));
-            Assert.Contains(warnings, warning => warning.Code == "pdf.plugin-fallback");
-            Assert.Contains(warnings, warning => warning.Code == "pdf.plugin-state");
-            Assert.Contains(warnings, warning => warning.Code == "pdf.font-substitution");
-
-            var path = Path.Combine(root, "complete.pdf");
-            await exporter.ExportAsync(project, path);
-            Assert.True(new FileInfo(path).Length > 1000);
         }
         finally { Directory.Delete(root, recursive: true); }
     }

@@ -35,6 +35,35 @@ body {
   overflow: auto;
 }
 
+[data-editor-render-mode="print"],
+[data-editor-render-mode="print"] body {
+  min-height: 0;
+  background: var(--document-page-background, var(--page-background));
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+[data-editor-render-mode="print"] #workspace {
+  display: block;
+  min-height: 0;
+  padding: 0;
+}
+
+[data-editor-render-mode="print"] .paper {
+  /* Chromium rounds the physical paper down to device pixels. Leave room for that rounding. */
+  min-height: calc(var(--page-height) - 1px);
+  border-color: transparent;
+  border-radius: 0;
+  box-shadow: none;
+  transform: none;
+  margin: 0;
+}
+
+[data-editor-render-mode="print"] .tiptap { min-height: 0; }
+[data-editor-render-mode="print"] .tiptap .is-editor-empty::before { content: none; }
+[data-editor-render-mode="print"] [data-editor-interactive] { display: none !important; }
+[data-editor-render-mode="print"] .tndrft-node { break-inside: avoid; }
+
 #workspace {
   min-height: 100vh;
   padding: 32px 44px 96px;
@@ -47,7 +76,7 @@ body {
   width: var(--page-width);
   min-height: var(--page-height);
   padding: var(--page-margin-top) var(--page-margin-right) var(--page-margin-bottom) var(--page-margin-left);
-  background: var(--page-background);
+  background: var(--document-page-background, var(--page-background));
   border: 1px solid color-mix(in srgb, var(--shadow) 22%, transparent);
   border-radius: 2px;
   box-shadow: 0 4px 18px color-mix(in srgb, var(--shadow) 38%, transparent);
@@ -107,11 +136,11 @@ body {
   user-select: none;
   transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
 }
-.tndrft-node:hover {
+[data-editor-render-mode="interactive"] .tndrft-node:hover {
   border-color: var(--border);
   background: color-mix(in srgb, var(--subtle) 72%, transparent);
 }
-.tndrft-node.is-selected {
+[data-editor-render-mode="interactive"] .tndrft-node.is-selected {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent-subtle) 42%, transparent);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 16%, transparent);
@@ -133,7 +162,7 @@ body {
   font: 12px "Segoe UI", Inter, sans-serif;
   text-align: left;
 }
-.tndrft-node.is-selected > .tndrft-node-toolbar {
+[data-editor-render-mode="interactive"] .tndrft-node.is-selected > .tndrft-node-toolbar {
   display: flex;
 }
 .tndrft-node-toolbar label {

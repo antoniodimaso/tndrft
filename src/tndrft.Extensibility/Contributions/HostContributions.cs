@@ -158,13 +158,6 @@ public sealed record MarkdownProjectionContribution(
     MarkdownProjection Projection,
     int Order = 0) : HostContribution(Id, Order);
 
-public sealed record PdfProjectionContribution(
-    string Id,
-    string PluginId,
-    string TypeId,
-    PdfProjection Projection,
-    int Order = 0) : HostContribution(Id, Order);
-
 public sealed record HostJsonMigrationStep(
     int FromVersion,
     Func<JsonObject, JsonObject> Apply);

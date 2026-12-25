@@ -181,20 +181,3 @@ public sealed record MarkdownProjection(
     Func<string, ExchangePluginContent?>? ParseBlock = null,
     Func<string, ExchangePluginContent?>? ParseInline = null,
     Func<ExchangeInlineMark, string, string?>? RenderMark = null);
-
-public enum PdfFragmentKind { Text, Image, Box }
-
-public sealed record PdfRenderFragment(
-    PdfFragmentKind Kind,
-    string? Text = null,
-    Guid? AssetId = null,
-    bool Emphasized = false,
-    string? Foreground = null,
-    bool Underlined = false);
-
-public sealed record PdfProjection(
-    string PluginId,
-    string TypeId,
-    Func<ExchangePluginContent, PdfRenderFragment?>? RenderBlock = null,
-    Func<ExchangePluginContent, PdfRenderFragment?>? RenderInline = null,
-    Func<ExchangeInlineMark, string, PdfRenderFragment?>? RenderMark = null);

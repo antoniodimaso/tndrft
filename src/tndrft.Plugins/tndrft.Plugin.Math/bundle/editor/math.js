@@ -28,6 +28,7 @@
           if (selected) wrapper.classList.add('is-selected')
           wrapper.title = 'Double-click to edit inline formula'
           wrapper.replaceChildren()
+          wrapper.removeAttribute('data-editor-print-error')
           try {
             katex.render(String(currentNode.attrs.latex || ''), wrapper, {
               displayMode: false,
@@ -35,6 +36,7 @@
               strict: 'warn'
             })
           } catch (error) {
+            wrapper.dataset.editorPrintError = ''
             wrapper.classList.add('tndrft-inline-math-error')
             wrapper.textContent = String(currentNode.attrs.latex || '') || 'Invalid formula'
             wrapper.title = error instanceof Error ? error.message : String(error)
@@ -132,6 +134,7 @@
 
         function render() {
           output.className = 'tndrft-math-output'
+          output.removeAttribute('data-editor-print-error')
           try {
             katex.render(String(currentNode.attrs.latex || ''), output, {
               displayMode: currentNode.attrs.displayMode !== false,
@@ -139,6 +142,7 @@
               strict: 'warn'
             })
           } catch (error) {
+            output.dataset.editorPrintError = ''
             output.className = 'tndrft-math-output tndrft-math-error'
             output.textContent = 'Invalid LaTeX\n' + String(currentNode.attrs.latex || '') + '\n\n' +
               (error instanceof Error ? error.message : String(error))

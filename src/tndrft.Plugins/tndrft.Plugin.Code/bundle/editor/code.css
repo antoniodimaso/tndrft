@@ -7,7 +7,7 @@
   background: var(--plugin-background);
   overflow: hidden;
 }
-.tndrft-code-block.is-selected {
+:where([data-editor-render-mode="interactive"]) .tndrft-code-block.is-selected {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 14%, transparent);
 }
 .tndrft-code-block-body {

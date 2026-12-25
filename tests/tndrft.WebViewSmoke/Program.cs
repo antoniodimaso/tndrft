@@ -132,6 +132,23 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         }
 
         _desktop = desktop;
+        desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        if (desktop.Args?.SequenceEqual(["--pdf"]) is true)
+        {
+            try
+            {
+                await EditorPdfSmoke.VerifyAsync();
+                Console.WriteLine("The native WebView printed the expected page sizes and preserved the previous PDF on failure.");
+                ExitCode = 0;
+            }
+            catch (Exception exception)
+            {
+                Console.Error.WriteLine(exception);
+            }
+            Dispatcher.UIThread.Post(() => desktop.Shutdown());
+            return;
+        }
+
         var detachedText = new TextBlock();
         SemanticTheme.BindRequired(
             detachedText,
@@ -147,7 +164,6 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
             Finish("Detached plug-in controls could not resolve host semantic resources during panel creation.");
             return;
         }
-        desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
         _webView = new NativeWebView();
         _editorLifecycle = new EditorWebViewLifecycle(new SmokeErrorHandler());
         _webView.AdapterCreated += OnAdapterCreated;
@@ -310,6 +326,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
             }
             if (!VerifyInsetWorkspaceSplitters()) return;
             if (!await VerifyEditorGenerationReplacementAndRecoveryAsync()) return;
+            await EditorPdfSmoke.VerifyAsync();
             if (!await VerifyTabRestoreAsync()) return;
 
             _workspace!.Show("test.tool");
@@ -1254,7 +1271,7 @@ internal sealed class SmokeApplication : global::Avalonia.Application, IDisposab
         {
             ExitCode = 0;
             Console.WriteLine(
-                "Dock workspace rendered and reopened real panel content; the native WebView loaded the packaged editor.");
+                "Dock workspace rendered and reopened real panel content; the native WebView loaded and printed the packaged editor.");
         }
         else
         {

@@ -195,7 +195,7 @@ public sealed partial class MainWindow : Window, IDisposable
             await _pageTabs.InitializeAsync().ConfigureAwait(true);
             _pluginUi.UpdatePanelMenuHeaders();
             var editorUri = await _webAssets.GetEditorUriAsync(
-                CreateEditorPluginAssets(_plugins), cancellationToken: default);
+                EditorAssetLocator.DescribePlugins(_plugins), cancellationToken: default);
             _editorGateway.Attach(EditorWebView, editorUri);
             _themeCoordinator.ApplyEditorTheme();
             await _documentRecovery.OfferLatestRecoveryAsync();
@@ -206,31 +206,6 @@ public sealed partial class MainWindow : Window, IDisposable
     }
 
     private void OnClosed(object? sender, EventArgs e) => Dispose();
-
-    private static EditorPluginAssets CreateEditorPluginAssets(IReadOnlyPluginRegistry plugins)
-        => new(
-            plugins.DocumentBlocks
-                .Select(item => item.Contribution.EditorNodeType)
-                .Where(type => !string.IsNullOrWhiteSpace(type))
-                .Select(type => type!)
-                .Distinct(StringComparer.Ordinal)
-                .ToArray(),
-            plugins.InlineContents
-                .Select(item => item.Contribution.EditorNodeType)
-                .Where(type => !string.IsNullOrWhiteSpace(type))
-                .Select(type => type!)
-                .Distinct(StringComparer.Ordinal)
-                .ToArray(),
-            plugins.EditorExtensions.Select(item => new EditorExtensionAsset(
-                item.Owner.Id,
-                item.Contribution.Id,
-                item.Contribution.Order,
-                item.Contribution.ScriptPath,
-                item.Contribution.StylePath)).ToArray(),
-            plugins.DocumentBlocks.Any(item => item.Contribution.ToEditorNode is not null
-                || item.Contribution.ToEditorNodeWithContext is not null)
-            || plugins.InlineContents.Any(item => item.Contribution.ToEditorNode is not null
-                || item.Contribution.ToEditorNodeWithContext is not null));
 
     public void Dispose()
     {

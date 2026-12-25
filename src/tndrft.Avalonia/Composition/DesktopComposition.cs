@@ -12,7 +12,6 @@ using tndrft.Extensibility.Contributions;
 using tndrft.ImportExport.Contracts;
 using tndrft.Infrastructure.Platform;
 using tndrft.ImportExport.Markdown;
-using tndrft.ImportExport.Pdf;
 using tndrft.ImportExport.PlainText;
 using tndrft.Infrastructure.Storage;
 using tndrft.Presentation.Abstractions;
@@ -55,6 +54,17 @@ public static class DesktopComposition
         var navigator = editorComposition.Navigator;
         var toolPanels = editorComposition.ToolPanels;
         var webAssets = editorComposition.WebAssets;
+        if (OperatingSystem.IsWindows())
+        {
+            plugins.RegisterCore(core => core.AddExporter(new HostExporterContribution(
+                "tndrft.core.export.pdf", "PDF", ".pdf",
+                () => new EditorPdfExporter(
+                    token => webAssets.GetEditorUriAsync(EditorAssetLocator.DescribePlugins(plugins), token),
+                    () => editor.ThemePayload,
+                    mapper,
+                    dispatcher),
+                200)));
+        }
 
         var applicationVersion = typeof(App).Assembly.GetName().Version ?? new Version(0, 4, 0);
         var pluginComposition = PluginRuntimeCompositionFactory.Create(
@@ -162,9 +172,6 @@ public static class DesktopComposition
                 "tndrft.core.export.markdown", "Markdown", ".md", () => new MarkdownExporter(MarkdownProjections()), 100));
             core.AddExporter(new HostExporterContribution(
                 "tndrft.core.export.plaintext", "Plain text", ".txt", () => new PlainTextExporter(), 110));
-            core.AddExporter(new HostExporterContribution(
-                "tndrft.core.export.pdf", "PDF", ".pdf",
-                () => new PdfExporter(plugins.PdfProjections.Select(item => item.Contribution.Projection)), 200));
         });
     }
 

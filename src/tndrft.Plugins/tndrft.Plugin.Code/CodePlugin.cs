@@ -62,10 +62,6 @@ public sealed class CodePlugin : IPluginContributionProvider
                 Guid.Empty,
                 PluginPayload.FromJsonObject(new System.Text.Json.Nodes.JsonObject { ["text"] = text }),
                 [], new PluginRecoveryPresentation("Code Block", text))));
-        registry.AddPdfProjection(new PluginPdfProjectionContribution(
-            "antoniodim.tndrft.code.pdf", "code",
-            RenderBlock: content => new tndrft.ImportExport.Contracts.PdfRenderFragment(
-                tndrft.ImportExport.Contracts.PdfFragmentKind.Box,
-                content.Data["text"]?.GetValue<string>() ?? content.RecoveryRepresentation?.PlainText ?? string.Empty)));
+
     }
 }

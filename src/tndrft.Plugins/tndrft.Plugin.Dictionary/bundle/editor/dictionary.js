@@ -42,6 +42,7 @@
         title.className = 'tndrft-definition-title'
         var actions = document.createElement('span')
         actions.className = 'tndrft-definition-actions'
+        actions.dataset.editorInteractive = ''
         var rename = document.createElement('button')
         rename.type = 'button'
         rename.textContent = 'Rename'
@@ -141,6 +142,8 @@
         },
         addNodeView: function () { return createDefinitionView }
       })
+
+      if (sdk.renderMode === 'print') return [DefinitionBlock]
 
       var dictionaryPluginKey = new PluginKey('tndrftDictionaryReferences')
 

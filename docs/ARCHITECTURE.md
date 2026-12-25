@@ -7,7 +7,7 @@ Typendraft separates document rules from desktop and web technologies. The compi
 - `tndrft.Application` coordinates sessions, document operations, recovery, and conversion contracts.
 - `tndrft.Presentation` contains workspace state and commands without Avalonia controls.
 - `tndrft.Infrastructure` implements `.tndrft` storage, recovery files, clocks, paths, and diagnostics.
-- `tndrft.Plugin.SDK` defines the host-independent plug-in API (SDK 6.0, assembly contract 6.0).
+- `tndrft.Plugin.SDK` defines the host-independent plug-in API (SDK 7.0, assembly contract 7.0).
 - `tndrft.Extensibility.Contracts` exposes stable host contracts (`IPluginCatalog`, `IWorkspaceNavigator`,
   `IEditorHost`, `IEditorPluginChannel`, and `IFileDropRouter`) without depending on the plug-in loader.
 - `tndrft.Extensibility` verifies, loads, and projects plug-in content through host-owned capabilities.
@@ -89,9 +89,15 @@ Navigation uses an explicit editor synchronization state. A clean WebView is not
 asked for a full snapshot when the user only changes page selection; unknown state
 remains conservative and pending state is flushed before navigation. Page payloads
 are retained in a bounded eight-entry LRU keyed by immutable page identity and
-mapping version, while project assets already transferred to the current WebView
-are reused by content hash. Both caches are invalidated when their dependencies
-change or the WebView is recreated.
+mapping version. The interactive editor and print renderer use the same page
+transfer writer. A page may retain asset URLs from the previous page when their
+content hashes match. The browser releases URLs the incoming page does not use.
+
+On Windows, PDF export loads each notes page in a dedicated, read-only WebView
+using the editor bundle, plug-in node views, and active theme. The browser reports
+readiness after fonts and images are ready and rejects known rendering failures.
+The host assembles the printed pages in document order without re-rendering them.
+See the [print contract](PLUGIN_DEVELOPMENT.md) for plug-in author guidance.
 
 ## Product identity and plug-ins
 
@@ -99,8 +105,8 @@ change or the WebView is recreated.
 composition root. `tndrft` and `tndrft.*` are the technical assembly and namespace identities. Assembly
 identities, persisted plug-in IDs, protocol identifiers, and file extensions are compatibility boundaries.
 
-Plug-ins register declared capabilities through SDK 6.0. The host validates the manifest and SDK major
-version before loading; SDK 5 and earlier packages are rejected with a typed incompatibility diagnostic and no
+Plug-ins register declared capabilities through SDK 7.0. The host validates the manifest and SDK major
+version before loading; SDK 6 and earlier packages are rejected with a typed incompatibility diagnostic and no
 compatibility shim. Each package owns its implementation, UI, protocol, state, and assets and can be
 packaged independently of the host.
 
@@ -130,7 +136,7 @@ plug-ins. The loader derives their exact dependency closure and never selects as
 product name or a namespace prefix. Native panel controls can bind host semantic resources before attachment;
 the public UI contract resolves those values from the application resource owner and keeps the binding dynamic.
 
-SDK 6.0 uses the same immutable
+SDK 7.0 uses the same immutable
 `PluginValidationResult` contract for document state, block, inline, and host-adapted content;
 validators receive typed SDK values and must be pure, deterministic, bounded, and UI-independent.
 External packages are disabled until their fingerprint is trusted; packages are copied, verified,
@@ -182,7 +188,7 @@ Diagnostics are structured JSON Lines with bounded retention and path redaction.
 
 ## Verification
 
-xUnit tests cover dependency boundaries, persistence, recovery, malformed and fuzzed packages, asset ownership, editor mapping, conversion safety, PDF generation, and plug-in isolation. Frontend tests cover bounded transfer assembly and backpressure. CI runs both suites on Windows and Linux and records .NET coverage. The Linux performance check rejects increases above 15% for time and 10% for allocations against the recorded baseline. The medium-document save benchmark uses the current append-only format and its allocation baseline reflects the measured Linux run at commit `689cc93`.
+xUnit tests cover dependency boundaries, persistence, recovery, malformed and fuzzed packages, asset ownership, editor mapping, conversion safety, and plug-in isolation. Frontend tests cover bounded transfer assembly and backpressure. The Windows WebView smoke test verifies PDF generation and preservation of existing output on render failure. CI runs the xUnit and frontend suites on Windows and Linux and records .NET coverage. The Linux performance check rejects increases above 15% for time and 10% for allocations against the recorded baseline. The medium-document save benchmark uses the current append-only format and its allocation baseline reflects the measured Linux run at commit `689cc93`.
 
 The .NET coverage gate in `tests/verify-coverage.ps1` enforces a minimum for each assembly. Where an earlier target exceeded coverage on the Windows and Linux runners, the minimum uses the lower measured rate at commit `67f9369`, rounded down to a whole percentage point. Raise these minimums with additional coverage. The targets are 75% branch coverage for Application and Infrastructure, 85% line and 75% branch coverage for Extensibility, and 60% branch coverage for ImportExport.
 
@@ -190,6 +196,6 @@ Repository cleanup is enforced as part of the architecture suite: production bui
 
 Typendraft reads and writes version 13 documents with the `.tndrft` extension. Older packages require
 the release that created them. The public plug-in API keeps the container format private. Plug-in
-manifest version 2 uses `minimumHostVersion` and requires SDK major 6. Plug-ins built for earlier
+manifest version 2 uses `minimumHostVersion` and requires SDK major 7. Plug-ins built for earlier
 assembly identities must be rebuilt against the current SDK. The desktop and its bundled editor use
-protocol version 7 with the current bridge globals and plug-in registration contract.
+protocol version 8 with the current bridge globals and plug-in registration contract.

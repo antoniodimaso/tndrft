@@ -36,7 +36,18 @@ export class EditorTransferRuntime {
 
   public beginDocument(payload: JsonRecord): void {
     const transferId = requiredTransferString(payload, 'transferId')
-    this.clear()
+    const retained = payload.retainedAssetIds ?? []
+    if (!Array.isArray(retained) || retained.some(id => typeof id !== 'string')) {
+      throw new Error('Editor received invalid retained asset identifiers.')
+    }
+    this.pendingDocuments.clear()
+    this.pendingAssets.clear()
+    const retainedIds = new Set(retained)
+    for (const [assetId, source] of this.assetSources) {
+      if (retainedIds.has(assetId)) continue
+      if (source.startsWith('blob:')) URL.revokeObjectURL(source)
+      this.assetSources.delete(assetId)
+    }
     this.pendingDocuments.begin(transferId, null)
   }
 

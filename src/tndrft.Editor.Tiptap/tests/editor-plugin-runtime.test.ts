@@ -14,6 +14,7 @@ test('plugin runtime isolates a failing extension factory', () => {
           pluginId: 'test.good',
           extensions: ['direct', null],
           createExtensions: (sdk: any) => {
+            assert.equal(sdk.renderMode, 'print')
             sdk.send('activated', { ready: true })
             return ['created']
           },
@@ -25,7 +26,7 @@ test('plugin runtime isolates a failing extension factory', () => {
   try {
     const errors: unknown[] = []
     const extensions = loadEditorPluginExtensions(
-      { protocolVersion: 7 },
+      { renderMode: 'print' },
       (type, payload) => { if (type === 'error') errors.push(payload) },
     )
     assert.deepEqual(extensions, ['direct', 'created'])
