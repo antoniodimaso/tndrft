@@ -1,27 +1,42 @@
 # Typendraft
 
-Typendraft is a desktop rich-text editor for documents organized into chapters and pages. It saves each document as a local `.tndrft` file.
+Course material often ends up split between a PDF reader, a text editor, and a notebook for whatever was drawn on the board. Typendraft brings the lecture PDF, typed notes, freehand sketches, and your course glossary into one local `.tndrft` document.
 
-[Features](#features) · [Editor demo](#editor-demo) · [Build on Windows](#build-on-windows)
+[Study workflows](#study-workflows) · [Features](#features) · [Build on Windows](#build-on-windows)
 
-![Typendraft showing the formatting toolbar, the chapter and page tree, and an open page with a formula and an embedded chart](docs/media/editor-overview.jpg)
+![Typendraft with the chapter and page tree, linear algebra notes and equations on the left, and slide 2 of the lecture PDF on the right](docs/media/editor-overview.jpg)
+
+## Study workflows
+
+### Read the lecture PDF beside your notes
+
+Keep the source visible while you write. Typendraft saves the active notes page and the PDF reading position with the document, so you can pick up where you left off.
+
+### Sketch what's on the board
+
+Insert a canvas into a notes page and draw a vector, graph, or diagram freehand. The sketch stays beside the explanation that gives it context.
+
+![An inline drawing canvas with pen controls and a freehand sketch of how a shear transforms the basis vectors](docs/media/freehand-canvas.jpg)
+
+### Keep the definitions used in your course
+
+Write a definition with the wording, notation, or example your instructor uses. Typendraft recognizes matching terms and multi-word phrases in your notes. Click one to see your definition in the dictionary panel.
+
+![The phrase basis vector in the notes and its course-specific definition in the dictionary panel](docs/media/course-dictionary.jpg)
+
+### Print your notes in chapter order
+
+Export the document as one PDF. Pages follow the order of your chapters and pages in the editor, so you can share or print the whole set. The export warns about conversion limits. Freehand canvases appear as placeholders, and formulas can appear as LaTeX source.
+
+![Four pages from a single exported PDF, in chapter order with consecutive page numbers](docs/media/ordered-pdf-export.jpg)
 
 ## Features
 
 - Organize documents in chapters and pages and keep multiple pages open in tabs.
-- Format rich text with headings, lists, and inline styles.
-- Insert LaTeX formulas, numbered code blocks, images, drawings, and dictionary entries.
-- Rearrange dockable panels and view PDFs alongside the editor.
+- Format rich text with headings, lists, and inline styles. Insert LaTeX formulas, numbered code blocks, and images.
+- Rearrange dockable panels and customize the workspace.
 - Save documents locally with autosave and recovery.
 - Import Markdown, plain text, and DOCX. Export PDF, Markdown, and plain text with warnings for conversion loss.
-
-## Editor demo
-
-Switch pages, edit a LaTeX formula, and add a line to a code block.
-
-![Typendraft switching pages, editing and rendering a LaTeX formula, and adding a line to a code block](docs/media/plugin-demo.gif)
-
-[View the code block screenshot](docs/media/editor-code.jpg)
 
 ## Build on Windows
 
