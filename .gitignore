@@ -53,6 +53,8 @@
 !docs/
 !docs/**/
 !docs/**/*.md
+!docs/media/*.jpg
+!docs/media/*.gif
 
 # -----------------------------------------------------------------------------
 # Generated .NET / MSBuild / NuGet artifacts

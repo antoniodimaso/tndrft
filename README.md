@@ -1,13 +1,27 @@
 # Typendraft
 
-Typendraft is a desktop editor for documents and notes organized into chapters and pages. It uses Avalonia for the workspace and Tiptap for rich-text editing. Documents are stored locally as `.tndrft` packages.
+Typendraft is a desktop rich-text editor for documents organized into chapters and pages. It saves each document as a local `.tndrft` file.
+
+[Features](#features) · [Editor demo](#editor-demo) · [Build on Windows](#build-on-windows)
+
+![Typendraft showing the formatting toolbar, the chapter and page tree, and an open page with a formula and an embedded chart](docs/media/editor-overview.jpg)
 
 ## Features
 
-- Text formatting and page layout.
-- Local package persistence, autosave, and recovery.
-- Import and export with explicit warnings for lossy conversions.
-- Dockable panels and plug-ins for navigation, dictionary entries, math, drawing, media, code blocks, PDF viewing, and additional formats.
+- Organize documents in chapters and pages and keep multiple pages open in tabs.
+- Format rich text with headings, lists, and inline styles.
+- Insert LaTeX formulas, numbered code blocks, images, drawings, and dictionary entries.
+- Rearrange dockable panels and view PDFs alongside the editor.
+- Save documents locally with autosave and recovery.
+- Import Markdown, plain text, and DOCX. Export PDF, Markdown, and plain text with warnings for conversion loss.
+
+## Editor demo
+
+Switch pages, edit a LaTeX formula, and add a line to a code block.
+
+![Typendraft switching pages, editing and rendering a LaTeX formula, and adding a line to a code block](docs/media/plugin-demo.gif)
+
+[View the code block screenshot](docs/media/editor-code.jpg)
 
 ## Build on Windows
 
