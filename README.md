@@ -1,6 +1,6 @@
 # Typendraft
 
-Typendraft is a desktop notebook for courses where taking notes means reading slides, writing equations and sketching what goes on the board. It brings that work together in one local document you can come back to when it’s time to study.
+Taking notes in class can mean switching between a PDF reader, a text editor and a notebook for sketches. Typendraft is a desktop app that keeps the lecture PDF beside your notes and lets you type, write equations and draw on the same page.
 
 [Taking notes](#taking-notes) · [Build on Windows](#build-on-windows)
 
@@ -8,33 +8,33 @@ Typendraft is a desktop notebook for courses where taking notes means reading sl
 
 ## Taking notes
 
-### Read the lecture PDF beside your notes
+### Pick up where you left off
 
-Open the lecture PDF next to the page you’re writing on. When you reopen the document, Typendraft returns you to the same notes page and the same place in the PDF.
+When you reopen a notebook, Typendraft remembers which notes page you had open and where you stopped reading in the lecture PDF.
 
 ### Organize a course as you go
 
-Group your notes into chapters and pages, and keep the pages you’re working on open in tabs. The editor supports rich text, LaTeX equations, code blocks and images. You can rearrange the workspace panels. Your notes are saved locally with autosave and recovery.
+Organize a course into chapters and pages. Keep several pages open in tabs and rearrange the workspace panels. Format your text and add LaTeX equations, code blocks or images. Your notes are stored locally with autosave and recovery.
 
 ### Sketch what's on the board
 
-Drop a canvas into your notes and draw directly on it. If the instructor sketches a graph or a vector mid-explanation, you can get it down quickly and keep it beside the relevant notes.
+When your instructor draws a graph or a vector, add a canvas to your notes and sketch it freehand beside the explanation.
 
 ![An inline drawing canvas with pen controls and a freehand sketch of how a shear transforms the basis vectors](docs/media/freehand-canvas.jpg)
 
 ### Keep the definitions used in your course
 
-Build a glossary using the wording and examples from your own course. When a term or phrase comes up again in your notes, click it to pull up your definition.
+Build a glossary using your instructor’s wording and examples. Click a matching term or phrase in your notes to see your definition.
 
 ![The phrase basis vector in the notes and its course-specific definition in the dictionary panel](docs/media/course-dictionary.jpg)
 
-### Print your notes in chapter order
+### Export the whole notebook
 
-Export the whole notebook as a single PDF to share, print or take to class. It follows the order of your chapters and pages and keeps the formatting you see in the editor.
+Create a single PDF to share or print. It keeps your chapters and pages in order and preserves the formatting you see in the editor.
 
 ![Four pages from a single PDF export](docs/media/ordered-pdf-export.jpg)
 
-You can import Markdown, plain text and DOCX. Notes can also be exported as Markdown or plain text.
+Import existing notes from Markdown, plain text or DOCX. You can also export to Markdown or plain text.
 
 ## Build on Windows
 
