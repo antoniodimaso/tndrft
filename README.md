@@ -1,46 +1,44 @@
 # Typendraft
 
-Course material often ends up split between a PDF reader, a text editor, and a notebook for whatever was drawn on the board. Typendraft brings the lecture PDF, typed notes, freehand sketches, and your course glossary into one local `.tndrft` document.
+Typendraft is a desktop notebook for courses where taking notes means reading slides, writing equations, and sketching what goes on the board. It brings that work together in one local document you can come back to when it’s time to study.
 
-[Study workflows](#study-workflows) · [Features](#features) · [Build on Windows](#build-on-windows)
+[Taking notes](#taking-notes) · [Build on Windows](#build-on-windows)
 
 ![Typendraft with the chapter and page tree, linear algebra notes and equations on the left, and slide 2 of the lecture PDF on the right](docs/media/editor-overview.jpg)
 
-## Study workflows
+## Taking notes
 
 ### Read the lecture PDF beside your notes
 
-Keep the source visible while you write. Typendraft saves the active notes page and the PDF reading position with the document, so you can pick up where you left off.
+Open the lecture PDF next to the page you’re writing on. When you reopen the document, Typendraft returns you to the same notes page and the same place in the PDF.
+
+### Organize a course as you go
+
+Group your notes into chapters and pages, and keep the pages you’re working on open in tabs. The editor supports rich text, LaTeX equations, code blocks, and images. You can rearrange the workspace panels, and your notes are saved locally with autosave and recovery.
 
 ### Sketch what's on the board
 
-Insert a canvas into a notes page and draw a vector, graph, or diagram freehand. The sketch stays beside the explanation that gives it context.
+Drop a canvas into your notes and draw directly on it. If the instructor sketches a graph or a vector mid-explanation, you can get it down quickly and keep it beside the relevant notes.
 
 ![An inline drawing canvas with pen controls and a freehand sketch of how a shear transforms the basis vectors](docs/media/freehand-canvas.jpg)
 
 ### Keep the definitions used in your course
 
-Write a definition with the wording, notation, or example your instructor uses. Typendraft recognizes matching terms and multi-word phrases in your notes. Click one to see your definition in the dictionary panel.
+Build a glossary using the wording and examples from your own course. When a term or phrase comes up again in your notes, click it to pull up your definition.
 
 ![The phrase basis vector in the notes and its course-specific definition in the dictionary panel](docs/media/course-dictionary.jpg)
 
 ### Print your notes in chapter order
 
-Export your notes as one PDF in chapter and page order. Typendraft uses the editor's renderer to preserve formatting, equations, images, and freehand sketches. Dictionary definitions keep their styled boxes. Share the file or print the whole set for class.
+Export the whole notebook as a single PDF to share, print, or take to class. It follows the order of your chapters and pages and keeps the formatting you see in the editor.
 
-![Four pages from one exported PDF showing equations, a freehand sketch, boxed course definitions, and an embedded image](docs/media/ordered-pdf-export.jpg)
+![Four pages from a single PDF export](docs/media/ordered-pdf-export.jpg)
 
-## Features
-
-- Organize documents in chapters and pages and keep multiple pages open in tabs.
-- Format rich text with headings, lists, and inline styles. Insert LaTeX formulas, numbered code blocks, and images.
-- Rearrange dockable panels and customize the workspace.
-- Save documents locally with autosave and recovery.
-- Import Markdown, plain text, and DOCX. Export PDF, Markdown, and plain text with warnings for conversion loss.
+You can also import Markdown, plain text, and DOCX, and export notes as Markdown or plain text.
 
 ## Build on Windows
 
-The desktop app is tested on Windows. To build the Windows x64 package, install the .NET 10 SDK and Node.js 22 or newer with npm. Make sure `dotnet`, `node`, and `npm` are on your `PATH`. The app uses the [Microsoft Edge WebView2 Runtime](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution) when it runs.
+Install the .NET 10 SDK and Node.js 22 or newer with npm to build the Windows x64 package. The app requires the [Microsoft Edge WebView2 Runtime](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution).
 
 Run this from the repository root in PowerShell.
 
@@ -48,25 +46,17 @@ Run this from the repository root in PowerShell.
 .\publish.cmd win-x64
 ```
 
-The script builds the web bundles, compiles the solution in Release, runs the web and architecture tests, and packages the app with its native plug-ins and third-party notices. Open `artifacts/publish/win-x64/tndrft.exe` from the generated folder. Keep the editor and plug-in folders alongside the executable.
+Open `artifacts/publish/win-x64/tndrft.exe` after the build finishes. Keep the editor and plug-in folders alongside the executable.
 
-You can also double-click `publish.cmd` to build for Windows x64. The window stays open so you can read the result.
+## Project documentation
 
-## Code walkthroughs
-
-1. **Export the reviewed document revision.** The [desktop export workflow](src/tndrft.Avalonia/Services/DesktopExportCoordinator.cs) prepares an export before asking for confirmation. The [import/export coordinator](src/tndrft.Application/Services/ImportExportCoordinator.cs) analyzes conversion loss and writes the same document snapshot, even if the current document changes while the confirmation is open.
-2. **Follow an editor command across the bridge.** The desktop starts with a typed [editor command](src/tndrft.Presentation/Abstractions/EditorCommand.cs). The [desktop bridge](src/tndrft.Avalonia/Editor/EditorCommandCoordinator.cs) translates it into a protocol message that the [Tiptap dispatcher](src/tndrft.Editor.Tiptap/src/editor-commands.ts) turns into an editing operation.
-3. **Restore a hidden panel.** The [restore planner](src/tndrft.Avalonia/Docking/WorkspacePanelRestorePlanner.cs) uses the saved layout to decide where the panel belongs. It selects a tab position in the original group or plans a split with the saved proportion. The [docking host](src/tndrft.Avalonia/Docking/DockWorkspaceHost.axaml.cs) applies that plan to the existing view.
-
-See the [architecture guide](docs/ARCHITECTURE.md) for the application layers, document format, and plug-in boundaries.
+- [Architecture and document format](docs/ARCHITECTURE.md)
+- [Plug-in development](docs/PLUGIN_DEVELOPMENT.md)
+- [Plug-in security](docs/PLUGIN_SECURITY.md)
 
 ## Compatibility
 
 Use the corresponding earlier app version to open older document packages and local profiles. External plug-ins must be rebuilt against the current SDK.
-
-## Security
-
-External plug-ins run with the current user's permissions and are disabled until trusted. Plug-in security details are maintained in [docs/PLUGIN_SECURITY.md](docs/PLUGIN_SECURITY.md).
 
 ## License
 
