@@ -14,7 +14,7 @@ Open the lecture PDF next to the page you’re writing on. When you reopen the d
 
 ### Organize a course as you go
 
-Group your notes into chapters and pages and keep the pages you’re working on open in tabs. The editor supports rich text, LaTeX equations, code blocks and images. You can rearrange the workspace panels. Your notes are saved locally with autosave and recovery.
+Group your notes into chapters and pages, and keep the pages you’re working on open in tabs. The editor supports rich text, LaTeX equations, code blocks and images. You can rearrange the workspace panels. Your notes are saved locally with autosave and recovery.
 
 ### Sketch what's on the board
 
