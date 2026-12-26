@@ -26,9 +26,9 @@ Write a definition with the wording, notation, or example your instructor uses. 
 
 ### Print your notes in chapter order
 
-Export your notes as one PDF in chapter and page order. Typendraft uses the editor's renderer to preserve formatting, equations, images, and freehand sketches. Dictionary definitions appear as text. Share the file or print the whole set for class.
+Export your notes as one PDF in chapter and page order. Typendraft uses the editor's renderer to preserve formatting, equations, images, and freehand sketches. Dictionary definitions keep their styled boxes. Share the file or print the whole set for class.
 
-![Four pages from one exported PDF showing equations, a freehand sketch, course definitions, and an embedded image](docs/media/ordered-pdf-export.jpg)
+![Four pages from one exported PDF showing equations, a freehand sketch, boxed course definitions, and an embedded image](docs/media/ordered-pdf-export.jpg)
 
 ## Features
 
