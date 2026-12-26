@@ -1,10 +1,10 @@
 # Typendraft
 
-Typendraft is a desktop notebook for courses where taking notes means reading slides, writing equations, and sketching what goes on the board. It brings that work together in one local document you can come back to when it’s time to study.
+Typendraft is a desktop notebook for courses where taking notes means reading slides, writing equations and sketching what goes on the board. It brings that work together in one local document you can come back to when it’s time to study.
 
 [Taking notes](#taking-notes) · [Build on Windows](#build-on-windows)
 
-![Typendraft with the chapter and page tree, linear algebra notes and equations on the left, and slide 2 of the lecture PDF on the right](docs/media/editor-overview.jpg)
+![Typendraft showing a chapter and page tree next to linear algebra notes, with the lecture PDF on the right](docs/media/editor-overview.jpg)
 
 ## Taking notes
 
@@ -14,7 +14,7 @@ Open the lecture PDF next to the page you’re writing on. When you reopen the d
 
 ### Organize a course as you go
 
-Group your notes into chapters and pages, and keep the pages you’re working on open in tabs. The editor supports rich text, LaTeX equations, code blocks, and images. You can rearrange the workspace panels, and your notes are saved locally with autosave and recovery.
+Group your notes into chapters and pages and keep the pages you’re working on open in tabs. The editor supports rich text, LaTeX equations, code blocks and images. You can rearrange the workspace panels. Your notes are saved locally with autosave and recovery.
 
 ### Sketch what's on the board
 
@@ -30,11 +30,11 @@ Build a glossary using the wording and examples from your own course. When a ter
 
 ### Print your notes in chapter order
 
-Export the whole notebook as a single PDF to share, print, or take to class. It follows the order of your chapters and pages and keeps the formatting you see in the editor.
+Export the whole notebook as a single PDF to share, print or take to class. It follows the order of your chapters and pages and keeps the formatting you see in the editor.
 
 ![Four pages from a single PDF export](docs/media/ordered-pdf-export.jpg)
 
-You can also import Markdown, plain text, and DOCX, and export notes as Markdown or plain text.
+You can import Markdown, plain text and DOCX. Notes can also be exported as Markdown or plain text.
 
 ## Build on Windows
 
